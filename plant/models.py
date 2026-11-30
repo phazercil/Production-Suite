@@ -124,6 +124,8 @@ class Machine(models.Model):
     name = models.CharField(max_length=60, unique=True)
     code = models.CharField(max_length=12, blank=True, help_text="S2K process code, e.g. BARB")
     tags = models.JSONField(default=dict, blank=True, help_text="This machine's tag in each other system, e.g. {\"PIM\": \"A-1023\"} (Admin › Machines)")
+    operated = models.BooleanField(default=False, help_text="End Band / Arts & Crafts / Glue Bead: a machine with operators, run from the "
+                                                            "Operator Kiosk (shifts, counts, downtime, QC) instead of Stations")
     stage = models.CharField(max_length=2, choices=STAGES, default="s1")
     count_from_speed = models.BooleanField(default=True, help_text="No parts counter hooked up: count filters from the speed "
                                            "(pleats ÷ pleats per filter). Off: nothing is counted until a counter is connected; "
@@ -183,6 +185,16 @@ class Machine(models.Model):
     @property
     def is_pleater(self):
         return self.stage == "s1"
+
+    @property
+    def on_kiosk(self):
+        """Run from the Operator Kiosk (a pleater, or a later-stage machine with operators), not from Stations."""
+        return self.stage == "s1" or self.operated
+
+    @staticmethod
+    def kiosk_q():
+        """The machines the Operator Kiosk runs: every pleater, and later-stage machines with operators."""
+        return models.Q(stage="s1") | models.Q(operated=True)
 
 
 class ExtraBreak(models.Model):

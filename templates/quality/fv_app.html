@@ -478,6 +478,17 @@ scene.background = new THREE.Color(0x2b3240);
 const camera = new THREE.PerspectiveCamera(35, 1, 1, 10000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
+// Production Suite: the mouse wheel zooms a fixed step per click (some mice and browsers send huge wheel deltas, which
+// threw the camera through the filter), within limits set from the filter's size in frame(). Pinch zoom is unchanged.
+view.addEventListener('wheel', e => {
+  if (!e.deltaY) return;
+  e.preventDefault(); e.stopPropagation();
+  const step = Math.pow(1.12, Math.sign(e.deltaY));            // one click: 12% closer or farther
+  const off = camera.position.clone().sub(controls.target);
+  const d = Math.min(controls.maxDistance, Math.max(controls.minDistance, off.length() * step));
+  camera.position.copy(controls.target).add(off.setLength(d));
+  controls.update();
+}, { capture:true, passive:false });
 
 scene.add(new THREE.HemisphereLight(0xdfe6f2, 0x30343c, 1.1));
 const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(300, 500, 250); scene.add(key);
@@ -1100,6 +1111,8 @@ function frame(dir){
   const d = { iso:[1, 0.85, 1.15], side:[0, 0.05, 1], top:[0, 1, 0.0001] }[dir];
   camera.position.copy(c).add(new THREE.Vector3(...d).normalize().multiplyScalar(r * 1.6));
   controls.target.copy(c);
+  controls.minDistance = Math.max(5, r * 0.25);   // never through the filter
+  controls.maxDistance = r * 8;                   // never so far it's lost
   controls.update();
 }
 

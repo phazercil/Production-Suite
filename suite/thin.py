@@ -20,7 +20,7 @@ from plant.util import ms, now
 def config_sig():
     st = PlantSettings.objects.filter(pk=1).values("settings", "config").first() or {}
     s = st.get("settings") or {}
-    lines = list(Machine.objects.filter(stage="s1").order_by("sort", "id").values_list("name", "active", "color", "ppm", "feed_type"))
+    lines = list(Machine.objects.filter(Machine.kiosk_q()).order_by("sort", "id").values_list("name", "active", "color", "ppm", "feed_type"))
     raw = json.dumps([s.get("grafana"), s.get("kiosk"), lines], sort_keys=True, default=str)
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 

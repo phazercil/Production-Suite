@@ -131,7 +131,7 @@ def _blank():
 
 def _rated():
     """Each Stage 1 line's rated speed (Admin › Machines), in the same unit its minute readings are in."""
-    return {m.name: float(m.ppm or 0) for m in Machine.objects.filter(stage="s1")}
+    return {m.name: float(m.ppm or 0) for m in Machine.objects.filter(Machine.kiosk_q())}
 
 
 COVERAGE_MIN = 90   # % of planned production time with minute readings, below which availability is flagged
@@ -387,7 +387,7 @@ def report(scope, period, lead=False):
     # child rows: drill target for each
     out_rows = []
     if sc["level"] == "plant":
-        names = list(Machine.objects.filter(stage="s1").values_list("name", flat=True))
+        names = list(Machine.objects.filter(Machine.kiosk_q()).values_list("name", flat=True))
         keys = sorted(set(rows) | set(names), key=lambda k: (k not in names, names.index(k) if k in names else 0, k))
         for k in keys:
             out_rows.append({"key": f"line:{k}", "label": k, **(rows.get(k) or _finish(_blank()))})

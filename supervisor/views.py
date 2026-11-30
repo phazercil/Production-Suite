@@ -218,7 +218,7 @@ def line_status():
     now = timezone.now()
     pills = {"running": ("ok", "Running"), "changeover": ("warn", "Changeover"), "stopped": ("bad", "Stopped")}
     cards = []
-    for m in Machine.objects.filter(stage="s1").order_by("sort", "id"):
+    for m in Machine.objects.filter(Machine.kiosk_q()).order_by("sort", "id"):
         sh = ShiftRun.objects.filter(machine=m, active=True).select_related("mo").first()
         last = PpmReading.objects.filter(machine=m).order_by("-t").values("t", "ppm").first()
         fresh = bool(last and (now - last["t"]).total_seconds() < 180)

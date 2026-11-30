@@ -13,7 +13,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from plant.models import MO, Machine, PartSpec, Person, PlantSettings, part_key
+from plant.models import MO, STAGES, Machine, PartSpec, Person, PlantSettings, part_key
 from plant.util import Catalog, from_ms, local, ms, now, part_spec, shift_at
 from suite.svg import speed_chart
 
@@ -53,7 +53,7 @@ class Screen:
         self.cfg = self.st.config
         self.settings = self.st.settings
         self.rules = self.cfg["rules"]
-        self.lines = list(Machine.objects.filter(stage="s1").order_by("sort", "id"))
+        self.lines = list(Machine.objects.filter(Machine.kiosk_q()).order_by("sort", "id"))
         self.active_lines = [m for m in self.lines if m.active]
         names = {m.name for m in self.lines}
         want = lock or request.session.get("station") or ""
@@ -451,9 +451,9 @@ class Screen:
         """Open MOs planned for the line in order, and whether each one needs a changeover first."""
         line = line or self.station
         run = self.cur_mo if line == self.station else None
-        qs = MO.objects.filter(line__name=line, status="OPEN").order_by("seq")
-        if run:
-            qs = qs.exclude(pk=run.pk)
+        from .stagework import queue
+        mach = next((x for x in self.lines if x.name == line), None)
+        qs = queue(mach, exclude=run.pk if run else None) if mach else MO.objects.none()   # its Stage 1 queue, or its stage's jobs
         prev = run.part if run else (self.co_mo("oldMo").part if self.shift and (self.shift.co or {}).get("oldMo") and self.co_mo("oldMo") else None)
         from plant.models import inkjet_only
         bases = PlantSettings.load().planner.get("inkjetBases") or []
@@ -503,7 +503,13 @@ class Screen:
             out["timerSince"] = (co.get("first") or co["start"]) if sh.state == "changeover" and co.get("start") else (ms(sh.mo_start) if mo and sh.mo_start else None)
         if mo:
             p = self.part(mo.part)
-            good = max(0, mo.produced - mo.scrap)
+            from . import stagework
+            mach = self.machine or sh.machine
+            if stagework.is_stage(mach):   # an End Band / A&C / Glue Bead machine: its stage's progress on the order
+                good, goal = stagework.made(mach, mo), stagework.total(mach, mo)
+                out.update(stageName=dict(STAGES).get(mach.stage, ""), goal=goal)
+            else:
+                good, goal = max(0, mo.produced - mo.scrap), mo.qty
             from plant import units
             try:
                 ov = float((sh.override or {}).get("pleats") or 0) or None
@@ -517,7 +523,7 @@ class Screen:
                 rate = f"{sum(u or 0 for u in last) / len(last):.1f}" if last else "—"
             else:
                 rate = f"{last_ppm / per:.1f}" if per else "—"
-            out.update(mo=mo, p=p, good=good, pct=min(100, good / mo.qty * 100) if mo.qty else 0, rate=rate, eta=self.eta())
+            out.update(mo=mo, p=p, good=good, goal=goal, pct=min(100, good / goal * 100) if goal else 0, rate=rate, eta=self.eta())
         from . import runinfo
         use_db = bool(self.settings.get("useDb"))
         from .engine import machine_params
@@ -718,7 +724,9 @@ def line_blocks(s, m, sh, t_ms):
         live = {"kind": "co", "live": True, "start": cs, "end": max(t_ms, cs + allot * 60000), "mins": allot, "took": took,
                 "over": took > allot, "overBy": took - allot, "new": new}
         out.append(live)
-    for mo in MO.objects.filter(line=m, status="OPEN").order_by("seq"):
+    from .stagework import is_stage
+    # (a later-stage machine's planned runs are its stage's jobs on the Scheduler board; here it shows what's running)
+    for mo in (MO.objects.filter(line=m, status="OPEN").order_by("seq") if not is_stage(m) else ([sh.mo] if sh and sh.mo else [])):
         running = bool(sh and sh.mo_id == mo.pk)
         if running:
             if eta_ms is None and sh.state != "changeover":
@@ -835,7 +843,8 @@ def status_page(s):
         ls = LineState.objects.filter(machine=m).first()
         f = (ls.feed if ls else {}) or {}
         last = PpmReading.objects.filter(shift=sh).order_by("-t").values_list("ppm", flat=True).first() if sh else None
-        nxt = MO.objects.filter(line=m, status="OPEN").exclude(pk=sh.mo_id if sh and sh.mo_id else None).order_by("seq").first()
+        from .stagework import queue
+        nxt = next(iter(queue(m, exclude=sh.mo_id if sh and sh.mo_id else None)), None)
         pill = (("bad", "Out of service") if not m.active else ("idle", "Idle")) if not sh else STATE_PILL.get(sh.state, ("idle", sh.state))
         cards.append({"m": m, "sh": sh, "f": f, "pill": pill, "ppm": last or 0, "stats": shift_stats(sh) if sh else None, "next": nxt,
                       "errs": s.current_errors(m.name) if (m.error_src or {}).get("type") else None,
@@ -959,7 +968,8 @@ def part_info(s, want=""):
     parts on this line's schedule to switch to."""
     from . import qc
     cur = s.current_item()
-    queue = list(MO.objects.filter(line__name=s.station, status="OPEN").exclude(part="").order_by("seq", "due")[:6]) if s.station else []
+    from .stagework import queue as line_queue
+    queue = [m for m in line_queue(s.machine) if m.part][:6] if s.machine else []
     item = (want or "").strip().upper()[:40] or cur or (queue[0].part if queue else "")
     if not item:
         return {"item": "", "cur": cur, "queue": queue}

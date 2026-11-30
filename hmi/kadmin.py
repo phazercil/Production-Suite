@@ -149,7 +149,7 @@ def tab_data(s, tab, request):
         out = {"lists": [{"k": k, "title": t, "help": h, "items": cfg.get(k, [])} for k, t, h in LISTS[tab] if k not in engine.PER_MACHINE]}
         if tab == "checklists":   # each machine can have its own end-of-order, changeover and inkjet checklists
             from .kviews import page_option
-            names = [m.name for m in Machine.objects.filter(stage="s1").order_by("sort", "id")]
+            names = [m.name for m in Machine.objects.filter(Machine.kiosk_q()).order_by("sort", "id")]
             lm = page_option(request, "listm", None, "")
             lm = lm if lm in names else ""
             own = cfg.get("machineLists") or {}
@@ -176,7 +176,9 @@ def tab_data(s, tab, request):
         systems = [{"name": x, "param": tag_param(x)} for x in tag_systems()]
         for r in rows:
             r["tags"] = [{"sys": x["name"], "v": (r["m"].tags or {}).get(x["name"], "")} for x in systems]
-        return {"rows": rows, "systems": systems}
+        later = list(Machine.objects.exclude(stage="s1").order_by("stage", "sort", "id"))
+        from plant.models import STAGES
+        return {"rows": rows, "systems": systems, "later": [{"m": m, "stage": dict(STAGES).get(m.stage, m.stage)} for m in later]}
     if tab == "shifts":
         out = []
         from plant.util import hm
@@ -829,7 +831,7 @@ def a_conn_redraw(request, s, p):
 @action("mdSet")
 def a_md_set(request, s, p):
     """Admin > Machine data: one field of a machine's sources. The card comes back, since a choice can change its fields."""
-    m = Machine.objects.filter(name=p.get("id", ""), stage="s1").first()
+    m = Machine.objects.filter(Machine.kiosk_q(), name=p.get("id", "")).first()
     if not m:
         return thin.refused("Machine not found.")
     v = p.get("v:b") if "v:b" in p else p.get("v", "")
@@ -887,7 +889,7 @@ def a_test_conn(request, s, p):
 @action("mdTest")
 def a_md_test(request, s, p):
     """Admin > Machine data > Test: the newest row of a machine's table, run signal or alarm log."""
-    m = Machine.objects.filter(name=p.get("id", ""), stage="s1").first()
+    m = Machine.objects.filter(Machine.kiosk_q(), name=p.get("id", "")).first()
     if not m:
         return thin.refused("Machine not found.")
     w = p.get("which") or "feed"

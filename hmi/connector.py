@@ -107,7 +107,7 @@ def groups():
     QDEF = qdef()
     saved = {x.name: x for x in SavedQuery.objects.all()}
     out = []
-    for m in Machine.objects.filter(stage="s1", active=True).order_by("sort", "id"):
+    for m in Machine.objects.filter(Machine.kiosk_q(), active=True).order_by("sort", "id"):
         src, up, err = dict(m.feed_src or {}), dict(m.uptime_src or {}), dict(m.error_src or {})
         cur, other = {}, ""
         if m.feed_type == "db":
@@ -294,7 +294,7 @@ def test_data(g, card, mp, rows=5, slot_where=None):
                                                              "slotWhere": clean_slot_where(slot_where, keys=set(g.get("filterable") or []))}, kind)
                 from plant.models import MO
                 mo = MO.objects.filter(status="OPEN").exclude(part="").order_by("due", "id").first()
-                m = Machine.objects.filter(stage="s1", active=True).order_by("sort", "id").first()
+                m = Machine.objects.filter(Machine.kiosk_q(), active=True).order_by("sort", "id").first()
                 params = {"part": mo.part if mo else "", "machine": m.name if m else "", "from_part": ""}
                 note = f"For part {params['part'] or '(none)'} on {params['machine'] or '(no machine)'}, as a changeover would ask."
         except ValueError as e:

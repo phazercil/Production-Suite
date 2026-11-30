@@ -62,7 +62,8 @@ def page(request):
     me, denied = _gate(request)
     if denied:
         return denied
-    lines = list(Machine.objects.filter(stage__in=MID, active=True).order_by("stage", "sort", "id"))
+    # stations only: a later-stage machine with operators is run from the Operator Kiosk (Admin › Machines)
+    lines = list(Machine.objects.filter(stage__in=MID, active=True, operated=False).order_by("stage", "sort", "id"))
     name = request.GET.get("line") or request.session.get("stations.line") or (lines[0].name if lines else "")
     m = next((x for x in lines if x.name == name), lines[0] if lines else None)
     if m:
