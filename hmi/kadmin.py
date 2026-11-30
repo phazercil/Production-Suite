@@ -20,19 +20,21 @@ from suite import thin
 from . import engine, integrations
 
 LEAD_TABS = {"shifts", "reasons", "checklists", "maintenance", "parts", "rules"}   # a shift lead can change these; the rest need an Admin
-TABS = [("machines", "Machines"), ("connections", "Connections"), ("connector", "Connector builder"), ("codata", "Part data"), ("shifts", "Machine schedule"),
+TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Connections"), ("connector", "Connector builder"), ("codata", "Part data"), ("shifts", "Machine schedule"),
         ("reasons", "Downtime reasons"), ("checklists", "Checklists"), ("maintenance", "Maintenance lists"),
         ("rules", "Rules"), ("health", "Health"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
         ("permissions", "Permissions")]
 # The Admin sidebar: the tabs by what they're for (every tab is in one group), with a line on each for the page and
 # the Admin search (words people might look for, beyond the name)
-GROUPS = [("setup", "Plant setup", ["machines", "shifts", "codata", "reasons", "checklists", "maintenance", "rules"]),
+GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above the groups
+          ("setup", "Plant setup", ["machines", "shifts", "codata", "reasons", "checklists", "maintenance", "rules"]),
           ("integrations", "Integrations", ["connections", "connector"]),
           ("people", "People & access", ["permissions"]),
           ("monitoring", "Monitoring", ["health", "sensors", "cameras"]),
           ("notifications", "Notifications", ["alerts"]),
           ("system", "System", ["network", "updates", "backup"])]
-DESC = {"machines": "The machines: name, S2K code, rated speed, speed unit, in service and each machine's screen address.",
+DESC = {"overview": "How the suite is doing right now: what needs a look, each part's status, and quick actions.",
+        "machines": "The machines: name, S2K code, rated speed, speed unit, in service and each machine's screen address.",
         "shifts": "Each machine's shifts, breaks and lunches, and the plant calendar.",
         "codata": "Where filter dimensions come from, and the asset-database lookups for part specs, drawings, tooling and 3D data.",
         "reasons": "The downtime reasons operators pick from when the line stops.",
@@ -49,7 +51,7 @@ DESC = {"machines": "The machines: name, S2K code, rated speed, speed unit, in s
         "network": "The server's network address and the plant networks allowed in.",
         "updates": "Install an update, schedule one, or go back to the version before.",
         "backup": "Database backups: when, where, and restoring one."}
-WORDS = {"machines": "line pleater speed s2k code screen station", "shifts": "shift break lunch calendar holiday schedule",
+WORDS = {"overview": "overview dashboard home status summary health", "machines": "line pleater speed s2k code screen station", "shifts": "shift break lunch calendar holiday schedule",
          "codata": "part data tooling drawing specs 3d filter library asset", "reasons": "downtime stop reason",
          "checklists": "checklist safety pm changeover inkjet end of order", "maintenance": "failure cause remedy issue equipment codes",
          "rules": "minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
@@ -200,6 +202,8 @@ def tab_data(s, tab, request):
     if tab == "health":
         from plant import health
         return {"H": health.build()}
+    if tab == "overview":
+        return overview(s)
     if tab == "rules":
         r = s.rules
         return {"groups": rule_groups(r, s.settings)}
@@ -1555,3 +1559,83 @@ def rule_groups(rules, settings):
                          "bool": choices == "bool", "choices": choices if isinstance(choices, list) else None})
         out.append({"title": title, "sub": sub, "rows": rows})
     return out
+
+
+# ------------------------------------------------------------------ Admin › Overview (the landing page)
+FEED_NAMES = None
+
+
+def overview(s):
+    """Admin › Overview: Health's checks (plant/health.py) summed up, with where to fix each, the update state, recent
+    errors and changes, and the quick actions this person may use. Only what the suite actually knows: anything it
+    can't read says "Not available"."""
+    from datetime import timedelta
+
+    from plant import health
+    H = health.build()
+    feeds = dict(FEED_LABEL)
+    now = H["now"]
+    # each problem with the page that fixes it
+    todo = []
+    if not H["ticker"]["ok"]:
+        todo.append(("The minute ticker isn't running: machine data, downtime and alerts stop until it is.", "health"))
+    for m in H["machines"]:
+        if m["state"] == "not reporting":
+            todo.append((f"{m['name']} isn't reporting: {m['why']}", "machines"))
+    for c in H["conns"]:
+        if not c["ok"]:
+            todo.append((f"{c['label']} connection is failing" + (f": {c['msg']}" if c["msg"] else "."), "connections"))
+    for x in H["sources"]:
+        if x["enabled"] and x["last_ok"] is False:
+            todo.append((f"Data source {x['name']} is failing" + (f": {x['last_msg']}" if x["last_msg"] else "."), "connections"))
+    if H["webhook"]["failing"]:
+        todo.append((f"{H['webhook']['failing']} webhook deliveries are failing.", "alerts"))
+    if H["backup"]["old"]:
+        todo.append(("No database backup in the last 2 days." if H["backup"]["last"] else "No database backup has been made yet.", "backup"))
+    off = H["backup"]["offsite"] or {}
+    if off.get("on") and off.get("ok") is False:
+        todo.append(("The last off-server copy of the backups failed.", "backup"))
+    sen = H["sensors"]
+    if sen and (sen["fault"] or sen["alarms"]):
+        todo.append((f"Sensors: {sen['fault']} faulty, {sen['alarms']} alarm{'s' if sen['alarms'] != 1 else ''} open.", "sensors"))
+    vid = H["cameras"]["video"] or {}
+    if H["cameras"]["live"] and vid.get("supported") and not vid.get("fresh"):
+        todo.append(("Live video isn't running.", "cameras"))
+    for d in H["disks"]:
+        if d.get("err") or d.get("low"):
+            todo.append((f"{d['label']}: " + (d["err"] if d.get("err") else f"only {d['free'] / 1024 ** 3:.1f} GB free."), "health"))
+    try:
+        from plant import updates
+        u = updates.info()
+        st = u.get("state") or {}
+        upd = {"version": u.get("version"), "revision": u.get("revision"), "installed": u.get("installed") or "", "status": st.get("status") or "idle",
+               "message": st.get("message") or "", "next": {"version": st.get("version"), "revision": st.get("revision")} if st.get("status") in ("ready", "scheduled") else None}
+        if upd["status"] in ("failed", "rejected"):
+            todo.append((f"The last update {'failed' if upd['status'] == 'failed' else 'was rejected'}" + (f": {upd['message']}" if upd["message"] else "."), "updates"))
+    except Exception as e:  # noqa: BLE001 - the update service's files may not be there (development)
+        upd = {"error": str(e)}
+    errs = [e for e in H["errors"] if e["at"] >= now - timedelta(hours=24)]
+    from .models import AuditLog
+    can = {k: s.can(p) for k, p in (("machines", "machines.edit"), ("connections", "connections.edit"), ("permissions", "permissions.manage"),
+                                     ("backup", "backup.manage"), ("alerts", "alerts.edit"), ("updates", "updates.install"), ("sensors", "sensors.edit"))}
+    return {"H": H, "todo": todo, "upd": upd, "errs24": errs, "errsShown": errs[:4], "can": can,
+            "machines": [{**m, "feedLabel": feeds.get(m["feed"] or "none", m["feed"] or "Not connected"),
+                          "ago": health.ago_text((now - m["last"]).total_seconds()) if m["last"] else None} for m in H["machines"]],
+            "conns": [{**c, "ago": health.ago_text((now - c["t"]).total_seconds()) if c["t"] else None} for c in H["conns"]],
+            "backupAgo": health.ago_text((now - H["backup"]["last"]).total_seconds()) if H["backup"]["last"] else None,
+            "changes": list(AuditLog.objects.all()[:8])}
+
+
+@action("ovBackup")
+def a_ov_backup(request, s, p):
+    """Overview › Back up now: the same backup as Admin › Backup, with the result as a message."""
+    from plant import dbbackup
+    deny = _need(request, s, "backup.manage")
+    if deny:
+        return deny
+    try:
+        x = dbbackup.make()
+        engine.audit(engine.Ctx(user=s.actor), f"Backed up the database: {x['name']} ({x['size'] / 1e6:.1f} MB)")
+        return thin.done(toast=f"Database backed up: {x['name']} ({x['size'] / 1e6:.1f} MB).", changed=True)
+    except dbbackup.BackupError as e:
+        return thin.refused(str(e))

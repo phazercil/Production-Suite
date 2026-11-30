@@ -167,8 +167,8 @@ def page(request, page="controls", lock=None):
 @require_GET
 def admin_page(request):
     """Admin, its own section in the top bar: the suite's settings, for shift leads (day-to-day lists) and Admins."""
-    if request.GET.get("tab") is not None:
-        request.session["k.tab"] = request.GET["tab"][:40]
+    # /admin/ opens on the Overview; /admin/<tab>/ (and ?tab=) on that page
+    request.session["k.tab"] = (request.GET.get("tab") or "overview")[:40]
     request.session.pop("lock", None)   # never a machine's own screen
     s = screen(request)
     return render(request, "hmi/k/admin_page.html", ctx_for(s, page="admin", thin=True, mode="admin"))
@@ -230,7 +230,7 @@ def view_data(s, page, request):
         return {"P": kscreen.team_page(s, page_option(request, "inactive", {"0", "1"}, "0") == "1")}
     if page == "admin":
         from . import kadmin
-        tab = page_option(request, "tab", {k for k, _ in kadmin.TABS}, "machines")
+        tab = page_option(request, "tab", {k for k, _ in kadmin.TABS}, "overview")
         from .models import AuditLog
         from plant import perms
         tperm = perms.TAB_PERM.get(tab, "permissions.manage")

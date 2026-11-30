@@ -76,7 +76,7 @@ TAB_PERM = {"machines": "machines.edit", "connections": "connections.edit", "con
             "reasons": "lists.edit", "checklists": "lists.edit", "maintenance": "lists.edit",
             "rules": "lists.edit", "alerts": "alerts.edit", "sensors": "sensors.edit", "cameras": "cameras.edit", "network": "network.edit", "updates": "updates.install",
             "backup": "backup.manage", "permissions": "permissions.manage",
-            "health": "connections.edit"}
+            "health": "connections.edit", "overview": "section.admin"}
 LOCKED = {("permissions.manage", "admin")}   # (permission, role) that can't be turned off
 
 
