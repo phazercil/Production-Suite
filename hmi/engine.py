@@ -1264,7 +1264,10 @@ def co_pick_part(p, ctx):
     part = _filter_number(p)
     qty = str(p.get("qty") or "").strip()
     need(not qty or (qty.isdigit() and 0 < int(qty) <= 10_000_000), "Enter how many as a whole number, or leave it blank.")
-    why = re.sub(r"\s+", " ", str(p.get("why") or "")).strip()[:200] or "Nothing on the schedule"
+    why = re.sub(r"\s+", " ", str(p.get("why") or "")).strip()[:200]
+    if not why and nothing_scheduled(sh.machine, exclude=co.get("oldMo")):
+        why = "Nothing on the schedule"
+    need(why, "Say why there's no MO (e.g. S2K down, order not entered yet).")
     m = make_floor_mo(sh.machine, part, qty, ctx)
     number = m.number
     co.update({"newMo": m.id, "step": 3, "done": [], "noMo": {"by": ctx.by, "why": why}, "madeMo": True})
