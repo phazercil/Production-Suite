@@ -116,7 +116,9 @@ def state(request):
     me, _ = current_person(request)
     lead = perms.can(me, "costs.view")   # labor cost per run
     edit = perms.can(me, "schedule.edit")
-    return ok(me={"name": me.name, "lead": edit} if me else None, editLocked=settings.SUITE["SCHEDULER_REQUIRE_LEAD"] and not edit,
+    closed = [{"id": m.pk, "mo": m.floor_number, "part": m.part, "qty": m.qty, "produced": m.produced, "scrapped": m.scrap,
+               "updated": ms(m.updated)} for m in MO.objects.filter(status="CLOSE", parent__isnull=True).order_by("-updated")[:25]]
+    return ok(me={"name": me.name, "lead": edit, "close": perms.can(me, "orders.close")} if me else None, closed=closed, editLocked=settings.SUITE["SCHEDULER_REQUIRE_LEAD"] and not edit,
               cfg=world["cfg"], cfgSig=config_sig(world["cfg"]), modes=SPEED_MODES, mos=[mo_json(m, cat) for m in world["mos"].values()],
               jobs=world["jobs"], res={k: result_json(r, lead) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
               labor=labor_json(world, lead, *( (a, b) if work else (None, None))),
@@ -353,6 +355,49 @@ def put_mo(request):
     _mo_fields(mo, {k: v for k, v in p.items() if k != "ops"})
     mo.save()
     return ok(id=mo.id, matched=bool(item))
+
+
+def _close_ctx(request):
+    from hmi import engine
+    me, note = current_person(request)
+    return me, note, engine
+
+
+@json_api
+def close_info(request):
+    """What closing an order will do: the machine it's running on now and that run's count, or a changeover headed to it."""
+    from hmi.engine import run_scrap
+    from hmi.models import ShiftRun
+    mo = MO.objects.filter(pk=to_int(request.GET.get("id"), "order")).first()
+    if not mo:
+        return fail("That order no longer exists.")
+    top = mo.parent or mo
+    ids = {top.pk, *MO.objects.filter(parent=top).values_list("pk", flat=True)}
+    run, heading = None, []
+    for sh in ShiftRun.objects.filter(active=True).select_related("mo"):
+        if sh.mo_id in ids:
+            run = {"line": sh.line, "count": sh.mo_count, "scrap": run_scrap(sh, sh.mo), "attended": bool(sh.user_name)}
+        elif (sh.co or {}).get("newMo") in ids:
+            heading.append(sh.line)
+    me, _ = current_person(request)
+    from plant import perms
+    return ok(mo=top.floor_number, part=top.part, status=top.status, run=run, heading=heading,
+              jobs=Job.objects.filter(mo_id__in=ids).count(), can=perms.can(me, "orders.close"),
+              me=me.name if me else None)
+
+
+@require_POST
+@json_api
+def close_mo(request):
+    """Close (cancel) an order: Close and reopen orders permission, whatever the Scheduler's own lock setting."""
+    me, note, engine = _close_ctx(request)
+    if not me:
+        return JsonResponse({"ok": False, "login": True, "error": note or "Log in as someone allowed to close orders."}, status=403)
+    p = body(request)
+    r = engine.execute("moClose" if not p.get("reopen") else "moReopen",
+                       {k: p.get(k) for k in ("id", "why", "qty", "scrap", "rolls")}, engine.Ctx(user=me))
+    touch(request)
+    return JsonResponse(r, status=200 if r.get("ok") else 400)
 
 
 @json_api

@@ -126,6 +126,8 @@
   body.fv-view #b_new, body.fv-view #b_reset, body.fv-view #b_stl, body.fv-view #d_lib, body.fv-view #d_batch, body.fv-view #d_export,
   body.fv-view #sh_add, body.fv-view #sh_copy, body.fv-view #needsClear, body.fv-view #modeBase, body.fv-view #lib_new { display:none !important; }
   body.fv-view #panel :disabled { opacity:.8; cursor:default; }
+  /* Part Info on the kiosk shows the info sheet itself: the viewer is only the model there */
+  body.fv-embed #panel, body.fv-embed #drawer { display:none !important; }
   body.fv-view #modeBox .locked-note, body.fv-view #modeBox br { display:none; }
   #fvNote { position:absolute; left:12px; top:10px; z-index:5; max-width:min(560px, 70%); background:rgba(20,24,33,.88); border:1px solid var(--line);
             border-radius:6px; padding:8px 12px; font-size:13px; color:var(--text); }
@@ -367,7 +369,7 @@
 </div>
 
 <script src="{% static 'vendor/xlsx/xlsx.full.min.js' %}"></script>
-<script>window.FV_HOST = {"canEdit": {{ canEdit|yesno:"true,false" }}, "view": {{ view|yesno:"true,false" }}, "part": "{{ part|escapejs }}", "line": "{{ line|escapejs }}", "newModel": {{ newModel|yesno:"true,false" }}};</script>
+<script>window.FV_HOST = {"canEdit": {{ canEdit|yesno:"true,false" }}, "view": {{ view|yesno:"true,false" }}, "embed": {{ embed|yesno:"true,false" }}, "part": "{{ part|escapejs }}", "line": "{{ line|escapejs }}", "newModel": {{ newModel|yesno:"true,false" }}};</script>
 <script src="{% static 'quality/fv-host.js' %}"></script>
 <script type="importmap">
 { "imports": {
@@ -2298,6 +2300,7 @@ renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, came
 (() => {
   const H = window.FV_HOST || {};
   if (H.view) document.body.classList.add('fv-view');
+  if (H.embed) document.body.classList.add('fv-embed');   // inside the kiosk's Part Info: just the model
   const VIEW_OK = new Set(['c_ghost', 'c_edges', 'c_grid', 'c_dims', 'c_dim_o', 'c_dim_p', 'c_dim_b', 'c_dim_x', 'b_iso', 'b_side', 'b_top', 'd_sheet', 'd_close']);
   window.__fvCols = () => COLS.map(c => ({ db: c.db, h: c.h, type: c.type, group: c.group || '', key: c.key || '' }));
   // A part's saved settings as one flat row of the batch sheet's columns (B bands that mirror A get A's values):

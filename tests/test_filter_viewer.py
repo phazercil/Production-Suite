@@ -1,6 +1,6 @@
 """Quality › 3D viewer: the Pleated Filter 3D Viewer served by the suite (no internet), its part library in the suite's
 database (saved only with Quality settings), updates from the asset database's "3D filter data", and the Operator
-Kiosk's view-only 3D Model following the filter its line runs."""
+Kiosk's Part Info, which shows the filter in 3D (view only) with its information sheet."""
 import json
 from unittest import mock
 
@@ -66,16 +66,31 @@ class FilterViewerTests(TestCase):
         self.assertIn("data-fit-height", page)                                  # sized to the screen
         self.assertNotIn("Each filter is kept in the suite's database", page)  # the note above it is gone (room for the viewer)
 
-    def test_kiosk_3d_model_follows_the_line(self):
+    def test_part_info_shows_the_3d_model_and_info_sheet(self):
+        sh = ShiftRun.objects.get(line="Barbara", active=True)
+        d = doc(sh.mo.part)
+        d["info"].update({"glue": "Hot melt", "screw": "8.1"})
+        d["extra"] = [{"label": "Inkjet ink", "value": "Black"}]
+        FilterModel3D.objects.create(pid=sh.mo.part, part=sh.mo.part, data=d)
         k = Client(HTTP_HX_REQUEST="true")
         k.post("/kiosk/do/station", {"line": "Barbara"})
-        r = k.get("/kiosk/v/model")
-        self.assertContains(r, "/quality/viewer/app/?view=1&amp;line=Barbara")
-        self.assertContains(r, 'hx-preserve="true"')
-        sh = ShiftRun.objects.get(line="Barbara", active=True)
+        for path in ("/kiosk/v/part-info", "/kiosk/v/model"):   # the old 3D Model page opens Part Info
+            r = k.get(path)
+            self.assertContains(r, f"/quality/viewer/app/?view=1&amp;embed=1&amp;part={sh.mo.part}")
+            self.assertContains(r, 'hx-preserve="true"')
+            self.assertNotContains(r, "TOP VIEW")                       # the 3D model takes the drawing's place
+            self.assertContains(r, "Inkjet ink")                        # info sheet rows under Dimensions
+            self.assertContains(r, "Black")
+        self.assertNotContains(k.get("/operator/controls/"), "3D Model")   # no separate page in the menu
         j = Client().get("/api/quality/fv/running?line=Barbara").json()
         self.assertEqual(j["part"], sh.mo.part)
-        self.assertFalse(j["settingUp"])
+
+    def test_part_info_falls_back_to_the_drawing(self):
+        k = Client(HTTP_HX_REQUEST="true")
+        k.post("/kiosk/do/station", {"line": "Barbara"})
+        r = k.get("/kiosk/v/part-info?part=ZZ999")
+        self.assertContains(r, "TOP VIEW")
+        self.assertContains(r, "isn't in the 3D filter library")
 
     def test_found_by_customer_number(self):
         FilterModel3D.objects.create(pid="AQ1136C", part="AQ1136C", data=doc("AQ1136C"))

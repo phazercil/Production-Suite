@@ -21,7 +21,7 @@ from . import integrations
 from .engine import shift_stats
 from .models import Downtime, LineState, MachineError, Notice, PpmReading, ShiftRun, Ticket
 
-PAGES = [("controls", "Run screen"), ("schedule", "Schedule"), ("part-info", "Part Info"), ("instructions", "Instructions"), ("model", "3D Model"), ("cameras", "Cameras"), ("qc-log", "QC Log"), ("downtime", "Downtime"), ("maintenance", "Maintenance"),
+PAGES = [("controls", "Run screen"), ("schedule", "Schedule"), ("part-info", "Part Info"), ("instructions", "Instructions"), ("cameras", "Cameras"), ("qc-log", "QC Log"), ("downtime", "Downtime"), ("maintenance", "Maintenance"),
          ("status", "Status"), ("end-of-shift", "End of Shift"), None, ("team", "Team")]
 LOCKED_OUT = {"team", "admin"}           # not on a machine's own screen (/station/<machine>/)
 ADMIN_PAGES = {"admin"}
@@ -979,5 +979,31 @@ def part_info(s, want=""):
     for x in ([cur] if cur else []) + [m.part for m in queue]:
         if x and x not in choices:
             choices.append(x)
-    return {"item": item, "cur": cur, "p": p, "dims": dims, "tolTxt": tol_txt, "choices": choices,
+    fv, sheet = filter_sheet(item)
+    return {"item": item, "cur": cur, "p": p, "dims": dims, "tolTxt": tol_txt, "choices": choices, "fv": fv, "sheet": sheet,
             "mos": [m for m in queue if m.part == item][:3], "pleat_xs": [70 + i * 14 for i in range(16)]}
+
+
+def filter_sheet(part):
+    """(in the 3D library?, [{group, rows: [(name, value)]}]): the filter's information sheet and other values from the
+    3D viewer's library, as the library groups them. Its size and tolerance limits are left out (Dimensions shows
+    those); values the library still flags for review aren't shown."""
+    try:
+        from instructions import formula
+        from quality import viewer
+        if not viewer.find(part):
+            return False, []
+        vals = formula.values_for(part)
+    except Exception:   # noqa: BLE001 - the library is optional on this page
+        return False, []
+    groups = {}
+    for v in formula.variables():
+        g = v["group"].replace("3D viewer · ", "")
+        if g in ("Filter size", "Tolerances as numbers"):
+            continue
+        got = vals.get(formula._norm(v["name"]))
+        if got is None or got == "":
+            continue
+        shown = "Yes" if got is True else "No" if got is False else formula.fmt(got) if isinstance(got, (int, float)) else str(got)
+        groups.setdefault(g, []).append((v["name"].replace("Info sheet · ", ""), shown))
+    return True, [{"group": g, "rows": rows} for g, rows in groups.items()]

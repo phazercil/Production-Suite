@@ -83,10 +83,53 @@ def in_tol(v, target_v, spec, part, tols=None):
     return target_v - under - EPS <= v <= target_v + over + EPS
 
 
+# Filter sizes are kept in inches. With Admin › Rules › Show filter sizes in mm on, the operator screens show them in
+# mm and QC measurements are typed in mm (converted back to inches as they're read).
+_MM = {"t": -1e9, "v": False}
+
+
+def mm_on():
+    import time
+    if time.monotonic() - _MM["t"] > 2:   # read at most every 2 s (pages show many sizes)
+        from plant.models import PlantSettings
+        _MM.update(t=time.monotonic(), v=bool(PlantSettings.load().settings.get("dimsMm")))
+    return _MM["v"]
+
+
+def mm_reset():
+    _MM["t"] = -1e9
+
+
+def unit_label():
+    return "mm" if mm_on() else "inches"
+
+
+def shown(v, places=2):
+    """A size in inches as it's shown: in mm (one place fewer, at least 1) when that's on. None stays None."""
+    if v is None or v == "":
+        return None
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return v
+    if mm_on():
+        return f"{v * 25.4:.{max(1, places - 1)}f}"
+    return f"{v:.{places}f}"
+
+
+def typed(n):
+    """A measurement as typed on a screen, in inches."""
+    return n / 25.4 if n is not None and mm_on() else n
+
+
 def fmt_tol(spec, part, tols=None):
-    """"±0.06", or "+0.03 / −0.06" when under and over differ."""
+    """"±0.06", or "+0.03 / −0.06" when under and over differ (in mm when sizes are shown in mm)."""
     under, over = tol_for(spec, part, tols)
-    f = lambda x: f"{x:.3f}".rstrip("0").rstrip(".") if x else "0"   # noqa: E731
+    if mm_on():
+        under, over = under * 25.4, over * 25.4
+        f = lambda x: f"{x:.2f}".rstrip("0").rstrip(".") if x else "0"   # noqa: E731
+    else:
+        f = lambda x: f"{x:.3f}".rstrip("0").rstrip(".") if x else "0"   # noqa: E731
     return f"±{f(over)}" if abs(under - over) < EPS else f"+{f(over)} / −{f(under)}"
 
 
@@ -147,8 +190,8 @@ def parse(items, raw):
             vals[k] = int(n)
         else:
             if n is None or not (-1e6 < n < 1e6):
-                raise ValueError(f"Enter {it['label']}" + (" in inches." if it["type"] == "measure" else "."))
-            vals[k] = n
+                raise ValueError(f"Enter {it['label']}" + (f" in {unit_label()}." if it["type"] == "measure" else "."))
+            vals[k] = typed(n) if it["type"] == "measure" else n
     return vals
 
 

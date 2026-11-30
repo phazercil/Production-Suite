@@ -52,7 +52,7 @@ DESC = {"machines": "The machines: name, S2K code, rated speed, speed unit, in s
 WORDS = {"machines": "line pleater speed s2k code screen station", "shifts": "shift break lunch calendar holiday schedule",
          "codata": "part data tooling drawing specs 3d filter library asset", "reasons": "downtime stop reason",
          "checklists": "checklist safety pm changeover inkjet end of order", "maintenance": "failure cause remedy issue equipment codes",
-         "rules": "minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency",
+         "rules": "minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
          "connections": "database s2k paycom grafana influx webhook people machine data feed counter",
          "connector": "connector builder wire columns sql", "permissions": "users roles pin access who can",
          "health": "ticker heartbeat feed status errors", "sensors": "sensor alarm temperature pressure", "cameras": "camera video",
@@ -202,22 +202,7 @@ def tab_data(s, tab, request):
         return {"H": health.build()}
     if tab == "rules":
         r = s.rules
-        nums = [("stopPpm", "Line counts as stopped at or below (P/m)", "Speed readings at or below this count as downtime, unless the machine has a run signal (Admin › Connections › Machine data).", 0),
-                ("minDown", "Log a stop as downtime after (min)", "Shorter stops still count against uptime but need no reason.", 1),
-                ("reasonAfter", "Ask for a reason once unexplained downtime adds up to (min)", "Logged stops without a reason are collected; when they reach this many minutes the operator must pick a reason. 0 asks at every stop.", 0),
-                ("startGrace", "Start-up time at the start of each shift (min)", "Stops in this many minutes after the shift's scheduled start are not downtime. Breaks and lunches from the Scheduler's shifts never count as downtime.", 0),
-                ("coMins", "Changeover allowance (min)", "Time reserved on the schedule between different parts.", 0),
-                ("coRunMin", "A changeover is done once the machine runs for (min)", "Running this many minutes in a row during a changeover ends its time at the minute it started running; stops after that are ordinary downtime. Shorter test runs don't end it. The operator still finishes the changeover (steps, next MO) on the kiosk.", 1),
-                ("maintRate", "Maintenance labor rate ($ an hour)", "What an hour of maintenance labor costs on a request's repair cost. One plant rate (no one's own wage). 0 leaves labor out of the costs.", 0),
-                ("caCount", "Same failure this many times", "…on one machine within the days below: Maintenance suggests a corrective action (fix the cause) instead of more repairs.", 2),
-                ("caDays", "…within this many days", "The window for repeat failures.", 7),
-                ("failRequired", "Failure code needed to complete a repair (1 yes · 0 no)", "A repair request (not a PM) can't be completed without its failure code.", 0),
-                ("rollPhotos", "Roll pictures at start and end of shift (0 off · 1 ask · 2 require)", "At Start of shift the operator takes a picture of the roll they start with and its tag; at End shift, of the roll and tag they leave for the next shift. 2 won't start or end the shift without them; 1 asks but lets them skip.", 0),
-                ("rollsLog", "Rolls used at End order and End shift (1 required · 0 optional)", "Operators enter how many media rolls they used on the order in that run; the order's total is shown against the rolls planned in Scheduler › Orders. 0 lets them leave it blank.", 0),
-                ("adminTimeout", "Log out shift lead after idle (min)", "0 keeps admin mode on until someone logs out.", 0),
-                ("photoDays", "Keep pictures on closed maintenance tickets (days)", "Pictures are kept in the records database. 0 keeps them for good.", 0),
-                ("qcLate", "QC check late after (min)", "A QC check saved this many minutes after it was due needs a reason (the first check after a changeover is due as soon as the machine runs).", 0)]
-        return {"nums": [(k, label, help_, mn, r.get(k)) for k, label, help_, mn in nums]}
+        return {"groups": rule_groups(r, s.settings)}
     if tab == "backup":
         from .snapshot import build
         snap = build(s.me)
@@ -1524,3 +1509,49 @@ def a_connector_values(request, s, p):
         except Exception:  # noqa: BLE001 - no suggestions is fine; the value can still be typed
             vals = []
     return HttpResponse("".join(f'<option value="{escape(v)}"></option>' for v in vals))
+
+
+# Admin › Rules, in sections. Each rule: key, name, what it does, smallest value, unit, choices (value, label) or None.
+# "set:" keys are plant settings (QC interval, Auto QC reminder, sizes in mm) rather than rules.
+RULE_GROUPS = [
+    ("Downtime", "When the line counts as stopped and when operators are asked why.", [
+        ("stopPpm", "Stopped at or below", "Speed readings at or below this count as downtime, unless the machine has a run signal (Admin › Connections › Machine data).", 0, "P/m", None),
+        ("minDown", "Log a stop as downtime after", "Shorter stops still count against uptime but need no reason.", 1, "min", None),
+        ("reasonAfter", "Ask for a reason once unexplained stops add up to", "Stops without a reason are collected until they reach this; then the operator must pick a reason. 0 asks at every stop.", 0, "min", None),
+        ("startGrace", "Start-up time at the start of each shift", "Stops this soon after the shift's scheduled start aren't downtime. Breaks and lunches from the Scheduler's shifts never are.", 0, "min", None)]),
+    ("Changeovers", "How long changeovers are planned for and when one counts as done.", [
+        ("coMins", "Changeover allowance", "Time the Scheduler reserves between different parts.", 0, "min", None),
+        ("coRunMin", "Done once the machine runs for", "Running this long in a row during a changeover ends its time at the minute it started running; later stops are ordinary downtime. Shorter test runs don't end it. The operator still finishes the steps and next MO on the kiosk.", 1, "min", None)]),
+    ("QC checks", "How often QC checks come due and when one is late.", [
+        ("set:autoQC", "Auto QC reminder", "Remind the operator when a QC check is due.", 0, "", "bool"),
+        ("set:qcEvery", "QC check every", "How often the QC reminder comes due.", 5, "min", None),
+        ("qcLate", "A check is late after", "A QC check saved this long after it was due needs a reason. The first check after a changeover is due as soon as the machine runs.", 0, "min", None)]),
+    ("Media rolls", "What operators record about the rolls they use.", [
+        ("rollPhotos", "Roll pictures at start and end of shift", "At Start of shift, a picture of the roll they start with and its tag; at End shift, of the roll and tag they leave for the next shift.", 0, "",
+         [(0, "Off"), (1, "Ask (can skip)"), (2, "Require")]),
+        ("rollsLog", "Rolls used at End order and End shift", "How many media rolls they used on the order in that run. The order's total shows against the rolls planned in Scheduler › Orders.", 0, "",
+         [(1, "Required"), (0, "Optional")])]),
+    ("Maintenance", "Repair costs, repeat failures and pictures on requests.", [
+        ("maintRate", "Labor rate", "What an hour of maintenance labor costs on a request's repair cost. One plant rate (no one's own wage). 0 leaves labor out of the costs.", 0, "$ / hour", None),
+        ("caCount", "Suggest a corrective action after", "The same failure this many times on one machine within the days below: Maintenance suggests fixing the cause instead of more repairs.", 2, "failures", None),
+        ("caDays", "…within", "The window for repeat failures.", 7, "days", None),
+        ("failRequired", "Failure code to complete a repair", "A repair request (not a PM) can't be completed without its failure code.", 0, "", [(1, "Required"), (0, "Optional")]),
+        ("photoDays", "Keep pictures on closed requests for", "Pictures are kept in the records database. 0 keeps them for good.", 0, "days", None)]),
+    ("Screens", "Sign-out and how sizes are shown.", [
+        ("adminTimeout", "Log out a shift lead after idle", "0 keeps admin mode on until someone logs out.", 0, "min", None),
+        ("set:dimsMm", "Show filter sizes in mm", "On the operator screens: the run screen, Part info, the drawing and QC checks (operators type measurements in mm). Part data stays in inches; only what's shown and typed changes.", 0, "", "bool")]),
+]
+
+
+def rule_groups(rules, settings):
+    out = []
+    for title, sub, items in RULE_GROUPS:
+        rows = []
+        for k, label, help_, mn, unit, choices in items:
+            setting = k.startswith("set:")
+            key = k[4:] if setting else k
+            v = (settings or {}).get(key) if setting else rules.get(key)
+            rows.append({"k": key, "setting": setting, "label": label, "help": help_, "min": mn, "unit": unit, "v": v,
+                         "bool": choices == "bool", "choices": choices if isinstance(choices, list) else None})
+        out.append({"title": title, "sub": sub, "rows": rows})
+    return out

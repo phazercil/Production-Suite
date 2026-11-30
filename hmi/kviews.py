@@ -29,7 +29,7 @@ from .views import current_person, pin_login, touch
 
 PAGES = {p[0] for p in kscreen.PAGES if p}
 VIEWS = PAGES | {"admin"}   # Admin is its own section (/admin/) but its view is built the same way
-BUILT = {"controls", "schedule", "part-info", "instructions", "model", "cameras", "qc-log", "downtime", "maintenance", "status", "end-of-shift", "team", "admin"}
+BUILT = {"controls", "schedule", "part-info", "instructions", "cameras", "qc-log", "downtime", "maintenance", "status", "end-of-shift", "team", "admin"}
 
 
 # ------------------------------------------------------------------ helpers
@@ -150,6 +150,8 @@ def page(request, page="controls", lock=None):
     if page == "admin" and lock is None:   # Admin is its own section of the suite now
         q = request.GET.urlencode()
         return redirect("/admin/" + (f"?{q}" if q else ""))
+    if page == "model":   # the 3D model is on Part Info now
+        page = "part-info"
     page = page if page in PAGES else "controls"
     for k in ("tab", "view", "status", "sort", "inactive", "part", "hl"):   # a link straight to a page's option (/operator/schedule/?view=calendar)
         if request.GET.get(k) is not None:
@@ -174,6 +176,8 @@ def admin_page(request):
 
 @require_GET
 def view(request, page):
+    if page == "model":   # the 3D model is on Part Info now (a screen still asking for the old page)
+        page = "part-info"
     if page not in VIEWS:
         raise Http404("No such page")
     s = screen(request)
@@ -200,10 +204,6 @@ def view_data(s, page, request):
         return {"hl": hl, "P": kscreen.schedule_page(s, page_option(request, "view", {"timeline", "week"}, "timeline"),
                                                      page_option(request, "status", {"OPEN", "CLOSE", "ALL"}, "ALL" if hl else "OPEN"), sort,
                                                      int(page_option(request, "week", {"0", "1"}, "0")))}
-    if page == "model":   # the 3D viewer, view only, following the filter this line runs
-        sh = s.shift
-        mo = sh.mo if sh else None
-        return {"line": s.station, "mo": mo}
     if page == "cameras":   # this line's cameras (Admin › Cameras)
         from cameras.grab import every
         from cameras.models import Camera
@@ -897,6 +897,42 @@ def a_co_end(request, s, p):
 ACTIONS["coBack"] = simple("coBack", toast=False, then=_co_next)
 
 
+@modal("moclose")
+def m_moclose(request, s):
+    """Supervisor: close (cancel) an order for good, or reopen one, with or without a shift on its machine."""
+    nxt = request.GET.urlencode()
+    if not s.can("orders.close"):
+        return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, perm="orders.close", perm_label=_perm_label("orders.close"),
+                                                                       next="moclose", next_q=nxt, people=kscreen.people_for_login("orders.close")))
+    from .engine import run_scrap
+    from .models import ShiftRun
+    from scheduler.models import Job
+    mo = MO.objects.filter(pk=engine.to_number(request.GET.get("id")) or 0).first()
+    if not mo:
+        return thin.refused("That order no longer exists.")
+    top = mo.parent or mo
+    ids = {top.pk, *MO.objects.filter(parent=top).values_list("pk", flat=True)}
+    run_, heading = None, []
+    for sh in ShiftRun.objects.filter(active=True).select_related("mo"):
+        if sh.mo_id in ids:
+            run_ = {"line": sh.line, "count": sh.mo_count, "scrap": run_scrap(sh, sh.mo), "attended": bool(sh.user_name)}
+        elif (sh.co or {}).get("newMo") in ids:
+            heading.append(sh.line)
+    jobs = Job.objects.filter(mo_id__in=ids).count()
+    reopen = top.status != "OPEN" and not jobs
+    return modal_response(request, "hmi/k/m_moclose.html", **ctx_for(s, m=top, run=run_, heading=heading, jobs=jobs, reopen=reopen))
+
+
+@action("moClose")
+def a_mo_close(request, s, p):
+    r = run(request, s, "moReopen" if p.get("reopen") else "moClose", {k: p.get(k, "") for k in ("id", "why", "qty", "scrap", "rolls")})
+    if not r["ok"]:
+        if r.get("login") or r.get("admin"):
+            return login_needed(request, s, r, "moclose", f"id={p.get('id', '')}")
+        return err_in_modal(r["error"])
+    return thin.done(toast=r.get("msg"), close=True, changed=True)
+
+
 @modal("como")
 def m_como(request, s):
     """Supervisor override: change over to an MO that isn't lined up for this line."""
@@ -1149,6 +1185,8 @@ def a_qc_field(request, s, p):
         v = float(p.get(k) or "")
     except ValueError:
         v = None
+    if it and it["type"] == "measure":
+        v = qc.typed(v)
     cls = "" if v is None or target is None else ("in" if qc.in_tol(v, target, qc.item_spec(it), pp, qc.plant_tols(s.cfg)) else "out")
     resp = HttpResponse("")
     resp["HX-Reswap"] = "none"

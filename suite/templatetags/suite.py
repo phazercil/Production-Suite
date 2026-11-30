@@ -163,3 +163,21 @@ def stat(kind, text=None):
     k = str(kind or "na").lower()
     icon, word = STATS.get(k, STATS["na"])
     return format_html('<span class="sbadge sbadge-{}"><i aria-hidden="true">{}</i>{}</span>', k if k in STATS else "na", icon, text or word)
+
+
+@register.filter
+def dim(v, places=2):
+    """A filter size kept in inches, as the operator screens show it: inches, or mm with Admin › Rules › Show filter
+    sizes in mm. {{ p.len|dim }} → 7.68 or 195.1; {{ d.v|dim:3 }} for 3 places in inches."""
+    from hmi.qc import shown
+    s = shown(v, int(places))
+    return "—" if s is None else s
+
+
+@register.simple_tag
+def dim_unit(short=False):
+    """inches / mm, or ″ / mm with short."""
+    from hmi.qc import mm_on
+    if mm_on():
+        return "mm"
+    return "″" if short else "inches"

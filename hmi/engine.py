@@ -1048,6 +1048,93 @@ def co_end(p, ctx):
         refresh_schedule("closing an MO")
 
 
+def _order_family(mo):
+    """An order and its stage MOs (1MG…, 2MG…): closed and reopened together."""
+    top = mo.parent or mo
+    return [top] + list(MO.objects.filter(parent=top))
+
+
+@cmd("moClose", "orders.close")
+def mo_close(p, ctx):
+    """A supervisor closes (cancels) an order, with or without a shift on the machine. If it's running, that run ends
+    with the machine's count (or the count entered); a changeover ending it or heading to it goes back to picking the
+    next MO. The order and its stage MOs close and every one of its jobs comes off the schedule."""
+    from scheduler.models import Job
+    mo = MO.objects.filter(pk=to_number(p.get("id")) or 0).first() if p.get("id") else None
+    need(mo, "That order no longer exists. Reload the page.")
+    fam = [MO.objects.select_for_update().get(pk=m.pk) for m in _order_family(mo)]
+    top, ids = fam[0], {m.pk for m in fam}
+    jobs = Job.objects.filter(mo_id__in=ids)
+    need(any(m.status == "OPEN" for m in fam) or jobs.exists(), f"MO {top.floor_number} is already closed.")
+    why = str(p.get("why") or "").strip()
+    need(why, "Say why the order is being closed (e.g. cancelled by the customer, short-closed in S2K).")
+    notes = []
+    for sh in ShiftRun.objects.select_for_update().filter(active=True):
+        co = sh.co or {}
+        if sh.mo_id not in ids and co.get("oldMo") not in ids and co.get("newMo") not in ids:
+            continue
+        fields = set()
+        if sh.mo_id in ids:   # it's running: end the run as End order would, with what the machine counted
+            mo_run = next(m for m in fam if m.pk == sh.mo_id)
+            raw = str(p.get("qty") if p.get("qty") is not None else "").strip()
+            q = to_number(raw) if raw != "" else sh.mo_count
+            need(q is not None and float(q).is_integer() and 0 <= q <= 10_000_000, "Enter the final count for this run as a whole number.")
+            logged = run_scrap(sh, mo_run)
+            raw = str(p.get("scrap") if p.get("scrap") is not None else "").strip()
+            sc = to_number(raw) if raw != "" else logged
+            need(sc is not None and float(sc).is_integer() and 0 <= sc <= 10_000_000, "Enter scrap as a whole number (0 if none).")
+            raw = str(p.get("rolls") if p.get("rolls") is not None else "").strip()
+            rolls = to_number(raw) if raw != "" else None
+            need(rolls is None or (float(rolls).is_integer() and 0 <= rolls <= 1000), "Enter the rolls used as a whole number (or leave it blank).")
+            q, sc = int(q), int(sc)
+            rolls = int(rolls) if rolls is not None else None
+            mo_run.produced = max(0, mo_run.produced + q - sh.mo_count)
+            mo_run.scrap = max(0, mo_run.scrap + sc - logged)
+            mo_run.rolls_used = (mo_run.rolls_used or 0) + (rolls or 0)
+            MoRun.objects.create(shift=sh, line=sh.line, mo=mo_run.number, item=mo_run.part, qty=q, scrap=sc, rolls=rolls,
+                                 start_time=sh.mo_start or sh.start, end_time=ctx.now)
+            event("mo_end", {"mo": mo_run.number, "qty": q, "scrap": sc, "rolls": rolls, "closed": True, "by": ctx.by})
+            notes.append(f"its run on {sh.line} ended at {q:,} made, {sc:,} scrap")
+            sh.mo, sh.mo_count, sh.mo_start, sh.override = None, 0, None, None
+            fields |= {"mo", "mo_count", "mo_start", "override"}
+            if co and co.get("step") == 1:   # End order was open for it
+                sh.co = None
+                fields.add("co")
+        if sh.co and (co.get("oldMo") in ids or co.get("newMo") in ids):
+            if co.get("newMo") in ids:   # changing over to it: back to picking the next MO
+                co.update({"newMo": None, "step": 2, "steps": None, "settings": [], "done": []})
+                for k in ("wi", "inkjet", "cacheT"):
+                    co.pop(k, None)
+                notes.append(f"the changeover on {sh.line} went back to picking the next MO")
+            if co.get("oldMo") in ids:
+                co["oldMo"] = None if co.get("step") == 1 else co.get("oldMo")
+            sh.co = co
+            fields.add("co")
+        sh.save(update_fields=sorted(fields))
+    for m in fam:
+        m.status, m.line, m.seq = "CLOSE", None, 0
+        m.save(update_fields=["status", "line", "seq", "produced", "scrap", "rolls_used"])
+    n = jobs.count()
+    jobs.delete()
+    audit(ctx, f"MO {top.floor_number} ({top.part}) closed: {why}" + (f"; {'; '.join(notes)}" if notes else "")
+          + (f"; {n} job{'s' if n != 1 else ''} taken off the schedule" if n else ""))
+    refresh_schedule("closing an MO")
+    return {"msg": f"MO {top.floor_number} closed", "id": top.pk}
+
+
+@cmd("moReopen", "orders.close")
+def mo_reopen(p, ctx):
+    """Undo a close: the order and its stage MOs are open again, unscheduled (place it on the Scheduler board)."""
+    mo = MO.objects.filter(pk=to_number(p.get("id")) or 0).first() if p.get("id") else None
+    need(mo, "That order no longer exists. Reload the page.")
+    fam = _order_family(mo)
+    need(any(m.status != "OPEN" for m in fam), f"MO {fam[0].floor_number} is already open.")
+    MO.objects.filter(pk__in=[m.pk for m in fam]).update(status="OPEN", line=None, seq=0)
+    audit(ctx, f"MO {fam[0].floor_number} ({fam[0].part}) reopened" + (f": {p['why']}" if str(p.get("why") or "").strip() else ""))
+    refresh_schedule("reopening an MO")
+    return {"msg": f"MO {fam[0].floor_number} reopened. Place it on the Scheduler board.", "id": fam[0].pk}
+
+
 def run_scrap(sh, mo):
     """Scrap already logged for this MO in this run (QC checks' scrap counts and supervisors' disapprovals)."""
     from django.db.models import Sum
@@ -3053,7 +3140,7 @@ def rule_set(p, ctx):
     audit(ctx, f"Rule {p['k']} set to {v:g}")
 
 
-SETTINGS = {"autoQC": "b", "qcEvery": "n", "s2kUrl": "s", "s2kSource": "s", "s2kEvery": "n", "peopleUrl": "s", "peopleEvery": "n", "assetsEvery": "n", "influxEvery": "n", "webhook": "s", "useDb": "b", "specsFrom": "s",
+SETTINGS = {"autoQC": "b", "dimsMm": "b", "qcEvery": "n", "s2kUrl": "s", "s2kSource": "s", "s2kEvery": "n", "peopleUrl": "s", "peopleEvery": "n", "assetsEvery": "n", "influxEvery": "n", "webhook": "s", "useDb": "b", "specsFrom": "s",
             "grafana.on": "b", "grafana.url": "s", "grafana.uid": "s", "grafana.slug": "s", "grafana.org": "n", "grafana.ppm": "n",
             "grafana.uptime": "n", "grafana.count": "n", "grafana.refresh": "s", "grafana.lineVar": "s",
             "paycom.auto": "b", "paycom.every": "n", "paycom.dept": "s", "paycom.position": "s", "paycom.positionExact": "b", "paycom.pinFrom": "s",
@@ -3061,7 +3148,7 @@ SETTINGS = {"autoQC": "b", "qcEvery": "n", "s2kUrl": "s", "s2kSource": "s", "s2k
             "grafana.report": "j", "liveUpdates": "b"}
 
 
-LEAD_SETTINGS = {"autoQC", "qcEvery"}   # floor settings (day-to-day lists); the rest are connection settings
+LEAD_SETTINGS = {"autoQC", "qcEvery", "dimsMm"}   # floor settings (day-to-day lists); the rest are connection settings
 
 
 @cmd("settingSet", "user")
@@ -3086,6 +3173,9 @@ def setting_set(p, ctx):
         v = str("" if v is None else v).strip()
     if k == "specsFrom":
         need(v in ("3d", "db"), "Filter dimensions come from the 3D filter library or the asset database.")
+    if k == "dimsMm":
+        from .qc import mm_reset
+        mm_reset()
     if k == "qcEvery":
         v = max(5, v or 30)
         if v != settings_obj().settings.get("qcEvery"):

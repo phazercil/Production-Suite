@@ -419,7 +419,7 @@ DEFAULT_CONFIG = {
               "photoDays": 365, "qcLate": 10},
 }
 DEFAULT_SETTINGS = {
-    "autoQC": True, "qcEvery": 30, "s2kUrl": "", "s2kSource": "url", "s2kEvery": 0, "peopleUrl": "", "peopleEvery": 0, "assetsEvery": 1, "influxEvery": 1, "webhook": "", "useDb": False, "specsFrom": "3d",
+    "autoQC": True, "dimsMm": False, "qcEvery": 30, "s2kUrl": "", "s2kSource": "url", "s2kEvery": 0, "peopleUrl": "", "peopleEvery": 0, "assetsEvery": 1, "influxEvery": 1, "webhook": "", "useDb": False, "specsFrom": "3d",
     "grafana": {"on": False, "url": "", "uid": "", "slug": "pleat-lines", "org": 1, "ppm": 2, "uptime": 4, "count": 6, "refresh": "10s",
                 "lineVar": "line"},
     "paycom": {"auto": False, "every": 60, "dept": "", "position": "", "pinFrom": "code", "last": None, "msg": ""},
