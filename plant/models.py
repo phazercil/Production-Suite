@@ -219,12 +219,31 @@ class FilterModel3D(models.Model):
     flat = models.JSONField(default=dict, blank=True)
     updated = models.DateTimeField(auto_now=True)
     by = models.CharField(max_length=80, blank=True)
+    rev = models.IntegerField(default=0, help_text="Design revision: goes up by one each time its design is saved changed")
+    flag = models.BooleanField(default=False, help_text="Flagged: something on it needs changing (flag_note says what)")
+    flag_note = models.TextField(blank=True)
+    flag_by = models.CharField(max_length=80, blank=True)
+    flag_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["part"]
 
     def __str__(self):
         return self.part
+
+
+class FilterRevision(models.Model):
+    """One design revision of a filter in the 3D part library: what changed, who saved it and their note."""
+    model = models.ForeignKey(FilterModel3D, on_delete=models.CASCADE, related_name="revisions")
+    rev = models.IntegerField()
+    t = models.DateTimeField()
+    by = models.CharField(max_length=80, blank=True)
+    changes = models.JSONField(default=list, blank=True, help_text='["Pleat count 28 → 30", …]')
+    note = models.TextField(blank=True)
+    note_by = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        ordering = ["-rev", "-t"]
 
 
 class PartSpec(models.Model):

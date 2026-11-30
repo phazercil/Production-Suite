@@ -169,3 +169,6 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .s2k-page .sv-kpis{margin:10px 0}
 .s2k-page .s2k-sub{display:block;font:400 12px/1.4 var(--f-body,inherit);color:var(--muted,#9aa3ad);background:none;padding:0;border:0;white-space:normal}
 .s2k-page span.s2k-sub{display:inline}
+
+/* Quality's Filter catalog and 3D viewer use the whole width */
+.sv.sv-wide{max-width:none}
