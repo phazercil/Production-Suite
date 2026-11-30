@@ -1,3 +1,39 @@
+## What's new in 1.9.18
+
+**Admin opens on an Overview.**
+- **What needs a look:** a list at the top, each item with a button to the page that fixes it. When nothing does, it says everything the suite checks is working.
+- **At a glance:** the minute ticker, backups, the version and any waiting or failed update, sensors and cameras, server errors in the last 24 hours, and disk space.
+- **Machines and connections:** each machine's data feed, and every connection and data source with its last answer and any error.
+- **Quick actions:** **Back up now**, and shortcuts to Machines, Connections, Permissions, Alerts, Updates and Health. You only see the ones you're allowed to use.
+- **Layout:** the pages list sits against the left edge of the screen with the page centred beside it, and pages are indented under their group.
+
+**Close an order as a supervisor.**
+- **Close (cancel) an order** from Scheduler › Orders or the operator kiosk, even when no shift is started on its machine. It needs the new **Close and reopen orders** permission (shift leads and Admins).
+- **If it's running,** that run ends with the machine's count, which you can correct, plus scrap and optional rolls used. The machine keeps recording with no order.
+- **What closes:** the order and its stage MOs, and all of its jobs come off the Scheduler board. The reason is logged.
+- **Reopen** brings an order back, unscheduled. Scheduler › Orders lists the recently closed ones.
+
+**Sizes in mm.** Admin › Rules › **Show filter sizes in mm** shows filter sizes in mm on the run screen, Part Info, the drawing, QC checks and the QC log. Operators type QC measurements in mm too. Part data itself stays in inches.
+
+**Rules page.** The rules are grouped into Downtime, Changeovers, QC checks, Media rolls, Maintenance and Screens, one setting per row with its unit. The 0/1/2 settings are now plain choices (Off / Ask / Require).
+
+**Part Info shows the filter in 3D** where the drawing was, with its information sheet under Dimensions. Filters that aren't in the 3D library still show the drawing. The separate 3D Model page is gone; its address opens Part Info.
+
+**Filter Catalog.**
+- **Status cards:** Complete, Needs review, Incomplete and Flagged. Click one to show only those filters.
+- **Search:** part, customer, media or feature, and sizes like `pleats>28` or `height:25-30`. There are also Media and Feature pickers.
+- **Columns:** every column sorts, and a new **Features** column lists foam, glue beads, pull tab, scoring, fold-over, end bands and inkjet.
+- **Details panel:** click a filter for its specifications, tolerances, information sheet, 3D model and revisions.
+
+**3D viewer.**
+- **Full width:** on a wide screen, the part library and info sheet open beside the model instead of under it.
+- **Flags:** flag a filter with what needs changing. Anyone signed in can flag; clearing a flag needs Quality settings. Flags show in the catalog, the library and over the model.
+- **Revisions:** each saved design change adds 1 to the filter's revision and records what changed (e.g. "Pleat count 28 → 30"). The viewer asks for a note on why right after the save. Existing filters start at Rev 0.
+
+**QC checks.**
+- **From the 3D library:** a QC item can measure any number in the filter's 3D library, with a tolerance in mm. The operator sees that filter's value as the target.
+- **Names:** every QC item has an editable name, which is what operators see.
+
 ## What's new in 1.9.17
 
 **Admin has a sidebar.**
