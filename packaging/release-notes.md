@@ -12,6 +12,10 @@
 - **Planned downtime:** e.g. a safety meeting or maintenance. It isn't counted as downtime, and the Scheduler plans around it.
 - **Machines running:** untick a machine that won't run that shift that day.
 
+**Run without an MO when nothing is scheduled.**
+- **Operators:** when a line has nothing on its schedule, they can type the filter number they're running at Start shift or at a changeover's Next MO. It runs as NOMO-…. With MOs lined up it's still a supervisor's call.
+- **Supervisors:** Supervisor › MO runs › **Runs without an MO** lists these runs, running or finished, each with **Assign MO**. Everything made moves to that MO: count, scrap, rolls, QC checks, downtime and run records. A line still running it runs the MO from then on.
+
 **Scheduler Day view shows one day at a time.** ‹ and › go to the day before or after, and the heading names the day (Today, Tomorrow or Yesterday). The scroll bar no longer jumps to the middle.
 
 **3D viewer:** each mouse-wheel click zooms a steady step, and the view can't zoom through the filter or lose it.
