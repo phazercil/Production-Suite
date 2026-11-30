@@ -328,6 +328,8 @@ class MO(models.Model):
     item_uid = models.CharField(max_length=120, blank=True, null=True, help_text="Chosen cost sheet row when several match")
     produced = models.IntegerField(default=0)
     scrap = models.IntegerField(default=0)
+    rolls_plan = models.IntegerField(null=True, blank=True, help_text="Media rolls planned for the order (Scheduler › Orders)")
+    rolls_used = models.IntegerField(default=0, help_text="Media rolls the operators logged using, all runs together")
     status = models.CharField(max_length=5, default="OPEN")  # OPEN | CLOSE
     hot = models.BooleanField(default=False)
     process = models.CharField(max_length=12, blank=True)
@@ -413,7 +415,7 @@ DEFAULT_CONFIG = {
     "remedyCodes": ["Replaced part", "Repaired", "Adjusted", "Cleaned", "Lubricated", "Reset / restarted", "Retrained operator", "Other"],
     "qualityIssues": ["Out of dimension", "Glue skip / poor bond", "Torn or damaged media", "Bad cut", "Side band defect", "Wrong pleat count",
                       "Pleats uneven or collapsed", "Contamination / dirt", "Wrong media or material", "Other"],
-    "rules": {"stopPpm": 5, "minDown": 2, "coMins": 45, "coRunMin": 3, "rollPhotos": 2, "maintRate": 0, "caCount": 3, "caDays": 90, "failRequired": 0, "eff": 85, "adminTimeout": 10, "reasonAfter": 10, "startGrace": 15,
+    "rules": {"stopPpm": 5, "minDown": 2, "coMins": 45, "coRunMin": 3, "rollPhotos": 2, "rollsLog": 1, "maintRate": 0, "caCount": 3, "caDays": 90, "failRequired": 0, "eff": 85, "adminTimeout": 10, "reasonAfter": 10, "startGrace": 15,
               "photoDays": 365, "qcLate": 10},
 }
 DEFAULT_SETTINGS = {

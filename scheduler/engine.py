@@ -59,6 +59,7 @@ def load_world(jobs_override=None):
         kids = {c.stage: c for c in mo.stage_mos.all() if c.stage}
         mos[mo.id] = {"id": mo.id, "mo": mo.s2k_number, "part": mo.part, "qty": mo.qty, "due": ms_from_date(mo.due), "pleats": mo.pleats,
                       "ops": mo.ops or {"s1": True}, "itemUid": mo.item_uid, "status": mo.status, "produced": mo.produced,
+                      "rollsPlan": mo.rolls_plan, "rollsUsed": mo.rolls_used,
                       "scrapped": mo.scrap, "net": max(0, mo.produced - mo.scrap),
                       "example": mo.example, "stageQty": dict(mo.stage_qty or {}),
                       "stageMos": {**{st: {"mo": c.s2k_number, "part": c.part, "left": c.remaining} for st, c in kids.items()},

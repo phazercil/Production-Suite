@@ -100,7 +100,7 @@ class SuiteTests(TestCase):
     def test_changeover_flow(self):
         self.login("1111")
         self.assertTrue(self.cmd("coOpen", {}, "Barbara")["ok"])
-        self.assertTrue(self.cmd("coEnd", {"checks": [True] * 10, "qty": 100, "scrap": 2}, "Barbara")["ok"])
+        self.assertTrue(self.cmd("coEnd", {"rolls": 1, "checks": [True] * 10, "qty": 100, "scrap": 2}, "Barbara")["ok"])
         r = self.cmd("coPick", {"mo": "306785"}, "Barbara")
         self.assertTrue(r["ok"], r)
         self.assertFalse(self.cmd("coFinish", {}, "Barbara")["ok"])  # steps not done
@@ -312,8 +312,8 @@ class RegressionTests(TestCase):
         self.login("1111")
         self.cmd("coOpen", {})
         for bad in ("abc", "nan", -5):
-            self.assertFalse(self.cmd("coEnd", {"checks": [True] * 10, "qty": bad})["ok"], bad)
-        self.assertTrue(self.cmd("coEnd", {"checks": [True] * 10, "qty": 100})["ok"])
+            self.assertFalse(self.cmd("coEnd", {"rolls": 1, "checks": [True] * 10, "qty": bad})["ok"], bad)
+        self.assertTrue(self.cmd("coEnd", {"rolls": 1, "checks": [True] * 10, "qty": 100})["ok"])
 
     def test_s2k_import_skips_bad_rows_and_keeps_good_ones(self):
         ctx = engine.Ctx()
@@ -388,11 +388,11 @@ class ReviewerFindingTests(TestCase):
     def test_ending_shift_during_changeover_records_it(self):
         self.post("/api/hmi/login", {"pin": "1111"})
         self.post("/api/hmi/cmd", {"name": "coOpen", "p": {}, "line": "Barbara"})
-        self.post("/api/hmi/cmd", {"name": "coEnd", "p": {"checks": [True] * 10, "qty": 10}, "line": "Barbara"})
+        self.post("/api/hmi/cmd", {"name": "coEnd", "p": {"rolls": 1, "checks": [True] * 10, "qty": 10}, "line": "Barbara"})
         # the line stopped 40 minutes ago for the changeover (only the time it's stopped is Changeover downtime)
         ShiftRun.objects.filter(pk=self.sh.pk).update(co={**ShiftRun.objects.get(pk=self.sh.pk).co, "start": ms(now() - timedelta(minutes=40))},
                                                       stop_start=now() - timedelta(minutes=40))
-        r = self.post("/api/hmi/cmd", {"name": "endShift", "p": {"issues": "glue pot slow"}, "line": "Barbara"}).json()
+        r = self.post("/api/hmi/cmd", {"name": "endShift", "p": {"rolls": 1, "issues": "glue pot slow"}, "line": "Barbara"}).json()
         self.assertTrue(r["ok"], r)
         d = Downtime.objects.get(shift=self.sh, reason="Changeover")
         self.assertGreaterEqual(d.minutes, 39)

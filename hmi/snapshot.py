@@ -74,7 +74,7 @@ def _influx_info():
 
 def mo_json(m):
     return {"id": m.id, "added": m.added.isoformat() if m.added else "", "mo": m.number, "due": m.due.isoformat() if m.due else "", "qty": m.qty,
-            "item": m.part, "process": m.process or (m.line.code if m.line else ""), "mfg": m.mfg, "produced": m.produced, "scrap": m.scrap,
+            "item": m.part, "process": m.process or (m.line.code if m.line else ""), "mfg": m.mfg, "produced": m.produced, "scrap": m.scrap, "rollsPlan": m.rolls_plan, "rollsUsed": m.rolls_used,
             "status": m.status, "hot": m.hot, "line": m.line.name if m.line else None, "seq": m.seq, "planStart": ms(m.plan_start),
             "planEnd": ms(m.plan_end), "planCo": m.plan_co, "source": m.source}
 
@@ -205,7 +205,7 @@ def build(me=None, station=None, light=False):
                    "mo": r.mo, "countAt": r.count_at, "by": r.by} for r in RollTag.objects.filter(t__gte=since)],
         "tickets": tickets_json(Ticket.objects.filter(Q(t__gte=since) | ~Q(status="Closed"))),
         "notes": [{"id": n.id, "shift": n.shift_id, "t": ms(n.t), "line": n.line, "by": n.by, "text": n.text} for n in ShiftNote.objects.filter(t__gte=since)],
-        "moLog": [{"id": r.id, "shift": r.shift_id, "line": r.line, "mo": r.mo, "item": r.item, "qty": r.qty, "scrap": r.scrap, "start": ms(r.start_time),
+        "moLog": [{"id": r.id, "shift": r.shift_id, "line": r.line, "mo": r.mo, "item": r.item, "qty": r.qty, "scrap": r.scrap, "rolls": r.rolls, "start": ms(r.start_time),
                    "end": ms(r.end_time)} for r in MoRun.objects.filter(end_time__gte=since)],
         "audit": [{"t": ms(a.t), "by": a.by, "what": a.what} for a in AuditLog.objects.all()[:30]],
     })

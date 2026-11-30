@@ -394,6 +394,7 @@ class MoRun(models.Model):
     item = models.CharField(max_length=40)
     qty = models.IntegerField(default=0)
     scrap = models.IntegerField(default=0)
+    rolls = models.IntegerField(null=True, blank=True, help_text="Media rolls the operator logged using in this run")
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
 

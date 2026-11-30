@@ -234,7 +234,9 @@ def view_data(s, page, request):
         from .models import AuditLog
         from plant import perms
         tperm = perms.TAB_PERM.get(tab, "permissions.manage")
-        return {"tab": tab, "tabs": kadmin.TABS, "tabPerm": tperm, "tabPermLabel": perms.PERMS[tperm]["label"], "tabCan": s.can(tperm),
+        nav, group = kadmin.admin_nav(tab)
+        return {"tab": tab, "tabs": kadmin.TABS, "nav": nav, "navGroup": group, "tabLabel": dict(kadmin.TABS)[tab], "tabDesc": kadmin.DESC.get(tab, ""),
+                "tabPerm": tperm, "tabPermLabel": perms.PERMS[tperm]["label"], "tabCan": s.can(tperm),
                 "canOpen": s.can("section.admin"), "roleLabel": dict(perms.ROLES).get(s.me.role, "") if s.me else "", "A": kadmin.tab_data(s, tab, request), "audit": list(AuditLog.objects.all()[:12])}
     return {}
 
@@ -357,7 +359,7 @@ def changeover_modal(request, s):
                  coTotal=kscreen.hms((s.t - from_ms(co.get("first") or co["start"])).total_seconds()))
     if c["step"] == 1:
         mo = s.mo(co.get("oldMo"))
-        c.update(mo=mo, moTimer=kscreen.hms((s.t - sh.mo_start).total_seconds()) if sh.mo_start else "0:00:00",
+        c.update(**_rolls_ctx(sh), mo=mo, moTimer=kscreen.hms((s.t - sh.mo_start).total_seconds()) if sh.mo_start else "0:00:00",
                  close=bool(mo and mo.produced - mo.scrap >= mo.qty), endSteps=engine.machine_list("endSteps", sh.line),
                  logged=engine.run_scrap(sh, mo) if mo else 0)
     elif c["step"] == 2:
@@ -400,7 +402,8 @@ def wi_modal(request, s, xid, msg=""):
     co = (sh.co or {}) if sh else {}
     nmo = s.mo(co.get("newMo")) if co.get("newMo") else None
     part = nmo.part if nmo else (sh.mo.part if sh and sh.mo else "")
-    filled, params = fill_steps(r.steps, r.params, part)
+    old = sh.mo.part if (sh and sh.mo and nmo) else ""
+    filled, params = fill_steps(r.steps, r.params, part, old)
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
     steps = [{**st, "m": [media[i] for i in st.get("media", []) if i in media]} for st in filled]
     read = bool(s.me) and Ack.objects.filter(revision=r, who=s.me.name).exists()
@@ -561,6 +564,13 @@ def m_notes(request, s):
     return modal_response(request, "hmi/k/m_notes.html", **ctx_for(s, notes=list(qs.order_by("-t")[:50])))
 
 
+def _rolls_ctx(sh):
+    """Rolls used: whether it's required, and the roll tags scanned on this line during the order's run (a cross-check)."""
+    from .models import RollTag
+    n = RollTag.objects.filter(line=sh.line, t__gte=sh.mo_start or sh.start).count() if sh else 0
+    return {"rollsRequired": bool(int(engine.rules().get("rollsLog", 1) or 0)), "rollsTagged": n}
+
+
 @modal("end")
 def m_end(request, s):
     if not s.shift_on:
@@ -569,7 +579,8 @@ def m_end(request, s):
         return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, people=kscreen.people_for_login(), next="end"))
     from .engine import shift_stats
     return modal_response(request, "hmi/k/m_end.html", **ctx_for(s, stats=shift_stats(s.shift), mo=s.cur_mo, need=len(s.need_reason()),
-                                                                 rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS))
+                                                                 rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS,
+                                                                 **_rolls_ctx(s.shift)))
 
 
 @modal("errlog")
@@ -876,7 +887,7 @@ def a_co_end(request, s, p):
     """End Order: the run's final count and scrap, and every end-of-order item checked; then the changeover opens."""
     n = len(engine.machine_list("endSteps", s.station))
     on = set(request.POST.getlist("end"))
-    r = run(request, s, "coEnd", {"qty": p.get("qty", ""), "scrap": p.get("scrap", ""), "close": p.get("close"),
+    r = run(request, s, "coEnd", {"qty": p.get("qty", ""), "scrap": p.get("scrap", ""), "rolls": p.get("rolls", ""), "close": p.get("close"),
                                   "checks": [str(i) in on for i in range(n)]})
     if not r["ok"]:
         return err_in_modal(r["error"])
@@ -1211,7 +1222,7 @@ def a_end(request, s, p):
     except photos.PhotoError as e:
         return err_in_modal(str(e))
     sh = s.shift
-    r = run(request, s, "endShift", {"issues": p.get("issues", "")})
+    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", "")})
     if not r["ok"]:
         return err_in_modal(r["error"])
     if pics and sh:
