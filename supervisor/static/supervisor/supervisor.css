@@ -175,3 +175,12 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .qc-name{display:flex;gap:6px;align-items:center;margin:0 0 3px}
 .qc-name input{flex:1;min-width:0;font:600 14px var(--s-body);color:var(--s-ink);background:var(--s-ground);border:1px solid var(--s-rule);border-radius:6px;padding:6px 8px}
 .qc-name input:focus{border-color:var(--s-accent);outline:none}
+/* Schedule › a day: breaks, planned downtime and machines per shift */
+.sch-more-row td{padding-top:0}
+.sch-more summary{cursor:pointer;color:var(--s-accent);font-size:13px;padding:4px 0}
+.sch-more-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:12px;margin:8px 0 4px}
+.sch-more fieldset{border:1px solid var(--s-rule);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.sch-more legend{font-weight:600;padding:0 4px}
+.sch-more .note{margin:0;font-size:12px}
+.sch-win{display:flex;gap:6px;align-items:center}
+.sch-win input{width:auto!important;min-width:0}.sch-win input:not([type=time]){flex:1}.sch-win input[type=time]{flex:none;width:130px!important}

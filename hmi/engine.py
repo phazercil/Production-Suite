@@ -128,7 +128,7 @@ def _machine_day_shifts(machine, day, ids=None):
     from plant.schedule import book
     dow = (day.weekday() + 1) % 7   # 0 = Sunday, as the shifts store it
     ids = ids if ids is not None else _machine_shift_ids(machine)
-    return [x for x in book().all_on(day, ids) if dow in (x.get("days") or [])]
+    return [x for x in book().all_on(day, ids, machine.pk if machine else None) if dow in (x.get("days") or [])]
 
 
 def machine_window(machine, t):

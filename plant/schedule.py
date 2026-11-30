@@ -52,8 +52,9 @@ class Book:
         for v in ShiftVersion.objects.order_by("until"):
             self.versions.setdefault(v.shift_id, []).append(v)
 
-    def on(self, sid, d):
-        """Shift `sid` as worked on day d (dict), or None if it wasn't in the schedule that day."""
+    def on(self, sid, d, machine=None):
+        """Shift `sid` as worked on day d (dict), or None if it wasn't in the schedule that day. With a machine (its id):
+        None too when the calendar says that machine doesn't run this shift that day."""
         s = self.shifts.get(sid)
         if not s or (s.retired_on and d >= s.retired_on) or (s.created_on and d < s.created_on):
             return None
@@ -64,10 +65,12 @@ class Book:
                 break
         if x is None:
             x = apply_variant(self.now[sid], d)
-        return self.calendar(x, sid, d)
+        return self.calendar(x, sid, d, machine)
 
-    def calendar(self, x, sid, d):
-        """The shift on day d with the plant calendar applied (Schedule › Calendar): None when it isn't worked that day."""
+    def calendar(self, x, sid, d, machine=None):
+        """The shift on day d with the plant calendar applied (Schedule › Calendar): None when it isn't worked that day.
+        A day can also give a shift its own breaks and lunch ("breaks"), planned downtime ("down": stops planned like a
+        break, e.g. a meeting or maintenance) and the machines that run it that day ("machines": ids)."""
         c = self.days.get(d)
         if not c:
             return x
@@ -81,20 +84,28 @@ class Book:
             x = {**x, "days": sorted(set(x.get("days") or []) | {dow})}
         if o.get("start") and o.get("end"):
             x = {**x, "start": o["start"], "end": o["end"], "changed": True}
+        if machine is not None and isinstance(o.get("machines"), list) and machine not in o["machines"]:
+            return None   # this machine doesn't run this shift that day
+        if isinstance(o.get("breaks"), list):
+            x = {**x, "breaks": [dict(b) for b in o["breaks"]], "changed": True}
+        if o.get("down"):
+            x = {**x, "breaks": list(x.get("breaks") or []) + [
+                {"label": "Planned downtime" + (f": {w['label']}" if w.get("label") else ""), "start": w["start"], "end": w["end"], "planned": True}
+                for w in o["down"]], "changed": True}
         return {**x, "calNote": c.get("note") or ""}
 
     def day_info(self, d):
         """{"kind", "note", "shifts"} for a day with a calendar entry, else None."""
         return self.days.get(d)
 
-    def all_on(self, d, ids=None):
-        """Every shift worked on day d (in schedule order), optionally only these ids."""
+    def all_on(self, d, ids=None, machine=None):
+        """Every shift worked on day d (in schedule order), optionally only these ids (and as one machine works them)."""
         order = sorted(self.shifts.values(), key=lambda s: (s.sort, s.id))
         out = []
         for s in order:
             if ids is not None and s.id not in ids:
                 continue
-            x = self.on(s.id, d)
+            x = self.on(s.id, d, machine)
             if x:
                 out.append(x)
         return out
