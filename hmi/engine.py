@@ -805,6 +805,15 @@ def start_shift(p, ctx):
              + ". Check the number or pick one from the schedule.")
         need(not queued_elsewhere(mo, m), f"MO {mo.number} is scheduled on {mo.line.name if mo.line else ''}, not {m.name}.")
         need(not running_elsewhere(mo, m), f"MO {mo.number} is already running on another machine.")
+    elif str(p.get("part") or "").strip():   # nothing to run on the schedule: run by filter number (a supervisor assigns the MO later)
+        no_floor_mo(m)
+        may_run_without_mo(m, ctx)
+        part = _filter_number(p)
+        qty = str(p.get("qty") or "").strip()
+        need(not qty or (qty.isdigit() and 0 < int(qty) <= 10_000_000), "Enter how many as a whole number, or leave it blank.")
+        mo = make_floor_mo(m, part, qty, ctx)
+        audit(ctx, f"No MO on {m.name}: {ctx.by} started running {part} as {mo.number} (nothing on the schedule)")
+        notify(f"{m.name} is running {part} without an MO ({mo.number}), started by {ctx.by}. Assign its MO in Supervisor › MO runs.", "planner")
     picked = None
     co_going = bool(cur and cur.state == "changeover" and cur.co)
     if cur and mo and cur.mo_id and cur.mo_id != mo.pk and cur.count and not co_going and not recipe_cut(cur)[0]:
@@ -1217,31 +1226,47 @@ def co_pick(p, ctx):
     sh.save(update_fields=["co"])
 
 
-@cmd("coPickPart", "runs.nomo")
-def co_pick_part(p, ctx):
-    """No MO to run: a supervisor enters the filter number the line runs by (and how many, if known). It runs as an
-    MO of its own (source "floor", numbered NOMO-<line>-<date>-<time>) so counts, QC and reports work as usual;
-    it shows in the Scheduler on this line and is closed like any MO."""
-    sh = shift_of(p, ctx)
-    no_floor_mo(sh.machine)
-    co = sh.co
-    need(co and co.get("step", 0) >= 2, "End the current MO first.")
-    part = _filter_number(p)
-    qty = str(p.get("qty") or "").strip()
-    need(not qty or (qty.isdigit() and 0 < int(qty) <= 10_000_000), "Enter how many as a whole number, or leave it blank.")
-    why = re.sub(r"\s+", " ", str(p.get("why") or "")).strip()[:200]
-    need(why, "Say why there's no MO (e.g. S2K down, order not entered yet).")
+def nothing_scheduled(machine, exclude=None):
+    """Nothing lined up for the machine: then anyone running it may run by filter number (a supervisor otherwise)."""
+    return not list(stagework.queue(machine, exclude=exclude))
+
+
+def may_run_without_mo(machine, ctx, exclude=None):
+    need(perms.can(ctx.user, "runs.nomo") or nothing_scheduled(machine, exclude),
+         f"There are MOs lined up on {machine.name}: pick one. A supervisor can run it by filter number instead (Supervisor button).")
+
+
+def make_floor_mo(machine, part, qty, ctx):
+    """A run by filter number: an MO of its own (source "floor", numbered NOMO-<line>-<date>-<time>) so counts, QC and
+    reports work as usual. A supervisor assigns the real MO to it later (Supervisor › MO runs, or Pick MO)."""
     from plant.util import local
     stamp = local(ctx.now).strftime("%y%m%d-%H%M")
-    base = re.sub(r"[^A-Za-z0-9]+", "", sh.line).upper()[:16] or "LINE"
+    base = re.sub(r"[^A-Za-z0-9]+", "", machine.name).upper()[:16] or "LINE"
     number, i = f"NOMO-{base}-{stamp}", 1
     while MO.objects.filter(number=number).exists():
         i += 1
         number = f"NOMO-{base}-{stamp}-{i}"
-    cat = Catalog()
-    item = (cat.matches(part) or [None])[0]
-    m = MO.objects.create(number=number, part=part, qty=int(qty) if qty else 0, status="OPEN", source="floor", line=sh.machine,
-                          ops=default_ops(item), process=((sh.machine.code if sh.machine else "") or "")[:12])
+    item = (Catalog().matches(part) or [None])[0]
+    return MO.objects.create(number=number, part=part, qty=int(qty) if qty else 0, status="OPEN", source="floor", line=machine,
+                             ops=default_ops(item), process=((machine.code if machine else "") or "")[:12])
+
+
+@cmd("coPickPart")
+def co_pick_part(p, ctx):
+    """No MO to run: the filter number the line runs by (and how many, if known). Anyone may when nothing is lined up
+    for the line; a supervisor otherwise. It runs as an MO of its own (make_floor_mo), shows in the Scheduler on this
+    line and is closed like any MO."""
+    sh = shift_of(p, ctx)
+    no_floor_mo(sh.machine)
+    co = sh.co
+    need(co and co.get("step", 0) >= 2, "End the current MO first.")
+    may_run_without_mo(sh.machine, ctx, exclude=co.get("oldMo"))
+    part = _filter_number(p)
+    qty = str(p.get("qty") or "").strip()
+    need(not qty or (qty.isdigit() and 0 < int(qty) <= 10_000_000), "Enter how many as a whole number, or leave it blank.")
+    why = re.sub(r"\s+", " ", str(p.get("why") or "")).strip()[:200] or "Nothing on the schedule"
+    m = make_floor_mo(sh.machine, part, qty, ctx)
+    number = m.number
     co.update({"newMo": m.id, "step": 3, "done": [], "noMo": {"by": ctx.by, "why": why}, "madeMo": True})
     load_changeover_steps(sh, co)
     sh.co = co
@@ -1249,6 +1274,55 @@ def co_pick_part(p, ctx):
     audit(ctx, f"No MO on {sh.line}: {ctx.by} set it to run {part}" + (f" × {qty}" if qty else "") + f" as {number} ({why})")
     notify(f"{sh.line} is running {part} without an MO ({number}), set by {ctx.by}: {why}", "planner")
     return {"msg": f"Running {part} as {number}."}
+
+
+@cmd("floorAssign", "runs.nomo")
+def floor_assign(p, ctx):
+    """A supervisor assigns the real MO to a run by filter number (NOMO-…), while it runs or after: what it made
+    (count, scrap, rolls), its MO runs, QC checks, downtime, roll tags and changeovers move to the MO, a shift still
+    running it runs the MO from now on, and the NOMO order is closed."""
+    from scheduler.models import Job
+    f = MO.objects.select_for_update().filter(pk=to_number(p.get("id")) or 0, source="floor").first()
+    need(f, "That run without an MO isn't on file any more. Reload the page.")
+    need(f.status == "OPEN" or f.produced or MoRun.objects.filter(mo=f.number).exists(), f"{f.number} was already assigned or removed.")
+    m = open_mo(p.get("mo") or "") or MO.objects.filter(number=str(p.get("mo") or "").strip()).first()
+    need(m, f"MO {p.get('mo') or ''} isn't on file. Check the number (import it or pull it from S2K first).")
+    need(m.pk != f.pk and m.source != "floor", "Pick the real MO (not another run without an MO).")
+    m = MO.objects.select_for_update().get(pk=m.pk)
+    why = str(p.get("why") or "").strip()[:200]
+    need(part_key(m.part) == part_key(f.part) or why, f"MO {m.number} is for {m.part}, but {f.part} was run. Say why it's still this MO.")
+    need(not ShiftRun.objects.filter(active=True, mo=m, machine__stage="s1").exclude(mo=f).exists(),
+         f"MO {m.number} is running on another line right now. Assign it once that run ends.")
+    n = f.produced
+    m.produced, m.scrap = m.produced + f.produced, m.scrap + f.scrap
+    m.rolls_used = (m.rolls_used or 0) + (f.rolls_used or 0)
+    m.save(update_fields=["produced", "scrap", "rolls_used"])
+    for model, fields in ((MoRun, ("mo",)), (QCCheck, ("mo",)), (Downtime, ("mo",)), (RollTag, ("mo",))):
+        for fld in fields:
+            model.objects.filter(**{fld: f.number}).update(**{fld: m.number})
+    from .models import AutoQC
+    AutoQC.objects.filter(mo=f.number).update(mo=m.number)
+    MoRun.objects.filter(mo=m.number, item=f.part).update(item=m.part)
+    ChangeoverPiece.objects.filter(new_mo=f.number).update(new_mo=m.number)
+    ChangeoverPiece.objects.filter(old_mo=f.number).update(old_mo=m.number)
+    lines = []
+    for sh in ShiftRun.objects.select_for_update().filter(active=True, mo=f):   # still running it: it's the MO from now on
+        sh.mo = m
+        sh.rx = None
+        sh.save(update_fields=["mo", "rx"])
+        claim(m, sh.machine, ctx.by, ctx.now)
+        lines.append(sh.line)
+    for sh in ShiftRun.objects.filter(active=True).exclude(co=None):   # a changeover heading to it
+        co = sh.co or {}
+        if co.get("newMo") == f.pk:
+            sh.co = {**co, "newMo": m.pk}
+            sh.save(update_fields=["co"])
+    MO.objects.filter(pk=f.pk).update(status="CLOSE", line=None, seq=0, produced=0, scrap=0, rolls_used=0)
+    Job.objects.filter(mo=f).delete()
+    audit(ctx, f"{f.number} ({f.part}) assigned to MO {m.number} ({m.part}): {n:,} made moved to it"
+               + (f"; still running on {', '.join(lines)}" if lines else "") + (f". {why}" if why else ""))
+    refresh_schedule("an MO assigned to a run without one")
+    return {"msg": f"{f.number} is MO {m.number} now: {n:,} made moved to it" + (f", and {', '.join(lines)} runs it from here" if lines else "") + "."}
 
 
 @cmd("coBack")
