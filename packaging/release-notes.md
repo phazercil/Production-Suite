@@ -16,6 +16,12 @@
 - **Operators:** when a line has nothing on its schedule, they can type the filter number they're running at Start shift or at a changeover's Next MO. It runs as NOMO-…. With MOs lined up it's still a supervisor's call.
 - **Supervisors:** Supervisor › MO runs › **Runs without an MO** lists these runs, running or finished, each with **Assign MO**. Everything made moves to that MO: count, scrap, rolls, QC checks, downtime and run records. A line still running it runs the MO from then on.
 
+**Work instructions: "Only if it changes" with cases.**
+- **Several values:** a step can compare several values, e.g. Helix # and Screw #.
+- **Cases:** each says which values stay the same and which change, and what to say then. For example, "helix changes, screws stay the same: keep the screws, change the helix".
+- **Insert variable** adds to what a step compares instead of replacing it.
+- **New work instruction:** it has the searchable Insert variable picker.
+
 **Scheduler Day view shows one day at a time.** ‹ and › go to the day before or after, and the heading names the day (Today, Tomorrow or Yesterday). The scroll bar no longer jumps to the middle.
 
 **3D viewer:** each mouse-wheel click zooms a steady step, and the view can't zoom through the filter or lose it.

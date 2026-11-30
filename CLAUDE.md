@@ -1,0 +1,101 @@
+# Production Suite: working notes for Claude
+
+One Django 5.2 project for the pleating floor. All plant logic is Python on the server; the browser
+only displays what the server sends and posts taps back. `README.md` is the user/installer manual
+(37 KB): read a section of it only when a task is about installing, connections or updates.
+
+## Never open, search or print these
+
+They are binaries, vendored code or generated files. Reading one can use up a whole session.
+Exclude them from every grep/find (`git grep ... -- ':!packaging/wheels' ':!static/vendor' ':!labor/page' ':!labor/source' ':!bin' ':!desktop/*.exe'`).
+
+| Path | What it is |
+|---|---|
+| `labor/source/Labor_Calculator.html` | 1 MB single-file calculator from its own repository. Never edit. |
+| `labor/page/labor.html` | 1 MB, generated from the file above by `labor/build.py`. Never edit by hand. |
+| `packaging/wheels/` | Python packages for the offline installer (about 90 MB). |
+| `packaging/Setup.exe`, `desktop/SuiteAdmin.exe`, `bin/` | Built programs. |
+| `static/vendor/` | three.js, tesseract, SheetJS and other third-party scripts. |
+| `tests/fixtures/*.gz` | Compressed test data. |
+| `packaging/release-notes.md` | 86 KB. Read only the top section; add new notes at the top. |
+
+To change the Labor Budget page, change the patches in `labor/build.py` or `labor/suite_patches.py`,
+then rebuild with `tools/build_labor.py`.
+
+## Run and check
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate && python manage.py seed_demo --yes
+python manage.py runserver 0.0.0.0:8000          # also runs the machine ticker
+```
+
+Before saying a change is done, run what CI runs (`.github/workflows/checks.yml`):
+
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+for f in $(git ls-files 'static/**/*.js' 'labor/**/*.js'); do node --check "$f"; done
+python manage.py test tests                      # one file: python manage.py test tests.test_kiosk
+```
+
+Run only the test files for the app you touched while working; run the full suite once at the end.
+
+## Where things are
+
+| Folder | Section | Notes |
+|---|---|---|
+| `suite/` | settings (reads `.env`), `urls.py`, `thin.py` (screen refresh), `version.py` | All URLs are in `suite/urls.py`. |
+| `plant/` | shared models: Machine, Shift, PartSpec, CostItem, Person, MO, PlantSettings | Also permissions (`perms.py`), updates, backups, the control service, network lock. |
+| `hmi/` | Operator Kiosk and Admin | See below. Biggest app. |
+| `scheduler/` | Scheduler board | `engine.py` computes run times and the Stage 1 queue; `static/scheduler/scheduler.js` draws the board. |
+| `supervisor/` | Supervisor: timeline, history builder, edits | |
+| `quality/` | Quality report, SPC, 3D viewer | `templates/quality/fv_app.html` is the viewer as one 2,400-line page. |
+| `maintenance/` | Requests, PM, CMMS, reliability | |
+| `instructions/` | Work instructions and changeover documents | |
+| `reports/` | Reports with drill up/down, Grafana reader | |
+| `datakiosk/` | Wall screen | |
+| `packkiosk/` | Packaging Kiosk, pallet tags | `packaging/` is the installer, not this. |
+| `sensors/`, `cameras/` | Custom sensors and alarms; camera snapshots and live view | |
+| `labor/` | Labor Budget | See the never-open list. |
+| `templates/<app>/`, `static/<app>/` | Screens | `templates/hmi/k/` holds the kiosk pages, parts and dialogs. |
+| `packaging/`, `desktop/`, `tools/` | Installers, Suite Admin program, update builder | PowerShell and Python. |
+| `tests/` | One flat folder, about 90 files, named by feature | |
+
+### Inside `hmi/`
+
+- `engine.py` (4,460 lines): every operator and admin action, plus the per-minute machine tick.
+  Never read it whole. Find the function with `grep -n "^def \|^# ---" hmi/engine.py` and read that range.
+  - Lines 1-760: shift log, lookups, `tick()`.
+  - After that: about 127 command handlers, grouped under `# ---` section comments.
+- `kviews.py`: kiosk URLs (`/kiosk/v|r|m|do/...`). `kscreen.py`: what each kiosk screen shows.
+  `kadmin.py`: the Admin tabs.
+- `views.py`: JSON API (`/api/hmi/...`). `ticker.py`: minute loop. `integrations.py`: S2K, Paycom,
+  Grafana, asset database. `connector.py`: connection builder.
+- Smaller topic modules: `pm.py`, `qc.py`, `trace.py`, `rolltag.py`, `alerts.py`, `influx.py`,
+  `inbound.py`, `machinedata.py`, `stagework.py`, `photos.py`.
+
+## Conventions
+
+- **Commands.** A screen posts an action name and parameters. `engine.execute(name, p, ctx)` looks the
+  name up in `CMD`, checks the role, and runs the handler in one transaction. A handler is
+  `@cmd("name", role="...")` on `def handler(p, ctx)`. Raise `Need("message")` (or call
+  `need(cond, "message")`) for a rule the user broke: the text is shown to the operator as written.
+- **Thin client.** No business decisions in JavaScript or templates. Work the value out in Python
+  (`kscreen.py`, `kadmin.py`, a view) and have the template display it.
+- **Tests patch the engine by name**, for example `mock.patch.object(engine, "roll_over")` and
+  `mock.patch("hmi.engine.tick")`. If you move or rename an engine function, grep `tests/` for it.
+- **Model changes** need a migration in the same change (`makemigrations --check` runs in CI).
+- **Releases.** Raise `REVISION` (and `VERSION` for a release) in `suite/version.py`, keep
+  `packaging/installer/common.ps1` on the same numbers (`packaging/build.py` refuses a mismatch),
+  and add a section at the top of `packaging/release-notes.md`. The owner publishes releases; do not
+  tag or publish.
+- The plant network has no internet: nothing may load from a CDN. Third-party scripts go in `static/vendor/`.
+
+## How to work in this repository
+
+- Work in one app per session. State which files you will touch before editing.
+- Edit in place with small, targeted changes. Never rewrite a whole file over 300 lines.
+- Use `grep -n` to find the lines you need, then read only that range.
+- Commit after each working step so an interrupted session loses nothing.
