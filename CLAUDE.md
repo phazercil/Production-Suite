@@ -61,7 +61,7 @@ Run only the test files for the app you touched while working; run the full suit
 | `labor/` | Labor Budget | See the never-open list. |
 | `templates/<app>/`, `static/<app>/` | Screens | `templates/hmi/k/` holds the kiosk pages, parts and dialogs. |
 | `packaging/`, `desktop/`, `tools/` | Installers, Suite Admin program, update builder | PowerShell and Python. |
-| `tests/` | One flat folder, about 90 files, named by feature | |
+| `tests/` | One flat folder, about 70 files, named by feature | |
 
 ### Inside `hmi/`
 
