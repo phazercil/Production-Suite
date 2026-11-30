@@ -106,3 +106,18 @@ form[data-wi-form]{padding-bottom:84px}   /* room under the last field for the S
 .wi-pv-steps .wi-media img{height:auto;max-height:50vh;max-width:100%;width:auto}
 .wi-pv-steps .wi-media video{max-height:50vh}
 .wi-pv-set{margin-top:8px}
+
+/* "Only if it changes": cases (these stay the same and these change: say this) */
+.wi-cases{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.wi-cases-h{font-size:13px;font-weight:600}
+.wi-cases-h small{font-weight:400;color:var(--s-ink-2,#9aa3b2)}
+.wi-case{display:grid;grid-template-columns:22px minmax(140px,1fr) minmax(140px,1fr) minmax(220px,2fr);gap:8px;align-items:end;padding:6px;border:1px solid var(--s-rule,#3a4252);border-radius:8px}
+.wi-case label{display:flex;flex-direction:column;gap:2px;font-size:12px;margin:0}
+.wi-case-n{align-self:center;font-weight:700;color:var(--s-ink-2,#9aa3b2);text-align:center}
+@media (max-width:900px){.wi-case{grid-template-columns:22px 1fr 1fr}.wi-case-t{grid-column:2/-1}}
+
+/* machine (and other) tick boxes: one size, the name kept on one line (a long name no longer stretches its box) */
+.wi fieldset label.chk, .wi-new fieldset label.chk, fieldset.wide label.chk{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+fieldset.wide label.chk input[type=checkbox]{flex:none;width:18px;height:18px;margin:0}
+/* in the New work instruction dialog the picker opens below its button */
+.wi-new-ins .wi-ins{top:calc(100% + 4px);bottom:auto;left:0;right:auto;max-height:50vh}

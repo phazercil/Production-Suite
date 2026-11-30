@@ -291,15 +291,16 @@
 // that field takes it: [Name] in a Target / Min / Max box or a condition; {Parameter} or {[Name]} in a step.
 (function () {
   "use strict";
-  var FIELDS = 'textarea[name="s_text"], input[name="s_caution"], textarea[name="s_same"], [data-wi-watch], [data-wi-formula]';
+  var STEP = 'textarea[name="s_text"], input[name="s_caution"], textarea[name="s_same"], textarea[name$="_text"][name^="s_c"]';
+  var FIELDS = STEP + ', [data-wi-watch], [data-wi-formula]';
   var last = null;
   document.addEventListener("focusin", function (e) { if (e.target.matches && e.target.matches(FIELDS)) last = e.target; });
   function panel(from) { var root = from && from.closest("form, .wi-actions") || document; return root.querySelector("[data-wi-ins]") || document.querySelector("[data-wi-ins]"); }
-  function isStep(el) { return !!el && el.matches('textarea[name="s_text"], input[name="s_caution"], textarea[name="s_same"]'); }
+  function isStep(el) { return !!el && el.matches(STEP); }
   function label(el) {
     if (!el) return "Click into a step, a Target / Min / Max box or a condition first.";
     if (isStep(el)) return "Into the step you were last in.";
-    if (el.matches("[data-wi-watch]")) return "As what this step compares.";
+    if (el.matches("[data-wi-watch]")) return "Added to what this step compares (names are comma-separated).";
     var n = el.getAttribute("name") || "";
     return "Into " + ({ p_target: "the Target box", p_min: "the Min box", p_max: "the Max box", condition: "Show when", exclude: "Not for filters where" }[n] || "the box you were last in") + ".";
   }
@@ -361,7 +362,11 @@
       var box2 = t.closest("[data-wi-ins]"), v = t.getAttribute("data-wi-ins-var"), p = t.getAttribute("data-wi-ins-param");
       var step = isStep(last);
       var watch = last && last.matches && last.matches("[data-wi-watch]");
-      if (watch) { last.value = (p || v).replace(/:range$/, ""); last.dispatchEvent(new Event("input", { bubbles: true })); close(box2); return; }
+      if (watch) {   // a name added to the list it compares (not replacing what's there)
+        var name = (p || v).replace(/:range$/, ""), have = last.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+        if (have.map(function (x) { return x.toLowerCase(); }).indexOf(name.toLowerCase()) < 0) have.push(name);
+        last.value = have.join(", "); last.dispatchEvent(new Event("input", { bubbles: true })); close(box2); return;
+      }
       insert(p ? "{" + p + "}" : step ? "{" + v + "}" : "[" + v + "]");
       close(box2);
       return;

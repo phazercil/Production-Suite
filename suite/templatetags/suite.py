@@ -181,3 +181,10 @@ def dim_unit(short=False):
     if mm_on():
         return "mm"
     return "″" if short else "inches"
+
+
+@register.filter
+def slots(items, n):
+    """A list padded with None to n entries (a form's fixed rows): {% for c in s.cases|slots:3 %}."""
+    items = list(items or [])[: int(n)]
+    return items + [None] * (int(n) - len(items))
