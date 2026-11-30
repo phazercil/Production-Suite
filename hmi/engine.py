@@ -1439,7 +1439,7 @@ def _qc_values(sh, p):
     need(item, "No MO is running on this line, so there's no part to check against. Start an MO in Change over "
                "(or a supervisor runs it by filter number) first.")
     refresh_part(item, force=True)   # judged against the drawing as it is now
-    P = spec_for(item)
+    P = {**spec_for(item), "item": item}   # item: the filter in the 3D library, for its values
     items = qc.items_for(sh.machine.stage if sh.machine else "s1")
     try:
         vals = qc.parse(items, p)
@@ -1494,7 +1494,7 @@ def qc_edit(p, ctx):
         raise Need(str(e))
     need(q.item, "This check has no part, so it can't be judged. Correct its part in Supervisor › History › Edit.")
     refresh_part(q.item, force=True)
-    P = spec_for(q.item)
+    P = {**spec_for(q.item), "item": q.item}
     ok, fails = qc.judge(items, vals, P)
     old_scrap = q.scrap
     for k in ("len", "wid", "ph", "sbl", "sbr"):
@@ -3431,7 +3431,14 @@ def _qc_list(st, stage):
 
     from . import qc
     need(stage in dict(STAGES), "Unknown stage.")
-    cur = [{"key": i["key"]} if i["builtin"] else {k: i[k] for k in ("key", "label", "type", "min", "max")} for i in qc.items_for(stage, st.config)]
+    cur = []
+    for i in qc.items_for(stage, st.config):
+        if i["builtin"]:
+            cur.append({"key": i["key"], **({"label": i["label"]} if i.get("std") else {})})
+        elif i["type"] == "fv":
+            cur.append({k: i[k] for k in ("key", "label", "type", "var", "minus", "plus")})
+        else:
+            cur.append({k: i[k] for k in ("key", "label", "type", "min", "max")})
     return cur
 
 
@@ -3454,7 +3461,16 @@ def qc_item_add(p, ctx):
     items = _qc_list(st, stage)
     key = p.get("key") or ""
     feats = {f["key"]: f for f in qc.features(st.config)}
-    if key in qc.BUILTIN or key in feats:
+    if p.get("type") == "fv":   # a value from the filter's 3D library, measured against that filter's own value
+        var = str(p.get("var") or "").strip()
+        need(var in {n for n, _ in qc.fv_choices()}, "Pick a value from the 3D library.")
+        lo, hi = (to_number(p.get(k)) if str(p.get(k) or "").strip() else None for k in ("minus", "plus"))
+        need(lo is not None and hi is not None and lo >= 0 and hi >= 0, "Enter how far under and over that value it may measure (mm, 0 or more).")
+        label = str(p.get("label") or "").strip()[:60] or var
+        n = 1 + max([int(i["key"][1:]) for i in items if i["key"][:1] == "f" and i["key"][1:].isdigit()] + [0])
+        items.append({"key": f"f{n}", "label": label, "type": "fv", "var": var, "minus": abs(lo), "plus": abs(hi)})
+        what = f"{label} (3D library: {var})"
+    elif key in qc.BUILTIN or key in feats:
         need(all(i["key"] != key for i in items), "That item is already on the list.")
         items.append({"key": key})
         what = (qc.BUILTIN.get(key) or feats[key])["label"]
@@ -3469,6 +3485,32 @@ def qc_item_add(p, ctx):
         items.append({"key": f"c{n}", "label": label, "type": typ, "min": lo if typ == "number" else None, "max": hi if typ == "number" else None})
         what = label
     _qc_store(st, stage, items, ctx, f"added {what}")
+
+
+@cmd("qcItemName", "quality.tolerances")
+def qc_item_name(p, ctx):
+    """The name operators see for an item on the QC form; blank puts a standard item back to its own name."""
+    st = settings_obj()
+    stage = p.get("stage")
+    items = _qc_list(st, stage)
+    i = int(p.get("i")) if str(p.get("i", "")).strip().lstrip("-").isdigit() else -1
+    need(0 <= i < len(items), "That item is no longer on the list.")
+    name = str(p.get("label") or "").strip()[:60]
+    it = items[i]
+    if it["key"] in qc_builtin_keys(st):
+        if name:
+            it["label"] = name
+        else:
+            it.pop("label", None)
+    else:
+        need(name, "Give the check a name.")
+        it["label"] = name
+    _qc_store(st, stage, items, ctx, f"renamed {it['key']} to {name or 'its standard name'}")
+
+
+def qc_builtin_keys(st):
+    from . import qc
+    return set(qc.BUILTIN) | {f["key"] for f in qc.features(st.config)}
 
 
 @cmd("qcItemDel", "quality.tolerances")

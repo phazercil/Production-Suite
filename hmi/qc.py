@@ -3,7 +3,9 @@
 Each stage has its own list of items. Built-in items are the drawing measurements (checked against the
 part's specs and the tolerances in Quality › Tolerances), the glue and cut checks and the scrap count; Admin can add its own pass/fail
 checks and numbers (with an allowed range). Stored in PlantSettings.config["qcItems"] = {stage: [item, ...]},
-where an item is {"key": built-in key} or {"key": "c...", "label", "type": "check" | "number", "min", "max"}.
+where an item is {"key": built-in key[, "label": its name here]}, {"key": "c...", "label", "type": "check" | "number",
+"min", "max"} or a value from the filter's 3D library: {"key": "f...", "label", "type": "fv", "var": the variable's
+name, "minus", "plus"} (mm), measured against that filter's own value.
 
 A check is due right after a changeover, as soon as the machine runs, and then every "QC check interval"
 minutes. One saved more than "QC late after" minutes after it was due needs a reason. A check that fails
@@ -150,17 +152,67 @@ def items_for(stage, cfg=None):
         if not isinstance(it, dict):
             continue
         k = it.get("key")
+        name = str(it.get("label") or "").strip()
         if k in BUILTIN:
-            out.append({"key": k, **BUILTIN[k], "builtin": True})
+            out.append({"key": k, **BUILTIN[k], "builtin": True, **({"label": name, "std": BUILTIN[k]["label"]} if name else {})})
         elif k in feats:
-            out.append(feature_item(feats[k]))
+            f = feature_item(feats[k])
+            out.append({**f, **({"label": name, "std": f["label"]} if name else {})})
+        elif k and it.get("type") == "fv" and it.get("var"):
+            out.append({"key": k, "label": name or it["var"], "type": "fv", "var": it["var"], "minus": _f(it.get("minus")),
+                        "plus": _f(it.get("plus")), "builtin": False})
         elif k and it.get("type") in TYPES:
             out.append({"key": k, "label": it.get("label") or k, "type": it["type"], "min": it.get("min"), "max": it.get("max"), "builtin": False})
     return out
 
 
+def _f(v):
+    try:
+        return abs(float(v))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def fv_value(var, part):
+    """A number from the filter's 3D library (mm), or None when it isn't on file."""
+    from instructions import formula
+    item = (part or {}).get("item") or (part or {}).get("key") or ""
+    if not item:
+        return None
+    v = formula.values_for(item).get(formula._norm(var))
+    try:
+        return float(v) if v is not None and not isinstance(v, bool) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def fv_choices():
+    """The 3D library's numbers a QC check can measure: [(name, group)] (not the tolerance limits)."""
+    from instructions import formula
+    return [(v["name"], v["group"].replace("3D viewer · ", "")) for v in formula.variables()
+            if v["type"] == "number" and "Tolerances as numbers" not in v["group"]]
+
+
+def fmt_fv_tol(item):
+    f = lambda x: f"{x:.2f}".rstrip("0").rstrip(".") if x else "0"   # noqa: E731
+    lo, hi = item.get("minus") or 0, item.get("plus") or 0
+    return (f"±{f(hi)}" if abs(lo - hi) < EPS else f"+{f(hi)} / −{f(lo)}") + " mm"
+
+
 def target(item, part):
+    if item["type"] == "fv":
+        return fv_value(item["var"], part)
     return part.get(item["spec"]) if item["type"] == "measure" else None
+
+
+def item_ok(item, v, part, tols=None, t=None):
+    """A measured value against this item's target: True / False, None when there's nothing to judge it by."""
+    t = target(item, part) if t is None else t
+    if v is None or t is None:
+        return None
+    if item["type"] == "fv":
+        return t - (item.get("minus") or 0) - EPS <= v <= t + (item.get("plus") or 0) + EPS
+    return in_tol(v, t, item_spec(item), part, tols)
 
 
 def item_spec(item):
@@ -190,7 +242,7 @@ def parse(items, raw):
             vals[k] = int(n)
         else:
             if n is None or not (-1e6 < n < 1e6):
-                raise ValueError(f"Enter {it['label']}" + (f" in {unit_label()}." if it["type"] == "measure" else "."))
+                raise ValueError(f"Enter {it['label']}" + (f" in {unit_label()}." if it["type"] == "measure" else " in mm." if it["type"] == "fv" else "."))
             vals[k] = typed(n) if it["type"] == "measure" else n
     return vals
 
@@ -203,9 +255,8 @@ def judge(items, vals, part, tols=None):
         k, v = it["key"], vals.get(it["key"])
         if it["type"] == "check" and v == "Fail":
             fails.append(k)
-        elif it["type"] == "measure" and v is not None:
-            t = target(it, part)
-            if t is not None and not in_tol(v, t, item_spec(it), part, tols):
+        elif it["type"] in ("measure", "fv") and v is not None:
+            if item_ok(it, v, part, tols) is False:
                 fails.append(k)
         elif it["type"] == "number" and v is not None:
             if (it.get("min") not in (None, "") and v < float(it["min"])) or (it.get("max") not in (None, "") and v > float(it["max"])):

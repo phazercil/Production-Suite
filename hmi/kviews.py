@@ -454,8 +454,9 @@ def m_qc(request, s):
                                 "(or a supervisor runs it by filter number).")
         p = s.fresh_part(s.current_item())
         vals = {}
+    p = {**p, "item": edit.item if edit else s.current_item()}   # the filter in the 3D library, for its values
     tols = qc.plant_tols(s.cfg)
-    items = [{**it, "target": qc.target(it, p), "tolTxt": qc.fmt_tol(qc.item_spec(it), p, tols) if it["type"] == "measure" else "",
+    items = [{**it, "target": qc.target(it, p), "tolTxt": qc.fmt_tol(qc.item_spec(it), p, tols) if it["type"] == "measure" else qc.fmt_fv_tol(it) if it["type"] == "fv" else "",
               "v": vals.get(it["key"])} for it in qc.items_for(stage, s.cfg)]
     late = 0 if edit else s.qc_late()
     return modal_response(request, "hmi/k/m_qc.html", **ctx_for(s, p=p, items=items, edit=edit, late=late,
@@ -1178,7 +1179,7 @@ def a_qc_field(request, s, p):
     """As a measurement is typed: in or out of tolerance (the part's spec), shown on the field."""
     from . import qc
     k = p.get("k", "")
-    pp = s.fresh_part(p.get("item") or s.current_item())
+    pp = {**s.fresh_part(p.get("item") or s.current_item()), "item": p.get("item") or s.current_item()}
     it = next((x for x in qc.items_for(s.machine.stage if s.machine else "s1", s.cfg) if x["key"] == k), None)
     target = qc.target(it, pp) if it else None
     try:
@@ -1187,7 +1188,8 @@ def a_qc_field(request, s, p):
         v = None
     if it and it["type"] == "measure":
         v = qc.typed(v)
-    cls = "" if v is None or target is None else ("in" if qc.in_tol(v, target, qc.item_spec(it), pp, qc.plant_tols(s.cfg)) else "out")
+    ok = qc.item_ok(it, v, pp, qc.plant_tols(s.cfg), t=target) if it else None
+    cls = "" if ok is None else ("in" if ok else "out")
     resp = HttpResponse("")
     resp["HX-Reswap"] = "none"
     return thin.trigger(resp, **{"suite:mark": {"id": f"q-{k}", "cls": cls}})

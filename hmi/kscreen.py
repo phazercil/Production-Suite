@@ -752,7 +752,7 @@ def qc_log_page(s):
     checks = list(QCCheck.objects.filter(line=s.station, t__gte=since).select_related("recheck").prefetch_related("rechecked").order_by("-t"))
     rows = []
     for q in checks:
-        p = s.part(q.item)
+        p = {**s.part(q.item), "item": q.item}
         vals = q.values or {k: getattr(q, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut", "scrap")}
         fails = q.fails if q.values else qc.judge(items, vals, p)[1]   # checks saved before QC items were set per stage
         cells = [{"v": vals.get(it["key"]), "type": it["type"], "ok": it["key"] not in fails, "target": qc.target(it, p)} for it in items]
