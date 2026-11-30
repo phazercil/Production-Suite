@@ -531,7 +531,7 @@ class OneSaveAndCatalog(TestCase):
         self.assertContains(r, "AQ1042")
         self.assertContains(r, "Hot melt")
         self.assertContains(r, 'href="/quality/viewer/?new=1"')
-        self.assertContains(r, 'href="/quality/viewer/?part=AQ1042"')
+        self.assertContains(r, "quality/catalog.js")                 # the list and each filter's Open are built there
         self.assertContains(r, "What QC checks use")
         r = self.cl.get("/quality/?tab=viewer&new=1")
         self.assertContains(r, "/quality/viewer/app/?&amp;new=1")

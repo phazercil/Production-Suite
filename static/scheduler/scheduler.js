@@ -60,7 +60,7 @@ async function load(force){
   const j=await api(`/api/scheduler/state?from=${a}&to=${b}`);
   if(!j.ok)return;
   S.me=j.me;S.editLocked=j.editLocked;renderWho();
-  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;
+  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;
   LAST={res:S.res,byM:S.byM};
   requestRender(force);
 }
@@ -91,7 +91,7 @@ function renderWho(){
   if(li)li.onclick=()=>openLogin();
   if(lo)lo.onclick=async()=>{await api("/api/hmi/logout",{});await load(true);toast("Logged out.")};
 }
-function openLogin(msg){
+function openLogin(msg,perm){
   if($("#pinIn"))return;
   $("#layer").innerHTML=`<div class="scrim" id="scrim"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="lgt" id="lgform" style="width:min(380px,100%)">
     <div class="hd"><h2 id="lgt">Shift lead PIN</h2><button type="button" class="btn ghost" id="lgx" aria-label="Close">✕</button></div>
@@ -101,9 +101,9 @@ function openLogin(msg){
     <div class="foot"><button type="button" class="btn" id="lgc">Cancel</button><button class="btn primary">Log in</button></div></form></div>`;
   const close=()=>closeDialog();$("#lgx").onclick=close;$("#lgc").onclick=close;
   $("#lgform").onsubmit=async e=>{e.preventDefault();
-    const r=await fetch("/api/hmi/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf()},body:JSON.stringify({pin:$("#pinIn").value.trim(),perm:"schedule.edit"})}).then(x=>x.json()).catch(()=>({ok:false,error:"The server is not answering."}));
+    const r=await fetch("/api/hmi/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf()},body:JSON.stringify({pin:$("#pinIn").value.trim(),perm:perm||"schedule.edit"})}).then(x=>x.json()).catch(()=>({ok:false,error:"The server is not answering."}));
     if(!r.ok){const er=$("#lgerr");er.textContent=r.error||"That is not a shift lead PIN.";er.hidden=false;$("#pinIn").select();return}
-    close();await load(true);toast("Logged in. You can change the schedule now.")};
+    close();await load(true);toast(perm==="orders.close"?"Logged in. Click Close on the order again.":"Logged in. You can change the schedule now.")};
   $("#pinIn").focus();
 }
 
@@ -553,6 +553,26 @@ function endAfter(mid,t,mins){
 
 /* ---------- job dialog ---------- */
 function closeDialog(){$("#layer").innerHTML=""}
+/* Close (cancel) an order for good, with or without a shift on its machine; Reopen undoes it. */
+async function openCloseDialog(id){
+  const info=await api("/api/scheduler/mo/close-info?id="+id);if(!info.ok)return;
+  if(!info.can){openLogin(info.me?`${info.me} can't close orders. Log in as someone with Close and reopen orders (Admin › Permissions).`:"Closing an order needs a shift lead PIN (Close and reopen orders).","orders.close");return}
+  const run=info.run;
+  $("#layer").innerHTML=`<div class="scrim" id="scrim"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="cdt" id="cform" style="width:min(520px,100%)">
+    <div class="hd"><h2 id="cdt">Close MO ${esc(info.mo)}</h2><button type="button" class="btn ghost" id="cx" aria-label="Close">✕</button></div>
+    <p class="small" style="margin:0">${esc(info.part)} · closed for good: it and its stage MOs close and ${info.jobs?`its ${info.jobs} job${info.jobs>1?"s come":" comes"} off the board`:"it comes off the schedule"}. Operators can't pick it again unless it's reopened.</p>
+    ${run?`<div class="card stack" style="padding:10px"><b>Running on ${esc(run.line)} now${run.attended?"":" (no shift started)"}</b><span class="small muted">The run ends here with these numbers and the machine keeps recording with no MO. The next operator picks the next MO.</span>
+      <div class="fieldrow"><label>Made this run<input type="number" id="cqty" min="0" value="${run.count}" style="width:110px"></label><label>Scrap<input type="number" id="cscrap" min="0" value="${run.scrap}" style="width:90px"></label><label>Rolls used<input type="number" id="crolls" min="0" placeholder="optional" style="width:100px"></label></div></div>`:""}
+    ${info.heading.length?`<p class="small" style="margin:0">${esc(info.heading.join(", "))} ${info.heading.length>1?"are":"is"} changing over to it: that changeover goes back to picking the next MO.</p>`:""}
+    <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Why is it being closed?<input type="text" id="cwhy" maxlength="200" placeholder="Cancelled by the customer, short-closed in S2K…" required></label>
+    <div class="foot"><button type="button" class="btn" id="cc">Keep it open</button><button class="btn danger" id="cgo">Close order</button></div></form></div>`;
+  $("#cx").onclick=closeDialog;$("#cc").onclick=closeDialog;$("#cwhy").focus();
+  $("#cform").onsubmit=async e=>{e.preventDefault();const why=$("#cwhy").value.trim();if(!why){toast("Say why it's being closed.");return}
+    const p={id,why};if(run){p.qty=$("#cqty").value;p.scrap=$("#cscrap").value;p.rolls=$("#crolls").value}
+    $("#cgo").disabled=true;const j=await guard(api("/api/scheduler/mo/close",p));
+    if(j.ok){closeDialog();toast(j.msg||"Closed.");await load(true)}else if($("#cgo"))$("#cgo").disabled=false}}
+async function reopenMO(id){const j=await guard(api("/api/scheduler/mo/close",{id,reopen:1}));
+  if(j.ok){toast(j.msg||"Reopened.");await load(true)}else if(j.perm==="orders.close"||j.admin)openLogin(j.error,"orders.close")}
 function openJobDialog(moId,op){
   const mo=S.mos[moId];if(!mo)return;const k=jobKey(moId,op);const existing=S.jobs[k];
   const lines=S.cfg.machines.filter(m=>m.stage===op);
@@ -738,7 +758,8 @@ function renderOrders(){
       <td class="n"><input type="number" min="0" step="1" data-rolls id="ro-${esc(mo.id)}" value="${mo.rollsPlan??""}" placeholder="—" style="width:72px" aria-label="Rolls planned">${rollsUsed(mo)}</td>
       <td><input type="date" data-due id="du-${esc(mo.id)}" value="${mo.due?isoDay(mo.due):""}" aria-label="Due date"></td>
       <td><div class="opsel">${STAGE_ORDER.map(o=>`<button type="button" class="${o}" data-op="${o}" aria-pressed="${!!(mo.ops&&mo.ops[o])}" ${o==="s1"?"disabled":""} title="${STAGES[o].name}">${STAGES[o].tag}</button>`).join("")}</div></td>
-      <td>${st}</td><td>${mo.produced?`<span class="muted small">${fmtN(mo.produced)} gross · ${fmtN(mo.net||0)} net · ${fmtN(mo.scrapped||0)} scrap</span>`:`<button class="btn sm danger" data-rm>Delete</button>`}</td></tr>`}).join("");
+      <td>${st}</td><td><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">${mo.produced?`<span class="muted small">${fmtN(mo.produced)} gross · ${fmtN(mo.net||0)} net · ${fmtN(mo.scrapped||0)} scrap</span>`:`<button class="btn sm danger" data-rm>Delete</button>`}<button class="btn sm" data-close title="Close (cancel) this order for good, even if it's running">${mo.status==="CLOSE"?"Close out":"Close"}</button></div></td></tr>`}).join("");
+  const closedRows=(S.closed||[]).map(c=>`<tr data-cid="${esc(c.id)}"><td class="mono">${esc(c.mo)}</td><td>${esc(c.part)}</td><td class="n num">${fmtN(c.qty)}</td><td class="n num">${fmtN(c.produced)}</td><td class="n num">${fmtN(c.scrapped)}</td><td class="small muted">${fmtDT(c.updated)}</td><td><button class="btn sm" data-reopen>Reopen</button></td></tr>`).join("");
   const pv=IMPV;
   $("#main").innerHTML=`
   <div class="page-head"><div><h2>Manufacturing Orders</h2><p class="sub">Export open MOs from S2K or your database as Excel or CSV and bring them in here. MOs pulled from S2K on the Operator Kiosk land here too. Parts are matched to the cost sheet by customer part number or AQ number to get pleat counts and stage rates.</p></div></div>
@@ -761,6 +782,12 @@ function renderOrders(){
   <div class="page-head" style="margin-top:24px"><div><h3>Open orders (${mos.length})</h3><p class="sub small">Toggle the stages an order needs. Stage 1 is always required and must be scheduled before EB, A&amp;C or GB. Orders with parts already made can't be deleted here; close them from the Operator Kiosk.</p></div><button class="btn" id="addmo">+ Add order by hand</button></div>
   <div id="addform"></div>
   <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th>Cost sheet</th><th class="n">Qty</th><th class="n" title="Media rolls planned for the order; operators log the rolls they use">Rolls</th><th>Due</th><th>Stages</th><th>Scheduled finish</th><th></th></tr></thead><tbody id="motb">${rows||`<tr><td colspan="9"><div class="empty"><b>No orders yet</b>Import an MO export above or add one by hand.</div></td></tr>`}</tbody></table></div>`;
+  $("#main").insertAdjacentHTML("beforeend",`<details class="card" style="margin-top:20px"${S.closedOpen?" open":""} id="closedbox"><summary><b>Closed orders</b> <span class="muted small">(latest ${(S.closed||[]).length})</span></summary>
+    <p class="sub small">Closed at the kiosk (End order › Close this MO) or here. Reopen one that was closed by mistake: it comes back open and unscheduled.</p>
+    <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th class="n">Qty</th><th class="n">Made</th><th class="n">Scrap</th><th>Last changed</th><th></th></tr></thead><tbody id="cltb">${closedRows||`<tr><td colspan="7" class="muted small">None yet.</td></tr>`}</tbody></table></div></details>`);
+  $("#closedbox").ontoggle=e=>{S.closedOpen=e.target.open};
+  $("#cltb").onclick=e=>{const b=e.target.closest("[data-reopen]");if(!b)return;const id=+b.closest("tr").dataset.cid;
+    if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Click again to reopen";return}reopenMO(id)};
   const parse=async fd=>{const j=await api("/api/scheduler/import/parse",fd,true);if(j.ok){IMP=j;await previewImport()}};
   const handle=f=>{const fd=new FormData();fd.append("file",f);parse(fd)};
   $("#file").onchange=e=>{if(e.target.files[0])handle(e.target.files[0])};
@@ -781,6 +808,7 @@ function renderOrders(){
     putMO(p)};
   tb.onclick=async e=>{const tr=e.target.closest("tr[data-id]");if(!tr)return;const id=+tr.dataset.id;
     const ob=e.target.closest("[data-op]");if(ob){const ops=Object.assign({s1:true},S.mos[id].ops);ops[ob.dataset.op]=!ops[ob.dataset.op];await putMO({id,ops});return}
+    if(e.target.closest("[data-close]")){openCloseDialog(id);return}
     const rm=e.target.closest("[data-rm]");if(rm){if(!rm.dataset.sure){rm.dataset.sure="1";rm.textContent="Confirm delete";return}await delMO(id)}};
   $("#addmo").onclick=()=>{$("#addform").innerHTML=`<div class="card fieldrow" style="margin-bottom:12px">
     <label>MO number<input type="text" id="nmo"></label><label>Part<input type="text" id="npart" placeholder="MG3012 or AQ1031"></label><label>Qty<input type="number" id="nqty" min="1"></label><label>Rolls planned<input type="number" id="nrolls" min="0" step="1" style="width:90px"></label><label>Due<input type="date" id="ndue"></label>

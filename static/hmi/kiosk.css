@@ -690,6 +690,7 @@ tr.hl td{background:rgba(242,182,109,.22)!important;outline:2px solid var(--warn
 .adm-g>summary:hover{color:var(--ink)}
 .adm-i{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;border-radius:0 8px 8px 0;
   padding:9px 12px;min-height:44px;color:var(--ink-2);font:500 15px var(--f-body);text-decoration:none;cursor:pointer}
+.adm-g>.adm-i{margin-left:16px;width:calc(100% - 16px)}   /* pages sit in under their group's heading */
 .adm-i:hover{background:var(--well);color:var(--ink)}
 .adm-i.on{background:var(--sel);color:var(--sel-ink);border-left-color:var(--accent);font-weight:600}
 .adm-ext span{margin-left:auto;font-size:12px;opacity:.7}
@@ -700,6 +701,15 @@ tr.hl td{background:rgba(242,182,109,.22)!important;outline:2px solid var(--warn
 .adm-head{display:flex;flex-direction:column;gap:4px}
 .adm-head .sub{margin:0;color:var(--ink-2);max-width:900px}
 .adm-toggle{min-height:44px}
+/* desktop: the pages list is a full-height panel against the left edge; the page itself is centred in the rest */
+@media (min-width:1001px){
+  .adminpage{container-type:size}
+  .adminpage > #view.view{max-width:none;padding:0}
+  .adminpage .adm{gap:0;min-height:100cqh}
+  .adminpage .adm-side{top:0;height:calc(100vh - 100px);height:100cqh;max-height:none;background:var(--nav);border-right:1px solid var(--rule-2);
+    padding:14px 10px 18px 12px}
+  .adminpage .adm-main{width:100%;max-width:1360px;margin:0 auto;padding:18px 28px 40px}
+}
 @media (max-width:1000px){
   .adm{grid-template-columns:minmax(0,1fr)}
   .adm-side{position:fixed;left:0;top:0;bottom:0;z-index:60;width:min(320px,86vw);max-height:none;background:var(--nav);padding:14px;border-right:1px solid var(--rule-2);
@@ -714,3 +724,45 @@ tr.hl td{background:rgba(242,182,109,.22)!important;outline:2px solid var(--warn
 .wicard-h{color:#F7CC94;font-weight:700}
 .wicard-doc{font-weight:500;font-size:12px;opacity:.8;margin-left:6px}
 .wicard-u{color:#F7CC94;font-size:13px}
+
+/* Admin › Rules: sections of one-line settings, name and explanation on the left, the control on the right */
+.rl{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:16px;align-items:start}
+.rl-g{display:flex;flex-direction:column;gap:0;padding:0;overflow:hidden}
+.rl-hd{padding:14px 16px 10px;border-bottom:1px solid var(--rule-2)}
+.rl-hd .note{margin:2px 0 0}
+.rl-row{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--rule)}
+.rl-row:last-child{border-bottom:0}
+.rl-name{font-weight:600;color:var(--ink);font-size:15px}
+.rl-txt .note{margin:3px 0 0;line-height:1.35}
+.rl-ctl{display:flex;justify-content:flex-end}
+.rl-ctl select{width:100%;min-height:44px}
+.rl-num{display:flex;align-items:center;gap:8px;width:100%}
+.rl-num input{flex:1;min-width:0;min-height:44px;text-align:right;font-family:var(--f-mono)}
+.rl-unit{color:var(--ink-2);font-size:13px;min-width:56px}
+.rl-sw{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:600}
+.rl-sw input{width:22px;height:22px}
+.rl-saved{margin:0 0 10px}
+@media (max-width:700px){.rl{grid-template-columns:1fr}.rl-row{grid-template-columns:1fr}.rl-ctl{justify-content:flex-start}}
+/* Part Info: the filter in 3D where the drawing was, and its information sheet under Dimensions */
+.pi-model{display:block;width:100%;height:calc(100vh - 290px);min-height:420px;border:0;border-radius:10px;background:var(--well)}
+.pi-g{margin:16px 0 6px;font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}
+.pi-kv{margin:0}
+
+/* Admin › Overview */
+.adm-home{margin-bottom:4px}
+.ov{display:flex;flex-direction:column;gap:14px}
+.ov-status{border-left:6px solid var(--ok)}
+.ov-status.warn{border-left-color:var(--warn)}
+.ov-status .note{margin:4px 0 0}
+.ov-todo{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ov-todo li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--rule-2);border-radius:8px;background:var(--well)}
+.ov-x{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--warn);color:#1a1205;font-weight:800;flex:none}
+.ov-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ov-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.ov-card{border-top:4px solid var(--ok);display:flex;flex-direction:column;gap:6px}
+.ov-card.bad{border-top-color:var(--bad)}.ov-card.warn{border-top-color:var(--warn)}
+.ov-card h3{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2)}
+.ov-big{font:700 22px var(--f-body);color:var(--ink)}
+.ov-card .note{margin:0}
+.ov-errs{margin:0;padding-left:16px;font-size:13px;color:var(--ink-2)}
+.ov-disk{display:flex;gap:8px;align-items:baseline}.ov-disk span:first-child{flex:1;color:var(--ink-2)}

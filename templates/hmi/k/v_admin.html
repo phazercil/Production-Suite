@@ -2,11 +2,12 @@
 {% if canOpen %}<aside class="adm-side" id="adm-side" aria-label="Admin pages">
   <div class="adm-find"><input type="search" data-adm-find data-search placeholder="Find a setting…" aria-label="Find an Admin page (Ctrl+K)" autocomplete="off" aria-controls="adm-hits" aria-expanded="false"><kbd class="adm-kbd" aria-hidden="true">Ctrl K</kbd>
     <div class="adm-hits" id="adm-hits" data-adm-hits role="listbox" hidden></div></div>
-  <nav class="adm-nav">{% for g in nav %}<details class="adm-g" data-adm-g="{{ g.key }}" open><summary>{{ g.label }}</summary>
+  <nav class="adm-nav">{% for g in nav %}{% if not g.label %}<div class="adm-home">{% for it in g.items %}<button type="button" class="adm-i{% if it.on %} on{% endif %}" {% if it.on %}aria-current="page"{% endif %} data-adm-item="{{ it.k }}" data-adm-group="Admin" data-adm-desc="{{ it.desc }}" data-adm-words="{{ it.words }}"
+      hx-get="/kiosk/v/admin?tab={{ it.k }}" hx-target="#view" hx-push-url="/admin/{{ it.k }}/" title="{{ it.desc }}">{{ it.label }}</button>{% endfor %}</div>{% else %}<details class="adm-g" data-adm-g="{{ g.key }}" open><summary>{{ g.label }}</summary>
     {% for it in g.items %}<button type="button" class="adm-i{% if it.on %} on{% endif %}" {% if it.on %}aria-current="page"{% endif %} data-adm-item="{{ it.k }}" data-adm-group="{{ g.label }}" data-adm-desc="{{ it.desc }}" data-adm-words="{{ it.words }}"
       hx-get="/kiosk/v/admin?tab={{ it.k }}" hx-target="#view" hx-push-url="/admin/{{ it.k }}/" title="{{ it.desc }}">{{ it.label }}</button>{% endfor %}
     {% if g.key == "people" %}<a class="adm-i adm-ext" href="/operator/team/" title="Add people, set their PINs and training (Operator Kiosk › Team)">People &amp; PINs <span aria-hidden="true">↗</span></a>{% endif %}
-  </details>{% endfor %}</nav>
+  </details>{% endif %}{% endfor %}</nav>
 </aside>{% endif %}
 <section class="adm-main">
   <div class="adm-top">{% if canOpen %}<button type="button" class="btn ghost adm-toggle" data-adm-toggle aria-controls="adm-side" aria-expanded="true" title="Show or hide the Admin pages">☰ <span>Pages</span></button>{% endif %}

@@ -1,0 +1,60 @@
+{% with O=C H=C.H %}
+<div class="ov">
+  <div class="panel ov-status {% if O.todo %}warn{% else %}ok{% endif %}" role="status">
+    <div class="row"><div class="grow"><h2 class="h2">{% if O.todo %}{{ O.todo|length }} thing{{ O.todo|length|pluralize }} need{{ O.todo|length|pluralize:"s," }} a look{% else %}✓ Everything the suite checks is working{% endif %}</h2>
+      <p class="note">Checked {{ H.now|clock }}: the minute ticker, every machine's data feed, connections and data sources, webhooks, backups, updates, sensors, live video and disk space.</p></div>
+      <button class="btn ghost" hx-get="/kiosk/v/admin?tab=overview" hx-target="#view">Check again</button></div>
+    {% if O.todo %}<ul class="ov-todo">{% for what, tab in O.todo %}<li><span class="ov-x" aria-hidden="true">!</span><span class="grow">{{ what }}</span><button type="button" class="btn sm" hx-get="/kiosk/v/admin?tab={{ tab }}" hx-target="#view" hx-push-url="/admin/{{ tab }}/">Open {{ tab|title }}</button></li>{% endfor %}</ul>{% endif %}
+  </div>
+
+  <div class="ov-actions" aria-label="Quick actions">
+    {% if O.can.backup %}<button type="button" class="btn primary" hx-post="/kiosk/do/ovBackup" hx-disabled-elt="this">Back up now</button>{% endif %}
+    {% if O.can.machines %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=machines" hx-target="#view" hx-push-url="/admin/machines/">Add or change machines</button>{% endif %}
+    {% if O.can.connections %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=connections" hx-target="#view" hx-push-url="/admin/connections/">Connections &amp; tests</button>{% endif %}
+    {% if O.can.permissions %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=permissions" hx-target="#view" hx-push-url="/admin/permissions/">Permissions</button>{% endif %}
+    {% if O.can.alerts %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=alerts" hx-target="#view" hx-push-url="/admin/alerts/">Alerts</button>{% endif %}
+    {% if O.can.updates %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=updates" hx-target="#view" hx-push-url="/admin/updates/">Updates</button>{% endif %}
+    {% if O.can.connections %}<button type="button" class="btn ghost" hx-get="/kiosk/v/admin?tab=health" hx-target="#view" hx-push-url="/admin/health/">All health details</button>{% endif %}
+  </div>
+
+  <div class="ov-grid">
+    <section class="panel ov-card {% if not H.ticker.ok %}bad{% endif %}"><h3>Minute ticker</h3>
+      <b class="ov-big">{% if H.ticker.ok %}✓ Running{% elif H.ticker.seen %}✕ Not running{% else %}✕ Never started{% endif %}</b>
+      <p class="note">{% if H.ticker.seen %}Last checked in {{ H.ticker.ago }} ago{% if H.ticker.owner %} · {{ H.ticker.owner }}{% endif %}{% else %}It has never checked in on this server.{% endif %} It reads machine data, closes downtime and sends alerts every minute.</p></section>
+
+    <section class="panel ov-card {% if H.backup.old %}bad{% endif %}"><h3>Backup</h3>
+      <b class="ov-big">{% if H.backup.last %}{% if H.backup.old %}! {% else %}✓ {% endif %}{{ O.backupAgo }} ago{% else %}✕ None yet{% endif %}</b>
+      <p class="note">{% if H.backup.last %}{{ H.backup.last|day }} {{ H.backup.last|clock }} · {{ H.backup.n }} kept · {% endif %}{% if H.backup.offsite.on %}off-server copy {% if H.backup.offsite.ok %}working{% elif H.backup.offsite.ok is False %}<b>failing</b>{% else %}not run yet{% endif %}{% else %}no off-server copy set up{% endif %}</p></section>
+
+    <section class="panel ov-card {% if O.upd.status == 'failed' or O.upd.status == 'rejected' %}bad{% endif %}"><h3>Version &amp; updates</h3>
+      {% if O.upd.error %}<b class="ov-big">Not available</b><p class="note">The update service can't be read here.</p>
+      {% else %}<b class="ov-big">v{{ O.upd.version }} · rev {{ O.upd.revision }}</b>
+      <p class="note">{% if O.upd.installed %}Installed {{ O.upd.installed }}. {% endif %}{% if O.upd.next %}Update to v{{ O.upd.next.version }} rev {{ O.upd.next.revision }} is {{ O.upd.status }}.{% elif O.upd.status == "failed" or O.upd.status == "rejected" %}<b>Last update {{ O.upd.status }}</b>{% if O.upd.message %}: {{ O.upd.message }}{% endif %}{% elif O.upd.status == "starting" or O.upd.status == "installing" %}An update is {{ O.upd.status }}.{% else %}No update waiting.{% endif %}</p>{% endif %}</section>
+
+    <section class="panel ov-card {% if H.sensors.fault or H.sensors.alarms %}bad{% endif %}"><h3>Sensors &amp; cameras</h3>
+      {% if H.sensors %}<b class="ov-big">{% if H.sensors.alarms %}! {{ H.sensors.alarms }} alarm{{ H.sensors.alarms|pluralize }} open{% elif H.sensors.fault %}! {{ H.sensors.fault }} faulty{% elif H.sensors.n %}✓ {{ H.sensors.n }} sensor{{ H.sensors.n|pluralize }} OK{% else %}No sensors set up{% endif %}</b>{% else %}<b class="ov-big">Not available</b>{% endif %}
+      <p class="note">{% if H.sensors %}{{ H.sensors.n }} on · {{ H.sensors.fault }} faulty · {{ H.sensors.alarms }} alarm{{ H.sensors.alarms|pluralize }} open. {% endif %}Cameras: {{ H.cameras.n }} on, {{ H.cameras.live }} live{% if H.cameras.live %} (video {% if H.cameras.video.fresh %}running{% elif H.cameras.video.supported %}not running{% else %}not available here{% endif %}){% endif %}.</p></section>
+
+    <section class="panel ov-card {% if O.errs24 %}warn{% endif %}"><h3>Server errors · last 24 h</h3>
+      <b class="ov-big">{% if O.errs24 %}! {{ O.errs24|length }}{% else %}✓ None{% endif %}</b>
+      {% if O.errsShown %}<ul class="ov-errs">{% for e in O.errsShown %}<li><span class="num note">{{ e.at|clock }}</span> {{ e.msg|truncatechars:140 }}</li>{% endfor %}</ul>{% else %}<p class="note">Warnings and errors the web server and ticker logged.</p>{% endif %}</section>
+
+    <section class="panel ov-card {% for d in H.disks %}{% if d.low or d.err %}bad{% endif %}{% endfor %}"><h3>Disk space</h3>
+      {% for d in H.disks %}<div class="ov-disk"><span>{{ d.label }}</span>{% if d.err %}<b>Not available</b>{% else %}<b>{% widthratio d.free 1073741824 1 %} GB free</b><span class="note">{{ d.pct }}%</span>{% endif %}</div>{% endfor %}</section>
+  </div>
+
+  <section class="panel"><div class="row"><h3 class="h2 grow">Machine data</h3>{% if O.can.machines %}<button type="button" class="btn sm ghost" hx-get="/kiosk/v/admin?tab=machines" hx-target="#view" hx-push-url="/admin/machines/">Machines</button>{% endif %}</div>
+    <div class="tblwrap"><table class="xl"><thead><tr><th>Machine</th><th>Feed</th><th>Status</th><th>Last reading</th><th>Detail</th></tr></thead><tbody>
+    {% for m in O.machines %}<tr><td><b>{{ m.name }}</b></td><td>{{ m.feedLabel }}</td>
+      <td><span class="pill {% if m.state == 'running' %}ok{% elif m.state == 'not reporting' %}bad{% elif m.state == 'stopped' or m.state == 'changeover' %}warn{% endif %}">{{ m.state|capfirst }}</span></td>
+      <td class="num">{% if m.ago %}{{ m.ago }} ago{% else %}Not available{% endif %}</td><td class="note">{{ m.why|default:m.error }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="note">No machines in service.</td></tr>{% endfor %}</tbody></table></div></section>
+
+  <section class="panel"><div class="row"><h3 class="h2 grow">Connections</h3>{% if O.can.connections %}<button type="button" class="btn sm ghost" hx-get="/kiosk/v/admin?tab=connections" hx-target="#view" hx-push-url="/admin/connections/">Connections &amp; tests</button>{% endif %}</div>
+    {% if O.conns or H.sources %}<div class="tblwrap"><table class="xl"><thead><tr><th>Connection</th><th>Status</th><th>Last answer</th><th>Detail</th></tr></thead><tbody>
+    {% for c in O.conns %}<tr><td><b>{{ c.label }}</b></td><td><span class="pill {% if c.ok %}ok{% else %}bad{% endif %}">{% if c.ok %}✓ Working{% else %}✕ Failing{% endif %}</span></td><td class="num">{% if c.ago %}{{ c.ago }} ago{% else %}Not available{% endif %}</td><td class="note">{{ c.msg }}</td></tr>{% endfor %}
+    {% for x in H.sources %}<tr><td><b>{{ x.name }}</b> <span class="note">data source</span></td><td>{% if not x.enabled %}<span class="pill">Off</span>{% elif x.last_ok is False %}<span class="pill bad">✕ Failing</span>{% elif x.last_ok %}<span class="pill ok">✓ Working</span>{% else %}<span class="pill">No data yet</span>{% endif %}</td><td class="num">{% if x.last_at %}{{ x.last_at|day }} {{ x.last_at|clock }}{% else %}Not available{% endif %}</td><td class="note">{{ x.last_msg }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="note">No connections have been used yet. Set them up in Connections.</p>{% endif %}
+    {% if H.webhook.on %}<p class="note">Webhook: {{ H.webhook.queue }} waiting{% if H.webhook.failing %}, <b>{{ H.webhook.failing }} failing</b>{% if H.webhook.lastError %} ({{ H.webhook.lastError|truncatechars:120 }}){% endif %}{% endif %}.</p>{% endif %}</section>
+</div>
+{% endwith %}

@@ -1,0 +1,20 @@
+{% extends "hmi/k/m_base.html" %}
+{% block title %}{% if reopen %}Reopen{% else %}Close{% endif %} MO {{ m.floor_number }}{% endblock %}
+{% block form_attrs %}hx-post="/kiosk/do/moClose"{% endblock %}
+{% block body %}<input type="hidden" name="id" value="{{ m.pk }}">{% if reopen %}<input type="hidden" name="reopen" value="1">{% endif %}
+  <div class="panel"><dl class="kv"><dt>Order</dt><dd>MO {{ m.floor_number }} · {{ m.part }}</dd><dt>Made</dt><dd class="num">{{ m.produced|num }} of {{ m.qty|num }}{% if m.scrap %} · {{ m.scrap|num }} scrap{% endif %}</dd><dt>Status</dt><dd>{% if m.status == "OPEN" %}Open{% else %}Closed{% endif %}</dd></dl></div>
+  {% if reopen %}
+  <p class="sub">Reopening puts it back on the open orders, unscheduled: place it on the Scheduler board (or an operator can pick it) to run it again.</p>
+  <label class="f">Why it's being reopened <span class="note">(optional)</span><input type="text" name="why" maxlength="200" autocomplete="off"></label>
+  {% else %}
+  <p class="sub">Closes the order for good: it and its stage MOs close{% if jobs %}, and its {{ jobs }} job{{ jobs|pluralize }} come{{ jobs|pluralize:"s," }} off the Scheduler board{% else %} and it comes off the schedule{% endif %}. Operators can't pick it again unless it's reopened.</p>
+  {% if run %}<h3 class="h2">Running on {{ run.line }} now{% if not run.attended %} <span class="note">(no shift started)</span>{% endif %}</h3>
+  <p class="note">The run ends with these numbers and {{ run.line }} keeps recording with no MO; the next operator picks the next MO.</p>
+  <div class="grid2"><label class="f">Made this run <span class="note">(the machine counted {{ run.count|num }})</span><input type="number" name="qty" value="{{ run.count }}" min="0" inputmode="numeric"></label>
+    <label class="f">Scrap this run <span class="note">{% if run.scrap %}({{ run.scrap|num }} logged in QC checks){% else %}(0 if none){% endif %}</span><input type="number" name="scrap" value="{{ run.scrap }}" min="0" inputmode="numeric"></label>
+    <label class="f">Media rolls used <span class="note">(optional)</span><input type="number" name="rolls" min="0" max="1000" inputmode="numeric" placeholder="Rolls"></label></div>{% endif %}
+  {% if heading %}<p class="note">{{ heading|join:", " }} {% if heading|length > 1 %}are{% else %}is{% endif %} changing over to it: that changeover goes back to picking the next MO.</p>{% endif %}
+  <label class="f">Why it's being closed<input type="text" name="why" maxlength="200" autocomplete="off" required placeholder="e.g. cancelled by the customer, short-closed in S2K"></label>
+  {% endif %}
+  <p class="note">{{ S.actor.name }}</p>{% endblock %}
+{% block foot %}<button type="button" class="btn ghost" data-close>{% if reopen %}Cancel{% else %}Keep it open{% endif %}</button><button class="btn {% if reopen %}go{% else %}warn{% endif %}" type="submit">{% if reopen %}Reopen order{% else %}Close order{% endif %}</button>{% endblock %}

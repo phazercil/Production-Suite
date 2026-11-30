@@ -7,12 +7,15 @@
 {% if not P.item %}<div class="panel empty">No MO is running or scheduled on {{ station|default:"this line" }}. Type a filter number to see its drawing.</div>
 {% else %}
 <div class="grid2" style="align-items:start;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))">
-  <div class="panel"><div class="drawing">{% include "hmi/k/_drawing_svg.html" %}</div>
+  <div class="panel">{% if P.fv %}<iframe class="pi-model" hx-preserve="true" id="pi-model-{{ P.item|slugify }}" src="/quality/viewer/app/?view=1&amp;embed=1&amp;part={{ P.item|urlencode }}" title="3D model of {{ P.item }}" allow="fullscreen"></iframe>{% else %}<div class="drawing">{% include "hmi/k/_drawing_svg.html" %}</div>
+    <p class="note">{{ P.item }} isn't in the 3D filter library (Quality › Filter catalog), so this is the drawing.</p>{% endif %}
     <p class="note">Drawing rev {{ p.rev|default:"—" }}{% if p.estimated %} · <span style="color:var(--warn)">this part isn't in Parts &amp; specs yet: no drawing dimensions</span>{% endif %}{% if P.mos %} · {% for m in P.mos %}MO {{ m.floor_number }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p></div>
   <div class="panel"><h2 class="h2">Dimensions</h2>
     <div class="tblwrap"><table class="xl"><thead><tr><th>Measurement</th><th class="num">Drawing</th><th>Tolerance</th><th class="num">Min</th><th class="num">Max</th></tr></thead><tbody>
-      {% for d in P.dims %}<tr><td>{{ d.label }}</td><td class="num"><b>{{ d.v|floatformat:3 }}</b></td><td class="num">{{ d.tol }}{% if not d.plant %} <span class="note">part's own</span>{% endif %}</td><td class="num">{{ d.lo|floatformat:3 }}</td><td class="num">{{ d.hi|floatformat:3 }}</td></tr>{% endfor %}
+      {% for d in P.dims %}<tr><td>{{ d.label }}</td><td class="num"><b>{{ d.v|dim:3 }}</b></td><td class="num">{{ d.tol }}{% if not d.plant %} <span class="note">part's own</span>{% endif %}</td><td class="num">{{ d.lo|dim:3 }}</td><td class="num">{{ d.hi|dim:3 }}</td></tr>{% endfor %}
     </tbody></table></div>
-    <dl class="kv" style="margin-top:10px"><dt>Pleats per unit</dt><dd class="num">{{ p.pleats|default_if_none:"—" }}</dd><dt>Media</dt><dd>{{ p.media|default:"—" }}</dd><dt>Drawing rev</dt><dd>{{ p.rev|default:"—" }}</dd><dt>Units</dt><dd>inches</dd></dl>
-    <p class="note">QC checks pass between Min and Max. Tolerances are set in Quality › Tolerances; "part's own" means it uses this part's tolerance from Parts &amp; specs.</p></div>
+    <dl class="kv" style="margin-top:10px"><dt>Pleats per unit</dt><dd class="num">{{ p.pleats|default_if_none:"—" }}</dd><dt>Media</dt><dd>{{ p.media|default:"—" }}</dd><dt>Drawing rev</dt><dd>{{ p.rev|default:"—" }}</dd><dt>Units</dt><dd>{% dim_unit %}</dd></dl>
+    <p class="note">QC checks pass between Min and Max. Tolerances are set in Quality › Tolerances; "part's own" means it uses this part's tolerance from Parts &amp; specs.</p>
+    {% for g in P.sheet %}<h3 class="h2 pi-g">{{ g.group }}</h3><dl class="kv pi-kv">{% for n, v in g.rows %}<dt>{{ n }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% endfor %}
+    {% if P.fv and not P.sheet %}<p class="note">No information sheet values on file for {{ P.item }} yet (Quality › Filter catalog).</p>{% endif %}</div>
 </div>{% endif %}

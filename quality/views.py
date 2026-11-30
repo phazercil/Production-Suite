@@ -24,7 +24,7 @@ PERM = "section.quality"
 TOL_PERM = "quality.tolerances"
 TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"), ("checks", "QC checks"), ("parts", "Filter catalog"), ("tol", "Tolerances"),
         ("viewer", "3D viewer"), ("wi", "Work instructions")]
-ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qualityIssuesSet": "checks",
+ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
 PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
@@ -180,29 +180,80 @@ def tol_rows(cfg=None):
             for k, label in qc.tol_specs(cfg)]
 
 
+def _yes(v):
+    return str(v).strip().lower() in ("1", "true", "yes", "y", "on") if v is not None else False
+
+
+def features(x):
+    """What a filter has beyond its pleat pack, from the 3D library: foam, glue beads, pull tab, scored or folded
+    bands, end bands, inkjet (its saved settings with its asset database row laid over them)."""
+    data = x.data or {}
+    f = {**(x.flat or {}), **{k: v for k, v in ((data.get("db") or {}).get("row") or {}).items()}}
+    ui = (data.get("config") or {}).get("ui") or {}
+    out = []
+    foams = data.get("foams") or [k for k in ("foam_1_placed_on", "foam_2_placed_on", "foam_3_placed_on", "foam_4_placed_on") if f.get(k)]
+    if foams:
+        out.append("Foam" + (f" ×{len(foams)}" if len(foams) > 1 else ""))
+    if _yes(f.get("glue_beads")) or ui.get("c_glue") is True:
+        n = f.get("glue_bead_count")
+        out.append("Glue beads" + (f" ×{int(float(n))}" if n not in (None, "") and str(n).replace(".", "", 1).isdigit() else ""))
+    if _yes(f.get("pull_tab")) or ui.get("c_tab") is True:
+        out.append("Pull tab")
+    if any(_yes(f.get(k)) for k in ("side_a_scored", "side_b_scored", "end_a_scored", "end_b_scored")):
+        out.append("Scoring")
+    if any(_yes(f.get(k)) for k in ("end_a_fold_over", "end_b_fold_over")):
+        out.append("Fold-over")
+    if _yes(f.get("end_bands")) or ui.get("end_c_on") is True:
+        out.append("End bands")
+    if _yes(f.get("inkjet")) or ui.get("c_ink") is True:
+        out.append("Inkjet")
+    if data.get("inkjets"):
+        out.append(f"Customer inkjet ×{len(data['inkjets'])}")
+    return out
+
+
+INFO_LABELS = None
+
+
+def _info_labels():
+    """The information sheet's fields in order: [(key, label)]."""
+    global INFO_LABELS
+    if INFO_LABELS is None:
+        from hmi.snapshot import fv_columns
+        INFO_LABELS = [(c["key"][5:], c["h"]) for c in fv_columns() if str(c.get("key", "")).startswith("info.")]
+    return INFO_LABELS
+
+
 def catalog(q=""):
     """Quality › Filter catalog: every filter in the 3D viewer's part library, with its size worked out as the viewer
-    does (mm), its information sheet's fields, and how many values still need review."""
+    does (mm), its features, its information sheet, its review status, flag and design revision. The page sorts,
+    searches and filters them in the browser (static/quality/catalog.js)."""
+    from hmi.snapshot import fv_columns
     from plant.models import FilterModel3D
     from quality import viewer
-    qs = FilterModel3D.objects.order_by("part")
-    if q:
-        qs = qs.filter(part__icontains=q) | qs.filter(pid__icontains=q)
-    n = qs.count()
+    labels = {c["key"]: c["h"] for c in fv_columns() if c.get("key")}
     rows = []
-    for x in qs[:500]:
+    for x in FilterModel3D.objects.order_by("part"):
         data = x.data or {}
         info = data.get("info") or {}
         d = viewer.dims(x)
-        rows.append({"part": x.part, "oe": info.get("cust") or "", "base": info.get("base") or "", "media": info.get("mtype") or "",
-                     "pleats": d["pleats"], "ph": d["ph"], "olen": d["olen"], "wid": d["wid"], "hgt": d["hgt"],
-                     "sb": d["sb"] if d["side_on"] else None, "sides": d["side_on"],
-                     "tols": [(lbl, info.get(k)) for k, lbl in (("tol_len", "L"), ("tol_wid", "W"), ("tol_fh", "H"), ("tol_ph", "PH"))
-                              if str(info.get(k) or "").strip()],
-                     "glue": info.get("glue") or "", "screw": info.get("screw") or "", "helix": info.get("helix") or "",
-                     "needs": len(data.get("needs") or []), "updated": x.updated, "by": x.by,
-                     "empty": all(d[k] is None for k in ("pleats", "ph", "olen", "wid"))})
-    return {"cat": rows, "catN": n, "catTotal": FilterModel3D.objects.count()}
+        needs = [labels.get(k, k) for k in (data.get("needs") or [])]
+        empty = all(d[k] is None for k in ("pleats", "ph", "olen", "wid"))
+        rows.append({
+            "id": x.pid, "part": x.part, "oe": info.get("cust") or "", "base": info.get("base") or "", "media": info.get("mtype") or "",
+            "pleats": d["pleats"], "ph": d["ph"], "len": d["olen"], "wid": d["wid"], "hgt": d["hgt"],
+            "sb": d["sb"] if d["side_on"] else None, "sides": bool(d["side_on"]),
+            "tols": [[lbl, info.get(k)] for k, lbl in (("tol_len", "Length"), ("tol_wid", "Width"), ("tol_fh", "Height"), ("tol_ph", "Pleat height"),
+                                                        ("tol_pc", "Pleats")) if str(info.get(k) or "").strip()],
+            "glue": info.get("glue") or "", "screw": info.get("screw") or "", "helix": info.get("helix") or "",
+            "info": [[lbl, info.get(k)] for k, lbl in _info_labels() if str(info.get(k) or "").strip() and not k.startswith("tol_")]
+                    + [[str(r.get("label") or ""), r.get("value")] for r in (data.get("extra") or []) if isinstance(r, dict) and str(r.get("value") or "").strip()],
+            "features": features(x), "needs": needs,
+            "status": "incomplete" if empty else "review" if needs else "complete",
+            "rev": x.rev, "flag": x.flag, "flagNote": x.flag_note, "flagBy": x.flag_by,
+            "flagAt": int(x.flag_at.timestamp() * 1000) if x.flag_at else None,
+            "updated": int(x.updated.timestamp() * 1000) if x.updated else None, "by": x.by})
+    return {"cat": rows, "catTotal": len(rows)}
 
 
 def unwired_features(cfg=None):
@@ -255,6 +306,10 @@ def page(request):
                                    if b not in {i["key"] for i in qc.items_for(k, cfg)}]}
                          for k, lbl in STAGES]
         ctx["types"], ctx["qcLate"] = qc.TYPES, (cfg.get("rules") or {}).get("qcLate", 10)
+        groups = {}
+        for name, g in qc.fv_choices():
+            groups.setdefault(g, []).append(name)
+        ctx["fvGroups"] = list(groups.items())
         ctx["issues"] = "\n".join(x for x in cfg.get("qualityIssues") or [] if x != "Other")
         return render(request, "quality/page.html", ctx)
     if f["tab"] == "parts":
@@ -279,7 +334,7 @@ def page(request):
                    canImport=lib or integrations.query_ready("part_spec", "part_drawing"),
                    uomWired="AS uom" in (getattr(SavedQuery.objects.filter(name="part_spec").first(), "sql", "") or ""),
                    pasted=request.POST.get("parts", "") if err else "")
-        ctx.update(catalog(q), canModel=perms.can(me, "quality.tolerances"), qcOpen=bool(request.GET.get("qc") or request.GET.get("msg")) or bool(err))
+        ctx.update(catalog(q), canModel=perms.can(me, "quality.tolerances"), catOpen=str(request.GET.get("open") or "")[:120], qcOpen=bool(request.GET.get("qc") or request.GET.get("msg")) or bool(err))
         return render(request, "quality/page.html", ctx)
     if f["tab"] == "trace":
         return trace_tab(request, f, ctx, err)

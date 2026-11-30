@@ -136,7 +136,7 @@ def edit_qc(x, p, ch):
     need(item, "Enter the part (filter number) the check was for: it's judged against that part's drawing.")
     setf(x, ch, "item", "Part", item)
     engine.refresh_part(item, force=True)   # the drawing as it is now
-    ok, fails = qc.judge(items, vals, engine.spec_for(part_key(item)))
+    ok, fails = qc.judge(items, vals, {**engine.spec_for(part_key(item)), "item": item})
     old_vals = dict(x.values or {}) or {k: getattr(x, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut", "scrap")}
     for it in items:
         k = it["key"]

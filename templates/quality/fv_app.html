@@ -50,6 +50,21 @@
   .sheet input:focus { outline:2px solid var(--accent); outline-offset:-2px; background:#141821; }
   .sheet td.x { width:30px; text-align:center; }
   .sheet td.x button { padding:1px 6px; font-size:12px; }
+  /* Production Suite: on a wide screen the model takes the middle at full height and the info sheet / part library /
+     batch sheet / export open as a full-height panel on the right (a slim column of buttons when hidden) */
+  @media (min-width:1300px) {
+    #panel { width:300px; }
+    #view { flex-direction:row; }
+    #canvasWrap { min-width:0; }
+    #drawer { width:clamp(600px, 48%, 1100px); max-height:none; border-top:0; border-left:1px solid var(--line); }
+    #drawerBar button, #drawerBody button { white-space:nowrap; }
+    .lib-row .meta { flex:1; min-width:0; }
+    #drawer.closed { width:auto; }
+    #drawer.closed #drawerBar { flex-direction:column; align-items:stretch; border-bottom:0; padding:10px 8px; gap:8px; }
+    #drawer.closed #drawerBar .sp, #drawer.closed #d_status, #drawer.closed #d_close { display:none; }
+    #drawerBody { flex:1; min-height:0; }
+    #d_close { font-size:0; } #d_close::before { content:'Hide ▸'; font-size:14px; }
+  }
   .cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   @media (max-width:1000px){ .cols { grid-template-columns:1fr; } }
   .lib-row { display:flex; gap:8px; align-items:center; padding:6px 8px; border:1px solid var(--line); border-radius:4px; margin-bottom:6px; background:#1a1f29; }
@@ -126,6 +141,20 @@
   body.fv-view #b_new, body.fv-view #b_reset, body.fv-view #b_stl, body.fv-view #d_lib, body.fv-view #d_batch, body.fv-view #d_export,
   body.fv-view #sh_add, body.fv-view #sh_copy, body.fv-view #needsClear, body.fv-view #modeBase, body.fv-view #lib_new { display:none !important; }
   body.fv-view #panel :disabled { opacity:.8; cursor:default; }
+  /* Production Suite: the loaded filter's revision and flag (static/quality/fv-host.js) */
+  #ps-bar { position:absolute; left:12px; top:56px; z-index:5; display:flex; flex-direction:column; gap:6px; max-width:min(560px, calc(100% - 24px));
+            background:rgba(17,21,28,.92); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; }
+  #ps-bar[hidden] { display:none; }
+  #ps-bar .ps-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  #ps-bar input { flex:1 1 220px; min-width:0; }
+  #ps-bar a { color:#8ab4ff; margin-left:auto; }
+  .ps-rev { font-weight:700; background:#233042; border-radius:4px; padding:1px 7px; }
+  .ps-flag, .lib-flag { color:#ffcc66; font-weight:600; }
+  .ps-new { color:#9fe0b4; }
+  .ps-msg { color:#ffb4a8; }
+  .lib-rev { font-size:11px; color:#9aa7b8; margin-left:6px; font-weight:600; }
+  /* Part Info on the kiosk shows the info sheet itself: the viewer is only the model there */
+  body.fv-embed #panel, body.fv-embed #drawer { display:none !important; }
   body.fv-view #modeBox .locked-note, body.fv-view #modeBox br { display:none; }
   #fvNote { position:absolute; left:12px; top:10px; z-index:5; max-width:min(560px, 70%); background:rgba(20,24,33,.88); border:1px solid var(--line);
             border-radius:6px; padding:8px 12px; font-size:13px; color:var(--text); }
@@ -367,7 +396,7 @@
 </div>
 
 <script src="{% static 'vendor/xlsx/xlsx.full.min.js' %}"></script>
-<script>window.FV_HOST = {"canEdit": {{ canEdit|yesno:"true,false" }}, "view": {{ view|yesno:"true,false" }}, "part": "{{ part|escapejs }}", "line": "{{ line|escapejs }}", "newModel": {{ newModel|yesno:"true,false" }}};</script>
+<script>window.FV_HOST = {"canEdit": {{ canEdit|yesno:"true,false" }}, "view": {{ view|yesno:"true,false" }}, "embed": {{ embed|yesno:"true,false" }}, "part": "{{ part|escapejs }}", "line": "{{ line|escapejs }}", "newModel": {{ newModel|yesno:"true,false" }}};</script>
 <script src="{% static 'quality/fv-host.js' %}"></script>
 <script type="importmap">
 { "imports": {
@@ -1515,8 +1544,8 @@ function renderLib(){
       const a = ATTR[k], val = a.g(v, dims);
       bits.push(`<span class="hit">${esc(a.l.replace(/ \(mm\)/, ''))}: ${esc(a.t === 'bool' ? (val ? 'yes' : 'no') : a.t === 'num' ? f1(val) : String(val ?? '–'))}</span>`);
     }
-    return `<div class="lib-row${d.id === loadedId ? ' loaded' : ''}"><span class="pn">${esc(v.part || d.id)}${d.id === loadedId && custMode ? `<br><span class="note">as ${esc(custMode.cust)}</span>` : ''}</span>
-      <span class="meta">${bits.join(' · ')} · saved ${esc(when)}${needsLine(v.needs)}</span>
+    return `<div class="lib-row${d.id === loadedId ? ' loaded' : ''}"><span class="pn">${esc(v.part || d.id)}<span class="lib-rev">rev ${esc(v._meta?.rev ?? 0)}</span>${d.id === loadedId && custMode ? `<br><span class="note">as ${esc(custMode.cust)}</span>` : ''}</span>
+      <span class="meta">${v._meta?.flag ? `<span class="lib-flag" title="Flagged by ${esc(v._meta.flagBy || '')}">⚑ ${esc(v._meta.flagNote || '')}</span> · ` : ''}${bits.join(' · ')} · saved ${esc(when)}${needsLine(v.needs)}</span>
       <button data-load="${esc(d.id)}">Load</button><button data-copy="${esc(d.id)}" title="Copy this part's settings to other filters">Copy…</button><button data-del="${esc(d.id)}">Delete</button></div>`;
   }).join('') + (list.length > 300 ? `<div class="note">Showing the first 300 — narrow the search to see the rest.</div>` : '')
     : `<div class="note">${libDocs.length ? 'No parts match.' : 'No parts saved yet.'}</div>`;
@@ -1572,6 +1601,7 @@ $('lib_find').addEventListener('keydown', e => {
   else { $('lib_msg').textContent = 'No part ' + e.target.value + ' in the library.'; }
 });
 let loadedId = null, loadedBatch = null;   // the library part / batch row currently in the viewer
+window.__fvLoaded = () => loadedId;          // for the suite's revision / flag bar (fv-host.js)
 // ---------- customer part numbers: own inkjet, every other spec locked to the base part ----------
 const INK_UI = ['c_ink', 's_inkon', 'i_part', 'i_date', 'i_coo', 'i_epa', 'i_word', 's_arrow', 's_inklabel', 's_orient'];
 const INK_P = ['kh', 'kx', 'ky'];
@@ -2298,6 +2328,7 @@ renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, came
 (() => {
   const H = window.FV_HOST || {};
   if (H.view) document.body.classList.add('fv-view');
+  if (H.embed) document.body.classList.add('fv-embed');   // inside the kiosk's Part Info: just the model
   const VIEW_OK = new Set(['c_ghost', 'c_edges', 'c_grid', 'c_dims', 'c_dim_o', 'c_dim_p', 'c_dim_b', 'c_dim_x', 'b_iso', 'b_side', 'b_top', 'd_sheet', 'd_close']);
   window.__fvCols = () => COLS.map(c => ({ db: c.db, h: c.h, type: c.type, group: c.group || '', key: c.key || '' }));
   // A part's saved settings as one flat row of the batch sheet's columns (B bands that mirror A get A's values):

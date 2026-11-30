@@ -1,5 +1,11 @@
-<div class="panel"><h2 class="h2">Rules</h2><div class="grid2" style="margin-top:10px">
-  {% for k, label, help, mn, v in A.nums %}<label class="f">{{ label }}<input type="number" min="{{ mn }}" name="v" value="{{ v }}" {% if not S.perms.lists_edit %}disabled{% endif %} hx-post="/kiosk/do/run" hx-trigger="change" hx-vals='{"c": "ruleSet", "k": "{{ k }}"}' hx-params="c,k,v"><span class="note">{{ help }}</span></label>{% endfor %}
-  <label class="f">QC check interval (min)<input type="number" min="5" name="v:n" value="{{ S.settings.qcEvery }}" {% if not S.perms.lists_edit %}disabled{% endif %} hx-post="/kiosk/do/run" hx-trigger="change" hx-vals='{"c": "settingSet", "k": "qcEvery"}' hx-params="c,k,v:n"><span class="note">How often the QC reminder comes due.</span></label>
-  <label class="chk"><input type="checkbox" name="v:b" value="1" {% if S.settings.autoQC %}checked{% endif %} {% if not S.perms.lists_edit %}disabled{% endif %} hx-post="/kiosk/do/run" hx-trigger="change" hx-vals='{"c": "settingSet", "k": "autoQC"}' hx-params="c,k,v:b"> Auto QC reminder on</label>
-</div></div>
+{% if not S.perms.lists_edit %}<p class="note">You can see the rules; changing them needs Lists &amp; rules (Admin › Permissions).</p>{% endif %}
+<p class="note rl-saved">Each change is saved as soon as you leave the box or pick an option.</p>
+<div class="rl">{% for g in A.groups %}
+  <section class="panel rl-g" aria-labelledby="rl-{{ forloop.counter }}"><div class="rl-hd"><h2 class="h2" id="rl-{{ forloop.counter }}">{{ g.title }}</h2><p class="note">{{ g.sub }}</p></div>
+  {% for r in g.rows %}<div class="rl-row">
+    <div class="rl-txt"><label class="rl-name" for="rl-{{ r.k }}">{{ r.label }}</label><p class="note">{{ r.help }}</p></div>
+    <div class="rl-ctl">{% if r.bool %}<label class="rl-sw"><input type="checkbox" id="rl-{{ r.k }}" name="v:b" value="1" {% if r.v %}checked{% endif %} {% if not S.perms.lists_edit %}disabled{% endif %} hx-post="/kiosk/do/run" hx-trigger="change" hx-vals='{"c": "settingSet", "k": "{{ r.k }}"}' hx-params="c,k,v:b"><span>{% if r.v %}On{% else %}Off{% endif %}</span></label>
+    {% elif r.choices %}<select id="rl-{{ r.k }}" name="v" {% if not S.perms.lists_edit %}disabled{% endif %} hx-post="/kiosk/do/run" hx-trigger="change" hx-vals='{"c": "ruleSet", "k": "{{ r.k }}"}' hx-params="c,k,v">{% for val, lab in r.choices %}<option value="{{ val }}" {% if r.v|stringformat:"s" == val|stringformat:"s" %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select>
+    {% else %}<div class="rl-num"><input type="number" id="rl-{{ r.k }}" min="{{ r.min }}" {% if r.setting %}name="v:n"{% else %}name="v"{% endif %} value="{{ r.v|default_if_none:'' }}" inputmode="decimal" {% if not S.perms.lists_edit %}disabled{% endif %} hx-post="/kiosk/do/run" hx-trigger="change" {% if r.setting %}hx-vals='{"c": "settingSet", "k": "{{ r.k }}"}' hx-params="c,k,v:n"{% else %}hx-vals='{"c": "ruleSet", "k": "{{ r.k }}"}' hx-params="c,k,v"{% endif %}>{% if r.unit %}<span class="rl-unit">{{ r.unit }}</span>{% endif %}</div>{% endif %}</div>
+  </div>{% endfor %}</section>{% endfor %}
+</div>

@@ -2,7 +2,7 @@
 {% block title %}Quality · {% if f.tab == "tol" %}Tolerances{% elif f.tab == "checks" %}QC checks{% elif f.tab == "parts" %}Filter catalog{% elif f.tab == "viewer" %}3D viewer{% elif f.tab == "trace" %}Traceability{% elif f.tab == "spc" %}SPC{% else %}Report{% endif %}{% endblock %}
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
-{% block content %}<div class="sv">
+{% block content %}<div class="sv{% if f.tab == "parts" or f.tab == "viewer" %} sv-wide{% endif %}">
   <div class="sv-head"><h1>Quality</h1><span class="muted">{% if f.tab == "tol" %}How far each measurement may be from the drawing, for every filter{% elif f.tab == "checks" %}What each stage's QC check asks{% elif f.tab == "parts" %}Every filter in the 3D viewer's part library{% elif f.tab == "spc" %}Measurements over time against the drawing: control charts, Cp / Cpk and drift warnings{% elif f.tab == "trace" %}Which media rolls and lots went into which MOs{% elif f.tab == "viewer" %}The Pleated Filter 3D Viewer and its part library{% if not canTol %} · view only: saving needs Quality settings{% endif %}{% else %}QC checks out of spec, machine vision fails and quality holds from the floor{% endif %}</span><span class="grow"></span><span class="who">{{ me.name }}</span><button type="button" class="btn ghost" id="sv-logout">Log out</button></div>
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
@@ -104,7 +104,8 @@
   <p class="muted">What each stage's QC check asks. Measurements are checked against the part's drawing with the tolerances on the Tolerances tab; your own checks are pass / fail, or a number with an allowed range. A check is due right after a changeover, as soon as the machine runs, then on the QC interval; one saved more than {{ qcLate }} minutes late needs a reason. A check out of spec waits for a supervisor to approve, disapprove or Process Out.</p>
   {% if not canTol %}<div class="flash">Changing these needs the <b>Quality settings</b> permission (Admin › Permissions).</div>{% endif %}
   <div class="sv-grid">{% for st in stages %}<div class="card"><h2>{{ st.label }} <span class="muted">· {{ st.items|length }} item{{ st.items|length|pluralize }}</span></h2>
-    <table class="st"><tbody>{% for it in st.items %}<tr><td><b>{{ it.label }}</b> <span class="note">{% if it.type == "measure" %}measured, against the drawing{% elif it.type == "check" %}pass / fail{% elif it.type == "count" %}count{% else %}number{% if it.min is not None %} ≥ {{ it.min }}{% endif %}{% if it.max is not None %} ≤ {{ it.max }}{% endif %}{% endif %}</span></td>
+    <table class="st"><tbody>{% for it in st.items %}<tr><td>{% if canTol %}<form method="post" class="qc-name">{% csrf_token %}<input type="hidden" name="action" value="qcItemName"><input type="hidden" name="stage" value="{{ st.k }}"><input type="hidden" name="i" value="{{ forloop.counter0 }}"><input type="text" name="label" value="{{ it.label }}" maxlength="60" aria-label="Name operators see for {{ it.label }}" {% if it.std %}placeholder="{{ it.std }}"{% endif %}><button class="btn ghost po" title="Save the name">Save</button></form>{% else %}<b>{{ it.label }}</b>{% endif %}
+      <span class="note" style="display:block">{% if it.std %}{{ it.std }} · {% endif %}{% if it.type == "measure" %}measured, against the drawing{% elif it.type == "fv" %}measured (mm), against the filter's {{ it.var }} in the 3D library, {% if it.plus == it.minus %}±{{ it.plus|floatformat:"-2" }}{% else %}+{{ it.plus|floatformat:"-2" }} / −{{ it.minus|floatformat:"-2" }}{% endif %} mm{% elif it.type == "check" %}pass / fail{% elif it.type == "count" %}count{% else %}number{% if it.min is not None %} ≥ {{ it.min }}{% endif %}{% if it.max is not None %} ≤ {{ it.max }}{% endif %}{% endif %}</span></td>
       {% if canTol %}<td class="nw" style="text-align:right">{% with i=forloop.counter0 %}
         <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="qcItemMove"><input type="hidden" name="stage" value="{{ st.k }}"><input type="hidden" name="i" value="{{ i }}"><input type="hidden" name="d" value="-1"><button class="btn ghost po" {% if forloop.first %}disabled{% endif %} aria-label="Move {{ it.label }} up">↑</button></form>
         <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="qcItemMove"><input type="hidden" name="stage" value="{{ st.k }}"><input type="hidden" name="i" value="{{ i }}"><input type="hidden" name="d" value="1"><button class="btn ghost po" {% if forloop.last %}disabled{% endif %} aria-label="Move {{ it.label }} down">↓</button></form>
@@ -116,7 +117,12 @@
       <label>Your own check<input type="text" name="label" placeholder="e.g. Frame square" maxlength="60"></label>
       <label>Kind<select name="type">{% for k, l in types.items %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
       <label>Lowest (numbers)<input type="number" step="any" name="min" style="width:110px"></label><label>Highest (numbers)<input type="number" step="any" name="max" style="width:110px"></label>
-      <button class="btn go">Add check</button></form>{% endif %}
+      <button class="btn go">Add check</button></form>
+    {% if fvGroups %}<form method="post" class="sv-filter" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="qcItemAdd"><input type="hidden" name="stage" value="{{ st.k }}"><input type="hidden" name="type" value="fv">
+      <label>From the 3D library<select name="var">{% for g, names in fvGroups %}<optgroup label="{{ g }}">{% for n in names %}<option>{{ n }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+      <label>Name on the QC form<input type="text" name="label" maxlength="60" placeholder="(the value's name)"></label>
+      <label>Under by (mm)<input type="number" step="any" min="0" name="minus" required style="width:90px"></label><label>Over by (mm)<input type="number" step="any" min="0" name="plus" required style="width:90px"></label>
+      <button class="btn go">Add measurement</button></form>{% endif %}{% endif %}
   </div>{% endfor %}</div>
   <form class="card sv-form sv-narrow" method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="action" value="qualityIssuesSet">
     <h2>Quality issues for Process Out</h2>
@@ -125,20 +131,28 @@
     {% if canTol %}<div class="row"><button class="btn go" type="submit">Save issues</button></div>{% endif %}
   </form>
 {% elif f.tab == "parts" %}
-  <div class="card">
-    <div class="sv-head" style="margin:0 0 8px"><h2 style="margin:0">Filter catalog <span class="muted">· {{ catTotal }} filter{{ catTotal|pluralize }}</span></h2><span class="grow"></span>
-      <form method="get" class="sv-filter" style="margin:0"><input type="hidden" name="tab" value="parts"><label>Find<input type="search" name="q" value="{{ q }}" placeholder="Part number"></label><button class="btn">Find</button></form>
-      {% if canModel %}<a class="btn go" href="/quality/viewer/?new=1" style="margin-left:10px">Add new model</a>{% endif %}</div>
-    <p class="muted">The filters in the 3D viewer's part library: their size as the viewer works it out (mm) and their information sheet. Open one to see or change it in the 3D viewer. QC checks, work instructions and changeovers read these. A dash is a value not entered, or one still to review.</p>
-    <div class="tblwrap"><table class="st"><thead><tr><th>Part</th><th>Customer / OE</th><th>Media</th><th class="n">Pleats</th><th class="n">Pleat ht</th><th class="n">Length</th><th class="n">Width</th><th class="n">Height</th><th class="n">Side band</th><th>Tolerances</th><th>Glue</th><th>Screw #</th><th>Helix #</th><th>Review</th><th></th></tr></thead><tbody>
-    {% for c in cat %}<tr><td class="nw"><b>{{ c.part }}</b>{% if c.base %}<br><span class="muted">{{ c.base }}</span>{% endif %}</td><td>{{ c.oe|default:"—" }}</td><td>{{ c.media|default:"—" }}</td>
-      <td class="n num">{{ c.pleats|floatformat:"0"|default:"—" }}</td><td class="n num">{{ c.ph|floatformat:"-2"|default:"—" }}</td><td class="n num">{{ c.olen|floatformat:"-1"|default:"—" }}</td>
-      <td class="n num">{{ c.wid|floatformat:"-1"|default:"—" }}</td><td class="n num">{{ c.hgt|floatformat:"-1"|default:"—" }}</td><td class="n num">{% if c.sides %}{{ c.sb|floatformat:"-1"|default:"—" }}{% else %}<span class="muted">none</span>{% endif %}</td>
-      <td class="nw muted">{% for k, t in c.tols %}{{ k }} {{ t }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td><td>{{ c.glue|default:"—" }}</td><td>{{ c.screw|default:"—" }}</td><td>{{ c.helix|default:"—" }}</td>
-      <td>{% if c.needs %}{% stat "warning" c.needs|stringformat:"s"|add:" to review" %}{% elif c.empty %}{% stat "na" "No data" %}{% else %}{% stat "ok" "Complete" %}{% endif %}</td>
-      <td><a class="btn sm" href="/quality/viewer/?part={{ c.part|urlencode }}">Open</a></td></tr>
-    {% empty %}<tr><td colspan="15" class="empty">{% if q %}No filter matching {{ q }}.{% else %}No filters in the library yet.{% if canModel %} Press Add new model to make the first one.{% endif %}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
-    {% if catN > 500 %}<p class="muted">Showing the first 500 of {{ catN }}: use Find.</p>{% endif %}</div>
+  <div class="fc" id="fc" data-can-edit="{{ canModel|yesno:'1,0' }}" data-open="{{ catOpen }}" data-q="{{ q }}">
+    <div class="fc-head">
+      <div><h2>Filter Catalog <span class="muted">· {{ catTotal }} filter{{ catTotal|pluralize }}</span></h2>
+        <p class="muted">The 3D viewer's part library: sizes as the viewer works them out (mm), features, information sheet, flags and design revisions. QC checks, work instructions and changeovers read these. Pick a filter to see everything about it.</p></div>
+      {% if canModel %}<a class="btn go" href="/quality/viewer/?new=1">+ Add new model</a>{% endif %}
+    </div>
+    <div class="fc-tools">
+      <label class="fc-search"><span class="sr">Search</span><input type="search" id="fc-q" placeholder="Search part, customer, media, feature… or pleats&gt;28  width:215  height:25-30  flagged" autocomplete="off"></label>
+      <label>Media<select id="fc-media"><option value="">Any</option></select></label>
+      <label>Feature<select id="fc-feat"><option value="">Any</option></select></label>
+      <button type="button" class="btn ghost" id="fc-clear">Clear</button>
+    </div>
+    <div class="fc-chips" id="fc-chips" role="group" aria-label="Show"></div>
+    <div class="fc-body">
+      <div class="card fc-list"><div class="fc-count muted" id="fc-count"></div>
+        <div class="fc-scroll"><table class="st fc-table"><thead><tr id="fc-th"></tr></thead><tbody id="fc-rows"></tbody></table></div></div>
+      <aside class="card fc-panel" id="fc-panel" aria-live="polite"><p class="muted">Pick a filter to see its specifications, tolerances, information sheet, 3D model and revisions.</p></aside>
+    </div>
+  </div>
+  {{ cat|json_script:"fc-data" }}
+  <script src="{% static 'quality/catalog.js' %}" defer></script>
+  <link rel="stylesheet" href="{% static 'quality/catalog.css' %}">
   <details class="card" style="margin-top:14px" {% if qcOpen %}open{% endif %}><summary><b>What QC checks use</b> <span class="muted">· Parts &amp; specs in inches, read from the filters above: tolerance, rev and drawing link for each part</span></summary>
   {% if unwired %}<div class="flash" role="status" style="border-color:var(--warn,#F2B66D)"><b>Not connected to the asset database yet:</b> {% for x in unwired %}{{ x.label }}{% if not forloop.last %}, {% endif %}{% endfor %}. {% if assetsReady %}Build the connection in <a href="/admin/?tab=connector&amp;focus=part_spec">Admin › Connector builder › Part specs</a> (each has its own role there), then press Refresh on Parts &amp; specs to read every filter's value.{% else %}Set up the asset database first (<a href="/admin/?tab=connections">Admin › Connections</a>), then wire {% if unwired|length > 1 %}them{% else %}it{% endif %} in Admin › Connector builder › Part specs.{% endif %} Until then, type the values in Parts &amp; specs.</div>{% endif %}
   <div class="sv-grid">

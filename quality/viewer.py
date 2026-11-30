@@ -19,7 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from hmi.views import current_person
 from plant import perms
 from plant.api import BadRequest, json_api
-from plant.models import FilterModel3D
+from plant.models import FilterModel3D, FilterRevision
 
 EDIT_PERM = "quality.tolerances"
 MAX_DOC = 1_000_000   # bytes: a part's document (the viewer's settings, info sheet and inkjets) is a few kB
@@ -38,7 +38,7 @@ def app(request):
     resp = render(request, "quality/fv_app.html", {
         "canEdit": (not view) and perms.can(me, EDIT_PERM), "view": view,
         "part": str(request.GET.get("part") or "")[:60], "line": str(request.GET.get("line") or "")[:60],
-        "newModel": request.GET.get("new") == "1",
+        "newModel": request.GET.get("new") == "1", "embed": view and request.GET.get("embed") == "1",
         "who": me.name if me else ""})
     # The viewer is one page with its script inline (as it was built), so this page allows inline script. It still
     # can't load or send anything outside the suite (default-src / connect-src 'self'), and only the suite frames it.
@@ -55,7 +55,54 @@ def parts(request):
     v = _version()
     if request.GET.get("v") == v:
         return JsonResponse({"ok": True, "v": v, "same": True})
-    return JsonResponse({"ok": True, "v": v, "docs": [{"id": x.pid, "data": x.data, "flat": bool(x.flat)} for x in FilterModel3D.objects.all()]})
+    return JsonResponse({"ok": True, "v": v, "docs": [{"id": x.pid, "data": x.data, "flat": bool(x.flat), "meta": meta(x)}
+                                                      for x in FilterModel3D.objects.all()]})
+
+
+def meta(x):
+    """What the viewer shows beside a filter: its design revision and flag."""
+    return {"rev": x.rev, "flag": x.flag, "flagNote": x.flag_note, "flagBy": x.flag_by,
+            "flagAt": int(x.flag_at.timestamp() * 1000) if x.flag_at else None}
+
+
+# Settings that are only how the viewer draws a filter (colours, see-through, edge lines): changing them isn't a
+# design change and makes no revision.
+NOT_DESIGN_GROUPS = {"Display"}
+
+
+def design_changes(old, new):
+    """What changed between two flat rows of a filter's design, in words: ["Pleat count 28 → 30", …]."""
+    from hmi.snapshot import fv_columns
+    cols = [c for c in fv_columns() if c.get("group") not in NOT_DESIGN_GROUPS]
+    old, new = old or {}, new or {}
+    out = []
+    for c in cols:
+        a, b = old.get(c["db"]), new.get(c["db"])
+        if _same(a, b):
+            continue
+        if a in (None, ""):
+            out.append(f"{c['h']} set to {b}")
+        elif b in (None, ""):
+            out.append(f"{c['h']} cleared (was {a})")
+        else:
+            out.append(f"{c['h']} {a} → {b}")
+    return out
+
+
+def _same(a, b):
+    if a in (None, "") and b in (None, ""):
+        return True
+    try:
+        return abs(float(a) - float(b)) < 1e-9
+    except (TypeError, ValueError):
+        return str(a).strip() == str(b).strip()
+
+
+def record_revision(x, changes, by, t=None):
+    """A new design revision of x (call with x saved or about to be): rev + 1 and what changed."""
+    x.rev = (x.rev or 0) + 1
+    FilterModel3D.objects.filter(pk=x.pk).update(rev=x.rev)
+    return FilterRevision.objects.create(model=x, rev=x.rev, t=t or timezone.now(), by=by[:80], changes=changes[:60])
 
 
 def clean_flat(f):
@@ -96,11 +143,88 @@ def part_set(request):
         raise BadRequest("A part needs its id and its settings.")
     if len(request.body) > MAX_DOC:
         raise BadRequest("That part is too big to save.")
+    data.pop("_meta", None)   # what the viewer was shown beside it (revision, flag), not part of its settings
     d = {"part": str(data.get("part") or pid)[:120], "data": data, "by": me.name}
+    old = FilterModel3D.objects.filter(pid=pid).first()
     if "flat" in p:
         d["flat"] = clean_flat(p.get("flat"))
-    FilterModel3D.objects.update_or_create(pid=pid, defaults=d)
-    return JsonResponse({"ok": True, "v": _version()})
+    x, created = FilterModel3D.objects.update_or_create(pid=pid, defaults=d)
+    rev = None
+    if created:
+        rev = FilterRevision.objects.create(model=x, rev=0, t=timezone.now(), by=me.name[:80], changes=["Added to the part library"])
+    elif "flat" in p and old and old.flat:
+        ch = design_changes(old.flat, d["flat"])
+        if ch:
+            rev = record_revision(x, ch, me.name)
+    elif old and _design(old.data) != _design(data):   # no flat row to compare: compare the settings themselves
+        rev = record_revision(x, ["Settings changed"], me.name)
+    return JsonResponse({"ok": True, "v": _version(), **({"rev": {"id": rev.pk, "rev": rev.rev, "changes": rev.changes, "part": x.part}}
+                                                          if rev and rev.rev else {})})
+
+
+def _design(data):
+    d = dict(data or {})
+    for k in ("_meta", "updated", "db"):
+        d.pop(k, None)
+    cfg = dict(d.get("config") or {})
+    cfg.pop("ui", None)
+    d["config"] = cfg
+    return json.dumps(d, sort_keys=True, default=str)
+
+
+@json_api
+@require_POST
+def part_flag(request):
+    """Flag a filter with what needs changing (anyone logged in), or clear the flag (Quality settings)."""
+    me, note = current_person(request)
+    if not me:
+        return JsonResponse({"ok": False, "login": True, "error": note or "Log in to flag a filter."}, status=403)
+    p = _body(request)
+    x = FilterModel3D.objects.filter(pid=str(p.get("id") or "")[:120]).first() or find(str(p.get("part") or ""))
+    if not x:
+        raise BadRequest("That filter isn't in the part library.")
+    from hmi.engine import Ctx, audit
+    if p.get("on"):
+        text = str(p.get("note") or "").strip()[:1000]
+        if not text:
+            raise BadRequest("Say what needs changing.")
+        x.flag, x.flag_note, x.flag_by, x.flag_at = True, text, me.name[:80], timezone.now()
+        audit(Ctx(user=me), f"3D filter {x.part} flagged: {text}")
+    else:
+        if not perms.can(me, EDIT_PERM):
+            return JsonResponse({"ok": False, "error": "Clearing a flag needs the Quality settings permission (once the change is made)."}, status=403)
+        audit(Ctx(user=me), f"3D filter {x.part} flag cleared (was: {x.flag_note})")
+        x.flag, x.flag_note, x.flag_by, x.flag_at = False, "", "", None
+    FilterModel3D.objects.filter(pk=x.pk).update(flag=x.flag, flag_note=x.flag_note, flag_by=x.flag_by, flag_at=x.flag_at)
+    return JsonResponse({"ok": True, "v": _version(), "meta": meta(x)})
+
+
+@json_api
+@require_POST
+def rev_note(request):
+    """The note on a design revision: why the design changed (Quality settings)."""
+    me, denied = _editor(request)
+    if denied:
+        return denied
+    p = _body(request)
+    r = FilterRevision.objects.filter(pk=p.get("id")).select_related("model").first()
+    if not r:
+        raise BadRequest("That revision no longer exists.")
+    r.note, r.note_by = str(p.get("note") or "").strip()[:1000], me.name[:80]
+    r.save(update_fields=["note", "note_by"])
+    return JsonResponse({"ok": True})
+
+
+@json_api
+@require_GET
+def revisions(request):
+    """A filter's design revisions, newest first."""
+    x = FilterModel3D.objects.filter(pid=str(request.GET.get("id") or "")[:120]).first()
+    if not x:
+        raise BadRequest("That filter isn't in the part library.")
+    return JsonResponse({"ok": True, "part": x.part, "rev": x.rev, "revs": [
+        {"id": r.pk, "rev": r.rev, "t": int(r.t.timestamp() * 1000), "by": r.by, "changes": r.changes, "note": r.note, "noteBy": r.note_by}
+        for r in x.revisions.all()[:200]]})
 
 
 @json_api
@@ -185,6 +309,10 @@ def refresh_from_db(x, ctx=None, force=False):
         return f"The asset database has no 3D data for {x.part}."
     db = {"row": row, "t": int(timezone.now().timestamp() * 1000)}
     if (data.get("db") or {}).get("row") != row:
+        ch = design_changes({k: v for k, v in ((data.get("db") or {}).get("row") or {}).items() if k != "uom"},
+                            {k: v for k, v in row.items() if k != "uom"})
+        if ch and (data.get("db") or {}).get("row"):   # the first read isn't a change to the design
+            record_revision(x, ch, "asset database")
         data["db"] = db
         x.data = data
         x.save(update_fields=["data", "updated"])

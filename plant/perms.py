@@ -43,6 +43,7 @@ PERMS = OrderedDict((k, {"key": k, "group": g, "label": l, "help": h, "roles": r
     ]),
     ("Planning", [
         ("schedule.edit", "Change the schedule", "Move, add and change MOs, lines and shifts in the Scheduler; pull MOs from S2K.", LEAD),
+        ("orders.close", "Close and reopen orders", "Close (cancel) an order from the Scheduler or the kiosk without starting a shift: its run on a machine ends, it and its stage MOs close and it comes off the schedule. Reopen a closed order.", LEAD),
         ("labor.view", "Open the Labor Budget", "See the Labor Budget, including wages.", LEAD),
         ("labor.edit", "Change the Labor Budget", "Save changes to the Labor Budget.", LEAD),
         ("costs.view", "See labor costs", "Labor cost per run in the Scheduler and Reports.", LEAD),
@@ -75,7 +76,7 @@ TAB_PERM = {"machines": "machines.edit", "connections": "connections.edit", "con
             "reasons": "lists.edit", "checklists": "lists.edit", "maintenance": "lists.edit",
             "rules": "lists.edit", "alerts": "alerts.edit", "sensors": "sensors.edit", "cameras": "cameras.edit", "network": "network.edit", "updates": "updates.install",
             "backup": "backup.manage", "permissions": "permissions.manage",
-            "health": "connections.edit"}
+            "health": "connections.edit", "overview": "section.admin"}
 LOCKED = {("permissions.manage", "admin")}   # (permission, role) that can't be turned off
 
 
