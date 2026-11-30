@@ -27,10 +27,10 @@ class RollPictures(TestCase):
     def test_end_then_start_keeps_both_pictures_with_the_shifts(self):
         sh = ShiftRun.objects.get(line="Barbara", active=True)
         self.assertContains(self.c.get("/kiosk/m/end"), "The roll you're leaving for the next shift")
-        r = self.c.post("/kiosk/do/endShift", {"issues": ""})
+        r = self.c.post("/kiosk/do/endShift", {"rolls": "1", "issues": ""})
         self.assertContains(r, "Take a picture of the roll and the roll&#x27;s tag", status_code=r.status_code)
         self.assertTrue(ShiftRun.objects.get(pk=sh.pk).active)          # not ended without them
-        r = self.c.post("/kiosk/do/endShift", {"issues": "", "rollPic": jpeg("r.jpg", "red"), "rollTag": jpeg("t.jpg", "blue")})
+        r = self.c.post("/kiosk/do/endShift", {"rolls": "1", "issues": "", "rollPic": jpeg("r.jpg", "red"), "rollTag": jpeg("t.jpg", "blue")})
         self.assertFalse(ShiftRun.objects.get(pk=sh.pk).active)
         self.assertEqual(sorted(RollTagPhoto.objects.filter(shift=sh, kind="end").values_list("what", flat=True)), ["roll", "tag"])
         r = self.c.get("/kiosk/m/start?line=Barbara")
@@ -53,7 +53,7 @@ class RollPictures(TestCase):
         sh = ShiftRun.objects.get(line="Barbara", active=True)
         from unittest import mock
         with mock.patch.object(engine, "rules", return_value=r):
-            self.c.post("/kiosk/do/endShift", {"issues": ""})
+            self.c.post("/kiosk/do/endShift", {"rolls": "1", "issues": ""})
         self.assertFalse(ShiftRun.objects.get(pk=sh.pk).active)        # asked, skipped
         r = dict(r, rollPhotos=0)
         with mock.patch.object(engine, "rules", return_value=r):

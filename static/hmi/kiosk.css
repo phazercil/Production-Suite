@@ -99,7 +99,7 @@ textarea{min-height:80px;resize:vertical}
 .pill.src{background:var(--sel);color:var(--sel-ink)}
 .pill.src::before,.pill.plain::before{display:none}
 .empty{padding:24px;text-align:center;color:var(--ink-2)}
-.note{font-size:13px;color:var(--ink-2)}
+.note{font-size:13px;color:var(--ink-2)} .note.bad{color:var(--bad-ink);font-weight:600}
 code,pre{font-family:var(--f-mono);font-size:13px}
 pre{background:var(--well-3);border:1px solid var(--rule);border-radius:6px;padding:10px;overflow-x:auto;white-space:pre}
 .oos{color:var(--bad-ink);background:var(--bad-bg)!important;font-weight:600}

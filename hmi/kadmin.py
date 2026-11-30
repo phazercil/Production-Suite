@@ -213,6 +213,7 @@ def tab_data(s, tab, request):
                 ("caDays", "…within this many days", "The window for repeat failures.", 7),
                 ("failRequired", "Failure code needed to complete a repair (1 yes · 0 no)", "A repair request (not a PM) can't be completed without its failure code.", 0),
                 ("rollPhotos", "Roll pictures at start and end of shift (0 off · 1 ask · 2 require)", "At Start of shift the operator takes a picture of the roll they start with and its tag; at End shift, of the roll and tag they leave for the next shift. 2 won't start or end the shift without them; 1 asks but lets them skip.", 0),
+                ("rollsLog", "Rolls used at End order and End shift (1 required · 0 optional)", "Operators enter how many media rolls they used on the order in that run; the order's total is shown against the rolls planned in Scheduler › Orders. 0 lets them leave it blank.", 0),
                 ("adminTimeout", "Log out shift lead after idle (min)", "0 keeps admin mode on until someone logs out.", 0),
                 ("photoDays", "Keep pictures on closed maintenance tickets (days)", "Pictures are kept in the records database. 0 keeps them for good.", 0),
                 ("qcLate", "QC check late after (min)", "A QC check saved this many minutes after it was due needs a reason (the first check after a changeover is due as soon as the machine runs).", 0)]

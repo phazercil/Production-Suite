@@ -722,6 +722,9 @@ function renderLines(){
 }
 
 /* ---------- orders page ---------- */
+// media rolls the operators logged against an order, next to the rolls planned (over plan shows as late)
+function rollsUsed(mo){const u=mo.rollsUsed||0,pl=mo.rollsPlan;if(!u&&pl==null)return"";
+  return `<div class="small ${pl!=null&&u>pl?"late":"muted"}" title="Rolls the operators logged using">${fmtN(u)}${pl!=null?` of ${fmtN(pl)}`:""} used</div>`}
 let IMP=null, IMPV=null; // IMP: {header, rows, map, labels}; IMPV: server preview
 async function previewImport(){if(!IMP)return;IMPV=null;const j=await api("/api/scheduler/import/preview",{rows:IMP.rows,map:IMP.map});if(j.ok)IMPV=j;renderOrders()}
 function renderOrders(){
@@ -732,6 +735,7 @@ function renderOrders(){
     return `<tr data-id="${esc(mo.id)}"><td class="mono">${esc(mo.mo)}${kids}</td><td>${esc(mo.part)}${ms.length>1?`<br><select data-pick id="pk-${esc(mo.id)}" aria-label="Cost sheet match">${ms.map(it=>`<option value="${esc(it.uid)}" ${item&&item.uid===it.uid?"selected":""}>${esc(it.aq)} / ${esc(it.cust||"—")} · ${esc(it.cat)} · ${it.pleats} pl</option>`).join("")}</select>`:""}</td>
       <td>${item?`${esc(item.cat)} · ${item.pleats} pl`:`<span class="pill bad">Not on cost sheet</span> <input type="number" min="1" data-pleats id="pl-${esc(mo.id)}" value="${mo.pleats||""}" placeholder="pleats" style="width:72px" aria-label="Pleats">`}</td>
       <td class="n"><input type="number" min="1" data-qty id="qt-${esc(mo.id)}" value="${mo.qty}" aria-label="Quantity"></td>
+      <td class="n"><input type="number" min="0" step="1" data-rolls id="ro-${esc(mo.id)}" value="${mo.rollsPlan??""}" placeholder="—" style="width:72px" aria-label="Rolls planned">${rollsUsed(mo)}</td>
       <td><input type="date" data-due id="du-${esc(mo.id)}" value="${mo.due?isoDay(mo.due):""}" aria-label="Due date"></td>
       <td><div class="opsel">${STAGE_ORDER.map(o=>`<button type="button" class="${o}" data-op="${o}" aria-pressed="${!!(mo.ops&&mo.ops[o])}" ${o==="s1"?"disabled":""} title="${STAGES[o].name}">${STAGES[o].tag}</button>`).join("")}</div></td>
       <td>${st}</td><td>${mo.produced?`<span class="muted small">${fmtN(mo.produced)} gross · ${fmtN(mo.net||0)} net · ${fmtN(mo.scrapped||0)} scrap</span>`:`<button class="btn sm danger" data-rm>Delete</button>`}</td></tr>`}).join("");
@@ -756,7 +760,7 @@ function renderOrders(){
   </div>
   <div class="page-head" style="margin-top:24px"><div><h3>Open orders (${mos.length})</h3><p class="sub small">Toggle the stages an order needs. Stage 1 is always required and must be scheduled before EB, A&amp;C or GB. Orders with parts already made can't be deleted here; close them from the Operator Kiosk.</p></div><button class="btn" id="addmo">+ Add order by hand</button></div>
   <div id="addform"></div>
-  <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th>Cost sheet</th><th class="n">Qty</th><th>Due</th><th>Stages</th><th>Scheduled finish</th><th></th></tr></thead><tbody id="motb">${rows||`<tr><td colspan="8"><div class="empty"><b>No orders yet</b>Import an MO export above or add one by hand.</div></td></tr>`}</tbody></table></div>`;
+  <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th>Cost sheet</th><th class="n">Qty</th><th class="n" title="Media rolls planned for the order; operators log the rolls they use">Rolls</th><th>Due</th><th>Stages</th><th>Scheduled finish</th><th></th></tr></thead><tbody id="motb">${rows||`<tr><td colspan="9"><div class="empty"><b>No orders yet</b>Import an MO export above or add one by hand.</div></td></tr>`}</tbody></table></div>`;
   const parse=async fd=>{const j=await api("/api/scheduler/import/parse",fd,true);if(j.ok){IMP=j;await previewImport()}};
   const handle=f=>{const fd=new FormData();fd.append("file",f);parse(fd)};
   $("#file").onchange=e=>{if(e.target.files[0])handle(e.target.files[0])};
@@ -772,18 +776,20 @@ function renderOrders(){
     if(t.hasAttribute("data-qty"))p.qty=Number(t.value)||S.mos[id].qty;
     if(t.hasAttribute("data-due"))p.due=t.value||null;
     if(t.hasAttribute("data-pleats"))p.pleats=Number(t.value)||null;
+    if(t.hasAttribute("data-rolls"))p.rollsPlan=t.value===""?null:Number(t.value);
     if(t.hasAttribute("data-pick"))p.itemUid=t.value;
     putMO(p)};
   tb.onclick=async e=>{const tr=e.target.closest("tr[data-id]");if(!tr)return;const id=+tr.dataset.id;
     const ob=e.target.closest("[data-op]");if(ob){const ops=Object.assign({s1:true},S.mos[id].ops);ops[ob.dataset.op]=!ops[ob.dataset.op];await putMO({id,ops});return}
     const rm=e.target.closest("[data-rm]");if(rm){if(!rm.dataset.sure){rm.dataset.sure="1";rm.textContent="Confirm delete";return}await delMO(id)}};
   $("#addmo").onclick=()=>{$("#addform").innerHTML=`<div class="card fieldrow" style="margin-bottom:12px">
-    <label>MO number<input type="text" id="nmo"></label><label>Part<input type="text" id="npart" placeholder="MG3012 or AQ1031"></label><label>Qty<input type="number" id="nqty" min="1"></label><label>Due<input type="date" id="ndue"></label>
+    <label>MO number<input type="text" id="nmo"></label><label>Part<input type="text" id="npart" placeholder="MG3012 or AQ1031"></label><label>Qty<input type="number" id="nqty" min="1"></label><label>Rolls planned<input type="number" id="nrolls" min="0" step="1" style="width:90px"></label><label>Due<input type="date" id="ndue"></label>
     <button class="btn primary" id="nsave" style="align-self:flex-end">Add order</button><button class="btn ghost" id="ncancel" style="align-self:flex-end">Cancel</button></div>`;
     $("#nmo").focus();$("#ncancel").onclick=()=>$("#addform").innerHTML="";
     $("#nsave").onclick=async()=>{const mo=$("#nmo").value.trim(),part=$("#npart").value.trim(),qty=Number($("#nqty").value);
       if(!mo||!part||!qty){toast("Enter an MO number, part and quantity.");return}
-      const r=await putMO({mo,part,qty,due:$("#ndue").value||null});
+      const rv=$("#nrolls").value;
+      const r=await putMO({mo,part,qty,due:$("#ndue").value||null,...(rv!==""?{rollsPlan:Number(rv)}:{})});
       if(r.ok&&!r.matched)toast("Added. That part isn't on the cost sheet, so enter its pleat count in the table.")}};
 }
 

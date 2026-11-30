@@ -947,6 +947,24 @@ def co_pass(p, ctx):
     return {"msg": f"Changeover on {sh.line} passed over. The next operator picks it up where you left off."}
 
 
+def take_rolls(p, mo):
+    """Rolls used on this order in this run, as the operator entered it: required (Admin › Rules › rollsLog) unless
+    that's off, then None when blank. Added to the order's total."""
+    raw = str(p.get("rolls") if p.get("rolls") is not None else "").strip()
+    if raw == "":
+        need(not int(rules().get("rollsLog", 1) or 0), f"Enter how many media rolls you used on MO {mo.number} (0 if none).")
+        return None
+    n = to_number(raw)
+    need(n is not None and float(n).is_integer() and 0 <= n <= 1000, "Enter the rolls used as a whole number (0 if none).")
+    return int(n)
+
+
+def add_rolls(mo, n):
+    if n:
+        MO.objects.filter(pk=mo.pk).update(rolls_used=F("rolls_used") + n)
+        mo.rolls_used = (mo.rolls_used or 0) + n
+
+
 @cmd("endShift")
 def end_shift(p, ctx):
     sh = shift_of(p, ctx)
@@ -957,8 +975,10 @@ def end_shift(p, ctx):
         pass_over(sh, ctx, "shift ended", sh.end_issues)
         return {"msg": f"Shift ended on {sh.line}. The changeover was passed over to the next operator."}
     if sh.mo:
-        MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, start_time=sh.mo_start or sh.start,
-                             end_time=ctx.now)
+        rolls = take_rolls(p, sh.mo)
+        add_rolls(sh.mo, rolls)
+        MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, rolls=rolls,
+                             start_time=sh.mo_start or sh.start, end_time=ctx.now)
     close_stop(sh, ctx.now)
     sh.end_issues = str(p.get("issues") or "").strip()
     st = shift_stats(sh)
@@ -999,6 +1019,7 @@ def co_end(p, ctx):
         sc = to_number(p.get("scrap")) if str(p.get("scrap") or "").strip() != "" else logged
         need(q is not None and float(q).is_integer() and 0 <= q <= 10_000_000, "Enter the final count for this run as a whole number.")
         need(sc is not None and float(sc).is_integer() and 0 <= sc <= 10_000_000, "Enter scrap as a whole number (0 if none).")
+        rolls = take_rolls(p, mo)
         n = len(machine_list("endSteps", sh.line))
         checks = p.get("checks") if isinstance(p.get("checks"), list) else []
         need(len(checks) >= n and all(checks[:n]), f"Check off all {n} end-of-order items first.")
@@ -1008,15 +1029,16 @@ def co_end(p, ctx):
         if p.get("close"):
             mo.status = "CLOSE"
             mo.line, mo.seq = None, 0
-        mo.save(update_fields=["produced", "scrap", "status", "line", "seq"])
+        mo.rolls_used = (mo.rolls_used or 0) + (rolls or 0)
+        mo.save(update_fields=["produced", "scrap", "status", "line", "seq", "rolls_used"])
         cut, held = recipe_cut(sh)
-        MoRun.objects.create(shift=sh, line=sh.line, mo=mo.number, item=mo.part, qty=q, scrap=sc, start_time=sh.mo_start or sh.start,
-                             end_time=cut or ctx.now)
+        MoRun.objects.create(shift=sh, line=sh.line, mo=mo.number, item=mo.part, qty=q, scrap=sc, rolls=rolls,
+                             start_time=sh.mo_start or sh.start, end_time=cut or ctx.now)
         if cut:   # the machine changed recipe before End order: what it made since is the next MO's
             co["pending"] = int(co.get("pending") or 0) + held
             co["recipeAt"] = ms(cut)
-        event("mo_end", {"mo": mo.number, "qty": q, "scrap": sc, "closed": mo.status == "CLOSE"})
-        co["ended"] = {"mo": mo.number, "qty": q, "scrap": sc, "by": ctx.by, "t": ms(ctx.now), "checks": n}
+        event("mo_end", {"mo": mo.number, "qty": q, "scrap": sc, "rolls": rolls, "closed": mo.status == "CLOSE"})
+        co["ended"] = {"mo": mo.number, "qty": q, "scrap": sc, "rolls": rolls, "by": ctx.by, "t": ms(ctx.now), "checks": n}
     # a stop under way goes on as part of the changeover: when it ends it's Changeover downtime, from when it began
     sh.mo, sh.state, sh.override = None, "changeover", None
     co.update({"start": ms(ctx.now), "step": 2, "first": ms(ctx.now), "id": uuid.uuid4().hex, "doneBy": {}, "pieces": []})

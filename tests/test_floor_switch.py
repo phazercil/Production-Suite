@@ -36,7 +36,7 @@ class FloorSwitchTests(TestCase):
 
     def end_order(self, **p):
         self.assertTrue(self.do("coOpen")["ok"])
-        return self.do("coEnd", {"qty": self.sh.mo_count, **p})
+        return self.do("coEnd", {"rolls": 1, "qty": self.sh.mo_count, **p})
 
     def finish(self):
         sh = ShiftRun.objects.get(pk=self.sh.pk)
@@ -50,7 +50,7 @@ class FloorSwitchTests(TestCase):
         n = len(engine.machine_list("endSteps", "Barbara"))
         r = self.end_order(checks=[True] * (n - 1))
         self.assertIn(f"Check off all {n} end-of-order items", r["error"])
-        r = self.do("coEnd", {"qty": self.sh.mo_count, "checks": ALL})
+        r = self.do("coEnd", {"rolls": 1, "qty": self.sh.mo_count, "checks": ALL})
         self.assertTrue(r["ok"], r)
         sh = ShiftRun.objects.get(pk=self.sh.pk)
         self.assertEqual((sh.co["step"], sh.mo_id, sh.co["ended"]["checks"]), (2, None, n))
@@ -73,10 +73,10 @@ class FloorSwitchTests(TestCase):
         r = c.get("/kiosk/m/changeover")
         self.assertContains(r, "Before the changeover")
         self.assertContains(r, "Leftover media rolls tagged")
-        r = c.post("/kiosk/do/coEnd", {"qty": str(self.sh.mo_count), "scrap": "0"}, HTTP_X_IN_MODAL="1")
+        r = c.post("/kiosk/do/coEnd", {"rolls": "1", "qty": str(self.sh.mo_count), "scrap": "0"}, HTTP_X_IN_MODAL="1")
         self.assertContains(r, "Check off all")
         n = len(engine.machine_list("endSteps", "Barbara"))
-        r = c.post("/kiosk/do/coEnd", {"qty": str(self.sh.mo_count), "scrap": "0", "end": [str(i) for i in range(n)]})
+        r = c.post("/kiosk/do/coEnd", {"rolls": "1", "qty": str(self.sh.mo_count), "scrap": "0", "end": [str(i) for i in range(n)]})
         self.assertContains(r, "Scan next MO")                    # the changeover pops up
         self.assertContains(c.get("/kiosk/v/controls"), "Start changeover")
 
@@ -228,7 +228,7 @@ class ForceEndTests(TestCase):
         self.lead = engine.Ctx(user=Person.objects.get(pin="4444"), line="Barbara")
         self.op = engine.Ctx(user=Person.objects.get(pin="1111"), line="Barbara")
         engine.execute("coOpen", {}, self.op)
-        r = engine.execute("coEnd", {"qty": self.sh.mo_count, "checks": ALL}, self.op)
+        r = engine.execute("coEnd", {"rolls": 1, "qty": self.sh.mo_count, "checks": ALL}, self.op)
         self.assertTrue(r["ok"], r)
         self.next = MO.objects.filter(status="OPEN", line__name="Barbara").exclude(pk=self.sh.mo_id).first()
 
@@ -271,7 +271,7 @@ class ForceEndTests(TestCase):
         self.assertNotContains(c.get("/supervisor/?tab=co"), "Changeovers open now")
         # the kiosk: a supervisor's PIN first
         engine.execute("coOpen", {}, self.op)
-        engine.execute("coEnd", {"checks": ALL, "qty": ShiftRun.objects.get(pk=self.sh.pk).mo_count}, self.op)
+        engine.execute("coEnd", {"rolls": 1, "checks": ALL, "qty": ShiftRun.objects.get(pk=self.sh.pk).mo_count}, self.op)
         k = Client(HTTP_HX_REQUEST="true")
         k.post("/kiosk/do/station", {"line": "Barbara"})
         k.post("/kiosk/do/login", {"pin": "1111"})

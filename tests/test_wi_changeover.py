@@ -60,7 +60,7 @@ class ChangeoverFromInstructions(TestCase):
         self.c.post("/api/hmi/login", json.dumps({"pin": "1111"}), content_type="application/json")
         self.cmd = lambda n, p: self.c.post("/api/hmi/cmd", json.dumps({"name": n, "p": p, "line": "Barbara"}), content_type="application/json").json()   # noqa: E731
         assert self.cmd("coOpen", {})["ok"]
-        assert self.cmd("coEnd", {"checks": [True] * 10, "qty": 100, "scrap": 0})["ok"]
+        assert self.cmd("coEnd", {"rolls": 1, "checks": [True] * 10, "qty": 100, "scrap": 0})["ok"]
 
     def ex(self, name, user, **p):
         return engine.execute(name, p, engine.Ctx(user=user))
@@ -306,7 +306,7 @@ class NoteCardsAndAlsoRead(TestCase):
         self.c.post("/api/hmi/login", json.dumps({"pin": "1111"}), content_type="application/json")
         self.cmd = lambda n, p: self.c.post("/api/hmi/cmd", json.dumps({"name": n, "p": p, "line": "Barbara"}), content_type="application/json").json()   # noqa: E731
         assert self.cmd("coOpen", {})["ok"]
-        assert self.cmd("coEnd", {"checks": [True] * 10, "qty": 100, "scrap": 0})["ok"]
+        assert self.cmd("coEnd", {"rolls": 1, "checks": [True] * 10, "qty": 100, "scrap": 0})["ok"]
 
     def wi(self, kind, title, condition="", parts="", see_also="", steps=("Read me",)):
         r = engine.execute("wiCreate", {"title": title, "kind": kind, "parts": parts, "condition": condition}, engine.Ctx(user=self.lead))

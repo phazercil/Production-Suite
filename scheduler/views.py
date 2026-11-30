@@ -302,13 +302,18 @@ def _mo_fields(mo, p):
             mo.qty = int(q)
         if "due" in p:
             mo.due = date.fromisoformat(str(p["due"])[:10]) if p.get("due") else None
+        if "rollsPlan" in p:   # media rolls planned for the order; operators log the rolls they use against it
+            rp = float(p["rollsPlan"]) if p.get("rollsPlan") not in (None, "") else None
+            if rp is not None and (not math.isfinite(rp) or rp < 0 or rp > 100000 or not rp.is_integer()):
+                raise BadRequest("Rolls planned must be a whole number (or blank).")
+            mo.rolls_plan = int(rp) if rp is not None else None
         if "pleats" in p:
             pl = float(p["pleats"]) if p.get("pleats") not in (None, "") else None
             if pl is not None and (not math.isfinite(pl) or pl <= 0):
                 raise BadRequest("Pleats must be above 0.")
             mo.pleats = pl
     except ValueError:
-        raise BadRequest("Check the quantity, due date and pleats.")
+        raise BadRequest("Check the quantity, due date, pleats and rolls planned.")
     if "ops" in p and isinstance(p["ops"], dict):
         mo.ops = {k: bool(p["ops"].get(k)) for k in STAGE_ORDER}
         # an S2K order has the stages it has MOs for (plant/mofamily.py); any other order always starts at Stage 1

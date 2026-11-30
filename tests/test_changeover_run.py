@@ -27,7 +27,7 @@ class ChangeoverEndsWhenItRuns(TestCase):
         cmd = lambda n, p: self.c.post("/api/hmi/cmd", json.dumps({"name": n, "p": p, "line": "Barbara"}), content_type="application/json").json()   # noqa: E731
         self.cmd = cmd
         assert cmd("coOpen", {})["ok"]
-        assert cmd("coEnd", {"checks": [True] * 10, "qty": 100, "scrap": 0})["ok"]
+        assert cmd("coEnd", {"rolls": 1, "checks": [True] * 10, "qty": 100, "scrap": 0})["ok"]
         self.t = timezone.now().replace(second=0, microsecond=0)
         sh = self.sh()
         sh.co = {**sh.co, "start": engine.ms(self.t)}

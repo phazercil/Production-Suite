@@ -46,10 +46,10 @@ class Engine(TestCase):
         op = engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara")
         engine.execute("coOpen", {}, op)
         all_ = [True] * 20
-        r = engine.execute("coEnd", {"checks": all_}, op)
+        r = engine.execute("coEnd", {"rolls": 1, "checks": all_}, op)
         self.assertFalse(r["ok"])
         self.assertIn("final count", r["error"])
-        r = engine.execute("coEnd", {"checks": all_, "qty": "12.9"}, op)
+        r = engine.execute("coEnd", {"rolls": 1, "checks": all_, "qty": "12.9"}, op)
         self.assertIn("whole number", r["error"])
 
     def test_planned_windows_of_a_closed_run_stop_at_its_end(self):
@@ -275,7 +275,7 @@ class RecipeChange(TestCase):
         # End order, then the next MO: it gets the held filters and starts at the change
         op = engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara")
         engine.execute("coOpen", {}, op)
-        r = engine.execute("coEnd", {"checks": [True] * 20, "qty": sh.mo_count}, op)
+        r = engine.execute("coEnd", {"rolls": 1, "checks": [True] * 20, "qty": sh.mo_count}, op)
         self.assertTrue(r["ok"], r)
         from hmi.models import MoRun
         self.assertEqual(MoRun.objects.filter(shift=sh, mo=self.old.number).latest("id").end_time, self.t + timedelta(minutes=2))

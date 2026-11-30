@@ -28,6 +28,16 @@
 - **Preview layout:** the step comes first and bigger (larger text and pictures), with the settings below it.
 - **Text settings:** a parameter can be text from the filter (Helix Size = `[Helix #]` → 24/32), which used to show an error.
 
+**Media rolls per order.**
+- **Scheduler › Orders:** each order has a **Rolls** box for how many media rolls it should take. Under it is how many the operators have logged so far ("6 of 10 used"); it turns red when they've used more than planned. You can also set it when adding an order by hand.
+- **Operators log what they use:**
+  - **End order** (at a changeover) and **End shift** with an order running ask "Media rolls used this run".
+  - The note beside it shows how many are already logged against the plan, and how many roll tags were scanned during that run, as a check.
+  - Each entry adds to the order's total, so an order run over several shifts or lines adds up.
+- **Where it shows:** the run screen ("rolls 6 / 10 planned" by Good parts), the End of shift report (rolls for each order run) and the Supervisor data.
+- **Required by default:** Admin › Rules › **Rolls used at End order and End shift** (1 required · 0 optional).
+- **Not asked:** a shift closed automatically, or an order moved by the supervisor, records the run without rolls.
+
 ## What's new in 1.9.16
 
 **Work instructions.**

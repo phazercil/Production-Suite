@@ -138,7 +138,7 @@ class NoMoTests(TestCase):
     def to_step2(self):
         lead = engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara")
         self.assertTrue(engine.execute("coOpen", {}, lead)["ok"])
-        self.assertTrue(engine.execute("coEnd", {"checks": [True] * 10, "qty": 10}, lead)["ok"])
+        self.assertTrue(engine.execute("coEnd", {"rolls": 1, "checks": [True] * 10, "qty": 10}, lead)["ok"])
 
     def test_operator_needs_a_supervisor(self):
         self.to_step2()
