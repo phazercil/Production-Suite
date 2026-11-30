@@ -155,7 +155,8 @@ const SCALES={
 /* The board scrolls on forever: it holds the page in view (a day, week or month, which fills the screen) and BUF more
    on each side; scrolling near an end loads the board again around where you are. S.view.anchor is the time at the
    board's left edge. */
-const BUF={day:3,week:2,month:2};
+// Day view holds just the day picked (‹ › and the date move a day at a time); week and month scroll on
+const BUF={day:0,week:2,month:2};
 function addPages(s,n){const sc=SCALES[S.view.scale];if(sc.step==="m"){const d=new Date(s);return new Date(d.getFullYear(),d.getMonth()+n,1).getTime()}return addDays(s,n*sc.step)}
 function viewWindow(){const sc=SCALES[S.view.scale],a0=sc.start(S.view.anchor),b0=sc.end(a0),n=BUF[S.view.scale];return {sc,a0,b0,a:addPages(a0,-n),b:addPages(a0,n+1)}}
 /* Hours no shift covers (e.g. midnight to 6 am) are left off the board: every day shows only the hours from the
@@ -211,6 +212,8 @@ const X=(t,a,px)=>TMAP&&TMAP.a===a&&TMAP.px===px?TMAP.x(t):(t-a)/HOUR*px;
 function dayHours(D){const out=[];for(const g of D.segs)for(let t=Math.floor(g.s/HOUR)*HOUR;t<g.e;t+=HOUR)out.push([Math.max(t,g.s),Math.min(t+HOUR,g.e)]);return out}
 function buckets(a,b){const out=[];if(S.view.scale==="day"){if(TMAP)for(const D of TMAP.days)out.push(...dayHours(D));else for(let t=a;t<b;t+=HOUR)out.push([t,t+HOUR])}else{for(let t=a;t<b;t=addDays(t,1))out.push([t,addDays(t,1)])}return out}
 /* the dates on screen, as the heading */
+/* " · Today" / Tomorrow / Yesterday beside the day being looked at */
+function dayTag(t){const n=Math.round((sod(t)-sod(Date.now()))/864e5);return n===0?" · Today":n===1?" · Tomorrow":n===-1?" · Yesterday":""}
 function visibleLabel(t0,t1){
   const d0=new Date(t0),d1=new Date(Math.max(t0,t1-1)),y=d1.getFullYear();
   if(sod(t0)===sod(t1-1))return d0.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",year:"numeric"});
@@ -221,7 +224,7 @@ function visibleLabel(t0,t1){
 }
 function rangeLabel(a,b){
   const d=new Date(a),mon=d.toLocaleString("en-US",{month:"long"});
-  if(S.view.scale==="day")return d.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",year:"numeric"});
+  if(S.view.scale==="day")return d.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",year:"numeric"})+dayTag(a);
   if(S.view.scale==="month")return `${mon} ${d.getFullYear()}`;
   const e=new Date(addDays(b,-1));return `${d.toLocaleDateString("en-US",{month:"short",day:"numeric"})} – ${e.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
 }
@@ -342,9 +345,9 @@ function renderSchedule(){
   main.innerHTML=`
   <div class="toolbar">
     <div class="seg" role="group" aria-label="Scale">${["day","week","month"].map(s=>`<button data-scale="${s}" aria-pressed="${S.view.scale===s}">${s}</button>`).join("")}</div>
-    <button class="btn" id="prev" aria-label="Previous">‹</button><button class="btn" id="today">Today</button><button class="btn" id="next" aria-label="Next">›</button>
+    <button class="btn" id="prev" aria-label="${S.view.scale==="day"?"Previous day":"Previous"}" title="${S.view.scale==="day"?"Previous day":"Back a screen"}">‹</button><button class="btn" id="today">Today</button><button class="btn" id="next" aria-label="${S.view.scale==="day"?"Next day":"Next"}" title="${S.view.scale==="day"?"Next day":"On a screen"}">›</button>
     <input type="date" id="jump" aria-label="Jump to date" value="${isoDay(S.view.anchor)}">
-    <span class="range" id="range">${esc(rangeLabel(a0,b0))}</span>
+    <span class="range${S.view.scale==="day"?" day":""}${S.view.scale==="day"&&sod(a0)===sod(Date.now())?" is-today":""}" id="range">${esc(rangeLabel(a0,b0))}</span>
     <span class="spacer"></span>
     <div class="legend"><span><i style="background:var(--st1)"></i>Stage 1</span><span><i style="background:var(--eb)"></i>End Band</span><span><i style="background:var(--ac)"></i>Arts &amp; Crafts</span><span><i style="background:var(--gb)"></i>Glue Bead</span><span><i class="hatch"></i>Changeover</span>${S.cfg.shifts.filter(s=>(s.days||[]).length).slice().sort((x,y)=>hm(x.start)-hm(y.start)).slice(0,3).map((s,i)=>`<span><i class="sband-key n${i+1}"></i>${esc(s.name)}</span>`).join("")}<span><i class="offkey"></i>Off shift / break</span></div>
   </div>
@@ -391,10 +394,11 @@ function onBoardScroll(first){
   const gw=$(".gwrap");if(!gw||!TMAP)return;
   const vw=Math.max(200,gw.clientWidth-labW()),x0=gw.scrollLeft,t0=TMAP.t(x0),t1=TMAP.t(Math.min(TMAP.W,x0+vw)),mid=TMAP.t(x0+vw/2);
   S.view.anchor=t0;
-  const r=$("#range");if(r)r.textContent=visibleLabel(t0,t1);
-  const j=$("#jump");if(j&&document.activeElement!==j)j.value=isoDay(mid);
+  const day=S.view.scale==="day";   // the day picked stays the heading and the date (the board is that one day)
+  const r=$("#range");if(r&&!day)r.textContent=visibleLabel(t0,t1);
+  const j=$("#jump");if(j&&document.activeElement!==j&&!day)j.value=isoDay(mid);
   clearTimeout(totT);totT=setTimeout(()=>{saveView();updateTotals(t0,t1)},first?0:200);
-  if(first||rewin||DRAG)return;
+  if(first||rewin||DRAG||day)return;
   if(x0<vw*0.6||x0+vw>TMAP.W-vw*0.6){   // near an end: load the board again around here
     const {a,b}=viewWindow();if(a===TMAP.a&&b===TMAP.b)return;   // already centred on this page
     rewin=true;S.focus={t:t0,f:0};load(true).finally(()=>{rewin=false})}
@@ -468,10 +472,12 @@ function wireSchedule(a,px){
   $$("[data-scale]").forEach(b=>b.onclick=()=>{   // a new scale, keeping the middle of the screen in the middle
     const gw=$(".gwrap");let mid=S.view.anchor;if(gw&&TMAP){const vw=Math.max(200,gw.clientWidth-labW());mid=TMAP.t(gw.scrollLeft+vw/2)}
     S.view.scale=b.dataset.scale;S.view.anchor=mid;S.focus={t:mid,f:.5};saveView();load(true)});
-  $("#prev").onclick=()=>shiftView(-1);$("#next").onclick=()=>shiftView(1);
+  /* Day view: ‹ › go to the day before / after, from its start; week and month scroll a screenful */
+  const stepDay=dir=>{const d=addDays(sod(TMAP?TMAP.a:S.view.anchor),dir);S.view.anchor=d;S.focus={t:d,f:0};saveView();load(true)};
+  $("#prev").onclick=()=>S.view.scale==="day"?stepDay(-1):shiftView(-1);$("#next").onclick=()=>S.view.scale==="day"?stepDay(1):shiftView(1);
   /* Today and a picked date: scroll there (loading the board around it when it isn't on the board yet) */
   const goTo=(t,f)=>{const gw=$(".gwrap");
-    if(gw&&TMAP&&t>=TMAP.a&&t<TMAP.b){const vw=Math.max(200,gw.clientWidth-labW());gw.scrollTo({left:Math.max(0,X(t,TMAP.a,TMAP.px)-f*vw),behavior:"smooth"});return}
+    if(gw&&TMAP&&t>=TMAP.a&&t<TMAP.b&&(S.view.scale!=="day"||sod(t)===sod(TMAP.a))){const vw=Math.max(200,gw.clientWidth-labW());gw.scrollTo({left:Math.max(0,X(t,TMAP.a,TMAP.px)-f*vw),behavior:"smooth"});return}
     S.view.anchor=t;S.focus={t,f};saveView();load(true)};
   $("#today").onclick=()=>goTo(Date.now(),S.view.scale==="day"?.15:.05);
   $("#jump").onchange=e=>{if(e.target.value){const [y,m,d]=e.target.value.split("-").map(Number);goTo(new Date(y,m-1,d).getTime(),0)}};

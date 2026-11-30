@@ -17,9 +17,10 @@ from django.db.models.functions import Greatest
 
 from plant import netsafety
 from plant import perms
-from plant.models import MO, PALETTE, CostItem, Machine, PartSpec, Person, PlantSettings, Shift, ShiftBreak, part_key, DEFAULT_CONFIG
+from plant.models import MO, PALETTE, STAGES, CostItem, Machine, PartSpec, Person, PlantSettings, Shift, ShiftBreak, part_key, DEFAULT_CONFIG
 from plant.util import MIN, Catalog, default_ops, from_ms, iso_date, ms, now, part_spec, shift_at
 
+from . import stagework
 from . import integrations
 from .models import (PlannedTime, AuditLog, ChangeoverCache, ChangeoverPiece, Downtime, Event, LineState, MoRun, Notice, PpmReading, QCCheck, RollTag,
                      SavedQuery, ShiftNote, ShiftRun, Ticket, MachineError, ToolingCache)
@@ -95,7 +96,7 @@ def rules():
 
 # ------------------------------------------------------------------ lookups
 def line_of(name):
-    return Machine.objects.filter(name=name, stage="s1").first() if name else None
+    return Machine.objects.filter(Machine.kiosk_q(), name=name).first() if name else None
 
 
 def active_run(machine):
@@ -339,7 +340,33 @@ def open_mo(v):
 
 
 def running_elsewhere(mo, machine):
-    return ShiftRun.objects.filter(active=True, mo=mo).exclude(machine=machine).exists()
+    """Running on another machine of the same stage (a pleater and an End Band machine run the same order at once)."""
+    return ShiftRun.objects.filter(active=True, mo=mo, machine__stage=machine.stage).exclude(machine=machine).exists()
+
+
+def pick_order(machine, v):
+    """The order the machine is asked to run, by what was scanned or typed: an open MO for a pleater; for a later-stage
+    machine with operators, an order that still needs its stage (hmi/stagework.py)."""
+    return stagework.find(machine, v) if stagework.is_stage(machine) else open_mo(v)
+
+
+def queued_elsewhere(mo, machine):
+    """A pleater only runs MOs on its own Stage 1 queue (or none yet); later-stage machines run any order needing their stage."""
+    return not stagework.is_stage(machine) and mo.line_id and mo.line_id != machine.id
+
+
+def claim(mo, machine, by, now):
+    """The machine runs this order now: on its Stage 1 queue for a pleater, its stage's job started for a later stage."""
+    if stagework.is_stage(machine):
+        stagework.start_job(machine, mo, by, now)
+    elif not mo.line_id:
+        mo.line, mo.seq = machine, 0
+        mo.save(update_fields=["line", "seq"])
+
+
+def no_floor_mo(machine):
+    need(not stagework.is_stage(machine), f"{machine.name} runs the Scheduler's {dict(STAGES).get(machine.stage, '')} work: pick an order "
+                                          "from its list. Running by filter number is for the pleaters.")
 
 
 def spec_for(item):
@@ -566,11 +593,11 @@ def tick(machine, sample, t):
         if sh.mo and held:
             pass   # made on another recipe than the MO's: kept in sh.rx for the MO it turns out to be
         elif sh.mo:
-            MO.objects.filter(pk=sh.mo_id).update(produced=F("produced") + units)
+            stagework.add_made(sh.machine, sh.mo_id, units)
             sh.mo_count += units
         elif sh.co and sh.co.get("ranAt"):
             if sh.co.get("newMo"):
-                MO.objects.filter(pk=sh.co["newMo"]).update(produced=F("produced") + units)
+                stagework.add_made(sh.machine, sh.co["newMo"], units)
                 sh.co = {**sh.co, "made": int(sh.co.get("made") or 0) + units}
             else:
                 sh.co = {**sh.co, "pending": int(sh.co.get("pending") or 0) + units}   # given to the MO picked at Finish
@@ -578,7 +605,7 @@ def tick(machine, sample, t):
             sh.co = {**sh.co, "runUnits": int(sh.co.get("runUnits") or 0) + units}   # if this run ends the changeover: the new MO's
         elif co and sh.co and sh.co.get("inkjet") and sh.co.get("newMo"):
             # an inkjet-only changeover: the line keeps running, already making the new MO
-            MO.objects.filter(pk=sh.co["newMo"]).update(produced=F("produced") + units)
+            stagework.add_made(sh.machine, sh.co["newMo"], units)
             sh.co = {**sh.co, "made": int(sh.co.get("made") or 0) + units}
             ShiftRun.objects.filter(pk=sh.pk).update(co=sh.co)
     if not running:
@@ -615,7 +642,7 @@ def tick(machine, sample, t):
                 sh.co = {**sh.co, "ranAt": since}
                 if run_units:
                     if sh.co.get("newMo"):
-                        MO.objects.filter(pk=sh.co["newMo"]).update(produced=F("produced") + run_units)
+                        stagework.add_made(sh.machine, sh.co["newMo"], run_units)
                         sh.co["made"] = int(sh.co.get("made") or 0) + run_units
                     else:
                         sh.co["pending"] = int(sh.co.get("pending") or 0) + run_units
@@ -650,7 +677,7 @@ def recipe_watch(sh, recipe, t, units):
         if rx.get("off"):   # back on the MO's recipe: what was held is this MO's after all
             held = int(rx.get("held") or 0)
             if held:
-                MO.objects.filter(pk=sh.mo_id).update(produced=F("produced") + held)
+                stagework.add_made(sh.machine, sh.mo_id, held)
                 sh.mo_count += held
         sh.rx = {"mo": sh.mo_id, "recipe": recipe}
         return False
@@ -663,7 +690,7 @@ def recipe_watch(sh, recipe, t, units):
         back = PpmReading.objects.filter(shift=sh, t__gt=since, t__lt=t).aggregate(n=Sum("units"))["n"] or 0
         back = max(0, min(int(back), sh.mo_count))
         if back:
-            MO.objects.filter(pk=sh.mo_id).update(produced=F("produced") - back)
+            stagework.add_made(sh.machine, sh.mo_id, -(back))
             sh.mo_count -= back
         rx.update(off=True, held=back)
         notify(f"{sh.line} changed recipe from {rx['recipe']} to {recipe} at {fmt_t(since)}: MO {sh.mo.number} can't still be running, so its "
@@ -773,9 +800,10 @@ def start_shift(p, ctx):
         ShiftNote.objects.filter(pk=n.pk, acked_t__isnull=True).update(acked_by=ctx.user.name, acked_t=ctx.now)
     mo = None
     if p.get("mo"):
-        mo = open_mo(p["mo"])
-        need(mo, f"MO {p['mo']} is not an open order. Check the number or pick one from the schedule.")
-        need(not mo.line_id or mo.line_id == m.id, f"MO {mo.number} is scheduled on {mo.line.name if mo.line else ''}, not {m.name}.")
+        mo = pick_order(m, p["mo"])
+        need(mo, f"MO {p['mo']} is not an open order" + (f" with {dict(STAGES).get(m.stage, '')} still to do" if stagework.is_stage(m) else "")
+             + ". Check the number or pick one from the schedule.")
+        need(not queued_elsewhere(mo, m), f"MO {mo.number} is scheduled on {mo.line.name if mo.line else ''}, not {m.name}.")
         need(not running_elsewhere(mo, m), f"MO {mo.number} is already running on another machine.")
     picked = None
     co_going = bool(cur and cur.state == "changeover" and cur.co)
@@ -801,7 +829,7 @@ def start_shift(p, ctx):
         cut, held = recipe_cut(sh)
         if cut and mo and sh.mo_id == mo.pk:   # the recipe changed, but it's still this MO: the held filters are its own
             if held:
-                MO.objects.filter(pk=mo.pk).update(produced=F("produced") + held)
+                stagework.add_made(sh.machine, mo.pk, held)
                 sh.mo_count += held
             sh.rx = None
         elif cut and mo and not co_going:
@@ -810,7 +838,7 @@ def start_shift(p, ctx):
             MoRun.objects.create(shift=sh, line=sh.line, mo=old.number, item=old.part, qty=sh.mo_count, start_time=sh.mo_start or sh.start,
                                  end_time=cut)
             if held:
-                MO.objects.filter(pk=mo.pk).update(produced=F("produced") + held)
+                stagework.add_made(sh.machine, mo.pk, held)
             sh.mo, sh.mo_start, sh.mo_count, sh.rx = mo, cut, held, None
             audit(ctx, f"{m.name}: MO {old.number} → {mo.number} at {fmt_t(cut)}, when the machine changed recipe "
                        f"({sh.count - held:,} before, {held:,} after)")
@@ -822,8 +850,8 @@ def start_shift(p, ctx):
             before = max(0, min(int(before), sh.mo_count))
             after = sh.mo_count - before
             if after:
-                MO.objects.filter(pk=old.pk).update(produced=F("produced") - after)
-                MO.objects.filter(pk=mo.pk).update(produced=F("produced") + after)
+                stagework.add_made(sh.machine, old.pk, -(after))
+                stagework.add_made(sh.machine, mo.pk, after)
             MoRun.objects.create(shift=sh, line=sh.line, mo=old.number, item=old.part, qty=before, start_time=start, end_time=picked.start_time)
             if picked.pk:
                 picked.reason = "Changeover"
@@ -842,7 +870,7 @@ def start_shift(p, ctx):
             sh.co = {**sh.co, "newMo": sh.co.get("newMo") or mo.pk}
         elif mo and sh.mo_id != mo.pk:
             if sh.mo_id and sh.mo_count:   # the log carried another MO: its count moves to the one scanned
-                MO.objects.filter(pk=sh.mo_id).update(produced=F("produced") - sh.mo_count)
+                stagework.add_made(sh.machine, sh.mo_id, -(sh.mo_count))
                 if p.get("coAt") == "before":   # changed over before this shift: a supervisor checks the earlier logs
                     text = (f"{m.name}: MO changed from {sh.mo.number} to {mo.number} with nobody logged in, before {ctx.user.name}'s shift. "
                             f"Supervisor: check the earlier logs (Supervisor › MO runs) and move the parts to the right MO.")
@@ -850,11 +878,10 @@ def start_shift(p, ctx):
                     notify(text, "co", lines=[m.name])
             sh.mo, sh.mo_start, sh.mo_count = mo, sh.start, sh.count
             if sh.count:
-                MO.objects.filter(pk=mo.pk).update(produced=F("produced") + sh.count)
+                stagework.add_made(sh.machine, mo.pk, sh.count)
         sh.save()
-        if mo and not mo.line_id:
-            mo.line, mo.seq = m, 0
-            mo.save(update_fields=["line", "seq"])
+        if mo:
+            claim(mo, m, ctx.user.name, ctx.now)
         audit(ctx, f"Took over {m.name}'s {sh.shift_name or 'shift'} recorded since {fmt_t(sh.start)} with no one logged in"
                    + (f" ({sh.count:,} made, now on MO {mo.number})" if mo and sh.count else ""))
         event("shift_start", {"line": m.name, "mo": mo.number if mo else None, "user": ctx.user.name, "issues": sh.issues, "since": ms(sh.start)})
@@ -864,9 +891,8 @@ def start_shift(p, ctx):
     sh = ShiftRun.objects.create(machine=m, line=m.name, person=ctx.user, user_name=ctx.user.name, shift_name=(w or {}).get("name", ""),
                                  start=ctx.now, mo=mo, mo_start=ctx.now, state="running", issues=str(p.get("issues") or "").strip(),
                                  safety=safety, pm=p.get("pm") if isinstance(p.get("pm"), list) else [], qc_last=ctx.now)
-    if mo and not mo.line_id:
-        mo.line, mo.seq = m, 0
-        mo.save(update_fields=["line", "seq"])
+    if mo:
+        claim(mo, m, ctx.user.name, ctx.now)
     event("shift_start", {"line": m.name, "mo": mo.number if mo else None, "user": ctx.user.name, "issues": sh.issues})
     return {"msg": f"Shift started on {m.name} at {fmt_t(ctx.now)}"}
 
@@ -1024,9 +1050,14 @@ def co_end(p, ctx):
         checks = p.get("checks") if isinstance(p.get("checks"), list) else []
         need(len(checks) >= n and all(checks[:n]), f"Check off all {n} end-of-order items first.")
         q, sc = int(q), int(sc)
-        mo.produced = max(0, mo.produced + q - sh.mo_count)
+        stage = stagework.is_stage(sh.machine)
+        if stage:   # a later-stage machine: its count is its stage's progress; "close" completes the stage, not the order
+            stagework.add_made(sh.machine, mo.pk, q - sh.mo_count)
+            stagework.end_job(sh.machine, mo, bool(p.get("close")), ctx.now)
+        else:
+            mo.produced = max(0, mo.produced + q - sh.mo_count)
         mo.scrap = max(0, mo.scrap + sc - logged)   # scrap already logged this run (QC checks, disapprovals) is in it
-        if p.get("close"):
+        if p.get("close") and not stage:
             mo.status = "CLOSE"
             mo.line, mo.seq = None, 0
         mo.rolls_used = (mo.rolls_used or 0) + (rolls or 0)
@@ -1037,15 +1068,16 @@ def co_end(p, ctx):
         if cut:   # the machine changed recipe before End order: what it made since is the next MO's
             co["pending"] = int(co.get("pending") or 0) + held
             co["recipeAt"] = ms(cut)
-        event("mo_end", {"mo": mo.number, "qty": q, "scrap": sc, "rolls": rolls, "closed": mo.status == "CLOSE"})
+        event("mo_end", {"mo": mo.number, "qty": q, "scrap": sc, "rolls": rolls, "closed": mo.status == "CLOSE",
+                         **({"stage": sh.machine.stage, "stageDone": bool(p.get("close"))} if stage else {})})
         co["ended"] = {"mo": mo.number, "qty": q, "scrap": sc, "rolls": rolls, "by": ctx.by, "t": ms(ctx.now), "checks": n}
     # a stop under way goes on as part of the changeover: when it ends it's Changeover downtime, from when it began
     sh.mo, sh.state, sh.override = None, "changeover", None
     co.update({"start": ms(ctx.now), "step": 2, "first": ms(ctx.now), "id": uuid.uuid4().hex, "doneBy": {}, "pieces": []})
     sh.co = co
     sh.save()
-    if mo and mo.status == "CLOSE":
-        refresh_schedule("closing an MO")
+    if mo and (mo.status == "CLOSE" or stagework.is_stage(sh.machine)):
+        refresh_schedule("closing an MO" if not stagework.is_stage(sh.machine) else f"{sh.line} ending an order")
 
 
 def _order_family(mo):
@@ -1088,7 +1120,10 @@ def mo_close(p, ctx):
             need(rolls is None or (float(rolls).is_integer() and 0 <= rolls <= 1000), "Enter the rolls used as a whole number (or leave it blank).")
             q, sc = int(q), int(sc)
             rolls = int(rolls) if rolls is not None else None
-            mo_run.produced = max(0, mo_run.produced + q - sh.mo_count)
+            if stagework.is_stage(sh.machine):
+                stagework.add_made(sh.machine, mo_run.pk, q - sh.mo_count)   # its stage's progress (the jobs go below)
+            else:
+                mo_run.produced = max(0, mo_run.produced + q - sh.mo_count)
             mo_run.scrap = max(0, mo_run.scrap + sc - logged)
             mo_run.rolls_used = (mo_run.rolls_used or 0) + (rolls or 0)
             MoRun.objects.create(shift=sh, line=sh.line, mo=mo_run.number, item=mo_run.part, qty=q, scrap=sc, rolls=rolls,
@@ -1172,9 +1207,9 @@ def co_pick(p, ctx):
     sh = shift_of(p, ctx)
     co = sh.co
     need(co and co.get("step", 0) >= 2, "End the current MO first.")
-    m = open_mo(p.get("mo") or "")
+    m = pick_order(sh.machine, p.get("mo") or "")
     need(m, "That MO is not open. Check the number or pick one from the list.")
-    need(not m.line_id or m.line_id == sh.machine_id, f"MO {m.number} is scheduled on {m.line.name if m.line else ''}. Ask your shift lead to move it first.")
+    need(not queued_elsewhere(m, sh.machine), f"MO {m.number} is scheduled on {m.line.name if m.line else ''}. Ask your shift lead to move it first.")
     need(not running_elsewhere(m, sh.machine), f"MO {m.number} is already running on another machine.")
     co.update({"newMo": m.id, "step": 3, "done": []})
     load_changeover_steps(sh, co)
@@ -1188,6 +1223,7 @@ def co_pick_part(p, ctx):
     MO of its own (source "floor", numbered NOMO-<line>-<date>-<time>) so counts, QC and reports work as usual;
     it shows in the Scheduler on this line and is closed like any MO."""
     sh = shift_of(p, ctx)
+    no_floor_mo(sh.machine)
     co = sh.co
     need(co and co.get("step", 0) >= 2, "End the current MO first.")
     part = _filter_number(p)
@@ -1267,8 +1303,10 @@ def co_pick_mo(p, ctx):
     need(number and re.fullmatch(r"[A-Z0-9][A-Z0-9._/-]*", number), "Type the MO number.")
     why = re.sub(r"\s+", " ", str(p.get("why") or "")).strip()[:200]
     need(why, "Say why (e.g. emergency switch called by the planner).")
-    m = open_mo(number)
+    m = pick_order(sh.machine, number)
     made = False
+    if not m:
+        no_floor_mo(sh.machine)   # a later-stage machine only runs orders that need its stage
     if m:
         need(not running_elsewhere(m, sh.machine), f"MO {m.number} is running on another machine right now.")
         was = m.line.name if m.line_id and m.line_id != sh.machine_id else ""
@@ -1298,12 +1336,12 @@ def mo_attach(p, ctx):
     sh = shift_of(p, ctx)
     need(sh.state != "changeover" and not sh.co, "Finish the changeover first.")
     need(not sh.mo or sh.mo.source == "floor", f"{sh.line} is already running MO {sh.mo.number if sh.mo else ''}.")
-    m = open_mo(p.get("mo") or "")
+    m = pick_order(sh.machine, p.get("mo") or "")
     need(m, "That MO is not open. Check the number or pick one from the list.")
     need(m.pk != sh.mo_id, f"{sh.line} is already running MO {m.number}.")
     need(not running_elsewhere(m, sh.machine), f"MO {m.number} is already running on another machine.")
     lead = bool(ctx.user) and perms.can(ctx.user, "runs.nomo")
-    need(not m.line_id or m.line_id == sh.machine_id or lead,
+    need(not queued_elsewhere(m, sh.machine) or lead,
          f"MO {m.number} is scheduled on {m.line.name if m.line else ''}. A supervisor can move it here (Supervisor button).")
     q = to_number(p.get("qty") or 0)
     need(q is not None and q == int(q) and 0 <= q <= 10_000_000, "How many of the filters made so far are this MO? (a whole number)")
@@ -1314,12 +1352,15 @@ def mo_attach(p, ctx):
         MO.objects.filter(pk=m.pk).update(scrap=F("scrap") + old.scrap)
         MO.objects.filter(pk=old.pk).update(scrap=0)
         QCCheck.objects.filter(shift=sh, mo=old.number).update(mo=m.number)
-    MO.objects.filter(pk=m.pk).update(produced=F("produced") + q)
+    stagework.add_made(sh.machine, m.pk, q)
     sh.mo, sh.mo_count = m, q
     sh.mo_start = sh.mo_start if old else (sh.mo_start or sh.start)
     sh.save(update_fields=["mo", "mo_count", "mo_start"])
-    from scheduler.engine import place_on_line
-    place_on_line(m, sh.machine, ctx.now)
+    if stagework.is_stage(sh.machine):
+        claim(m, sh.machine, ctx.by, ctx.now)
+    else:
+        from scheduler.engine import place_on_line
+        place_on_line(m, sh.machine, ctx.now)
     audit(ctx, f"{sh.line} now running MO {m.number} ({m.part})" + (f" in place of {old.number}" if old else "") + f", {q:,} already made")
     refresh_schedule("an MO picked at the kiosk")
     return {"msg": f"Running MO {m.number} · {m.part}" + (f" · {q:,} already made counted to it" if q else "")}
@@ -1362,18 +1403,17 @@ def co_finish(p, ctx):
     need(co and co.get("step") == 3, "Pick the next MO first.")
     n = len(co_steps(co, sh.line))
     need(len(co.get("done") or []) >= n, f"Finish all {n} steps first ({len(co.get('done') or [])} done).")
-    m = MO.objects.select_for_update().filter(pk=co["newMo"], status="OPEN").first()
+    m = MO.objects.select_for_update().filter(pk=co["newMo"]).first()
+    m = m if m and (stagework.can_run(sh.machine, m) if stagework.is_stage(sh.machine) else m.status == "OPEN") else None
     need(m, "That MO was closed or removed while you were setting up. Pick the next MO again.")
     need(not running_elsewhere(m, sh.machine), f"MO {m.number} started running on another machine. Pick a different MO.")
-    if not m.line_id:
-        m.line, m.seq = sh.machine, 0
-        m.save(update_fields=["line", "seq"])
+    claim(m, sh.machine, ctx.by, ctx.now)
     co_piece(sh, ctx.now, "finished")
     from instructions.cmds import ack_from_changeover
     ack_from_changeover(co, ctx.user, sh.line, ctx.now)   # finishing it from a work instruction counts as reading it
     pending = int(co.get("pending") or 0)   # made after the machine ran, before an MO was picked: this MO's
     if pending:
-        MO.objects.filter(pk=m.pk).update(produced=F("produced") + pending)
+        stagework.add_made(sh.machine, m.pk, pending)
     made = int(co.get("made") or 0) + pending   # filters made during an inkjet-only changeover are already this MO's
     # the new MO's time starts when the machine changed to its recipe, if it reported that before Finish
     began = from_ms(co["recipeAt"]) if co.get("recipeAt") else ctx.now
@@ -1382,7 +1422,7 @@ def co_finish(p, ctx):
     sh.save()
     event("mo_start", {"line": sh.line, "mo": m.number, "item": m.part, "steps_from": co.get("src", "admin")})
     from scheduler.engine import place_on_line
-    if place_on_line(m, sh.machine, ctx.now):   # not on this line on the board (an emergency switch): it is now
+    if not stagework.is_stage(sh.machine) and place_on_line(m, sh.machine, ctx.now):   # not on this line on the board (an emergency switch): it is now
         refresh_schedule("an MO started on another line than planned")
     return {"msg": f"Running MO {m.number} · {m.part}"}
 
@@ -1405,14 +1445,13 @@ def co_force_end(p, ctx):
         return {"msg": f"Closed the changeover on {sh.line}; the order it was on keeps running."}
     steps = co_steps(co, sh.line)
     skipped = len(steps) - len(set(co.get("done") or []))
-    new = MO.objects.filter(pk=co.get("newMo"), status="OPEN").first() if co.get("newMo") else None
+    new = MO.objects.filter(pk=co.get("newMo")).first() if co.get("newMo") else None
+    new = new if new and (stagework.can_run(sh.machine, new) if stagework.is_stage(sh.machine) else new.status == "OPEN") else None
     run = bool(p.get("run", True)) and new and not running_elsewhere(new, sh.machine)
     co_piece(sh, ctx.now, "force-ended", note=note)
     made = int((sh.co or {}).get("made") or 0)
     if run:
-        if not new.line_id:
-            new.line, new.seq = sh.machine, 0
-            new.save(update_fields=["line", "seq"])
+        claim(new, sh.machine, ctx.by, ctx.now)
         sh.mo, sh.mo_start, sh.mo_count = new, ctx.now, made
         sh.qc_after_co, sh.qc_due_at = True, None
     else:
@@ -2313,7 +2352,7 @@ def extra_break_add(p, ctx):
     when = (f"{clock(s0)}–{clock(s0 + timedelta(minutes=int(mins)))}" +
             (" today" if d == today and not until else f" on {d:%a} {d.month}/{d.day}" if not until
              else f" every day {d.month}/{d.day}–{until.month}/{until.day}"))
-    lines = [m.name for m in ms_] or list(Machine.objects.filter(active=True, stage="s1").values_list("name", flat=True))
+    lines = [m.name for m in ms_] or list(Machine.objects.filter(Machine.kiosk_q(), active=True).values_list("name", flat=True))
     audit(ctx, f"Extra break \"{label}\" {when}, {int(mins)} min, " + (", ".join(m.name for m in ms_) if ms_ else "every line"))
     notify(f"{label}: {when}, added by {ctx.by}", "break", lines=[m.name for m in ms_] or None, go="schedule")
     refresh_schedule(f"{ctx.by} (extra break)")
@@ -2594,6 +2633,23 @@ def tag_sys_del(p, ctx):
             m.tags = {k: v for k, v in m.tags.items() if k != name}
             m.save(update_fields=["tags"])
     audit(ctx, f"Removed the system {name} from machine tags")
+
+
+@cmd("lineOperated", "machines.edit")
+def line_operated(p, ctx):
+    """An End Band / Arts & Crafts / Glue Bead line is a machine with operators (Operator Kiosk) or a station (Stations)."""
+    m = Machine.objects.filter(name=p.get("id") or "").exclude(stage="s1").first()
+    need(m, "That line isn't an End Band, Arts & Crafts or Glue Bead line.")
+    on = bool(p.get("v"))
+    need(on or not active_run(m), f"A shift is running on {m.name} at the Operator Kiosk. End it first.")
+    if on:
+        from scheduler.models import Job
+        need(not Job.objects.filter(machine=m, op=m.stage, wip_started__isnull=False, wip_done__isnull=True).exists(),
+             f"An MO is started on {m.name} at Stations. Complete it there first (or log what's done), then switch it to the Operator Kiosk.")
+    m.operated = on
+    m.save(update_fields=["operated"])
+    audit(ctx, f"{m.name} is now " + ("a machine with operators (Operator Kiosk)" if on else "a station (Stations)"))
+    return {"msg": f"{m.name} now runs from the " + ("Operator Kiosk" if on else "Stations screen") + "."}
 
 
 @cmd("lineSet", "machines.edit")
@@ -4018,7 +4074,7 @@ def test_conn(p, ctx):
 
 @cmd("testAll", "connections.edit")
 def test_all(p, ctx):
-    keys = ["store", "grafana", "assets", "paycom", "s2k", "people", "webhook"] + [f"feed:{m.name}" for m in Machine.objects.filter(stage="s1")]
+    keys = ["store", "grafana", "assets", "paycom", "s2k", "people", "webhook"] + [f"feed:{m.name}" for m in Machine.objects.filter(Machine.kiosk_q())]
     res = [integrations.test(k) for k in keys]
     return {"msg": f"{sum(1 for ok, _ in res if ok)} of {len(res)} connections OK"}
 

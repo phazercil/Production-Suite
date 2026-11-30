@@ -129,7 +129,7 @@ def reconcile(now, a, b, line=""):
     """Quality › Traceability › Reconciliation: per line, filters the machine counted in [a, b) against what MO
     runs and rolls account for, with every overlap of MO windows (filters that would be counted twice)."""
     from plant.models import Machine
-    lines = [line] if line else list(Machine.objects.filter(stage="s1").values_list("name", flat=True))
+    lines = [line] if line else list(Machine.objects.filter(Machine.kiosk_q()).values_list("name", flat=True))
     out = []
     for ln in lines:
         made = _units(ln, a, b)

@@ -253,7 +253,7 @@ def digest(now):
     lss = {x.machine_id: x for x in LineState.objects.all()}
     shs = {x.machine_id: x for x in ShiftRun.objects.filter(active=True)}
     quiet = []
-    for m in Machine.objects.filter(stage="s1", active=True):
+    for m in Machine.objects.filter(Machine.kiosk_q(), active=True):
         state, _ = health.machine_state(m, lss.get(m.pk), shs.get(m.pk), now)
         if state == "not reporting":
             quiet.append(m.name)

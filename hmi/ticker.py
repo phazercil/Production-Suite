@@ -187,7 +187,7 @@ def tick_machines(t=None, renew=None, owner=None):
     t = t or now()
     any_tick = False
     held = True
-    for m in Machine.objects.filter(stage="s1", active=True):
+    for m in Machine.objects.filter(Machine.kiosk_q(), active=True):
         if renew and not renew():  # keep the single-ticker lock alive through a slow pass; stop if it was lost
             log.warning("ticker lock lost; stopping this pass")
             held = False

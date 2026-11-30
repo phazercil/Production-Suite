@@ -106,7 +106,7 @@ def build():
     lss = {x.machine_id: x for x in LineState.objects.all()}
     shs = {x.machine_id: x for x in ShiftRun.objects.filter(active=True)}
     ms = []
-    for m in Machine.objects.filter(stage="s1", active=True):
+    for m in Machine.objects.filter(Machine.kiosk_q(), active=True):
         ls, sh = lss.get(m.pk), shs.get(m.pk)
         state, why = machine_state(m, ls, sh, now)
         feed = (ls.feed if ls else {}) or {}

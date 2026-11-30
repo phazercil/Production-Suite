@@ -19,11 +19,11 @@ from django.utils.html import escape
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
-from plant.models import MO, Machine, Person
+from plant.models import MO, STAGES, Machine, Person
 from plant.util import ms, now
 from suite import thin
 
-from . import engine, kscreen
+from . import engine, kscreen, stagework
 from .models import ShiftRun
 from .views import current_person, pin_login, touch
 
@@ -138,9 +138,9 @@ def login_needed(request, s, r, next_modal="", next_q=""):
 @require_GET
 def page(request, page="controls", lock=None):
     if lock is not None:
-        m = Machine.objects.filter(name__iexact=lock, stage="s1").first()
+        m = Machine.objects.filter(Machine.kiosk_q(), name__iexact=lock).first()
         if not m:
-            names = ", ".join(Machine.objects.filter(stage="s1").values_list("name", flat=True))
+            names = ", ".join(Machine.objects.filter(Machine.kiosk_q()).values_list("name", flat=True))
             return render(request, "hmi/no_station.html", {"name": lock, "names": names, "kiosk_lock": True}, status=404)
         request.session["lock"] = m.name
     else:
@@ -310,7 +310,9 @@ def m_start(request, s):
     lines = [{"name": m.name, "ok": m.name in trained and m.active,
               "why": " — out of service" if not m.active else ("" if m.name in trained else " — not trained")}
              for m in s.lines if not s.lock or m.name == s.lock]
-    q = list(MO.objects.filter(line__name=want, status="OPEN").order_by("seq")[:3]) if want else []
+    from .stagework import queue as line_queue
+    wm = next((m for m in s.lines if m.name == want), None)
+    q = list(line_queue(wm))[:3] if wm else []
     pick = request.GET.get("mo") or (str(q[0].number) if q else "")
     return modal_response(request, "hmi/k/m_start.html", **ctx_for(s, lines=lines, line=want, queue=q, trained=bool(trained), mo_pick=pick,
                                                                    safety=s.cfg.get("safety", []), pm=s.cfg.get("pm", []),
@@ -360,10 +362,14 @@ def changeover_modal(request, s):
     if c["step"] == 1:
         mo = s.mo(co.get("oldMo"))
         c.update(**_rolls_ctx(sh), mo=mo, moTimer=kscreen.hms((s.t - sh.mo_start).total_seconds()) if sh.mo_start else "0:00:00",
-                 close=bool(mo and mo.produced - mo.scrap >= mo.qty), endSteps=engine.machine_list("endSteps", sh.line),
+                 close=bool(mo and (stagework.made(sh.machine, mo) >= stagework.total(sh.machine, mo) if stagework.is_stage(sh.machine)
+                                    else mo.produced - mo.scrap >= mo.qty)),
+                 stageName=dict(STAGES).get(sh.machine.stage, "") if stagework.is_stage(sh.machine) else "",
+                 endSteps=engine.machine_list("endSteps", sh.line),
                  logged=engine.run_scrap(sh, mo) if mo else 0)
     elif c["step"] == 2:
-        c["queue"] = list(MO.objects.filter(line__name=sh.line, status="OPEN").exclude(pk=co.get("oldMo")).order_by("seq")[:4])
+        from .stagework import queue as line_queue
+        c["queue"] = list(line_queue(sh.machine, exclude=co.get("oldMo")))[:4]
         c["mo_pick"] = request.GET.get("mo") or (str(c["queue"][0].number) if c["queue"] else "")
     else:
         nmo = s.mo(co.get("newMo"))
@@ -795,7 +801,7 @@ def a_logout(request, s, p):
 
 @action("station")
 def a_station(request, s, p):
-    if not s.lock and Machine.objects.filter(name=p.get("line", ""), stage="s1").exists():
+    if not s.lock and Machine.objects.filter(Machine.kiosk_q(), name=p.get("line", "")).exists():
         request.session["station"] = p["line"]
     return thin.done()
 
@@ -988,7 +994,8 @@ def m_attach(request, s):
         made = sh.mo_count
     else:   # filters counted this shift that no MO has taken yet
         made = max(0, sh.count - (MoRun.objects.filter(shift=sh).aggregate(n=Sum("qty"))["n"] or 0))
-    queue = list(MO.objects.filter(line__name=sh.line, status="OPEN").exclude(pk=sh.mo_id).order_by("seq")[:4])
+    from .stagework import queue as line_queue
+    queue = list(line_queue(sh.machine, exclude=sh.mo_id))[:4]
     pick = request.GET.get("mo") or (str(queue[0].number) if queue else "")
     return modal_response(request, "hmi/k/m_attach.html", **ctx_for(s, sh=sh, made=made, queue=queue, mo_pick=pick))
 

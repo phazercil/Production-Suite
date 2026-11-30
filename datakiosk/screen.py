@@ -34,7 +34,7 @@ def dash_src(g, k):
 
 def machine_named(name):
     """The pleating line /data/<name>/ is about (any letter case), or None."""
-    return Machine.objects.filter(stage="s1", name__iexact=str(name or "").strip()).first()
+    return Machine.objects.filter(Machine.kiosk_q(), name__iexact=str(name or "").strip()).first()
 
 
 def layout(focus=None):
@@ -43,7 +43,7 @@ def layout(focus=None):
     st = PlantSettings.load()
     s = st.settings
     g, k = grafana(s), s.get("kiosk") or {}
-    lines = list(Machine.objects.filter(stage="s1", active=True).order_by("sort", "id"))
+    lines = list(Machine.objects.filter(Machine.kiosk_q(), active=True).order_by("sort", "id"))
     rotate = 0 if focus else int(float(k.get("rotate") or 0))
     show = [focus] if focus else lines
     if rotate > 0 and len(lines) > 1:
@@ -62,7 +62,7 @@ def layout(focus=None):
 
 
 def line_card(name):
-    m = Machine.objects.filter(stage="s1", name=name).first()
+    m = Machine.objects.filter(Machine.kiosk_q(), name=name).first()
     if not m:
         return None
     sh = ShiftRun.objects.filter(machine=m, active=True).select_related("mo").first()

@@ -307,3 +307,6 @@ td input[type=text]{width:140px}
 .g-lab .sugg:hover{color:var(--fg);border-color:var(--accent)}
 .sugg-list{margin:0;padding-left:20px;font-size:14px;line-height:1.6}
 .sugg-list .late{color:var(--bad,#f85149)}
+/* Day view: the day being looked at, plainly */
+.toolbar .range.day{padding:2px 12px;border-radius:8px;border:1px solid var(--line,#3a4252)}
+.toolbar .range.day.is-today{border-color:var(--accent,#5fa8ff);color:var(--accent,#5fa8ff)}

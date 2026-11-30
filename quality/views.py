@@ -387,7 +387,7 @@ def spc_tab(request, f, ctx):
                 warn.append({"t": pts[i][0], "v": pts[i][1], "rules": [x[1] for x in w]})
         one = {"pts": pts, "lim": lim, "st": st, "svg": mark_safe(spc.chart_svg(pts, lim, st)), "warn": warn[-15:][::-1]}
     ctx.update(measures=ms, cap=cap, one=one, mlabel=dict((k, lb) for k, lb, _ in ms).get(f["m"]),
-               lines=sorted({m.name for m in Machine.objects.filter(stage="s1")} | ({f["line"]} if f["line"] else set())))
+               lines=sorted({m.name for m in Machine.objects.filter(Machine.kiosk_q())} | ({f["line"]} if f["line"] else set())))
     return render(request, "quality/page.html", ctx)
 
 
@@ -408,11 +408,11 @@ def trace_tab(request, f, ctx, err):
                 w.writerow(row)
             return resp
         ctx.update(RC=RC, view="recall", recallCsv=_query(f, csv="1") + "&view=recall",
-                   lines=sorted({m.name for m in Machine.objects.filter(stage="s1")}))
+                   lines=sorted({m.name for m in Machine.objects.filter(Machine.kiosk_q())}))
         return render(request, "quality/page.html", ctx)
     if request.GET.get("view") == "rec":
         ctx.update(view="rec", REC=trace.reconcile(t, f["A"], f["B"], f["line"]),
-                   lines=sorted({m.name for m in Machine.objects.filter(stage="s1")} | ({f["line"]} if f["line"] else set())))
+                   lines=sorted({m.name for m in Machine.objects.filter(Machine.kiosk_q())} | ({f["line"]} if f["line"] else set())))
         return render(request, "quality/page.html", ctx)
     R = trace.search(q, t, None if q else f["A"], None if q else f["B"], f["line"])
     if request.GET.get("csv") == "1":
@@ -434,5 +434,5 @@ def trace_tab(request, f, ctx, err):
     ctx.update(T=R, t=t, csv=_query(f, csv="1"), rt=[{"k": k, "label": lbl, "labels": ", ".join(cfg["labels"].get(k, [])),
                                                      "pattern": cfg["patterns"].get(k, "")} for k, lbl in rolltag.FIELDS],
                rtBarcode=cfg.get("barcode", ""), rtFields=rolltag.FIELDS,
-               lines=sorted({m.name for m in Machine.objects.filter(stage="s1")} | ({f["line"]} if f["line"] else set())))
+               lines=sorted({m.name for m in Machine.objects.filter(Machine.kiosk_q())} | ({f["line"]} if f["line"] else set())))
     return render(request, "quality/page.html", ctx)

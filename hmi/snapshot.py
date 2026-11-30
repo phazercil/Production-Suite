@@ -137,7 +137,7 @@ def build(me=None, station=None, light=False):
     t = now()
     st = PlantSettings.load()
     since = t - timedelta(days=3)
-    machines = list(Machine.objects.filter(stage="s1").prefetch_related("trained_people"))
+    machines = list(Machine.objects.filter(Machine.kiosk_q()).prefetch_related("trained_people"))
     lines = [{"id": m.name, "code": m.code, "rated": m.ppm, "color": m.color, "active": m.active,
               "feed": {"type": m.feed_type, "url": m.feed_url, "poll": m.feed_poll, "ppmField": m.feed_ppm_field, "countField": m.feed_count_field,
                        "recipeField": m.feed_recipe_field, "query": m.feed_query, "src": m.feed_src or {}, "uptime": m.uptime_src or {},
