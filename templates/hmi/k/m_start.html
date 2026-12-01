@@ -10,6 +10,9 @@
   </div>
   <div id="coPick"></div>
   {% if queue %}<div class="note">Next on {{ line }}: {% for m in queue %}<button type="button" class="btn ghost chip" hx-get="/kiosk/m/start?line={{ line|urlencode }}&mo={{ m.number }}" hx-target="#modal" hx-swap="innerHTML">{{ m.floor_number }} · {{ m.part }}</button> {% endfor %}</div>{% endif %}
+  {% if line and not queue and not stageLine %}<div class="panel nomo-start"><b>Nothing is on the schedule for {{ line }}.</b> <span class="note">Leave the MO blank and type the filter number you're running. It runs as NOMO-…, and a supervisor assigns the MO to it later (Supervisor › MO runs).</span>
+    <div class="grid2"><label class="f">Filter number (no MO)<input type="text" name="part" autocomplete="off" autocapitalize="characters" maxlength="40" placeholder="Scan or type, e.g. MG4062HP"></label>
+      <label class="f">How many <span class="note">(if known)</span><input type="number" name="qty" min="1" inputmode="numeric"></label></div></div>{% endif %}
   {% if handoffs %}<div class="panel handoff" style="border-color:var(--warn)"><h3 class="h2">Read before you start: handoff from the last shift</h3>
     {% for n in handoffs %}<label class="chk" style="align-items:flex-start;margin-top:8px"><input type="checkbox" name="ack" value="{{ n.pk }}" required>
       <span><b>{{ n.text }}</b><br><span class="note">{{ n.by }} · {{ n.t|day }} {{ n.t|clock }}</span></span></label>{% endfor %}</div>{% endif %}

@@ -149,13 +149,18 @@ def do(request, name):
     return HttpResponseRedirect(base + "?" + urlencode({"msg": r.get("msg") or "Saved."} if r.get("ok") else {"err": r.get("error") or "That didn't save."}))
 
 
+CASES = 3   # case rows per step in the editor ("only if it changes")
+
+
 def editor_fields(P):
     """The draft editor's steps and parameters as posted: one list per field, in row order."""
     texts, cautions = P.getlist("s_text"), P.getlist("s_caution")
     cards, watch, same = P.getlist("s_card"), P.getlist("s_watch"), P.getlist("s_same")
     at = lambda xs, i: xs[i] if i < len(xs) else ""   # noqa: E731
+    cases = [(P.getlist(f"s_c{k}_same"), P.getlist(f"s_c{k}_changed"), P.getlist(f"s_c{k}_text")) for k in range(CASES)]
     steps = [{"text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "card": at(cards, i),
-              "watch": at(watch, i), "same": at(same, i)} for i in range(len(texts))]
+              "watch": at(watch, i), "same": at(same, i),
+              "cases": [{"same": at(a, i), "changed": at(b, i), "text": at(t, i)} for a, b, t in cases]} for i in range(len(texts))]
     cols = {k: P.getlist(f"p_{k}") for k in ("name", "desc", "target", "min", "max", "unit")}
     params = [{k: (v[i] if i < len(v) else "") for k, v in cols.items()} for i in range(len(cols["name"]))]
     return steps, params
@@ -194,7 +199,7 @@ def preview(request, pk):
             err = str(e)
             params = [q for q in raw_params if str(q.get("name") or "").strip()]
             steps = [{"text": s["text"], "caution": s["caution"], "media": [int(m) for m in s["media"] if str(m).isdigit()],
-                      "card": s.get("card") or "", "watch": s.get("watch") or "", "same": s.get("same") or ""}
+                      "card": s.get("card") or "", "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or []}
                      for s in raw_steps if s["text"].strip() or s["media"] or s.get("card")]
         label = "what's in the editor now (not saved)"
     from_part = " ".join(str(P.get("from_part") or "").split()).upper()[:40]

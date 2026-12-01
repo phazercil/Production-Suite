@@ -19,7 +19,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
 from . import perms
-from .models import PlantDay, PlantSettings, Shift, ShiftBreak
+from .models import Machine, PlantDay, PlantSettings, Shift, ShiftBreak
 from .schedule import book, forget
 
 PERM = "schedule.edit"
@@ -57,6 +57,21 @@ def _changed(me, what):
     except Exception:  # noqa: BLE001 - the change is saved either way
         pass
     audit(Ctx(user=me), f"Schedule: {what}")
+
+
+def usual_machines(s, machines):
+    """The machines that run shift s (a machine with no shifts ticked runs every shift)."""
+    return [m for m in machines if not m.shifts.all() or any(x.id == s.id for x in m.shifts.all())]
+
+
+def _windows(p, prefix, sid, name, what):
+    """[(label, start, end)] from a day form's rows (blank rows left out)."""
+    out = []
+    for lab, a, b in zip(p.getlist(f"{prefix}l{sid}"), p.getlist(f"{prefix}a{sid}"), p.getlist(f"{prefix}b{sid}")):
+        if not (a or b):
+            continue
+        out.append({"label": str(lab or "").strip()[:60], "start": _hhmm(a, f"{name} {what} start"), "end": _hhmm(b, f"{name} {what} end")})
+    return out
 
 
 def month_grid(y, m, today):
@@ -100,6 +115,7 @@ def page(request):
             sel = None
     day_edit = None
     shifts = list(Shift.objects.order_by("sort", "id").prefetch_related("breaks"))
+    machines = list(Machine.objects.filter(active=True).prefetch_related("shifts").order_by("stage", "sort", "id"))
     if sel:
         pd = PlantDay.objects.filter(day=sel).first()
         dow = (sel.weekday() + 1) % 7
@@ -108,9 +124,17 @@ def page(request):
             o = (pd.shifts if pd else {}).get(str(s.id)) or {}
             normal = dow in (s.days or [])
             base = book().on(s.id, sel)
+            usual = [b for b in s.breaks.all()]
+            brk = o.get("breaks") if isinstance(o.get("breaks"), list) else [{"label": b.label, "start": b.start, "end": b.end} for b in usual]
+            runs = usual_machines(s, machines)
+            only = o.get("machines") if isinstance(o.get("machines"), list) else None
             rows.append({"s": s, "o": o, "normal": normal, "state": "off" if o.get("off") else "on" if o.get("on") else "",
                          "start": o.get("start") or s.start, "end": o.get("end") or s.end, "times": bool(o.get("start")),
-                         "worked": bool(base and dow in (base.get("days") or []))})
+                         "worked": bool(base and dow in (base.get("days") or [])),
+                         "brkOwn": isinstance(o.get("breaks"), list), "brk": brk + [{"label": "", "start": "", "end": ""}] * 2,
+                         "down": list(o.get("down") or []) + [{"label": "", "start": "", "end": ""}] * 3,
+                         "machines": [{"m": m, "on": (m.id in only) if only is not None else True} for m in runs],
+                         "more": bool(isinstance(o.get("breaks"), list) or o.get("down") or only is not None)})
         day_edit = {"d": sel, "pd": pd, "rows": rows, "kind": pd.kind if pd else ""}
     for s in shifts:
         s.hours = round((_mins(s.start, s.end) - sum(_mins(b.start, b.end) for b in s.breaks.all())) / 60, 2)
@@ -194,6 +218,19 @@ def _day_save(request, me, p):
             a, b = _hhmm(p.get(f"a{s.id}"), f"{s.name} start"), _hhmm(p.get(f"b{s.id}"), f"{s.name} end")
             if (a, b) != (s.start, s.end):
                 o.update(start=a, end=b)
+        if p.get(f"brk{s.id}") == "1":   # its own breaks and lunch that day (none at all is allowed: worked straight through)
+            brk = [{**w, "label": w["label"] or "Break"} for w in _windows(p, "k", s.id, s.name, "break")]
+            usual = [{"label": b.label, "start": b.start, "end": b.end} for b in s.breaks.all()]
+            if brk != usual:
+                o["breaks"] = brk
+        down = _windows(p, "d", s.id, s.name, "planned downtime")
+        if down:
+            o["down"] = down
+        if p.get(f"mx{s.id}") == "1":   # the machine boxes were on the form
+            runs = {m.id for m in usual_machines(s, list(Machine.objects.filter(active=True).prefetch_related("shifts")))}
+            on = {int(x) for x in p.getlist(f"m{s.id}") if str(x).isdigit()} & runs
+            if on != runs:
+                o["machines"] = sorted(on)
         if o:
             shifts[str(s.id)] = o
     if not kind and not shifts and not note:

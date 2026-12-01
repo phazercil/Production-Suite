@@ -5,6 +5,7 @@
 {% block content %}<div class="sv">
   <div class="sv-head"><h1>{% if f.tab == "status" %}Line status{% else %}History{% endif %}</h1><span class="muted">{% if f.tab == "status" %}Every line right now · refreshes every 30 seconds{% else %}Every shift log, QC check, downtime entry, changeover and MO run{% if canEdit %} · Edit corrects a record, and every change is kept{% else %} · read only{% endif %}{% endif %}</span><span class="grow"></span><a class="btn ghost" href="/supervisor/build/">History builder</a><span class="who">{{ me.name }}</span><button type="button" class="btn ghost" id="sv-logout">Log out</button></div>
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
+  {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
   {% if openCo %}<div class="card" style="border-color:var(--warn,#F2B66D);margin-bottom:12px"><div class="sv-head" style="margin:0"><h2 style="margin:0">Changeovers open now</h2><span class="muted">End one nobody finished: its time stays on the record as changeover, with your name and why.</span></div>
     <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">{% for x in openCo %}<div class="row" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>{{ x.sh.line }}</b><span class="muted">{% if x.since %}since {{ x.since|clock }} ({{ x.min }} min){% endif %}{% if x.who %} · {{ x.who }}{% else %} · nobody logged in{% endif %} · {% if x.picked %}next MO picked{% else %}no next MO yet{% endif %}</span><span class="grow" style="flex:1"></span><a class="btn bad" href="/supervisor/coend/{{ x.sh.pk }}/">Force end changeover</a></div>{% endfor %}</div></div>{% endif %}
   <nav class="sv-tabs" aria-label="What to look at">{% for k, label in tabs %}<a href="?{{ tabq|get:k }}" {% if f.tab == k %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
@@ -99,6 +100,14 @@
       <td>{% if e.old or e.new %}<span class="muted">{{ e.old|default:"—" }}</span> → <b>{{ e.new|default:"—" }}</b>{% endif %}</td><td class="note">{{ e.why }}</td></tr>
     {% empty %}<tr><td colspan="7" class="empty">Nothing happened for these filters.</td></tr>{% endfor %}</tbody></table>
   {% elif f.tab == "morun" %}
+    {% if floor %}<div class="card floor-runs"><h2>Runs without an MO <span class="muted">· {{ floor|length }}</span></h2>
+      <p class="muted">Lines ran these by filter number (nothing on the schedule, or a supervisor's call). Assign the real MO: everything made (count, scrap, rolls), its MO runs, QC checks, downtime and roll tags move to it, and a line still running it runs the MO from now on.</p>
+      <table class="st"><thead><tr><th>Run</th><th>Filter</th><th>Line</th><th class="n">Made</th><th>When</th><th>Assign the MO</th></tr></thead><tbody>
+      {% for r in floor %}<tr><td class="nw"><b>{{ r.m.number }}</b>{% if r.live %} <span class="sbadge sbadge-running"><i aria-hidden="true">▶</i>RUNNING</span>{% endif %}</td><td>{{ r.m.part }}</td><td>{{ r.line }}</td><td class="n">{{ r.made|num }}</td>
+        <td class="nw">{% if r.start %}{{ r.start|day }} {{ r.start|clock }}{% if r.end %} – {{ r.end|clock }}{% else %} – now{% endif %}{% endif %}</td>
+        <td>{% if canAssign %}<form method="post" action="/supervisor/floor-assign" class="sv-filter" style="margin:0">{% csrf_token %}<input type="hidden" name="id" value="{{ r.m.pk }}">
+          <label>MO<input type="text" name="mo" required maxlength="40" placeholder="MO number" style="width:140px"></label><label>Why <span class="muted">(if a different filter)</span><input type="text" name="why" maxlength="200" style="width:180px"></label><button class="btn go">Assign</button></form>{% else %}<span class="muted">Needs "Run without an MO"</span>{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>{% endif %}
     <table class="st"><thead><tr><th>Line</th><th>MO · item</th><th class="n">Qty</th><th class="n">Scrap</th><th>Start</th><th>End</th><th>Operator</th><th></th></tr></thead><tbody>
     {% for r in rows %}<tr><td>{{ r.line }}</td><td class="nw">{{ r.mo }} · {{ r.item }}</td><td class="n">{{ r.qty|num }}</td><td class="n">{{ r.scrap }}</td>
       <td class="nw">{{ r.start_time|day }} {{ r.start_time|clock }}</td><td class="nw">{{ r.end_time|clock }}</td>

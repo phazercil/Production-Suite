@@ -315,6 +315,7 @@ def m_start(request, s):
     q = list(line_queue(wm))[:3] if wm else []
     pick = request.GET.get("mo") or (str(q[0].number) if q else "")
     return modal_response(request, "hmi/k/m_start.html", **ctx_for(s, lines=lines, line=want, queue=q, trained=bool(trained), mo_pick=pick,
+                                                                   stageLine=stagework.is_stage(wm),
                                                                    safety=s.cfg.get("safety", []), pm=s.cfg.get("pm", []),
                                                                    handoffs=engine.handoffs(want, s.t) if want else [],
                                                                    rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS, left=last_left(want, s.t)))
@@ -866,6 +867,7 @@ def a_start(request, s, p):
     n_safety, n_pm = len(s.cfg.get("safety", [])), len(s.cfg.get("pm", []))
     on = set(request.POST.getlist("check"))
     p = {"line": p.get("line", ""), "mo": (p.get("mo") or "").strip(), "issues": p.get("issues", ""),
+         "part": (p.get("part") or "").strip() if not (p.get("mo") or "").strip() else "", "qty": p.get("qty", ""),
          "safety": [f"s{i}" in on for i in range(n_safety)], "pm": [f"p{i}" in on for i in range(n_pm)],
          "acks": request.POST.getlist("ack"), "coAt": p.get("coAt", "")}
     from . import photos
@@ -1014,13 +1016,14 @@ ACTIONS["coPick"] = simple("coPick", toast=False, then=_co_next)
 @modal("nomo")
 def m_nomo(request, s):
     """No MO to run: a supervisor enters the filter number (Supervisor button first when the operator can't)."""
-    if not s.can("runs.nomo"):
+    if not (s.shift and (s.shift.co or {}).get("step", 0) >= 2):
+        return thin.refused("Open Change over and end the current MO first.")
+    empty = engine.nothing_scheduled(s.shift.machine, exclude=(s.shift.co or {}).get("oldMo"))
+    if not s.can("runs.nomo") and not empty:   # MOs are lined up: running something else is a supervisor's call
         return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, perm="floor.override", perm_label=_perm_label("floor.override"),
                                                                        sup=True, next="nomo", why="nomo",
                                                                        people=kscreen.people_for_login("runs.nomo")))
-    if not (s.shift and (s.shift.co or {}).get("step", 0) >= 2):
-        return thin.refused("Open Change over and end the current MO first.")
-    return modal_response(request, "hmi/k/m_nomo.html", **ctx_for(s, sh=s.shift))
+    return modal_response(request, "hmi/k/m_nomo.html", **ctx_for(s, sh=s.shift, empty=empty))
 
 
 @action("coPickPart")

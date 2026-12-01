@@ -215,7 +215,7 @@ class Calendar:
         # the plant calendar (Schedule › Calendar) is in book(): closed days, extra days and changed times
         out = []
         for sid in (m.get("shifts") or []):
-            sh = book().on(sid, local(from_ms(day)).date())   # as worked that day: its seasonal variant, or how it was then
+            sh = book().on(sid, local(from_ms(day)).date(), m["id"])   # as worked that day: its variant, how it was then, the calendar's changes
             if not sh or dow not in (sh.get("days") or []):
                 continue
             s0 = hm(sh["start"])

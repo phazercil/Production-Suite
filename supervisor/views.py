@@ -10,13 +10,13 @@ from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from cameras.models import Camera
 from hmi.models import ChangeoverPiece, Downtime, QCCheck, ShiftRun, Ticket
 from hmi.views import current_person, touch
 from plant import perms
-from plant.models import Machine, PlantSettings
+from plant.models import MO, Machine, PlantSettings
 from plant.util import local
 
 PERM = "section.supervisor"
@@ -163,6 +163,32 @@ def moruns(f):
         qs = qs.filter(Q(mo__icontains=f["mo"]) | Q(item__icontains=f["mo"]))
     agg = qs.aggregate(q=Sum("qty"), s=Sum("scrap"))
     return qs.order_by("-start_time"), {"Runs": None, "Pieces": agg["q"] or 0, "Scrap": agg["s"] or 0}
+
+
+def floor_runs():
+    """Runs by filter number (NOMO-…) still waiting for their MO: running now, or made something and not assigned."""
+    from hmi.models import MoRun, ShiftRun
+    out = []
+    for m in MO.objects.filter(source="floor").filter(Q(status="OPEN") | Q(produced__gt=0)).order_by("-added", "-id")[:50]:
+        runs = list(MoRun.objects.filter(mo=m.number).order_by("start_time"))
+        live = ShiftRun.objects.filter(active=True, mo=m).first()
+        out.append({"m": m, "line": live.line if live else (runs[-1].line if runs else (m.line.name if m.line else "")), "live": bool(live),
+                    "made": m.produced, "start": runs[0].start_time if runs else (live.mo_start if live else None),
+                    "end": runs[-1].end_time if runs and not live else None})
+    return out
+
+
+@require_POST
+def floor_assign(request):
+    """Supervisor › MO runs › Assign MO: the real MO for a run by filter number (hmi.engine floorAssign)."""
+    from hmi import engine
+    me, _ = current_person(request)
+    if not perms.can(me, PERM):
+        return _gate(request)[1]
+    touch(request)
+    r = engine.execute("floorAssign", {"id": request.POST.get("id"), "mo": request.POST.get("mo"), "why": request.POST.get("why")}, engine.Ctx(user=me))
+    q = {"msg": r.get("msg")} if r.get("ok") else {"err": r.get("error") or "That didn't save."}
+    return HttpResponseRedirect("/supervisor/?" + urlencode({"tab": "morun", **q}))
 
 
 LISTS = {"logs": logs, "qc": qcs, "down": downs, "co": cos, "morun": moruns}
@@ -357,14 +383,16 @@ def page(request):
     if f["tab"] == "co":
         from scheduler import cohist
         co_rep = cohist.report(f["A"], f["B"], f["line"])
+    floor = floor_runs() if f["tab"] == "morun" else []
     return render(request, "supervisor/page.html", {
+        "floor": floor, "canAssign": perms.can(me, "runs.nomo"),
         "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "rows": rows, "n": n, "totals": totals, "lines": lines, "openCo": open_changeovers(),
         "coRep": co_rep, "reasons": _reasons() if f["tab"] == "down" else [],
         "first": first + 1 if n else 0, "last": min(n, first + PER_PAGE),
         "prev": _query(f, page=f["page"] - 1) if f["page"] > 1 else None,
         "next": _query(f, page=f["page"] + 1) if first + PER_PAGE < n else None,
         "csv": _query(f, csv="1"), "here": _query(f), "backq": quote("/supervisor/?" + _query(f), safe=""), "tabq": {k: _query(f, tab=k, result="", page="") for k, _ in TABS},
-        "nobody": NOBODY, "canEdit": perms.can(me, EDIT_PERM), "msg": request.GET.get("msg", "")[:200]})
+        "nobody": NOBODY, "canEdit": perms.can(me, EDIT_PERM), "msg": request.GET.get("msg", "")[:200], "err": request.GET.get("err", "")[:200]})
 
 
 @ensure_csrf_cookie

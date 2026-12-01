@@ -527,6 +527,38 @@ def same_value(name, now, old):
         return None
 
 
+def watch_names(text):
+    """The names a step compares ("Helix #, Screw #"): [name]."""
+    return [n for n in (" ".join(x.replace("[", "").replace("]", "").replace("{", "").replace("}", "").split()) for x in str(text or "").split(","))
+            if n]
+
+
+def changes_pick(s, now, old):
+    """What an "only if it changes" step says for this changeover: None for its own text, "skip" to leave it out, or
+    the other wording. Its cases are checked in order (each: these stay the same and these change); then, when
+    everything it compares stays the same, its "same" wording (blank: skip). A value that isn't known for either
+    filter can't be compared: the step's own text."""
+    names = watch_names(s.get("watch"))
+    cache = {}
+
+    def same(n):
+        k = _norm(n)
+        if k not in cache:
+            cache[k] = same_value(n, now, old)
+        return cache[k]
+    for c in s.get("cases") or []:
+        need_same, need_changed = watch_names(c.get("same")), watch_names(c.get("changed"))
+        if not (need_same or need_changed):
+            continue
+        if all(same(n) is True for n in need_same) and all(same(n) is False for n in need_changed):
+            t = str(c.get("text") or "").strip()
+            return t or "skip"
+    if names and all(same(n) is True for n in names):
+        t = str(s.get("same") or "").strip()
+        return t or "skip"
+    return None
+
+
 def fill_steps(steps, params, part, old_part=None, cards=True):
     """Steps worked out for a part (and the one before it, when changing over), and the parameters: (steps, resolved).
     - {…} filled in;
@@ -546,11 +578,11 @@ def fill_steps(steps, params, part, old_part=None, cards=True):
             continue
         s = dict(s)
         if s.get("watch") and old is not None:
-            same = same_value(s["watch"], now, old)
-            if same:
-                if not str(s.get("same") or "").strip():
-                    continue
-                s["text"], s["caution"], s["unchanged"] = s["same"], "", True
+            pick = changes_pick(s, now, old)
+            if pick == "skip":
+                continue
+            if pick is not None:
+                s["text"], s["caution"], s["unchanged"] = pick, "", True
         out.append({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
                     "caution": fill_text(s.get("caution"), None, old=old, now=now)})
     return out, now.resolved

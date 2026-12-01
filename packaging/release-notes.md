@@ -1,3 +1,31 @@
+## What's new in 1.9.19
+
+**End Band, Arts & Crafts and Glue Bead machines on the Operator Kiosk.**
+- **The setting:** Admin › Machines › **Lines after the pleater** has a **Machine with operators** box for each line. Ticked lines (JSR and William, for example) leave Stations and run from the Operator Kiosk like a pleater. Each gets its own screen address, and they have shifts, downtime, their stage's QC check, changeovers, rolls and reports.
+- **Their orders** are their stage's jobs on the Scheduler, including orders whose pleating is already finished.
+- **What they make** counts toward that stage's progress on the order, the same number Stations used to log. It never adds to the pleated count.
+- **End order** has **End Bands complete for this order** in place of Close this MO. It finishes the stage and leaves the order open for its other stages.
+- **Training:** train operators on these machines on the Team page. Every line starts as a station, so nothing changes until you tick it.
+
+**Change one day in the Machine schedule.** Open a day in the calendar, then **More for (shift) that day**:
+- **Breaks & lunch:** different times that day only.
+- **Planned downtime:** e.g. a safety meeting or maintenance. It isn't counted as downtime, and the Scheduler plans around it.
+- **Machines running:** untick a machine that won't run that shift that day.
+
+**Run without an MO when nothing is scheduled.**
+- **Operators:** when a line has nothing on its schedule, they can type the filter number they're running at Start shift or at a changeover's Next MO. It runs as NOMO-…. With MOs lined up it's still a supervisor's call.
+- **Supervisors:** Supervisor › MO runs › **Runs without an MO** lists these runs, running or finished, each with **Assign MO**. Everything made moves to that MO: count, scrap, rolls, QC checks, downtime and run records. A line still running it runs the MO from then on.
+
+**Work instructions: "Only if it changes" with cases.**
+- **Several values:** a step can compare several values, e.g. Helix # and Screw #.
+- **Cases:** each says which values stay the same and which change, and what to say then. For example, "helix changes, screws stay the same: keep the screws, change the helix".
+- **Insert variable** adds to what a step compares instead of replacing it.
+- **New work instruction:** it has the searchable Insert variable picker.
+
+**Scheduler Day view shows one day at a time.** ‹ and › go to the day before or after, and the heading names the day (Today, Tomorrow or Yesterday). The scroll bar no longer jumps to the middle.
+
+**3D viewer:** each mouse-wheel click zooms a steady step, and the view can't zoom through the filter or lose it.
+
 ## What's new in 1.9.18
 
 **Admin opens on an Overview.**

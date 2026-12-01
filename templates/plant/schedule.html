@@ -41,7 +41,20 @@
         <table class="st sch-dayshifts"><thead><tr><th>Shift</th><th>That day</th><th>Other times</th></tr></thead><tbody>
         {% for r in day.rows %}<tr><td><b>{{ r.s.name }}</b><div class="note">{% if r.normal %}works {{ day.d|date:"l" }}s{% else %}doesn't work {{ day.d|date:"l" }}s{% endif %} · now {% if r.worked %}<b>worked</b>{% else %}not worked{% endif %}</div></td>
           <td><select name="s{{ r.s.id }}" {% if not can %}disabled{% endif %}><option value="">As usual</option><option value="off" {% if r.state == "off" %}selected{% endif %}>Off that day</option><option value="on" {% if r.state == "on" %}selected{% endif %}>Works that day</option></select></td>
-          <td class="nw"><label class="chk"><input type="checkbox" name="t{{ r.s.id }}" value="1" {% if r.times %}checked{% endif %} {% if not can %}disabled{% endif %}> from</label> <input type="time" name="a{{ r.s.id }}" value="{{ r.start }}" {% if not can %}disabled{% endif %}> to <input type="time" name="b{{ r.s.id }}" value="{{ r.end }}" {% if not can %}disabled{% endif %}></td></tr>{% endfor %}</tbody></table>
+          <td class="nw"><label class="chk"><input type="checkbox" name="t{{ r.s.id }}" value="1" {% if r.times %}checked{% endif %} {% if not can %}disabled{% endif %}> from</label> <input type="time" name="a{{ r.s.id }}" value="{{ r.start }}" {% if not can %}disabled{% endif %}> to <input type="time" name="b{{ r.s.id }}" value="{{ r.end }}" {% if not can %}disabled{% endif %}></td></tr>
+          <tr class="sch-more-row"><td colspan="3"><details class="sch-more" {% if r.more %}open{% endif %}><summary>More for {{ r.s.name }} that day: breaks &amp; lunch, planned downtime, machines{% if r.more %} <span class="pill warn">changed</span>{% endif %}</summary>
+            <div class="sch-more-grid">
+              <fieldset {% if not can %}disabled{% endif %}><legend>Breaks &amp; lunch</legend>
+                <label class="chk"><input type="checkbox" name="brk{{ r.s.id }}" value="1" {% if r.brkOwn %}checked{% endif %}> Different that day</label>
+                <p class="note">Tick to use these times that day only. Clear a row's times to drop that break; leave every row blank to work straight through. A break named "Lunch" counts as lunch.</p>
+                {% for b in r.brk %}<div class="sch-win"><input name="kl{{ r.s.id }}" value="{{ b.label }}" placeholder="Break / Lunch" maxlength="60" aria-label="Name"><input type="time" name="ka{{ r.s.id }}" value="{{ b.start }}" aria-label="From"><span>to</span><input type="time" name="kb{{ r.s.id }}" value="{{ b.end }}" aria-label="To"></div>{% endfor %}</fieldset>
+              <fieldset {% if not can %}disabled{% endif %}><legend>Planned downtime</legend>
+                <p class="note">Planned stops that day, e.g. a meeting, training or maintenance on the lines running this shift: not counted as downtime, and the Scheduler plans around them.</p>
+                {% for w in r.down %}<div class="sch-win"><input name="dl{{ r.s.id }}" value="{{ w.label }}" placeholder="e.g. Safety meeting" maxlength="60" aria-label="What"><input type="time" name="da{{ r.s.id }}" value="{{ w.start }}" aria-label="From"><span>to</span><input type="time" name="db{{ r.s.id }}" value="{{ w.end }}" aria-label="To"></div>{% endfor %}</fieldset>
+              <fieldset {% if not can %}disabled{% endif %}><legend>Machines running</legend><input type="hidden" name="mx{{ r.s.id }}" value="1">
+                <p class="note">Untick a machine that won't run {{ r.s.name }} that day (no shift on it: stops aren't downtime and the Scheduler plans nothing there).</p>
+                {% for x in r.machines %}<label class="chk"><input type="checkbox" name="m{{ r.s.id }}" value="{{ x.m.id }}" {% if x.on %}checked{% endif %}> {{ x.m.name }}</label>{% empty %}<p class="note">No machines run this shift.</p>{% endfor %}</fieldset>
+            </div></details></td></tr>{% endfor %}</tbody></table>
         {% if can %}<div class="row" style="gap:8px"><button class="btn go">Save {{ day.d|date:"M j" }}</button><a class="btn ghost" href="?month={{ month|date:'Y-m' }}">Close</a></div>
         <p class="note">Changing today is fine: the open shift ends at its new time, stops outside the new hours aren't downtime, and the Scheduler re-plans.</p>{% endif %}
       </form>{% endif %}

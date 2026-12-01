@@ -134,23 +134,38 @@ def _clean_steps(raw, x, param_names=None):
         text = str(s.get("text") or "").strip()[:4000]
         caution = str(s.get("caution") or "").strip()[:500]
         media = [int(m) for m in (s.get("media") or []) if str(m).isdigit() and int(m) in ok_media]
-        watch = " ".join(str(s.get("watch") or "").replace("[", "").replace("]", "").replace("{", "").replace("}", "").split())[:120]
+        from .formula import watch_names
+        watch = ", ".join(watch_names(s.get("watch")))[:300]
         same = str(s.get("same") or "").strip()[:2000]
+        cases = []
+        for c in (s.get("cases") or [])[:6]:   # "these stay the same and these change: say this" (instructions/formula.py)
+            cs, cc = ", ".join(watch_names(c.get("same")))[:300], ", ".join(watch_names(c.get("changed")))[:300]
+            ct = str(c.get("text") or "").strip()[:2000]
+            if cs or cc:
+                cases.append({"same": cs, "changed": cc, "text": ct})
+            else:
+                need(not ct, f"Step {len(out) + 1}: a case's wording needs what stays the same or what changes.")
         if text or media:
             if param_names is not None:
                 try:
                     check_text(text, param_names)
                     check_text(caution, param_names)
                     check_text(same, param_names)
+                    for c in cases:
+                        check_text(c["text"], param_names)
                 except FormulaError as e:
                     need(False, f"Step {len(out) + 1}: {e}")
+            need(watch or not cases, f"Step {len(out) + 1}: Only if it changes: say what it compares first.")
             if watch:
                 if known is None:
                     known = {_norm(n) for n in param_names or []} | {_norm(v["name"]) for v in variables()}
-                need(_norm(watch) in known, f"Step {len(out) + 1}: Only if it changes: there's no parameter or filter value called {watch}.")
+                for n in watch_names(watch) + [n for c in cases for n in watch_names(c["same"]) + watch_names(c["changed"])]:
+                    need(_norm(n) in known, f"Step {len(out) + 1}: Only if it changes: there's no parameter or filter value called {n}.")
             row = {"text": text, "caution": caution, "media": media}
             if watch:
                 row.update(watch=watch, same=same)
+                if cases:
+                    row["cases"] = cases
             out.append(row)
     need(len(out) <= MAX_STEPS, f"{MAX_STEPS} steps at most.")
     return out
