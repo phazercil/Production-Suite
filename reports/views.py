@@ -22,19 +22,30 @@ def _lead(request):
     return perms.can(me, "costs.view")
 
 
+def _ops(request):
+    """May see each operator's numbers (Reports › Break down by: Operator)."""
+    me, _ = current_person(request)
+    from plant import perms
+    return perms.can(me, "reports.operators")
+
+
 @json_api
 @require_GET
 def report(request):
     today = timezone.localdate()
     scope = request.GET.get("scope") or "plant"
     period = request.GET.get("period") or f"month:{today.year}-{today.month:02d}"
+    ops = _ops(request)
+    by = "operator" if ops and request.GET.get("by") == "operator" else None
+    who = request.GET.get("who") if ops and request.GET.get("who") not in (None, "") else None
     try:
-        data = engine.report(scope, period, lead=_lead(request))
+        data = engine.report(scope, period, lead=_lead(request), by=by, who=who)
     except engine.BadPeriod as e:
         return JsonResponse({"ok": False, "error": str(e)}, status=400)
     g = PlantSettings.load().settings.get("grafana") or {}
     data["grafana"] = {"ready": grafana.ready(), "panels": g.get("report") or [], "lineVar": g.get("lineVar") or "line"}
     data["lead"] = _lead(request)
+    data["ops"] = ops
     return JsonResponse({"ok": True, **data})
 
 

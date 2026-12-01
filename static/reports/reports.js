@@ -16,11 +16,14 @@
   function state() {
     const h = new URLSearchParams(location.hash.slice(1));
     const t = new Date();
-    return { scope: h.get('scope') || 'plant', period: h.get('period') || `month:${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}` };
+    return { scope: h.get('scope') || 'plant', period: h.get('period') || `month:${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`,
+             by: h.get('by') || '', who: h.get('who') };   // by=operator: a row per person; who: one person's records
   }
-  function go(scope, period) {
-    const s = state();
+  function go(scope, period, extra) {
+    const s = { ...state(), ...(extra || {}) };
     const h = new URLSearchParams({ scope: scope || s.scope, period: period || s.period });
+    if (s.by) h.set('by', s.by);
+    if (s.who != null) h.set('who', s.who);
     if (location.hash.slice(1) !== h.toString()) location.hash = h.toString(); else load();
   }
   function shift(period, dir) {
@@ -34,7 +37,10 @@
     const s = state();
     $('#rp-body').style.opacity = .6;
     let r;
-    try { r = await (await fetch(`/api/report?scope=${encodeURIComponent(s.scope)}&period=${encodeURIComponent(s.period)}`, { credentials: 'same-origin' })).json(); }
+    const q = new URLSearchParams({ scope: s.scope, period: s.period });
+    if (s.by) q.set('by', s.by);
+    if (s.who != null) q.set('who', s.who);
+    try { r = await (await fetch(`/api/report?${q}`, { credentials: 'same-origin' })).json(); }
     catch (e) { $('#rp-body').innerHTML = '<p class="bad">The server is not answering. Try again.</p>'; $('#rp-body').style.opacity = 1; return; }
     $('#rp-body').style.opacity = 1;
     if (!r.ok) { $('#rp-body').innerHTML = `<p class="bad">${esc(r.error)}</p>`; return; }
@@ -48,7 +54,8 @@
 
   function draw() {
     const T = R.total, L = R.labor && R.lead;
-    $('#scopeCrumbs').innerHTML = crumbs(R.scope.crumbs, 'scope');
+    const W = R.scope.who, byOp = R.scope.by === 'operator';
+    $('#scopeCrumbs').innerHTML = crumbs(R.scope.crumbs, 'scope') + (W != null ? ` <span class="rp-who">Operator: <b>${esc(W)}</b> <button type="button" class="btn ghost" data-nowho title="Back to everyone">✕</button></span>` : '');
     $('#periodCrumbs').innerHTML = crumbs(R.period.crumbs, 'period') + (R.period.week && R.period.kind === 'day' ? ` <a href="#" data-period="${esc(R.period.week)}" style="font-size:13px">(week)</a>` : '');
     const isMo = R.scope.level === 'mo';
     const kpi = (label, val, sub = '') => `<div class="kpi"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
@@ -76,12 +83,15 @@
         <div class="bar" style="height:${h}%"></div>${b.uptime != null ? `<div class="up" style="bottom:calc(${b.uptime}% * .82 + 18px)"></div>` : ''}<label>${esc(b.label)}</label></div>`;
     }).join('')}</div><div class="legend"><span><i style="background:var(--s-accent)"></i>Filters made</span><span><i style="background:#e3b341;border-radius:50%"></i>Uptime %</span>${R.drill.buckets ? '<span>Click a bar to look closer</span>' : ''}</div></div>`;
     // table
-    const childName = { plant: 'Line', line: 'Shift', shift: 'MO' }[R.scope.level];
-    const cols = [['Filters', r => n0(r.units)], ...(R.scope.level === 'shift' ? [['Run time', r => hrs(r.obs)]] : [['OEE', r => pct(r.oee) + (r.lowCoverage ? ' ⚠' : '')], [R.scope.level === 'plant' ? 'Availability' : 'Uptime', r => pct(r.avail != null ? r.avail : r.uptime)], ['Speed', r => pct(r.perf)], ['Good', r => pct(r.quality)], ['Running', r => hrs(r.run)], ['Avg P/m', r => n1(r.ppmAvg)]]),
+    const childName = byOp ? 'Operator' : { plant: 'Line', line: 'Shift', shift: 'MO' }[R.scope.level];
+    const cols = byOp ? [['Filters', r => n0(r.units)], ['Running', r => hrs(r.run)], ['Rate', r => r.ppmAvg == null ? '—' : `${n1(r.ppmAvg)} P/m`],
+      ['Uptime', r => pct(r.uptime)], ['Speed', r => pct(r.perf)], ['Down', r => hrs(r.down)], ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'],
+      ['Scrap', r => n0(r.scrap)], ['QC pass', r => pct(r.qcPass)], ['MOs done', r => n0(r.mos)]]
+      : [['Filters', r => n0(r.units)], ...(R.scope.level === 'shift' ? [['Run time', r => hrs(r.obs)]] : [['OEE', r => pct(r.oee) + (r.lowCoverage ? ' ⚠' : '')], [R.scope.level === 'plant' ? 'Availability' : 'Uptime', r => pct(r.avail != null ? r.avail : r.uptime)], ['Speed', r => pct(r.perf)], ['Good', r => pct(r.quality)], ['Running', r => hrs(r.run)], ['Avg P/m', r => n1(r.ppmAvg)]]),
       ['Down', r => hrs(r.down)], ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'], ['QC pass', r => pct(r.qcPass)],
       ...(T.aq ? [['Vision pass', r => pct(r.aqPass)]] : []), ['MOs done', r => n0(r.mos)], ...(L ? [['Wages', r => money(r.laborCost, 0)], ['$ / filter', r => money(r.laborPerUnit, 4)]] : [])];
     const table = R.rows.length ? `<div class="card"><h2>By ${childName.toLowerCase()}</h2><div class="tw"><table class="rt"><thead><tr><th>${childName}</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
-      <tbody>${R.rows.map(r => `<tr class="${R.drill.rows ? 'drill' : ''}" data-scope="${esc(r.key)}" tabindex="0"><td>${esc(r.label)}</td>${cols.map(c => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${R.rows.map(r => `<tr class="${R.drill.rows ? 'drill' : ''}" data-scope="${esc(r.key)}" ${r.who != null ? `data-who="${esc(r.who)}"` : ''} tabindex="0"><td>${esc(r.label)}</td>${cols.map(c => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr><td>Total</td>${cols.map(c => `<td>${c[1](T)}</td>`).join('')}</tr></tfoot></table></div>${R.drill.rows ? '<p class="muted" style="margin:8px 0 0;font-size:13px">Click a row to look closer; use the names at the top to go back up.</p>' : ''}</div>`
       : (isMo ? '' : `<div class="card"><p class="muted">No ${childName.toLowerCase()}s with records in this period.</p></div>`);
     const rmax = Math.max(1, ...T.reasons.map(x => x.min));
@@ -93,7 +103,9 @@
     const repeats = D.repeats.length ? `<div class="card"><h2>Repeat stops</h2><p class="muted" style="font-size:13px;margin:0 0 8px">The same reason ${D.repeatAt} or more times on one line in this period: worth a maintenance request or a root-cause look.</p><table class="rt"><thead><tr><th>Line</th><th>Reason</th><th>Times</th><th>Time</th><th>Last</th></tr></thead><tbody>${D.repeats.map(x => `<tr><td>${esc(x.line)}</td><td>${esc(x.reason)}</td><td>${n0(x.n)}</td><td>${hrs(x.min)}</td><td>${esc(new Date(x.last).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</td></tr>`).join('')}</tbody></table></div>` : '';
     const gsec = R.grafana.ready ? `<div class="card"><div style="display:flex;gap:8px;align-items:center"><h2 style="flex:1;margin:0">From Grafana</h2>${R.lead ? '<button class="btn ghost" id="gpick">Choose panels</button>' : ''}</div>
       <div id="gpicker"></div><div id="gpanels">${R.grafana.panels.length ? '<p class="muted">Loading Grafana data…</p>' : `<p class="muted">${R.lead ? 'No Grafana panels chosen for reports yet.' : 'A shift lead can add Grafana panels here.'}</p>`}</div></div>` : '';
-    $('#rp-body').innerHTML = `<div class="kpis">${kpis}</div>${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${gsec}`;
+    const opsBar = R.ops ? `<div class="rp-by" role="group" aria-label="Break down by"><span>Break down by</span><button type="button" class="btn ${byOp ? 'ghost' : ''}" data-by="" aria-pressed="${!byOp}">${W != null ? 'Their machines' : 'Machine · shift · MO'}</button>${W == null ? `<button type="button" class="btn ${byOp ? '' : 'ghost'}" data-by="operator" aria-pressed="${byOp}">Operator</button>` : ''}
+      ${byOp ? '<span class="muted">Each person\'s minutes, filters, downtime, scrap and QC while they were on the machine. Click a person for their own report.</span>' : W != null ? '<span class="muted">Only the minutes, stops, checks and MO runs logged while they were on the machine. Availability against planned time is per machine, so uptime of observed minutes is shown.</span>' : ''}</div>` : '';
+    $('#rp-body').innerHTML = `<div class="kpis">${kpis}</div>${opsBar}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${gsec}`;
     if (gp) drawGrafana();
   }
 
@@ -146,8 +158,11 @@
   }
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-scope],[data-period],[data-q],#prev,#next,#csv,#gpick');
+    const t = e.target.closest('[data-who],[data-nowho],[data-by],[data-scope],[data-period],[data-q],#prev,#next,#csv,#gpick');
     if (!t) return;
+    if (t.dataset.who != null && t.closest('tr')) { e.preventDefault(); go(null, null, { by: '', who: t.dataset.who }); return; }
+    if (t.hasAttribute('data-nowho')) { e.preventDefault(); go(null, null, { who: null, by: 'operator' }); return; }
+    if (t.dataset.by != null) { e.preventDefault(); go(null, null, { by: t.dataset.by }); return; }
     if (t.dataset.scope) { e.preventDefault(); if (t.closest('tr') && !(R && R.drill.rows)) return; go(t.dataset.scope, null); return; }
     if (t.dataset.period) { e.preventDefault(); go(null, t.dataset.period); return; }
     if (t.dataset.q) {
@@ -158,7 +173,10 @@
     if (t.id === 'csv') { csv(); return; }
     if (t.id === 'gpick') { openPicker(); }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.drill')) go(e.target.dataset.scope, null); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches('tr.drill')) return;
+    if (e.target.dataset.who != null) go(null, null, { by: '', who: e.target.dataset.who }); else go(e.target.dataset.scope, null);
+  });
   window.addEventListener('hashchange', load);
   load();
   setInterval(() => { if (document.visibilityState === 'visible' && !picking) load(); }, 60000);
