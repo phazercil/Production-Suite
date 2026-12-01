@@ -109,11 +109,15 @@ def scope_crumbs(sc):
 
 # which field each record type is filtered and grouped by, at each level
 GROUP = {"plant": "line", "line": "shift__shift_name", "shift": "mo", "mo": None}
+OPERATOR = "shift__user_name"   # who ran it: every record belongs to a shift log, which names its operator
+NOBODY = "Nobody logged in"
 
 
 def _filters(sc):
-    """(filter for readings, filter for everything else) for a scope."""
+    """(filter for readings, filter for everything else) for a scope (and one operator's records, with "who")."""
     f = {}
+    if sc.get("who") is not None:
+        f[OPERATOR] = "" if sc["who"] == NOBODY else sc["who"]
     if sc["level"] in ("line", "shift", "mo"):
         f["line"] = sc["line"]
     if sc["level"] in ("shift", "mo"):
@@ -179,7 +183,7 @@ def _clip(a, b, s, e):
 def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
     """Totals for scope sc between a and b, and (with_rows) the same per child row."""
     f, g = _filters(sc)
-    grp = GROUP[sc["level"]] if with_rows else None
+    grp = (OPERATOR if sc.get("by") == "operator" else GROUP[sc["level"]]) if with_rows else None
     rows, total = {}, _blank()
 
     def row(k):
@@ -257,7 +261,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
     if labor is not None:
         _labor(sc, a, b, f, total, rows, grp, labor)
     # planned production time (plant and line scopes): availability against it, and how much of it had readings
-    if sc["level"] in ("plant", "line"):
+    if sc["level"] in ("plant", "line") and sc.get("who") is None:   # (a person's share of a line's planned time isn't known)
         lines = [sc["line"]] if sc["level"] == "line" else list(PpmReading.objects.filter(t__gte=a, t__lt=b).values_list("line", flat=True).distinct())
         planned = {ln: planned_minutes(ln, a, b) for ln in lines}
         total["planned"] = round(sum(planned.values()), 1)
@@ -373,11 +377,17 @@ def _labor(sc, a, b, f, total, rows, grp, labor):
             x["laborCost"] = round(x["laborCost"], 2)
 
 
-def report(scope, period, lead=False):
+def report(scope, period, lead=False, by=None, who=None):
+    """The report for a scope and period. by="operator": its rows are the people who ran it; who: only that
+    person's records (both need the "See operators' numbers" permission, checked by the view)."""
     sc, per = parse_scope(scope), parse_period(period)
+    if by == "operator":
+        sc["by"] = "operator"
+    if who is not None:
+        sc["who"] = str(who)[:120]
     stop = PlantSettings.load().config["rules"].get("stopPpm", 5)
     labor = None
-    if lead:
+    if lead and not sc.get("by") and sc.get("who") is None:   # crew wages are per line and shift, never per person
         from labor.plan import LaborPlanView
         plan = LaborPlanView.current()
         if plan:
@@ -386,8 +396,12 @@ def report(scope, period, lead=False):
     total, rows = summarize(sc, per["start"], per["end"], stop, True, labor)
     # child rows: drill target for each
     out_rows = []
-    if sc["level"] == "plant":
-        names = list(Machine.objects.filter(Machine.kiosk_q()).values_list("name", flat=True))
+    if sc.get("by") == "operator":
+        for k in sorted(rows, key=lambda k: (k in ("(none)", ""), -(rows[k]["units"] or 0), k)):
+            name = NOBODY if k in ("(none)", "") else k
+            out_rows.append({"key": sc["key"], "who": name, "label": name, **rows[k]})
+    elif sc["level"] == "plant":
+        names = [] if sc.get("who") is not None else list(Machine.objects.filter(Machine.kiosk_q()).values_list("name", flat=True))   # one person: only the lines they ran
         keys = sorted(set(rows) | set(names), key=lambda k: (k not in names, names.index(k) if k in names else 0, k))
         for k in keys:
             out_rows.append({"key": f"line:{k}", "label": k, **(rows.get(k) or _finish(_blank()))})
@@ -416,12 +430,13 @@ def report(scope, period, lead=False):
     di = downtime_intel(sc, per["start"], min(per["end"], now), labor)
     if not lead:
         di.pop("wages", None)
-    return {"downtime": di, "scope": {"key": sc["key"], "level": sc["level"], "label": sc["label"], "crumbs": scope_crumbs(sc)},
+    return {"downtime": di, "scope": {"key": sc["key"], "level": sc["level"], "label": sc["label"], "crumbs": scope_crumbs(sc),
+                                      "by": sc.get("by") or "", "who": sc.get("who")},
             "period": {"key": per["key"], "kind": per["kind"], "label": per["label"], "crumbs": period_crumbs(per),
                        "week": per.get("week") or (f"week:{per['start'].date().isoformat()}" if per["kind"] == "day" else None),
                        "start": per["start"].isoformat(), "end": per["end"].isoformat()},
             "total": total, "rows": out_rows, "buckets": buckets, "labor": bool(labor), "stopPpm": stop,
-            "drill": {"rows": sc["level"] != "mo", "buckets": per["kind"] != "day"}}
+            "drill": {"rows": sc["level"] != "mo" or sc.get("by") == "operator", "buckets": per["kind"] != "day"}}
 
 
 def _finish(x):
