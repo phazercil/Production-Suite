@@ -432,6 +432,46 @@ def _split(ref):
     return ref.strip(), "target", False
 
 
+def closest_name(name, param_names):
+    """A mistyped parameter or filter value name corrected to the one meant: "Hlix #" → "Helix #", "screw#" →
+    "Screw #". None when it's already right, or when nothing is close enough or two names are equally close (no guessing)."""
+    import difflib
+    known = {}
+    for n in [*(param_names or []), *(v["name"] for v in variables())]:
+        if n:
+            known.setdefault(_norm(n), n)
+    k = _norm(name)
+    if not k or k in known:
+        return None
+    squash = lambda s: re.sub(r"[\s_\-]+", "", s)   # noqa: E731  (spaces, dashes and underscores don't count)
+    same = [v for kk, v in known.items() if squash(kk) == squash(k)]
+    if len(same) == 1:
+        return same[0]
+    scored = sorted(((difflib.SequenceMatcher(None, k, kk).ratio(), v) for kk, v in known.items()), key=lambda t: -t[0])
+    if scored and scored[0][0] >= 0.8 and (len(scored) == 1 or scored[0][0] - scored[1][0] >= 0.05):
+        return scored[0][1]
+    return None
+
+
+def correct_text(text, param_names, fixes=None):
+    """A step's text with each mistyped name in {…} (and in [ ] inside a {formula}) corrected; fixes gets
+    (as typed, corrected) for each change."""
+    def fix(name):
+        c = closest_name(name, param_names)
+        if c and fixes is not None and (name, c) not in fixes:
+            fixes.append((name.strip(), c))
+        return c
+
+    def place(m):
+        ref = m.group(1)
+        if "[" in ref:
+            return "{" + VAR.sub(lambda v: "[" + (fix(v.group(1)) or v.group(1)) + "]", ref) + "}"
+        name, _, _ = _split(ref)
+        c = fix(name)
+        return "{" + (c + ref.strip()[len(name):] if c else ref) + "}"
+    return PLACE.sub(place, str(text or ""))
+
+
 def check_text(text, param_names):
     """Raise FormulaError for a {…} in a step that isn't a parameter, one of the filter's variables or a formula."""
     names = {_norm(n) for n in param_names if n} | {_norm(v["name"]) for v in variables()}
@@ -539,12 +579,13 @@ def _says(names, one, many):
     return (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]) + " " + (one if len(names) == 1 else many)
 
 
-def changes_pick(s, now, old, why=None):
+def changes_pick(s, now, old, why=None, go=None):
     """What an "only if it changes" step says for this changeover: None for its own text, "skip" to leave it out, or
     the other wording. Its cases are checked in order (each: these stay the same and these change); then, when
     everything it compares stays the same, its "same" wording (blank: skip). A value that isn't known for either
     filter can't be compared: the step's own text. why (a list): the reason is added to it, for the note under the
-    step ("case 2: Helix # stays the same and Screw # changes")."""
+    step ("case 2: Helix # stays the same and Screw # changes"). go (a list): where the case that fits goes next
+    ("step:<step id>", "wi:<WI number>"), when it says."""
     names = watch_names(s.get("watch"))
     cache = {}
 
@@ -561,6 +602,8 @@ def changes_pick(s, now, old, why=None):
             if why is not None:
                 why.append(f"case {i}: " + " and ".join(x for x in (need_same and _says(need_same, "stays the same", "stay the same"),
                                                                        need_changed and _says(need_changed, "changes", "change")) if x))
+            if go is not None and c.get("go"):
+                go.append(c["go"])
             t = str(c.get("text") or "").strip()
             return t or "skip"
     if names and all(same(n) is True for n in names):
@@ -571,16 +614,25 @@ def changes_pick(s, now, old, why=None):
     return None
 
 
-def fill_steps(steps, params, part, old_part=None, cards=True):
+def fill_steps(steps, params, part, old_part=None, cards=True, _seen=None):
     """Steps worked out for a part (and the one before it, when changing over), and the parameters: (steps, resolved).
     - {…} filled in;
     - a special card step shows its card here only when the filter meets the card's conditions (or they can't be
       checked: shown, marked), else it's left out;
-    - a step set to "only if it changes" uses its other wording (or is left out) when the value is the same."""
+    - a step set to "only if it changes" uses its other wording (or is left out) when the value is the same;
+    - a case can then go to a later step (the steps between are left out) or carry on in another work instruction
+      (its approved steps, worked out the same way, in place of the rest of this one; "from" marks its first step)."""
     now = Filled(params, part)
     old = Filled(params, old_part) if old_part else None
     out = []
-    for s in steps:
+    seen = set(_seen or ())
+    pos = {str(s.get("id")): i for i, s in enumerate(steps) if s.get("id")}
+    skip_to = None
+    for i, s in enumerate(steps):
+        if skip_to is not None:
+            if str(s.get("id")) != skip_to:
+                continue
+            skip_to = None
         if s.get("card"):
             if not cards:
                 continue
@@ -589,16 +641,42 @@ def fill_steps(steps, params, part, old_part=None, cards=True):
                 out.append({**c, "media": c.get("media") or []})
             continue
         s = dict(s)
+        go = []
         if s.get("watch") and old is not None:
             why = []
-            pick = changes_pick(s, now, old, why)
-            if pick == "skip":
-                continue
-            if pick is not None:
+            pick = changes_pick(s, now, old, why, go)
+            if pick is not None and pick != "skip":
                 s["text"], s["caution"], s["unchanged"] = pick, "", (why[0] if why else True)
-        out.append({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
-                    "caution": fill_text(s.get("caution"), None, old=old, now=now)})
+            if pick != "skip":
+                out.append({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
+                            "caution": fill_text(s.get("caution"), None, old=old, now=now)})
+        else:
+            out.append({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
+                        "caution": fill_text(s.get("caution"), None, old=old, now=now)})
+        jump = go[0] if go else ""
+        if jump.startswith("step:") and pos.get(jump[5:], -1) > i:
+            skip_to = jump[5:]
+            if out and out[-1].get("id") == s.get("id"):
+                out[-1]["then"] = f"then on to step {pos[skip_to] + 1}" + (f" (step{'s' if pos[skip_to] - i > 2 else ''} {i + 2}{'–' + str(pos[skip_to]) if pos[skip_to] - i > 2 else ''} left out)" if pos[skip_to] - i > 1 else "")
+        elif jump.startswith("wi:") and jump[3:] not in seen and len(seen) < 5:
+            other = _other_wi(jump[3:])
+            if other:
+                x, r = other
+                sub, res = fill_steps(r.steps, r.params, part, old_part, cards, seen | {jump[3:]})
+                if out and out[-1].get("id") == s.get("id"):
+                    out[-1]["then"] = f"then carries on in {x.doc_no} · {x.title}"
+                if sub:
+                    sub[0] = {**sub[0], "from": f"{x.doc_no} · {x.title}"}
+                return out + sub, now.resolved + [p for p in res if _norm(p.get("name")) not in {_norm(q.get("name")) for q in now.resolved}]
     return out, now.resolved
+
+
+def _other_wi(doc):
+    """A work instruction a case carries on in: (instruction, its approved revision), or None."""
+    from .models import Instruction
+    x = Instruction.objects.filter(doc_no=doc, active=True).exclude(kind="note").first()
+    r = x.current() if x else None
+    return (x, r) if r else None
 
 
 def card_step(doc, part, old_part=None):

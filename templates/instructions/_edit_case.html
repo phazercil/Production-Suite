@@ -1,0 +1,8 @@
+<div class="wi-case" data-wi-case><span class="wi-case-n" data-wi-case-n>{{ n|default:1 }}</span>
+  <label>When these stay the same<input name="s_c_same" maxlength="300" value="{{ c.same|default:'' }}" placeholder="Screw #" data-wi-watch></label>
+  <label>and these change<input name="s_c_changed" maxlength="300" value="{{ c.changed|default:'' }}" placeholder="Helix #" data-wi-watch></label>
+  <label class="wi-case-t">say <small>(blank: leave this step out)</small><textarea name="s_c_text" rows="2" maxlength="2000" placeholder="Leave the {Screw #} screws; change the helix to {Helix #}">{{ c.text|default:"" }}</textarea></label>
+  <label class="wi-case-go">then<select name="s_c_go" data-wi-go data-value="{{ c.go|default:'' }}"><option value="">carry on to the next step</option>
+    <optgroup label="Go to a later step (the ones between are left out)" data-wi-go-steps>{% for g in goSteps %}<option value="step:{{ g.id }}" {% if c.go == "step:"|add:g.id %}selected{% endif %}>Step {{ g.n }}{% if g.t %} · {{ g.t }}{% endif %}</option>{% endfor %}</optgroup>
+    <optgroup label="Carry on in another work instruction (instead of the rest of this one)">{% for w in goWis %}<option value="wi:{{ w.doc_no }}" {% if c.go == "wi:"|add:w.doc_no %}selected{% endif %}>{{ w.doc_no }} · {{ w.title }}</option>{% endfor %}</optgroup></select></label>
+  <button type="button" class="btn ghost sm wi-case-x" data-wi-case-remove title="Remove this case" aria-label="Remove case">✕</button></div>

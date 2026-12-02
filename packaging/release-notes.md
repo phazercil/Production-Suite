@@ -2,6 +2,15 @@
 
 **Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.
 
+**Filter Catalog search suggests as you type.** Start typing in the search box and it lists what you can use: sizes to compare (pleats, ph, length, width, height, sb, rev, each with its range in the library), and media, features, glue, screws, helix, part numbers and "flagged". Use the up and down arrows, then Enter or Tab, or click a suggestion.
+
+**Work instructions: cases you can add and remove, and where each goes next.**
+- **Cases:** a step that's "only if it changes" has as many cases as you need. Use **+ Add case** and each case's **✕**.
+- **Then:** each case can carry on to the next step, **go to a later step** (the steps between are left out), or **carry on in another work instruction** (its approved steps replace the rest of this one). Moving steps around keeps "go to step" pointing at the same step.
+- **Why it reads that way:** the preview and the kiosk say which case fit, or that everything compared stayed the same, and where it went next. Before, the note always said "Same as the filter before".
+- **Typos in names are corrected:** a mistyped `{…}` name or compared name is changed to the one meant when it's close to just one (`{Hlix #}` → `{Helix #}`). Saving tells you what it corrected, and the preview shows it first.
+- **A refused save keeps your work:** if a save is refused (for example a name that can't be found), the editor comes back with everything you typed and says why. Before, it went back to the last saved draft.
+
 **Reports by operator.** Reports has **Break down by: Operator** for people with the new **See operators' numbers** permission (shift leads and Admins to start with; change it on the Permissions page).
 - **Each row is a person:** filters made, running hours, rate, uptime, speed, downtime and its top reason, scrap, QC pass and MOs finished, for the lines, shift or MO and period you're looking at. Records from shifts nobody logged into are **Nobody logged in**.
 - **Click a person** for their own report. It works like the usual one (chart, downtime reasons, drill into lines, shifts and MOs) using only what was logged while they were on the machine. ✕ goes back to everyone.

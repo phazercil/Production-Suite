@@ -1,15 +1,68 @@
-// Work instruction editor: add, remove and reorder steps and parameters. Each step's photo checkboxes are named
-// s_media_<its position>, so they are renumbered after every change (and before saving).
+// Work instruction editor: add, remove and reorder steps, cases and parameters. Each step's photo checkboxes are named
+// s_media_<its position>, so they are renumbered after every change (and before saving). Each step keeps an id
+// (s_id) so a case's "Go to step" follows the step when steps move; s_ncases says how many cases are the step's.
 (function () {
   "use strict";
+  function newId() { return "s" + Math.random().toString(36).slice(2, 8); }
+  function stepLabel(row) {
+    var card = row.querySelector('select[name="s_card"]');
+    if (card) return card.value ? "Special card " + card.value : "Special card";
+    var t = row.querySelector('textarea[name="s_text"]');
+    t = t ? t.value.replace(/\s+/g, " ").trim() : "";
+    return t.length > 50 ? t.slice(0, 49) + "…" : t;
+  }
   function renumber(form) {
-    form.querySelectorAll('[data-wi-list="step"] > [data-wi-row]').forEach(function (row, i) {
+    var rows = Array.prototype.slice.call(form.querySelectorAll('[data-wi-list="step"] > [data-wi-row]'));
+    var seen = {};
+    rows.forEach(function (row, i) {
       var n = row.querySelector(".wi-n");
       if (n) n.textContent = String(i + 1);
       row.querySelectorAll("[data-wi-media]").forEach(function (cb) { cb.name = "s_media_" + i; });
       row.querySelectorAll("[data-wi-files]").forEach(function (inp) { inp.name = "s_files_" + i; });
+      var id = row.querySelector("[data-wi-id]");
+      if (id && (!id.value || seen[id.value])) id.value = newId();   // a new or copied step
+      if (id) seen[id.value] = 1;
+      var cases = row.querySelectorAll("[data-wi-case]"), nc = row.querySelector("[data-wi-ncases]");
+      if (nc) nc.value = String(cases.length);
+      cases.forEach(function (c, k) { var b = c.querySelector("[data-wi-case-n]"); if (b) b.textContent = String(k + 1); });
+    });
+    // each case's "Go to a later step": only the steps after its own
+    rows.forEach(function (row, i) {
+      var later = rows.slice(i + 1).map(function (r, k) { var id = r.querySelector("[data-wi-id]"); return id ? { id: id.value, n: i + k + 2, t: stepLabel(r) } : null; }).filter(Boolean);
+      row.querySelectorAll("select[data-wi-go]").forEach(function (sel) {
+        var v = sel.value || sel.getAttribute("data-value") || "", grp = sel.querySelector("[data-wi-go-steps]");
+        if (!grp) return;
+        var html = later.map(function (g) { return '<option value="step:' + g.id + '">Step ' + g.n + (g.t ? " · " + esc(g.t) : "") + "</option>"; }).join("");
+        if (v.indexOf("step:") === 0 && !later.some(function (g) { return "step:" + g.id === v; }))
+          html += '<option value="' + esc(v) + '">⚠ The step it went to is now above this one or removed: pick again</option>';
+        grp.innerHTML = html;
+        sel.value = v;
+        sel.setAttribute("data-value", v);
+      });
     });
   }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  document.addEventListener("change", function (e) {   // a step's wording or card changed: the go-to lists show it
+    var form = e.target.closest && e.target.closest("[data-wi-form]");
+    if (!form) return;
+    if (e.target.matches("select[data-wi-go]")) e.target.setAttribute("data-value", e.target.value);
+    else if (e.target.matches('textarea[name="s_text"], select[name="s_card"]')) renumber(form);
+  });
+  document.addEventListener("click", function (e) {   // cases: add one, remove one
+    var btn = e.target.closest("[data-wi-case-add], [data-wi-case-remove]");
+    var form = btn && btn.closest("[data-wi-form]");
+    if (!form) return;
+    e.preventDefault();
+    if (btn.hasAttribute("data-wi-case-add")) {
+      var box = btn.closest(".wi-cases").querySelector("[data-wi-cases]"), c = fresh("case");
+      if (box && c) { box.appendChild(c); renumber(form); focusFirst(c); }
+    } else {
+      var cs = btn.closest("[data-wi-case]");
+      if (rowHasContent(cs) && !window.confirm("Remove this case? It's gone once you save the draft.")) return;
+      cs.remove(); renumber(form);
+    }
+  });
+  document.querySelectorAll("[data-wi-form]").forEach(function (f) { renumber(f); });
   function fresh(kind) {
     var tpl = document.getElementById("wi-tpl-" + kind);
     return tpl ? tpl.content.firstElementChild.cloneNode(true) : null;
@@ -123,6 +176,7 @@
 
   // ---- unsaved changes: shown by the Save button, and asked about before leaving the page
   var saved = form ? snap() : "", submitting = false;
+  if (form && form.hasAttribute("data-wi-unsaved")) { saved = ""; setTimeout(show, 0); }   // a refused save: what's on the page isn't saved
   function snap() {
     var parts = [];
     new FormData(form).forEach(function (v, k) {

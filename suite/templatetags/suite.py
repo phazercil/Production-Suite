@@ -188,3 +188,10 @@ def slots(items, n):
     """A list padded with None to n entries (a form's fixed rows): {% for c in s.cases|slots:3 %}."""
     items = list(items or [])[: int(n)]
     return items + [None] * (int(n) - len(items))
+
+
+@register.filter
+def at_least(items, n):
+    """A list padded with None to at least n entries, none cut off (rows that can be added and removed)."""
+    items = list(items or [])
+    return items + [None] * max(0, int(n) - len(items))

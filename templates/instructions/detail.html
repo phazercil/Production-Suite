@@ -16,7 +16,7 @@
 
     {% if edit %}
       <div class="flash warn">You're changing the draft (rev {{ draft.rev }}). The kiosks keep showing {% if cur %}rev {{ cur.rev }}{% else %}nothing{% endif %} until it's approved. <a href="?view=1">See {% if cur %}rev {{ cur.rev }}{% else %}it as it reads{% endif %}</a></div>
-      <form method="post" action="/instructions/do/wiSaveAll" enctype="multipart/form-data" data-wi-form>{% csrf_token %}<input type="hidden" name="id" value="{{ x.pk }}">
+      <form method="post" action="/instructions/do/wiSaveAll" enctype="multipart/form-data" data-wi-form{% if unsaved %} data-wi-unsaved{% endif %}>{% csrf_token %}<input type="hidden" name="id" value="{{ x.pk }}">
         <details class="wi-details" {% if not x.revisions.count or x.revisions.count == 1 and not cur %}open{% endif %}><summary><b>Details</b>: title, kind, machines, parts and when it shows</summary>
           <div class="wi-grid">{% include "instructions/_details_fields.html" %}</div></details>
         <h3>Steps</h3>
@@ -25,6 +25,7 @@
         <div class="wi-step-list" data-wi-list="step">{% for s in steps %}{% if s.card %}{% include "instructions/_edit_card.html" with s=s i=forloop.counter0 %}{% else %}{% include "instructions/_edit_step.html" with s=s i=forloop.counter0 %}{% endif %}{% endfor %}</div>
         <div class="wi-actions"><button type="button" class="btn" data-wi-add="step">+ Add step</button>{% if x.kind != "note" %}<button type="button" class="btn" data-wi-add="card" data-wi-into="step">⚑ + Add special card</button>{% endif %}</div>
         <template id="wi-tpl-step">{% include "instructions/_edit_step.html" with s=None i=0 %}</template>
+        <template id="wi-tpl-case">{% include "instructions/_edit_case.html" with c=None n=1 %}</template>
         <template id="wi-tpl-card">{% include "instructions/_edit_card.html" with s=None i=0 %}</template>
         <h3>Approved process parameters</h3>
         <p class="note">{% if x.kind == "changeover" or x.kind == "inkjet" %}Shown above the steps as the settings to set during a changeover.{% else %}Shown with the steps.{% endif %}</p>

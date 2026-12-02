@@ -11,6 +11,7 @@ from plant.models import Machine
 from .models import Ack, Instruction, Media, Revision
 
 MAX_STEPS = 80
+MAX_CASES = 12   # cases per "only if it changes" step
 MAX_PARAMS = 40
 
 
@@ -115,36 +116,70 @@ def wi_draft(p, ctx):
     return {"msg": f"Draft rev {rev} started from rev {cur.rev if cur else '—'}."}
 
 
-def _clean_steps(raw, x, param_names=None):
+def _clean_steps(raw, x, param_names=None, fixes=None):
     """Each step: its text, caution and photos; or a special card (a note card's WI number) placed between steps.
     A step can be "only if it changes": compared (watch) with the filter run before, with other wording (same) for
-    when it's the same. Every {…} must be a parameter, one of the filter's values or a formula."""
+    when it's the same. Every {…} must be a parameter, one of the filter's values or a formula; a mistyped name is
+    corrected to the one meant when it's close to just one (fixes: a list that gets (as typed, corrected))."""
     from .formula import FormulaError, _norm, check_text, variables
+    import re
+    import secrets
+
+    from .formula import watch_names
     ok_media = set(Media.objects.filter(instruction=x).values_list("pk", flat=True))
     out = []
     known = None
+    used = set()
+
+    def step_id(s):   # kept when steps move, so "go to step" follows the step
+        v = str(s.get("id") or "").strip().lower()
+        while not re.fullmatch(r"[a-z0-9]{1,12}", v) or v in used:
+            v = "s" + secrets.token_hex(3)
+        used.add(v)
+        return v
     for s in raw if isinstance(raw, list) else []:
         s = s or {}
+        sid = step_id(s)
         card = str(s.get("card") or "").strip().upper()[:20]
         if card:
             need(x.kind != "note", "A special note card can't hold other cards.")
             need(Instruction.objects.filter(doc_no=card, kind="note").exists(), f"Step {len(out) + 1}: there's no special note card {card}.")
-            out.append({"card": card, "text": "", "caution": "", "media": []})
+            out.append({"id": sid, "card": card, "text": "", "caution": "", "media": []})
             continue
+        if param_names is not None:   # typos in names: corrected before anything is checked
+            from .formula import closest_name, correct_text
+
+            def fix_list(v):
+                out_names = []
+                for n in watch_names(v):
+                    c = closest_name(n, param_names)
+                    if c and (n, c) not in fixes_:
+                        fixes_.append((n, c))
+                    out_names.append(c or n)
+                return ", ".join(out_names)
+            fixes_ = fixes if fixes is not None else []
+            s = {**s, **{k: correct_text(s.get(k), param_names, fixes_) for k in ("text", "caution", "same")},
+                 "watch": fix_list(s.get("watch")),
+                 "cases": [{**c, "same": fix_list(c.get("same")), "changed": fix_list(c.get("changed")),
+                            "text": correct_text(c.get("text"), param_names, fixes_)} for c in (s.get("cases") or []) if isinstance(c, dict)]}
         text = str(s.get("text") or "").strip()[:4000]
         caution = str(s.get("caution") or "").strip()[:500]
         media = [int(m) for m in (s.get("media") or []) if str(m).isdigit() and int(m) in ok_media]
-        from .formula import watch_names
         watch = ", ".join(watch_names(s.get("watch")))[:300]
         same = str(s.get("same") or "").strip()[:2000]
         cases = []
-        for c in (s.get("cases") or [])[:6]:   # "these stay the same and these change: say this" (instructions/formula.py)
+        for c in (s.get("cases") or [])[:MAX_CASES]:   # "these stay the same and these change: say this, then go to" (instructions/formula.py)
             cs, cc = ", ".join(watch_names(c.get("same")))[:300], ", ".join(watch_names(c.get("changed")))[:300]
             ct = str(c.get("text") or "").strip()[:2000]
+            go = str(c.get("go") or "").strip()
+            go = ("step:" + go[5:].strip().lower()[:12]) if go.startswith("step:") else ("wi:" + go[3:].strip().upper()[:20]) if go.startswith("wi:") else ""
+            if go.startswith("wi:"):
+                need(go[3:] != x.doc_no and Instruction.objects.filter(doc_no=go[3:], active=True).exclude(kind="note").exists(),
+                     f"Step {len(out) + 1}: a case goes to work instruction {go[3:]}, which isn't there (or is this one, or a special note card).")
             if cs or cc:
-                cases.append({"same": cs, "changed": cc, "text": ct})
+                cases.append({"same": cs, "changed": cc, "text": ct, **({"go": go} if go else {})})
             else:
-                need(not ct, f"Step {len(out) + 1}: a case's wording needs what stays the same or what changes.")
+                need(not (ct or go), f"Step {len(out) + 1}: a case needs what stays the same or what changes.")
         if text or media:
             if param_names is not None:
                 try:
@@ -161,13 +196,18 @@ def _clean_steps(raw, x, param_names=None):
                     known = {_norm(n) for n in param_names or []} | {_norm(v["name"]) for v in variables()}
                 for n in watch_names(watch) + [n for c in cases for n in watch_names(c["same"]) + watch_names(c["changed"])]:
                     need(_norm(n) in known, f"Step {len(out) + 1}: Only if it changes: there's no parameter or filter value called {n}.")
-            row = {"text": text, "caution": caution, "media": media}
+            row = {"id": sid, "text": text, "caution": caution, "media": media}
             if watch:
                 row.update(watch=watch, same=same)
                 if cases:
                     row["cases"] = cases
             out.append(row)
     need(len(out) <= MAX_STEPS, f"{MAX_STEPS} steps at most.")
+    at = {r["id"]: i for i, r in enumerate(out)}
+    for i, r in enumerate(out):
+        for k, c in enumerate(r.get("cases") or [], 1):
+            if str(c.get("go") or "").startswith("step:"):
+                need(at.get(c["go"][5:], -1) > i, f"Step {i + 1}, case {k}: Then go to step: pick a step after this one (the one it went to was moved above it or removed).")
     return out
 
 
@@ -208,13 +248,15 @@ def wi_save(p, ctx):
     r = x.draft()
     need(r, f"{x.doc_no} has no draft. Start one (New revision) to change it.")
     r.params = _clean_params(p.get("params"))
-    r.steps = _clean_steps(p.get("steps"), x, [q["name"] for q in r.params])
+    fixes = []
+    r.steps = _clean_steps(p.get("steps"), x, [q["name"] for q in r.params], fixes)
     r.change_note = str(p.get("change_note") or "").strip()[:4000]
     r.updated = ctx.now
     if ctx.by not in r.author.split(", "):
         r.author = f"{r.author}, {ctx.by}"[:120]
     r.save()
-    return {"msg": f"Draft rev {r.rev} saved."}
+    fixed = "; ".join(f"{a} → {b}" for a, b in fixes[:8]) + (f" and {len(fixes) - 8} more" if len(fixes) > 8 else "")
+    return {"msg": f"Draft rev {r.rev} saved." + (f" Corrected: {fixed}." if fixes else ""), "fixes": fixes}
 
 
 @cmd("wiSaveAll", "wi.edit")
@@ -478,6 +520,17 @@ def also_read(machine, part, chosen=None):
     return out
 
 
+def _step_detail(s):
+    """The small line under a changeover step: which instruction it came from (a case carried on in another one) and
+    why it reads the way it does."""
+    bits = []
+    if s.get("from"):
+        bits.append(f"From {s['from']}")
+    if s.get("unchanged") and s["unchanged"] is not True:
+        bits.append(f"{str(s['unchanged'])[:1].upper()}{str(s['unchanged'])[1:]}, so it reads this way")
+    return " · ".join(bits)
+
+
 def changeover_checklist(x, r, part="", old_part=""):
     """An approved revision as the kiosk's changeover steps and settings, worked out for the part being changed to and
     the one before it ({Screw #:was}, steps that only show when something changes, special cards between steps).
@@ -485,7 +538,8 @@ def changeover_checklist(x, r, part="", old_part=""):
     from .formula import fill_steps
     filled, resolved = fill_steps(r.steps, r.params, part, old_part)
     steps = [{"text": s.get("text") or "", "caution": s.get("caution") or "", "media": list(s.get("media") or []),
-              **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": s["unchanged"]} if s.get("unchanged") else {})} for s in filled]
+              **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": s["unchanged"]} if s.get("unchanged") else {}),
+              **({"detail": _step_detail(s)} if _step_detail(s) else {})} for s in filled]
     sets = []
     for p in resolved:
         lo, hi = p["min"], p["max"]

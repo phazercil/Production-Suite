@@ -121,3 +121,11 @@ form[data-wi-form]{padding-bottom:84px}   /* room under the last field for the S
 fieldset.wide label.chk input[type=checkbox]{flex:none;width:18px;height:18px;margin:0}
 /* in the New work instruction dialog the picker opens below its button */
 .wi-new-ins .wi-ins{top:calc(100% + 4px);bottom:auto;left:0;right:auto;max-height:50vh}
+/* cases you can add and remove, each with where it goes next */
+.wi-case{grid-template-columns:22px minmax(120px,1fr) minmax(120px,1fr) minmax(200px,2fr) minmax(170px,1.3fr) 34px}
+.wi-case-go select{min-height:38px;width:100%}
+.wi-case-x{align-self:end;min-height:38px}
+.wi-case-add{align-self:flex-start;margin-top:2px}
+.wi-from{font-size:12px;font-weight:600;color:var(--s-accent,#5B9BD5);margin:2px 0 4px}
+.wi-then{color:var(--s-accent,#5B9BD5)}
+@media (max-width:1100px){.wi-case{grid-template-columns:22px 1fr 1fr 34px}.wi-case-t,.wi-case-go{grid-column:2/4}.wi-case-x{grid-column:4;grid-row:1}}
