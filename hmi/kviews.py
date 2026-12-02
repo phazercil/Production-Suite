@@ -388,7 +388,9 @@ def changeover_modal(request, s):
                       imageOk=str(st.get("image") or "").lower().startswith(("http://", "https://")),
                       m=[media[k] for k in st.get("media") or [] if k in media])
             return st
-        c.update(nmo=nmo, p=p, steps=[step(i, st) for i, st in enumerate(steps)], inkjet=co.get("inkjet"), ovr=co.get("override"),
+        shown = set(engine.co_shown(co, sh.line))   # yes / no questions: only the steps for the answers given
+        answers = co.get("answers") or {}
+        c.update(nmo=nmo, p=p, steps=[{**step(i, st), "ans": answers.get(str(i), "")} for i, st in enumerate(steps) if i in shown], inkjet=co.get("inkjet"), ovr=co.get("override"),
                  oldMo=s.mo(co.get("oldMo")) if co.get("oldMo") else None,
                  settingsRows=co.get("settings") or [], src=co.get("src"), cacheT=co.get("cacheT"),
                  wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [],
@@ -429,7 +431,7 @@ def m_copass(request, s):
     if not (sh and sh.co and sh.co.get("start") and sh.person_id):
         return thin.refused("There's no changeover under way to pass over.")
     co = sh.co
-    n, done = len(engine.co_steps(co, sh.line)), len(co.get("done") or [])
+    n, done = engine.co_counts(co, sh.line)
     w = engine.log_window(sh, s.t)
     return modal_response(request, "hmi/k/m_copass.html", **ctx_for(s, sh=sh, n=n, done=done, nextShift="the next operator" if w.get("noShift") else "the next shift",
                                                                  newMo=s.mo(co.get("newMo"))))
@@ -1048,6 +1050,11 @@ def a_co_step(request, s, p):
         return thin.refused("Unknown step.")
     r = run(request, s, "coStep", {"i": i, "checked": bool(p.get(f"step{i}"))})
     return thin.done(changed=True) if r["ok"] else thin.refused(r["error"])
+@action("coAnswer")
+def a_co_answer(request, s, p):
+    """A yes / no question in the changeover steps: the window again, with the steps for that answer."""
+    r = run(request, s, "coAnswer", {"i": p.get("i"), "a": p.get("a")})
+    return changeover_modal(request, screen(request)) if r["ok"] else thin.refused(r["error"])   # read again: the answer is in
 ACTIONS["rollAdd"] = simple("rollAdd", toast=False, then=lambda request, s, r: m_rolls(request, s))
 ACTIONS["rollOff"] = simple("rollOff", then=lambda request, s, r: thin.trigger(m_rolls(request, s), toast=r.get("msg")))
 

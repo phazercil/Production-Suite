@@ -9,6 +9,7 @@
     if (card) return card.value ? "Special card " + card.value : "Special card";
     var t = row.querySelector('textarea[name="s_text"]');
     t = t ? t.value.replace(/\s+/g, " ").trim() : "";
+    if (row.querySelector('input[name="s_ask"][value="1"]')) t = "❓ " + t;
     return t.length > 50 ? t.slice(0, 49) + "…" : t;
   }
   function renumber(form) {
@@ -270,15 +271,27 @@
     if (p) p.disabled = showAll || at === 0;
     if (n) n.disabled = showAll || at === items.length - 1;
   }
+  var lastBar = null, answers = {};
   document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest("[data-wi-preview], [data-wi-pv-close], [data-wi-pv-prev], [data-wi-pv-next]");
+    var b = e.target.closest && e.target.closest("[data-wi-preview], [data-wi-pv-close], [data-wi-pv-prev], [data-wi-pv-next], [data-wi-pv-answer]");
     if (!b) return;
     if (b.hasAttribute("data-wi-pv-close")) { close(); return; }
     var pv = b.closest("[data-wi-pv]");
     if (b.hasAttribute("data-wi-pv-prev")) { step(pv, -1); return; }
     if (b.hasAttribute("data-wi-pv-next")) { step(pv, 1); return; }
     e.preventDefault();
-    var bar = b.closest("[data-wi-preview-bar]");
+    var atQ = "";
+    if (b.hasAttribute("data-wi-pv-answer")) {   // a yes / no answer: the preview again, the steps for that answer
+      if (!lastBar) return;
+      answers[b.getAttribute("data-q")] = b.getAttribute("data-a");
+      atQ = b.getAttribute("data-q");
+      var opener0 = opener; run(lastBar, b, atQ); opener = opener0; return;
+    }
+    answers = {};
+    run(b.closest("[data-wi-preview-bar]"), b, "");
+  });
+  function run(bar, b, atQ) {
+    lastBar = bar;
     var fd = new FormData(), rev = bar.getAttribute("data-rev");
     if (rev) fd.append("rev", rev);
     else if (form) {
@@ -291,6 +304,8 @@
     }
     fd.append("part", (bar.querySelector("[data-wi-part]") || {}).value || "");
     fd.append("from_part", (bar.querySelector("[data-wi-from]") || {}).value || "");
+    fd.append("answers", JSON.stringify(answers));
+    if (atQ) fd.append("at_q", atQ);
     opener = b;
     b.disabled = true;
     fetch(bar.getAttribute("data-url"), { method: "POST", body: fd, headers: { "X-CSRFToken": csrf() }, credentials: "same-origin" })
@@ -300,12 +315,12 @@
         modal.hidden = false;
         var pv = modal.querySelector("[data-wi-pv]");
         if (pv) step(pv, 0);
-        var c = modal.querySelector("[data-wi-pv-close]");
+        var c = atQ ? modal.querySelector("[data-wi-pv-step]:not([hidden]) button, [data-wi-pv-next]") : modal.querySelector("[data-wi-pv-close]");
         if (c) c.focus();
       })
       .catch(function (err) { window.alert(err.message); })
       .then(function () { b.disabled = false; });
-  });
+  }
   document.addEventListener("change", function (e) {
     if (e.target.matches && e.target.matches("[data-wi-pv-all]")) step(e.target.closest("[data-wi-pv]"), "all");
   });

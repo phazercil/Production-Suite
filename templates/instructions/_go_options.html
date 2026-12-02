@@ -1,0 +1,4 @@
+<option value="">carry on to the next step</option>
+    <optgroup label="Go to a later step (the ones between are left out)" data-wi-go-steps>{% for g in goSteps %}<option value="step:{{ g.id }}" {% if v == "step:"|add:g.id %}selected{% endif %}>Step {{ g.n }}{% if g.t %} · {{ g.t }}{% endif %}</option>{% endfor %}</optgroup>
+    <optgroup label="Carry on in another work instruction (instead of the rest of this one)">{% for w in goWis %}<option value="wi:{{ w.doc_no }}" {% if v == "wi:"|add:w.doc_no %}selected{% endif %}>{{ w.doc_no }} · {{ w.title }}</option>{% endfor %}</optgroup>{% if ask %}
+    <option value="end" {% if v == "end" %}selected{% endif %}>skip the rest of this instruction</option>{% endif %}

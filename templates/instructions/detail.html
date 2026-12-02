@@ -23,9 +23,10 @@
         <h3>Steps</h3>
         <div class="wi-vars">
           <span class="note"><b>Variables</b> (on the left): click one to put it into the step you were last in, or drag it where you want it. In a step, <code>{Screw height}</code> shows that parameter's target with its unit (e.g. 31.5 mm); <code>{Screw height:min}</code>, <code>:max</code> and <code>:range</code> its limits; <code>{[Pleat height (mm)] + 1}</code> works a formula out right there.</span></div>
-        <div class="wi-step-list" data-wi-list="step">{% for s in steps %}{% if s.card %}{% include "instructions/_edit_card.html" with s=s i=forloop.counter0 %}{% else %}{% include "instructions/_edit_step.html" with s=s i=forloop.counter0 %}{% endif %}{% endfor %}</div>
-        <div class="wi-actions"><button type="button" class="btn" data-wi-add="step">+ Add step</button>{% if x.kind != "note" %}<button type="button" class="btn" data-wi-add="card" data-wi-into="step">⚑ + Add special card</button>{% endif %}</div>
+        <div class="wi-step-list" data-wi-list="step">{% for s in steps %}{% if s.card %}{% include "instructions/_edit_card.html" with s=s i=forloop.counter0 %}{% elif s.ask %}{% include "instructions/_edit_ask.html" with s=s i=forloop.counter0 %}{% else %}{% include "instructions/_edit_step.html" with s=s i=forloop.counter0 %}{% endif %}{% endfor %}</div>
+        <div class="wi-actions"><button type="button" class="btn" data-wi-add="step">+ Add step</button>{% if x.kind != "note" %}<button type="button" class="btn" data-wi-add="card" data-wi-into="step">⚑ + Add special card</button><button type="button" class="btn" data-wi-add="ask" data-wi-into="step">❓ + Add yes / no question</button>{% endif %}</div>
         <template id="wi-tpl-step">{% include "instructions/_edit_step.html" with s=None i=0 %}</template>
+        <template id="wi-tpl-ask">{% include "instructions/_edit_ask.html" with s=None i=0 %}</template>
         <template id="wi-tpl-case">{% include "instructions/_edit_case.html" with c=None n=1 %}</template>
         <template id="wi-tpl-card">{% include "instructions/_edit_card.html" with s=None i=0 %}</template>
         <h3>Approved process parameters</h3>

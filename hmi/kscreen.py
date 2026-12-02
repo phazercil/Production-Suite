@@ -489,7 +489,7 @@ class Screen:
             h = sh.co.get("handoff") or {}
             new = self.mo(sh.co.get("newMo")) if sh.co.get("newMo") else None
             handoff = {"by": h.get("by") or "", "at": _e.fmt_t(from_ms(h["t"])) if h.get("t") else "", "note": h.get("note") or "",
-                       "done": len(sh.co.get("done") or []), "n": len(_e.co_steps(sh.co, sh.line)), "new": new}
+                       "done": _e.co_counts(sh.co, sh.line)[1], "n": _e.co_counts(sh.co, sh.line)[0], "new": new}
         out = {"on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,

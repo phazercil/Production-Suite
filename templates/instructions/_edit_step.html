@@ -1,5 +1,5 @@
 <div class="wi-edit-step" data-wi-row><span class="wi-n">{{ i|add:1 }}</span>
-  <div class="wi-edit-body"><input type="hidden" name="s_id" value="{{ s.id|default:'' }}" data-wi-id><input type="hidden" name="s_ncases" value="{{ s.cases|at_least:1|length }}" data-wi-ncases><textarea name="s_text" rows="3" maxlength="4000" placeholder="What to do">{{ s.text|default:"" }}</textarea>
+  <div class="wi-edit-body"><input type="hidden" name="s_id" value="{{ s.id|default:'' }}" data-wi-id><input type="hidden" name="s_ncases" value="{{ s.cases|at_least:1|length }}" data-wi-ncases><input type="hidden" name="s_ask" value=""><input type="hidden" name="s_yes" value=""><input type="hidden" name="s_no" value=""><textarea name="s_text" rows="3" maxlength="4000" placeholder="What to do">{{ s.text|default:"" }}</textarea>
     <input name="s_caution" maxlength="500" value="{{ s.caution|default:'' }}" placeholder="Caution (optional): shown in red above the step">
     <input type="hidden" name="s_card" value="">
     <details class="wi-step-more" {% if s.watch %}open{% endif %}><summary>Only if it changes <small>{% if s.watch %}· compares {{ s.watch }}{% else %}(optional){% endif %}</small></summary>

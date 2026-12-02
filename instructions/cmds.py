@@ -12,6 +12,7 @@ from .models import Ack, Instruction, Media, Revision
 
 MAX_STEPS = 80
 MAX_CASES = 12   # cases per "only if it changes" step
+MAX_ASKS = 8     # yes / no questions in one instruction (each answer's steps are worked out ahead)
 MAX_PARAMS = 40
 
 
@@ -148,6 +149,28 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
             need(Instruction.objects.filter(doc_no=card, kind="note").exists(), f"Step {len(out) + 1}: there's no special note card {card}.")
             out.append({"id": sid, "card": card, "text": "", "caution": "", "media": []})
             continue
+        if s.get("ask"):   # a yes/no question answered on the kiosk; each answer says where to carry on
+            need(x.kind != "note", "A special note card can't ask questions.")
+            q = str(s.get("text") or "").strip()[:1000]
+            if param_names is not None:
+                from .formula import correct_text
+                q = correct_text(q, param_names, fixes if fixes is not None else [])
+            if not q:
+                need(not (s.get("yes") or s.get("no")), f"Step {len(out) + 1}: the yes / no question needs its question.")
+                continue
+            if param_names is not None:
+                try:
+                    check_text(q, param_names)
+                except FormulaError as e:
+                    need(False, f"Step {len(out) + 1}: {e}")
+            row = {"id": sid, "ask": True, "text": q, "caution": "", "media": []}
+            for a in ("yes", "no"):
+                go = _go(s.get(a), x, len(out) + 1, ask=True)
+                if go:
+                    row[a] = go
+            out.append(row)
+            need(sum(1 for r in out if r.get("ask")) <= MAX_ASKS, f"{MAX_ASKS} yes / no questions at most in one instruction.")
+            continue
         if param_names is not None:   # typos in names: corrected before anything is checked
             from .formula import closest_name, correct_text
 
@@ -173,11 +196,7 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
         for c in (s.get("cases") or [])[:MAX_CASES]:   # "these stay the same and these change: say this, then go to" (instructions/formula.py)
             cs, cc = ", ".join(watch_names(c.get("same")))[:300], ", ".join(watch_names(c.get("changed")))[:300]
             ct = str(c.get("text") or "").strip()[:2000]
-            go = str(c.get("go") or "").strip()
-            go = ("step:" + go[5:].strip().lower()[:12]) if go.startswith("step:") else ("wi:" + go[3:].strip().upper()[:20]) if go.startswith("wi:") else ""
-            if go.startswith("wi:"):
-                need(go[3:] != x.doc_no and Instruction.objects.filter(doc_no=go[3:], active=True).exclude(kind="note").exists(),
-                     f"Step {len(out) + 1}: a case goes to work instruction {go[3:]}, which isn't there (or is this one, or a special note card).")
+            go = _go(c.get("go"), x, len(out) + 1)
             if cs or cc:
                 cases.append({"same": cs, "changed": cc, "text": ct, **({"go": go} if go else {})})
             else:
@@ -210,7 +229,23 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
         for k, c in enumerate(r.get("cases") or [], 1):
             if str(c.get("go") or "").startswith("step:"):
                 need(at.get(c["go"][5:], -1) > i, f"Step {i + 1}, case {k}: Then go to step: pick a step after this one (the one it went to was moved above it or removed).")
+        for a in ("yes", "no"):
+            if str(r.get(a) or "").startswith("step:"):
+                need(at.get(r[a][5:], -1) > i, f"Step {i + 1}: If {a.capitalize()}: pick a step after the question (the one it went to was moved above it or removed).")
     return out
+
+
+def _go(v, x, n, ask=False):
+    """Where a case or a question's answer carries on: "" (the next step), "step:<id>" (a later step, checked once
+    every step is in), "wi:<WI number>" (another work instruction) or, for a question, "end" (skip the rest)."""
+    go = str(v or "").strip()
+    if ask and go == "end":
+        return "end"
+    go = ("step:" + go[5:].strip().lower()[:12]) if go.startswith("step:") else ("wi:" + go[3:].strip().upper()[:20]) if go.startswith("wi:") else ""
+    if go.startswith("wi:"):
+        need(go[3:] != x.doc_no and Instruction.objects.filter(doc_no=go[3:], active=True).exclude(kind="note").exists(),
+             f"Step {n}: it goes to work instruction {go[3:]}, which isn't there (or is this one, or a special note card).")
+    return go
 
 
 def _fixes(p):
@@ -550,7 +585,10 @@ def changeover_checklist(x, r, part="", old_part=""):
     filled, resolved = fill_steps(r.steps, r.params, part, old_part)
     steps = [{"text": s.get("text") or "", "caution": s.get("caution") or "", "media": list(s.get("media") or []),
               **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": s["unchanged"]} if s.get("unchanged") else {}),
-              **({"detail": _step_detail(s)} if _step_detail(s) else {})} for s in filled]
+              **({"detail": _step_detail(s)} if _step_detail(s) else {}),
+              # yes / no questions: answered on the kiosk; a step with "gate" shows only for those answers
+              **({"ask": True, "yesSays": s.get("yesSays") or "", "noSays": s.get("noSays") or ""} if s.get("ask") else {}),
+              **({"gate": s["gate"], "when": s.get("when") or ""} if s.get("gate") else {})} for s in filled]
     sets = []
     for p in resolved:
         lo, hi = p["min"], p["max"]

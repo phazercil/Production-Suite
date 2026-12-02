@@ -121,7 +121,7 @@ def detail(request, pk, rev=None, posted=None):
         acks=acks, mids=mids if mids is not None else [m.pk for m in x.machines.all()], 
         noteCards=list(Instruction.objects.filter(kind="note", active=True).exclude(pk=x.pk)) if edit else [],
         goWis=list(Instruction.objects.filter(active=True).exclude(kind="note").exclude(pk=x.pk)) if edit else [],
-        goSteps=[{"id": s["id"], "n": i + 1, "t": (f"Special card {s['card']}" if s.get("card") else " ".join(str(s.get("text") or "").split()))[:50]}
+        goSteps=[{"id": s["id"], "n": i + 1, "t": (f"Special card {s['card']}" if s.get("card") else ("❓ " if s.get("ask") else "") + " ".join(str(s.get("text") or "").split()))[:50]}
                  for i, s in enumerate(steps)] if edit else [],
         fvars=variables() if edit else [], allvars=variables() if perms.can(me, "wi.edit") else [],
         seeAlso=list(Instruction.objects.filter(doc_no__in=x.see_also_list())), msg=request.GET.get("msg", "") if not posted else "",
@@ -180,12 +180,14 @@ def editor_fields(P):
     cards, watch, same, ids, ncases = P.getlist("s_card"), P.getlist("s_watch"), P.getlist("s_same"), P.getlist("s_id"), P.getlist("s_ncases")
     at = lambda xs, i: xs[i] if i < len(xs) else ""   # noqa: E731
     cs, cc, ct, cg = P.getlist("s_c_same"), P.getlist("s_c_changed"), P.getlist("s_c_text"), P.getlist("s_c_go")
+    ask, yes, no = P.getlist("s_ask"), P.getlist("s_yes"), P.getlist("s_no")
     steps, k = [], 0
     for i in range(len(texts)):
         n = int(at(ncases, i)) if str(at(ncases, i)).isdigit() else 0
         steps.append({"id": at(ids, i), "text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "card": at(cards, i),
                       "watch": at(watch, i), "same": at(same, i),
-                      "cases": [{"same": at(cs, j), "changed": at(cc, j), "text": at(ct, j), "go": at(cg, j)} for j in range(k, k + n)]})
+                      "cases": [{"same": at(cs, j), "changed": at(cc, j), "text": at(ct, j), "go": at(cg, j)} for j in range(k, k + n)],
+                      **({"ask": True, "yes": at(yes, i), "no": at(no, i)} if at(ask, i) == "1" else {})})
         k += n
     cols = {k: P.getlist(f"p_{k}") for k in ("name", "desc", "target", "min", "max", "unit")}
     params = [{k: (v[i] if i < len(v) else "") for k, v in cols.items()} for i in range(len(cols["name"]))]
@@ -228,13 +230,24 @@ def preview(request, pk):
             err = str(e)
             params = [q for q in raw_params if str(q.get("name") or "").strip()]
             steps = [{"id": s.get("id") or "", "text": s["text"], "caution": s["caution"], "media": [int(m) for m in s["media"] if str(m).isdigit()],
+                      **({"ask": True, "yes": s.get("yes") or "", "no": s.get("no") or ""} if s.get("ask") else {}),
                       "card": s.get("card") or "", "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or []}
                      for s in raw_steps if s["text"].strip() or s["media"] or s.get("card")]
         label = "what's in the editor now (not saved)"
     from_part = " ".join(str(P.get("from_part") or "").split()).upper()[:40]
     filled, resolved = fill_steps(steps, params, part, from_part) if part else (steps, resolve_params(params, ""))
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
-    filled = [{**s, "m": [media[i] for i in s.get("media", []) if i in media]} for s in filled]
+    # yes / no questions: answered in the preview to see each way through (answers: {question's index: "yes"/"no"})
+    try:
+        answers = {str(k): v for k, v in json.loads(P.get("answers") or "{}").items() if v in ("yes", "no")}
+    except (ValueError, AttributeError):
+        answers = {}
+    from .formula import answered
+    shown = answered(filled, answers) if part else list(range(len(filled)))
+    at_q = str(P.get("at_q") or "")
+    start = shown.index(int(at_q)) + 1 if at_q.isdigit() and int(at_q) in shown else 0
+    filled = [{**filled[i], "qi": i, "ans": answers.get(str(i), ""), "m": [media[k] for k in filled[i].get("media", []) if k in media]} for i in shown]
+    start = min(start, max(0, len(filled) - 1))
     known = bool(part) and (viewer_has(part))
     cond = excl = None
     if part and (x.condition or x.exclude):
@@ -247,7 +260,7 @@ def preview(request, pk):
             ok, missing, cerr = condition(x.exclude, vals)
             excl = {"ok": ok, "missing": missing, "err": cerr}
     exceptPart = bool(part) and any(__import__("fnmatch").fnmatchcase(part, p) for p in x.except_patterns())
-    return render(request, "instructions/_preview.html", {"x": x, "steps": filled, "params": resolved, "part": part, "err": err,
+    return render(request, "instructions/_preview.html", {"x": x, "steps": filled, "params": resolved, "part": part, "err": err, "start": start,
                                                           "label": label, "newFiles": new_files, "known": known, "cond": cond, "excl": excl, "fromPart": from_part,
                                                           "exceptPart": exceptPart})
 

@@ -648,6 +648,9 @@ def changes_pick(s, now, old, why=None, go=None):
     return None
 
 
+MAX_FILLED = 400   # steps after working out every answer to the questions (each answer's steps are kept)
+
+
 def fill_steps(steps, params, part, old_part=None, cards=True, _seen=None):
     """Steps worked out for a part (and the one before it, when changing over), and the parameters: (steps, resolved).
     - {…} filled in;
@@ -655,54 +658,123 @@ def fill_steps(steps, params, part, old_part=None, cards=True, _seen=None):
       checked: shown, marked), else it's left out;
     - a step set to "only if it changes" uses its other wording (or is left out) when the value is the same;
     - a case can then go to a later step (the steps between are left out) or carry on in another work instruction
-      (its approved steps, worked out the same way, in place of the rest of this one; "from" marks its first step)."""
-    now = Filled(params, part)
-    old = Filled(params, old_part) if old_part else None
-    out = []
-    seen = set(_seen or ())
-    pos = {str(s.get("id")): i for i, s in enumerate(steps) if s.get("id")}
-    skip_to = None
-    for i, s in enumerate(steps):
-        if skip_to is not None:
-            if str(s.get("id")) != skip_to:
-                continue
-            skip_to = None
-        if s.get("card"):
-            if not cards:
-                continue
-            c = card_step(s["card"], part, old_part) if part else None
-            if c:
-                out.append({**c, "media": c.get("media") or []})
-            continue
-        s = dict(s)
-        go = []
-        if s.get("watch") and old is not None:
-            why = []
-            pick = changes_pick(s, now, old, why, go)
-            if pick is not None and pick != "skip":
-                s["text"], s["caution"], s["unchanged"] = pick, "", (why[0] if why else True)
-            if pick != "skip":
-                out.append({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
-                            "caution": fill_text(s.get("caution"), None, old=old, now=now)})
-        else:
-            out.append({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
-                        "caution": fill_text(s.get("caution"), None, old=old, now=now)})
-        jump = go[0] if go else ""
-        if jump.startswith("step:") and pos.get(jump[5:], -1) > i:
-            skip_to = jump[5:]
-            if out and out[-1].get("id") == s.get("id"):
-                out[-1]["then"] = f"then on to step {pos[skip_to] + 1}" + (f" (step{'s' if pos[skip_to] - i > 2 else ''} {i + 2}{'–' + str(pos[skip_to]) if pos[skip_to] - i > 2 else ''} left out)" if pos[skip_to] - i > 1 else "")
-        elif jump.startswith("wi:") and jump[3:] not in seen and len(seen) < 5:
-            other = _other_wi(jump[3:])
+      (its approved steps, worked out the same way, in place of the rest of this one; "from" marks its first step);
+    - a yes/no question ("ask") is answered at the kiosk: the steps for each answer are all here, each with "gate",
+      the answers it needs ([[index of the question in this list, "yes" or "no"], ...]), and "when" in words. A step
+      whose question isn't answered yet isn't shown. Each answer can carry on, go to a later step, carry on in another
+      work instruction, or skip the rest of this one ("end")."""
+    out, extra = [], []
+    first = _Wi(steps, params, part, old_part)
+
+    def emit(row, gate):
+        if len(out) < MAX_FILLED:
+            out.append({**row, **({"gate": [list(g) for g in gate]} if gate else {})})
+            return True
+        return False
+
+    def follow(w, target, i, gate, seen, label_into=None):
+        """Carry on from step i of w as target says."""
+        if target == "end":
+            return
+        if target.startswith("step:") and w.pos.get(target[5:], -1) > i:
+            walk(w, w.pos[target[5:]], gate, seen)
+        elif target.startswith("wi:") and target[3:] not in seen and len(seen) < 5:
+            other = _other_wi(target[3:])
             if other:
                 x, r = other
-                sub, res = fill_steps(r.steps, r.params, part, old_part, cards, seen | {jump[3:]})
-                if out and out[-1].get("id") == s.get("id"):
+                o = _Wi(r.steps, r.params, part, old_part)
+                extra.extend(q for q in o.now.resolved if _norm(q.get("name")) not in {_norm(e.get("name")) for e in first.now.resolved + extra})
+                n0 = len(out)
+                walk(o, 0, gate, seen | {target[3:]})
+                if len(out) > n0:
+                    out[n0] = {**out[n0], "from": f"{x.doc_no} · {x.title}"}
+            else:
+                walk(w, i + 1, gate, seen)
+        else:
+            walk(w, i + 1, gate, seen)
+
+    def says(w, target, i):
+        if target == "end":
+            return "skip the rest of this instruction"
+        if target.startswith("step:") and w.pos.get(target[5:], -1) > i:
+            return f"go to step {w.pos[target[5:]] + 1}"
+        if target.startswith("wi:"):
+            other = _other_wi(target[3:])
+            return f"carry on in {other[0].doc_no} · {other[0].title}" if other else "carry on"
+        return "carry on"
+
+    def walk(w, i, gate, seen):
+        now, old = w.now, w.old
+        while i < len(w.steps):
+            s = w.steps[i]
+            if s.get("ask"):   # a yes/no question: both answers' steps, each kept for its answer
+                yes, no = str(s.get("yes") or ""), str(s.get("no") or "")
+                if not emit({"id": s.get("id"), "ask": True, "text": fill_text(s.get("text"), None, old=old, now=now), "caution": "", "media": [],
+                             "yesSays": says(w, yes, i), "noSays": says(w, no, i)}, gate):
+                    return
+                qi = len(out) - 1
+                if yes == no:   # both answers go the same way
+                    follow(w, yes, i, gate + [[qi, "any"]], seen)
+                else:
+                    follow(w, yes, i, gate + [[qi, "yes"]], seen)
+                    follow(w, no, i, gate + [[qi, "no"]], seen)
+                return
+            if s.get("card"):
+                if cards:
+                    c = card_step(s["card"], part, old_part) if part else None
+                    if c and not emit({**c, "media": c.get("media") or []}, gate):
+                        return
+                i += 1
+                continue
+            s = dict(s)
+            go = []
+            shown = True
+            if s.get("watch") and old is not None:
+                why = []
+                pick = changes_pick(s, now, old, why, go)
+                if pick is not None and pick != "skip":
+                    s["text"], s["caution"], s["unchanged"] = pick, "", (why[0] if why else True)
+                shown = pick != "skip"
+            if shown and not emit({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
+                                   "caution": fill_text(s.get("caution"), None, old=old, now=now)}, gate):
+                return
+            jump = go[0] if go else ""
+            if jump.startswith("step:") and w.pos.get(jump[5:], -1) > i:
+                t = w.pos[jump[5:]]
+                if shown:
+                    out[-1]["then"] = f"then on to step {t + 1}" + (f" (step{'s' if t - i > 2 else ''} {i + 2}{'–' + str(t) if t - i > 2 else ''} left out)" if t - i > 1 else "")
+                i = t
+                continue
+            if jump.startswith("wi:") and jump[3:] not in seen and len(seen) < 5 and _other_wi(jump[3:]):
+                x, _ = _other_wi(jump[3:])
+                if shown:
                     out[-1]["then"] = f"then carries on in {x.doc_no} · {x.title}"
-                if sub:
-                    sub[0] = {**sub[0], "from": f"{x.doc_no} · {x.title}"}
-                return out + sub, now.resolved + [p for p in res if _norm(p.get("name")) not in {_norm(q.get("name")) for q in now.resolved}]
-    return out, now.resolved
+                follow(w, jump, i, gate, seen)
+                return
+            i += 1
+
+    walk(first, 0, [], set(_seen or ()))
+    for row in out:   # in words: which answers a step needs
+        if row.get("gate"):
+            row["when"] = " and ".join(f"{'Yes' if a == 'yes' else 'No' if a == 'no' else 'either answer'} to “{out[q]['text']}”"
+                                       for q, a in row["gate"] if q < len(out))
+    return out, first.now.resolved + extra
+
+
+class _Wi:
+    """One instruction's steps being worked out: its parameters for the new filter (now) and the one before (old)."""
+    def __init__(self, steps, params, part, old_part):
+        self.steps = list(steps or [])
+        self.now = Filled(params, part)
+        self.old = Filled(params, old_part) if old_part else None
+        self.pos = {str(s.get("id")): i for i, s in enumerate(self.steps) if s.get("id")}
+
+
+def answered(steps, answers):
+    """Which of a changeover's steps show for the answers given so far ({question index: "yes"/"no"}): their indexes.
+    A step shows when every question it waits on has the answer it needs ("any": any answer)."""
+    got = {str(k): v for k, v in (answers or {}).items()}
+    return [i for i, s in enumerate(steps) if all(got.get(str(q)) in (("yes", "no") if a == "any" else (a,)) for q, a in s.get("gate") or [])]
 
 
 def _other_wi(doc):

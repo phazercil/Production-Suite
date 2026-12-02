@@ -200,6 +200,20 @@ def co_steps(co, line=""):
     return (co or {}).get("steps") or [{"text": t} for t in machine_list("coSteps", line)]
 
 
+def co_shown(co, line=""):
+    """The indexes of a changeover's steps that show for the yes / no answers given so far (all of them when the
+    instruction asks nothing). Only these count: to finish, and in done / to do."""
+    from instructions.formula import answered
+    return answered(co_steps(co, line), (co or {}).get("answers"))
+
+
+def co_counts(co, line=""):
+    """(steps showing, of those done)."""
+    shown = co_shown(co, line)
+    done = set((co or {}).get("done") or [])
+    return len(shown), sum(1 for i in shown if i in done)
+
+
 def inkjet_change(old, new):
     """Going from MO old to MO new only changes the inkjet branding (same base part, Scheduler › Lines & Shifts)."""
     from plant.models import inkjet_only
@@ -1207,7 +1221,12 @@ def load_changeover_steps(sh, co):
     # special note cards for this filter (e.g. its 2 mm side bands) come first, each ticked like a step
     part = new.part if new else ""
     inline = {s["card"] for s in (r.steps if r else []) if s.get("card")}
-    co["steps"] = note_cards(sh.machine, part, old.part if old else "", inline) + co["steps"]
+    notes = note_cards(sh.machine, part, old.part if old else "", inline)
+    for st in co["steps"]:   # a step's questions are counted from the top of the list: the cards go first
+        if st.get("gate"):
+            st["gate"] = [[q + len(notes), a] for q, a in st["gate"]]
+    co["steps"] = notes + co["steps"]
+    co["answers"] = {}
     co["alsoRead"] = also_read(sh.machine, part, x if r else None)
 
 
@@ -1473,13 +1492,40 @@ def co_step(p, ctx):
     sh.save(update_fields=["co"])
 
 
+@cmd("coAnswer")
+def co_answer(p, ctx):
+    """A yes / no question in the changeover's steps answered: the steps for that answer show (and the question
+    counts as done). The answer can be changed: the steps for the other answer go away, ticks kept."""
+    from instructions.formula import answered
+    sh = shift_of(p, ctx)
+    co = sh.co
+    need(co and co.get("step") == 3, "No changeover in progress.")
+    i = int(p.get("i", -1)) if str(p.get("i", "")).lstrip("-").isdigit() else -1
+    steps = co_steps(co, sh.line)
+    need(0 <= i < len(steps) and steps[i].get("ask"), "That isn't a question.")
+    need(i in co_shown(co, sh.line), "Answer the question before it first.")
+    a = str(p.get("a") or "")
+    need(a in ("yes", "no"), "Answer yes or no.")
+    answers = dict(co.get("answers") or {})
+    answers[str(i)] = a
+    for q in [k for k in answers if k.isdigit() and int(k) > i]:   # a later question may not show for the new answer
+        if int(q) not in answered(steps, answers):
+            answers.pop(q)
+    done, by = set(co.get("done") or []), dict(co.get("doneBy") or {})
+    done.add(i)
+    by[str(i)] = {"by": sh.user_name, "t": ms(ctx.now), "a": a}
+    co["answers"], co["done"], co["doneBy"] = answers, sorted(done), by
+    sh.co = co
+    sh.save(update_fields=["co"])
+
+
 @cmd("coFinish")
 def co_finish(p, ctx):
     sh = shift_of(p, ctx)
     co = sh.co
     need(co and co.get("step") == 3, "Pick the next MO first.")
-    n = len(co_steps(co, sh.line))
-    need(len(co.get("done") or []) >= n, f"Finish all {n} steps first ({len(co.get('done') or [])} done).")
+    n, d = co_counts(co, sh.line)
+    need(d >= n, f"Finish all {n} steps first ({d} done).")
     m = MO.objects.select_for_update().filter(pk=co["newMo"]).first()
     m = m if m and (stagework.can_run(sh.machine, m) if stagework.is_stage(sh.machine) else m.status == "OPEN") else None
     need(m, "That MO was closed or removed while you were setting up. Pick the next MO again.")
@@ -1520,8 +1566,8 @@ def co_force_end(p, ctx):
         sh.save(update_fields=["co"])
         audit(ctx, f"{sh.line}: changeover closed before it started (order not ended). {why}")
         return {"msg": f"Closed the changeover on {sh.line}; the order it was on keeps running."}
-    steps = co_steps(co, sh.line)
-    skipped = len(steps) - len(set(co.get("done") or []))
+    n, d = co_counts(co, sh.line)
+    skipped = n - d
     new = MO.objects.filter(pk=co.get("newMo")).first() if co.get("newMo") else None
     new = new if new and (stagework.can_run(sh.machine, new) if stagework.is_stage(sh.machine) else new.status == "OPEN") else None
     run = bool(p.get("run", True)) and new and not running_elsewhere(new, sh.machine)

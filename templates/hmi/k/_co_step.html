@@ -1,4 +1,7 @@
-{% if st.note %}<div class="conote{% if st.done %} done{% endif %}">
+{% if st.ask %}<div class="coask{% if st.ans %} done{% endif %}"><div class="coask-q">{% if st.when %}<span class="note">{{ st.when }}</span><br>{% endif %}<b>❓ {{ st.text }}</b></div>
+  <div class="coask-btns" role="group" aria-label="Answer"><button type="button" class="btn {% if st.ans == 'yes' %}go{% else %}ghost{% endif %}" hx-post="/kiosk/do/coAnswer" hx-vals='{"i": "{{ st.i }}", "a": "yes"}' hx-target="#modal" hx-swap="innerHTML" aria-pressed="{% if st.ans == 'yes' %}true{% else %}false{% endif %}">Yes</button><button type="button" class="btn {% if st.ans == 'no' %}bad{% else %}ghost{% endif %}" hx-post="/kiosk/do/coAnswer" hx-vals='{"i": "{{ st.i }}", "a": "no"}' hx-target="#modal" hx-swap="innerHTML" aria-pressed="{% if st.ans == 'no' %}true{% else %}false{% endif %}">No</button>
+  {% if st.ans %}<span class="note">{% if st.whoDone %}✓ {{ st.whoDone }} · {% endif %}{% if st.ans == "yes" %}Yes: {{ st.yesSays }}{% else %}No: {{ st.noSays }}{% endif %}</span>{% else %}<span class="note">Answer it to see the next steps.</span>{% endif %}</div>
+</div>{% elif st.note %}<div class="conote{% if st.done %} done{% endif %}">
   <div class="conote-h"><span class="conote-tag" aria-hidden="true">⚑</span><b class="grow">Special note · {{ st.note.title }}</b>
     <button type="button" class="btn ghost sm" hx-get="/kiosk/m/wi?id={{ st.note.id }}" hx-target="#modal" hx-swap="innerHTML">{{ st.note.doc }}</button></div>
   {% if st.note.unchecked %}<p class="note" style="color:var(--warn-ink)">Shown because it couldn't be checked for this filter: {{ st.note.unchecked|join:", " }} not on file.</p>{% endif %}

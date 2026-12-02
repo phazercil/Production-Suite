@@ -147,3 +147,17 @@ fieldset.wide label.chk input[type=checkbox]{flex:none;width:18px;height:18px;ma
 .wi-ins-i.dragging{opacity:.5}
 .wi-drop{outline:2px dashed var(--s-accent,#5B9BD5);outline-offset:2px}
 @media (max-width:1000px){.wi-split{grid-template-columns:1fr}.wi-side{position:static;height:340px}}
+/* yes / no questions */
+.wi-edit-ask .wi-edit-body{border-left:3px solid var(--s-accent,#5B9BD5);padding-left:10px}
+.wi-ask-q{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.wi-ask-q small{font-weight:400;color:var(--s-ink-2,#9aa3b2)}
+.wi-ask-ans{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.wi-ask-ans label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.wi-ask-ans select{min-height:40px}
+.wi-ask-yes b{color:var(--s-ok,#4caf7a)}.wi-ask-no b{color:var(--s-bad,#e5534b)}
+.wi-ask-pv{font-weight:600}
+.wi-when{font-size:12px;color:var(--s-ink-2,#9aa3b2);margin-bottom:2px}
+@media (max-width:800px){.wi-ask-ans{grid-template-columns:1fr}}
+.wi-ask-btns{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.wi-ask-btns .btn{min-height:48px;padding:6px 18px;font-size:16px}
+.wi-ask-btns small{font-size:12px;opacity:.8;font-weight:400}
