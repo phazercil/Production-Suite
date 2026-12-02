@@ -2,6 +2,8 @@
 
 **Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.
 
+**Maintenance: New request from Pending requests.** **+ New request** at the top of Pending requests makes the same request the Operator Kiosk sends: machine, issue, priority, what's wrong and pictures.
+
 **Inventory: what each part goes on.** Add an item and Edit have a **Goes on** checklist: each machine (and the other equipment Maintenance lists) with its equipment, assemblies and components from the Assets tab under it. Tick where the part fits.
 - **In the list:** the item shows "Goes on" with those machines and assemblies.
 - **Find:** also searches by machine or assembly name.

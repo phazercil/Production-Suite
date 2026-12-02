@@ -51,3 +51,28 @@ class GoesOn(TestCase):
         self.c.post("/maintenance/do/itemSave", {"id": it.pk, "name": "Drive belt", "back": "/maintenance/?tab=inventory"})
         it.refresh_from_db()
         self.assertEqual(it.fit_machines, ["Tone"])
+
+
+class NewRequestHere(TestCase):
+    """Maintenance › Pending requests › New request: the same request the kiosk sends."""
+    def test_add(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from hmi.models import Ticket
+        seed_demo(reset=True)
+        c = Client()
+        c.get("/maintenance/")
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        h = c.get("/maintenance/?tab=requests").content.decode()
+        self.assertIn("+ New request", h)
+        self.assertIn('action="/maintenance/do/ticketAdd"', h)
+        n = Ticket.objects.count()
+        r = c.post("/maintenance/do/ticketAdd", {"machine": "Salvatore", "type": "Other", "priority": "High", "notes": "Knife chipped",
+                                                 "photo": SimpleUploadedFile("x.txt", b"not a picture", content_type="image/png"),
+                                                 "back": "/maintenance/?tab=requests"})
+        self.assertIn("msg=", r["Location"])
+        self.assertIn("couldn", r["Location"].replace("%27", "'"))   # the bad picture is said, the request kept
+        t = Ticket.objects.order_by("-id").first()
+        self.assertEqual((Ticket.objects.count(), t.machine, t.priority, t.notes, t.by), (n + 1, "Salvatore", "High", "Knife chipped", "Plant Admin"))
+        r = c.post("/maintenance/do/ticketAdd", {"machine": "", "back": "/maintenance/?tab=requests"})
+        self.assertIn("err=", r["Location"])

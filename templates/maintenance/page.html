@@ -13,7 +13,15 @@
     <label>Machine<select name="machine"><option value="">All machines</option>{% for m in reqMachines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
     {% if tab == "requests" %}<label>Status<select name="status"><option value="">All pending</option>{% for v, l in statuses %}{% if v != "Closed" %}<option value="{{ v }}" {% if v == fstatus %}selected{% endif %}>{{ l }}</option>{% endif %}{% endfor %}</select></label>{% endif %}
     <button class="btn go" type="submit">Show</button>{% if not canWork %}<span class="note">Changing a status or recording parts needs <b>Work maintenance requests</b> (Admin › Permissions).</span>{% endif %}</form>
-  {% if tab == "requests" %}{% include "maintenance/_suggest.html" %}{% endif %}
+  {% if tab == "requests" %}<details class="card mt-add" id="new-request"><summary><b>+ New request</b> <small class="note">the same as one sent from the Operator Kiosk</small></summary>
+    <form method="post" action="/maintenance/do/ticketAdd" enctype="multipart/form-data" class="sv-form mt-grid">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
+      <label class="fld"><span>Machine</span><select name="machine" required><option value="">Pick…</option>{% for m in machines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+      <label class="fld"><span>Issue</span><select name="type">{% for x in issues %}<option>{{ x }}</option>{% empty %}<option>Other</option>{% endfor %}</select></label>
+      <label class="fld"><span>Priority</span><select name="priority"><option>Low</option><option selected>Medium</option><option value="High">High · line down</option></select></label>
+      <label class="fld" style="grid-column:1/-1"><span>What's wrong</span><textarea name="notes" rows="3" maxlength="4000" placeholder="What happened, what you saw or heard, what's been tried"></textarea></label>
+      <label class="fld"><span>Pictures (optional)</span><input type="file" name="photo" accept="image/*" multiple></label>
+      <div class="row"><button class="btn go">Add the request</button></div></form></details>
+  {% include "maintenance/_suggest.html" %}{% endif %}
   {% if fwho %}<p class="note">Assigned to <b>{% if fwho == "-" %}nobody yet{% else %}{{ fwho }}{% endif %}</b> · <a href="?tab={{ tab }}">show all</a></p>{% endif %}
   <div class="mt-reqs">{% for x in rows %}{% include "maintenance/_ticket.html" %}
   {% empty %}<div class="card"><p class="muted">{% if tab == "requests" %}No pending maintenance requests{% if fmachine or fstatus %} for these filters{% endif %}.{% else %}Nothing completed in the last 30 days{% if fmachine %} on {{ fmachine }}{% endif %}.{% endif %}</p></div>{% endfor %}</div>

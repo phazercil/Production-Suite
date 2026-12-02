@@ -36,7 +36,7 @@ STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen"}
+         "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -197,6 +197,8 @@ def page(request):
             rows.sort(key=lambda r: (PRIORITY.get(r["t"].priority, 1), r["t"].t))
             from .cmms import suggestions
             ctx["suggest"] = suggestions(now, mach)
+            from .actions import config
+            ctx["issues"] = [str(x) for x in config().get("issueTypes") or []]
         ctx["rows"], ctx["fwho"] = rows, who
         ctx["reqMachines"] = sorted(set(Ticket.objects.values_list("machine", flat=True)) | set(ctx["machines"]))
     elif tab == "inventory":
@@ -286,9 +288,13 @@ def do(request, name):
         r = {"ok": False, "error": "Unknown action."}
     else:
         p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "back", "fit_machine", "fit_asset")}
+        if name == "ticketAdd":   # New request (Pending requests): the same as the kiosk's, made here
+            p = {k: str(request.POST.get(k) or "") for k in ("machine", "type", "priority", "notes")}
         if name == "itemSave" and request.POST.get("fits"):   # the Goes on checklist: every ticked box
             p["fit_machines"], p["fit_assets"] = request.POST.getlist("fit_machine"), request.POST.getlist("fit_asset")
         r = engine.execute(name, p, engine.Ctx(user=me))
+        if name == "ticketAdd" and r.get("ok"):
+            r["msg"] = _request_photos(request, r, me) or f"Request #{r['data']['id']} added."
     u = urlsplit(back)
     q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in ("msg", "err", "edit")]   # the last answer goes
     q.append(("msg", r.get("msg") or "Saved.") if r.get("ok") else ("err", r.get("error") or "That didn't save."))
@@ -296,6 +302,27 @@ def do(request, name):
         q.append(("edit", str(request.POST.get("id"))))
     anchor = request.POST.get("anchor") or ""
     return HttpResponseRedirect(urlunsplit(("", "", u.path, urlencode(q), anchor)))
+
+
+def _request_photos(request, r, me):
+    """The pictures picked on New request, kept with it (as the kiosk does). A message when one couldn't be read."""
+    from hmi import photos
+    from hmi.kscreen import PHOTO_LIMIT
+    files = request.FILES.getlist("photo")[:PHOTO_LIMIT]
+    if not files:
+        return ""
+    t = Ticket.objects.get(pk=r["data"]["id"])
+    bad = 0
+    for f in files:
+        try:
+            if f.size > photos.MAX_BYTES:
+                raise photos.PhotoError("too large")
+            photos.add(t, f.read(), me.name if me else "", timezone.now())
+        except photos.PhotoError:
+            bad += 1
+    n = len(files) - bad
+    return (f"Request #{t.id} added" + (f" with {n} picture{'s' if n != 1 else ''}" if n else "")
+            + (f"; {bad} picture{'s' if bad != 1 else ''} couldn't be read" if bad else "") + ".")
 
 
 def fit_tree(names, item=None):
