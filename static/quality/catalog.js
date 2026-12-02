@@ -163,6 +163,74 @@
   })();
   var qT;
   $("fc-q").addEventListener("input", function (e) { clearTimeout(qT); qT = setTimeout(function () { st.q = e.target.value; rows(); }, 120); });
+
+  // Suggestions as you type: the sizes you can compare (with their range in the library) and the words that match
+  // something (media, features, glue, screws, helix, parts). The list is made on the server (quality/views.py
+  // catalog_hints). Up/down to move, Enter or Tab to use one, Esc to close.
+  (function () {
+    var H = JSON.parse(($("fc-hints") || {}).textContent || '{"keys":[],"words":[]}');
+    var q = $("fc-q"), box = $("fc-sug"), items = [], on = -1;
+    var num = function (v) { return v == null ? "—" : String(v); };
+    var range = function (k) { return k.min == null ? "no values yet" : num(k.min) + "–" + num(k.max) + (k.unit ? " " + k.unit : ""); };
+    function token() {   // the word the caret is in: [start, end, text]
+      var v = q.value, c = q.selectionStart == null ? v.length : q.selectionStart, a = c, b = c;
+      while (a > 0 && !/\s/.test(v[a - 1])) a--;
+      while (b < v.length && !/\s/.test(v[b])) b++;
+      return [a, b, v.slice(a, b)];
+    }
+    function close() { box.hidden = true; box.innerHTML = ""; items = []; on = -1; q.setAttribute("aria-expanded", "false"); q.removeAttribute("aria-activedescendant"); }
+    function show() {
+      var t = token()[2].replace(/^"/, "").toLowerCase(), out = [], note = "";
+      var m = t.match(/^([a-z]+)(>=|<=|>|<|:|=)(.*)$/);
+      var key = m && H.keys.filter(function (k) { return k.k === m[1]; })[0];
+      if (key) {   // a size being typed: say what it takes
+        note = key.label + ": " + range(key) + ". Type a number (" + key.k + ":" + (key.min != null ? Math.round(key.max) : 20) + "), more or less (" + key.k + ">" +
+               (key.min != null ? Math.round(key.min) : 10) + ") or a range (" + key.k + ":" + (key.min != null ? Math.round(key.min) + "-" + Math.round(key.max) : "10-20") + ").";
+      } else {
+        H.keys.forEach(function (k) { if (!t || k.k.indexOf(t) === 0 || k.label.toLowerCase().indexOf(t) === 0) out.push({ ins: k.k + ":", main: k.k, sub: k.label + " · " + range(k), key: 1 }); });
+        if (t) {
+          var starts = [], has = [];
+          H.words.forEach(function (w) {
+            var l = w.t.toLowerCase(), i = l.indexOf(t);
+            if (i < 0 || l === t) return;
+            (i === 0 ? starts : has).push({ ins: /\s/.test(w.t) ? '"' + w.t + '"' : w.t, main: w.t, sub: w.kind });
+          });
+          out = out.concat(starts, has);
+        } else out.push({ ins: "flagged", main: "flagged", sub: "Has a flag" });
+      }
+      items = out.slice(0, 9); on = items.length && t ? 0 : -1;
+      if (!items.length && !note) { close(); return; }
+      box.innerHTML = (note ? '<li class="fc-sug-note" role="presentation">' + esc(note) + "</li>" : "") + items.map(function (s, i) {
+        return '<li role="option" id="fc-sug-' + i + '" data-i="' + i + '" aria-selected="' + (i === on) + '"><b' + (s.key ? ' class="k"' : "") + ">" + esc(s.main) + "</b><span>" + esc(s.sub) + "</span></li>";
+      }).join("");
+      box.hidden = false; q.setAttribute("aria-expanded", "true");
+      if (on >= 0) q.setAttribute("aria-activedescendant", "fc-sug-" + on); else q.removeAttribute("aria-activedescendant");
+    }
+    function mark() {
+      box.querySelectorAll("[role=option]").forEach(function (li) { li.setAttribute("aria-selected", String(+li.dataset.i === on)); });
+      if (on >= 0) { q.setAttribute("aria-activedescendant", "fc-sug-" + on); var li = $("fc-sug-" + on); if (li) li.scrollIntoView({ block: "nearest" }); }
+    }
+    function use(i) {
+      var s = items[i]; if (!s) return;
+      var t = token(), v = q.value, tail = v.slice(t[1]), add = s.key ? s.ins : s.ins + (tail[0] === " " ? "" : " ");
+      q.value = v.slice(0, t[0]) + add + tail;
+      var c = t[0] + add.length; q.setSelectionRange(c, c); q.focus();
+      st.q = q.value; rows(); show();
+    }
+    q.addEventListener("input", show);
+    q.addEventListener("focus", show);
+    q.addEventListener("click", show);
+    q.addEventListener("blur", function () { setTimeout(close, 150); });
+    q.addEventListener("keydown", function (e) {
+      if (box.hidden) { if (e.key === "ArrowDown") { show(); e.preventDefault(); } return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!items.length) return;
+        on = e.key === "ArrowDown" ? (on + 1) % items.length : (on <= 0 ? items.length : on) - 1; mark(); e.preventDefault();
+      } else if ((e.key === "Enter" || e.key === "Tab") && on >= 0) { e.preventDefault(); use(on); }
+      else if (e.key === "Escape") { close(); e.preventDefault(); }
+    });
+    box.addEventListener("mousedown", function (e) { var li = e.target.closest("[data-i]"); if (li) { e.preventDefault(); use(+li.dataset.i); } });
+  })();
   $("fc-media").addEventListener("change", function (e) { st.media = e.target.value; rows(); });
   $("fc-feat").addEventListener("change", function (e) { st.feat = e.target.value; rows(); });
   $("fc-clear").addEventListener("click", function () { st.q = st.media = st.feat = ""; st.chip = "all"; $("fc-q").value = ""; $("fc-media").value = ""; $("fc-feat").value = ""; draw(); });

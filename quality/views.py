@@ -253,7 +253,39 @@ def catalog(q=""):
             "rev": x.rev, "flag": x.flag, "flagNote": x.flag_note, "flagBy": x.flag_by,
             "flagAt": int(x.flag_at.timestamp() * 1000) if x.flag_at else None,
             "updated": int(x.updated.timestamp() * 1000) if x.updated else None, "by": x.by})
-    return {"cat": rows, "catTotal": len(rows)}
+    return {"cat": rows, "catTotal": len(rows), "catHints": catalog_hints(rows)}
+
+
+# What can be typed in the catalog's search box, suggested as you type (static/quality/catalog.js): sizes as
+# key:value / key>value / key:a-b (the key names catalog.js understands), with the range in the library; then words.
+SEARCH_KEYS = [("pleats", "pleats", "Pleats", ""), ("ph", "ph", "Pleat height", "mm"), ("length", "len", "Length", "mm"),
+               ("width", "wid", "Width", "mm"), ("height", "hgt", "Filter height", "mm"), ("sb", "sb", "Side band", "mm"),
+               ("rev", "rev", "Design revision", "")]
+
+
+def catalog_hints(rows):
+    def rng(field):
+        v = [r[field] for r in rows if isinstance(r.get(field), (int, float))]
+        return (round(min(v), 1), round(max(v), 1)) if v else (None, None)
+    keys = []
+    for key, field, label, unit in SEARCH_KEYS:
+        lo, hi = rng(field)
+        keys.append({"k": key, "label": label, "unit": unit, "min": lo, "max": hi})
+    words, seen = [], set()
+
+    def add(text, kind):
+        text = str(text or "").strip()
+        if text and (kind, text.lower()) not in seen:
+            seen.add((kind, text.lower()))
+            words.append({"t": text, "kind": kind})
+    add("flagged", "Has a flag")
+    add("needs review", "Status")
+    for kind, get in (("Media", lambda r: [r["media"]]), ("Feature", lambda r: [f.split(" ×")[0] for f in r["features"]]),
+                      ("Glue", lambda r: [r["glue"]]), ("Screw", lambda r: [r["screw"]]), ("Helix", lambda r: [r["helix"]]),
+                      ("Part", lambda r: [r["part"]]), ("Customer part", lambda r: [r["oe"], r["base"]])):
+        for v in sorted({str(x).strip() for r in rows for x in get(r) if str(x or "").strip()}, key=str.lower):
+            add(v, kind)
+    return {"keys": keys, "words": words}
 
 
 def unwired_features(cfg=None):

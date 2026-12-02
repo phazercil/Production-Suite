@@ -533,11 +533,18 @@ def watch_names(text):
             if n]
 
 
-def changes_pick(s, now, old):
+def _says(names, one, many):
+    """"Screw # stays" / "Helix # and Screw # stay"."""
+    names = [str(n).strip() for n in names]
+    return (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]) + " " + (one if len(names) == 1 else many)
+
+
+def changes_pick(s, now, old, why=None):
     """What an "only if it changes" step says for this changeover: None for its own text, "skip" to leave it out, or
     the other wording. Its cases are checked in order (each: these stay the same and these change); then, when
     everything it compares stays the same, its "same" wording (blank: skip). A value that isn't known for either
-    filter can't be compared: the step's own text."""
+    filter can't be compared: the step's own text. why (a list): the reason is added to it, for the note under the
+    step ("case 2: Helix # stays the same and Screw # changes")."""
     names = watch_names(s.get("watch"))
     cache = {}
 
@@ -546,14 +553,19 @@ def changes_pick(s, now, old):
         if k not in cache:
             cache[k] = same_value(n, now, old)
         return cache[k]
-    for c in s.get("cases") or []:
+    for i, c in enumerate(s.get("cases") or [], 1):
         need_same, need_changed = watch_names(c.get("same")), watch_names(c.get("changed"))
         if not (need_same or need_changed):
             continue
         if all(same(n) is True for n in need_same) and all(same(n) is False for n in need_changed):
+            if why is not None:
+                why.append(f"case {i}: " + " and ".join(x for x in (need_same and _says(need_same, "stays the same", "stay the same"),
+                                                                       need_changed and _says(need_changed, "changes", "change")) if x))
             t = str(c.get("text") or "").strip()
             return t or "skip"
     if names and all(same(n) is True for n in names):
+        if why is not None:
+            why.append(_says(names, "is the same", "are all the same"))
         t = str(s.get("same") or "").strip()
         return t or "skip"
     return None
@@ -578,11 +590,12 @@ def fill_steps(steps, params, part, old_part=None, cards=True):
             continue
         s = dict(s)
         if s.get("watch") and old is not None:
-            pick = changes_pick(s, now, old)
+            why = []
+            pick = changes_pick(s, now, old, why)
             if pick == "skip":
                 continue
             if pick is not None:
-                s["text"], s["caution"], s["unchanged"] = pick, "", True
+                s["text"], s["caution"], s["unchanged"] = pick, "", (why[0] if why else True)
         out.append({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
                     "caution": fill_text(s.get("caution"), None, old=old, now=now)})
     return out, now.resolved

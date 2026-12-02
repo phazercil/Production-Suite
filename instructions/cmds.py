@@ -485,7 +485,7 @@ def changeover_checklist(x, r, part="", old_part=""):
     from .formula import fill_steps
     filled, resolved = fill_steps(r.steps, r.params, part, old_part)
     steps = [{"text": s.get("text") or "", "caution": s.get("caution") or "", "media": list(s.get("media") or []),
-              **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": True} if s.get("unchanged") else {})} for s in filled]
+              **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": s["unchanged"]} if s.get("unchanged") else {})} for s in filled]
     sets = []
     for p in resolved:
         lo, hi = p["min"], p["max"]

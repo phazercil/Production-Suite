@@ -70,3 +70,25 @@ class CatalogAndRevisions(TestCase):
         self.assertIn('data-open="AQ4"', h)
         self.assertIn("quality/catalog.js", h)
         self.assertIn("What QC checks use", h)   # the specs section below the catalog stays
+
+    def test_search_suggestions(self):
+        """What the search box suggests as you type: the sizes catalog.js understands (with their range) and words."""
+        import re
+        FilterModel3D.objects.create(pid="AQ4", part="AQ4", data=doc("AQ4"), flag=True, flag_note="Check foam")
+        h = qviews.catalog()["catHints"]
+        keys = {k["k"]: k for k in h["keys"]}
+        self.assertEqual(list(keys), ["pleats", "ph", "length", "width", "height", "sb", "rev"])
+        js = open("static/quality/catalog.js").read()
+        known = re.search(r"var KEYS = \{(.*?)\};", js, re.S).group(1)
+        for k in keys:   # every suggested key is one the search understands
+            self.assertRegex(known, rf"\b{k}: ")
+        rows = qviews.catalog()["cat"]
+        pl = [r["pleats"] for r in rows if r["pleats"] is not None]
+        self.assertEqual((keys["pleats"]["min"], keys["pleats"]["max"]), (min(pl), max(pl)))
+        words = {(w["kind"], w["t"]) for w in h["words"]}
+        self.assertIn(("Has a flag", "flagged"), words)
+        self.assertIn(("Part", "AQ4"), words)
+        self.assertFalse([t for k, t in words if "×" in t])   # a feature's count (Glue beads ×3) isn't part of the word
+        page = self.c.get("/quality/?tab=parts").content.decode()
+        self.assertIn('id="fc-hints"', page)
+        self.assertIn('aria-controls="fc-sug"', page)
