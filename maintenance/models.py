@@ -12,6 +12,9 @@ class InventoryItem(models.Model):
     min_qty = models.FloatField(null=True, blank=True)                 # reorder at or below this
     unit_cost = models.FloatField(null=True, blank=True)               # what one costs ($): repair costs use it
     notes = models.TextField(blank=True)
+    # where it goes: whole machines (by name, as on requests) and assemblies / components (Maintenance › Assets)
+    fit_machines = models.JSONField(default=list, blank=True)
+    fit_assets = models.ManyToManyField("maintenance.Asset", blank=True, related_name="spares")
     active = models.BooleanField(default=True)
     updated = models.DateTimeField(null=True, blank=True)
     updated_by = models.CharField(max_length=120, blank=True)
@@ -21,6 +24,14 @@ class InventoryItem(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.part_no})" if self.part_no else self.name
+
+    def fits(self):
+        """Where it goes, in words: machines, then assemblies as machine › assembly."""
+        return list(self.fit_machines or []) + [f"{a.machine} › {a.path()}" for a in self.fit_assets.all()]
+
+    def fits_machine(self, name):
+        """It goes on this machine, or on one of its assemblies."""
+        return name in (self.fit_machines or []) or any(a.machine == name for a in self.fit_assets.all())
 
     @property
     def reserved(self):

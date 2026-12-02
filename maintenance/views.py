@@ -204,16 +204,23 @@ def page(request):
         show_all = q.get("all") == "1"
         qs = InventoryItem.objects.all() if show_all else InventoryItem.objects.filter(active=True)
         s = str(q.get("q") or "").strip()[:60]
-        if s:
-            qs = qs.filter(Q(name__icontains=s) | Q(part_no__icontains=s) | Q(location__icontains=s))
-        items = list(qs.annotate(used30=Sum("moves__qty", filter=Q(moves__kind="used", moves__t__gte=month))))
+        items = list(qs.prefetch_related("fit_assets").annotate(used30=Sum("moves__qty", filter=Q(moves__kind="used", moves__t__gte=month))))
+        if s:   # name, part #, location, or a machine or assembly it goes on
+            low_s = s.lower()
+            items = [i for i in items if any(low_s in str(v).lower() for v in (i.name, i.part_no, i.location, *i.fits()))]
         on = {}
         for r in InventoryMove.objects.filter(kind="used", item__in=items).values("item_id", "machine").annotate(n=Sum("qty")).order_by("-n"):
             on.setdefault(r["item_id"], []).append((r["machine"], r["n"]))
         from .actions import stock_below_zero
-        ctx.update(inv=[{"i": i, "on": on.get(i.pk, [])} for i in items], q=s, showAll=show_all, belowZero=stock_below_zero(),
+        tree = fit_tree(ctx["machines"])
+        edit = int(q.get("edit")) if str(q.get("edit") or "").isdigit() else None
+        ctx.update(inv=[{"i": i, "on": on.get(i.pk, []), "fits": i.fits(),
+                         # Use on a machine: the machines it goes on first
+                         "use": sorted(ctx["machines"], key=lambda m, i=i: not i.fits_machine(m)), "fitsOn": [m for m in ctx["machines"] if i.fits_machine(m)],
+                         "tree": fit_tree(ctx["machines"], i) if i.pk == edit else None} for i in items],
+                   fitTree=tree, q=s, showAll=show_all, belowZero=stock_below_zero(),
                    low=sum(1 for i in items if i.active and i.low),
-                   edit=int(q.get("edit")) if str(q.get("edit") or "").isdigit() else None,
+                   edit=edit,
                    moves=list(InventoryMove.objects.select_related("item", "ticket")[:60]),
                    pending=list(Ticket.objects.exclude(status="Closed").order_by("machine", "t")))
     elif tab == "pm":
@@ -278,7 +285,9 @@ def do(request, name):
     if name not in POSTS:
         r = {"ok": False, "error": "Unknown action."}
     else:
-        p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "back")}
+        p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "back", "fit_machine", "fit_asset")}
+        if name == "itemSave" and request.POST.get("fits"):   # the Goes on checklist: every ticked box
+            p["fit_machines"], p["fit_assets"] = request.POST.getlist("fit_machine"), request.POST.getlist("fit_asset")
         r = engine.execute(name, p, engine.Ctx(user=me))
     u = urlsplit(back)
     q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in ("msg", "err", "edit")]   # the last answer goes
@@ -287,6 +296,29 @@ def do(request, name):
         q.append(("edit", str(request.POST.get("id"))))
     anchor = request.POST.get("anchor") or ""
     return HttpResponseRedirect(urlunsplit(("", "", u.path, urlencode(q), anchor)))
+
+
+def fit_tree(names, item=None):
+    """The Goes on checklist: each machine with its assemblies and components (Maintenance › Assets) under it, in
+    tree order, ticked where item goes."""
+    from .models import Asset
+    on_m = set(item.fit_machines or []) if item else set()
+    on_a = {a.pk for a in item.fit_assets.all()} if item else set()
+    assets = list(Asset.objects.filter(active=True, kind__in=("assembly", "component")).select_related("parent"))
+    kids = {}
+    for a in assets:
+        kids.setdefault((a.machine, a.parent_id if a.parent_id in {b.pk for b in assets} else None), []).append(a)
+    out = []
+    for m in dict.fromkeys(list(names) + sorted({a.machine for a in assets})):
+        rows = []
+
+        def walk(parent, depth, m=m, rows=rows):
+            for a in sorted(kids.get((m, parent), []), key=lambda a: a.name.lower()):
+                rows.append({"id": a.pk, "name": a.name, "kind": a.get_kind_display(), "depth": depth, "on": a.pk in on_a})
+                walk(a.pk, depth + 1)
+        walk(None, 0)
+        out.append({"machine": m, "on": m in on_m, "assets": rows})
+    return out
 
 
 @require_http_methods(["GET"])

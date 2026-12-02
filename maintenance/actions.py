@@ -5,7 +5,7 @@ from hmi.engine import Need, audit, cmd, config, event, need, notify
 from hmi.models import Ticket, TicketNote
 from plant.models import Machine, PlantSettings
 
-from .models import InventoryItem, InventoryMove
+from .models import Asset, InventoryItem, InventoryMove
 
 STATUS = dict(Ticket.STATUSES)
 
@@ -96,11 +96,19 @@ def item_save(p, ctx):
         uc = str(p.get("unit_cost") or "").strip().lstrip("$")
         it.unit_cost = _num(uc, "cost", allow_zero=True) if uc else None
     it.notes = str(p.get("notes") or "").strip()[:2000]
+    fits = None
+    if "fit_machines" in p or "fit_assets" in p:   # the Goes on checklist (machines, and assemblies from Assets)
+        known = set(machines())   # the machines and equipment Maintenance lists (as on requests)
+        it.fit_machines = [m for m in dict.fromkeys(str(x).strip() for x in p.get("fit_machines") or []) if m in known][:100]
+        ids = [int(x) for x in p.get("fit_assets") or [] if str(x).isdigit()]
+        fits = list(Asset.objects.filter(pk__in=ids, active=True)[:300])
     it.updated, it.updated_by = ctx.now, ctx.by
     if new:   # an item's stock only changes through Add stock, Count and Use (so every change is logged)
         start = str(p.get("qty") or "").strip()
         it.qty = _num(start, "quantity on hand", allow_zero=True) if start else 0
     it.save()
+    if fits is not None:
+        it.fit_assets.set(fits)
     if new and it.qty:
         InventoryMove.objects.create(item=it, kind="count", qty=it.qty, note="Starting stock", t=ctx.now, by=ctx.by)
     audit(ctx, f"Inventory: {'added' if new else 'changed'} {it}")

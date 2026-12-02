@@ -71,3 +71,13 @@
 .mt-anode{display:block;padding:6px 8px;border-radius:6px;text-decoration:none;color:inherit}
 .mt-anode.on,.mt-anode:hover{background:color-mix(in srgb,var(--s-accent,#5aa0e6) 16%,transparent)}
 @media (max-width:900px){.mt-assets{grid-template-columns:1fr}}
+
+/* Inventory › Goes on: the machines and assemblies a part fits */
+.mt-fits{border:1px solid var(--s-rule,#3a4252);border-radius:10px;padding:8px 12px}
+.mt-fits>summary{cursor:pointer}
+.mt-fits small{font-weight:400;color:var(--s-ink-2,#9aa3b2)}
+.mt-fit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 18px;margin:10px 0 6px}
+.mt-fit-m{display:flex;flex-direction:column;gap:2px;padding:8px;border:1px solid var(--s-rule,#3a4252);border-radius:8px}
+.mt-fit-m .chk{display:flex;align-items:center;gap:8px;min-height:32px;font-size:14px}
+.mt-fit-m .chk input{width:18px;height:18px;flex:none}
+.mt-fitson{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}

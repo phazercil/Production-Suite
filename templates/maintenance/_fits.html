@@ -1,0 +1,7 @@
+<details class="mt-fits" {% if open %}open{% endif %}><summary><b>Goes on</b> <small>(tick the machines and assemblies this part fits{% if count %} · {{ count }} ticked{% endif %})</small></summary>
+  <input type="hidden" name="fits" value="1">
+  <div class="mt-fit-grid">{% for g in tree %}<div class="mt-fit-m">
+    <label class="chk"><input type="checkbox" name="fit_machine" value="{{ g.machine }}" {% if g.on %}checked{% endif %}> <b>{{ g.machine }}</b> <small class="note">whole machine</small></label>
+    {% for a in g.assets %}<label class="chk mt-fit-a" style="padding-left:calc(22px + {{ a.depth }} * 18px)"><input type="checkbox" name="fit_asset" value="{{ a.id }}" {% if a.on %}checked{% endif %}> {{ a.name }} <small class="note">{{ a.kind|lower }}</small></label>{% endfor %}
+  </div>{% empty %}<p class="note">No machines yet.</p>{% endfor %}</div>
+  <p class="note">Assemblies and components come from the Assets tab: add them there to tick them here.</p></details>
