@@ -495,6 +495,17 @@ def correct_text(text, param_names, fixes=None):
     return PLACE.sub(place, str(text or ""))
 
 
+def correct_formula(expr, fixes=None):
+    """A formula or condition with each mistyped [name] corrected to the filter value meant ([Pleat hieght (mm)] →
+    [Pleat height (mm)]); fixes gets (as typed, corrected)."""
+    def one(m):
+        c = closest_name(m.group(1), [])
+        if c and fixes is not None and (m.group(1).strip(), c) not in fixes:
+            fixes.append((m.group(1).strip(), c))
+        return "[" + (c or m.group(1)) + "]"
+    return VAR.sub(one, str(expr or ""))
+
+
 def check_text(text, param_names):
     """Raise FormulaError for a {…} in a step that isn't a parameter, one of the filter's variables or a formula."""
     names = {_norm(n) for n in param_names if n} | {_norm(v["name"]) for v in variables()}

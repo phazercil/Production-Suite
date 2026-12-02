@@ -129,3 +129,21 @@ fieldset.wide label.chk input[type=checkbox]{flex:none;width:18px;height:18px;ma
 .wi-from{font-size:12px;font-weight:600;color:var(--s-accent,#5B9BD5);margin:2px 0 4px}
 .wi-then{color:var(--s-accent,#5B9BD5)}
 @media (max-width:1100px){.wi-case{grid-template-columns:22px 1fr 1fr 34px}.wi-case-t,.wi-case-go{grid-column:2/4}.wi-case-x{grid-column:4;grid-row:1}}
+/* Also read suggestions */
+.wi-ac{position:relative;display:block}
+.wi-ac input{width:100%}
+.wi-sug{position:absolute;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;z-index:40;max-height:300px;overflow:auto;background:var(--s-panel,#1C2229);border:1px solid var(--s-rule,#3a4252);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.45)}
+.wi-sug li{display:flex;align-items:baseline;gap:8px;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:14px;color:var(--s-ink,#E7ECF1)}
+.wi-sug li b{font-family:'IBM Plex Mono',ui-monospace,monospace}
+.wi-sug li span{margin-left:auto;font-size:12px;color:var(--s-ink-2,#9aa3b2)}
+.wi-sug li[aria-selected=true],.wi-sug li:hover{background:rgba(91,155,213,.18)}
+/* the editor: variables down the left, following the page as it scrolls; the list scrolls on its own */
+.wi-split{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:16px;align-items:start}
+.wi-side{position:sticky;top:12px;height:calc(100vh - 140px);min-height:320px}
+.wi-ins.wi-ins-side{position:static;width:auto;height:100%;max-height:none;z-index:auto}
+.wi-ins-side .wi-ins-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.wi-ins-title{font:600 12px var(--s-body);text-transform:uppercase;letter-spacing:.06em;color:var(--s-ink-2)}
+.wi-ins-side .wi-ins-i{cursor:grab}
+.wi-ins-i.dragging{opacity:.5}
+.wi-drop{outline:2px dashed var(--s-accent,#5B9BD5);outline-offset:2px}
+@media (max-width:1000px){.wi-split{grid-template-columns:1fr}.wi-side{position:static;height:340px}}

@@ -48,7 +48,9 @@ def _gate(request, need_section=True):
 def _ctx(me, **kw):
     from quality.views import TABS
     return {"mode": "quality", "me": me, "tabs": TABS, "canEdit": perms.can(me, "wi.edit"), "canApprove": perms.can(me, "wi.approve"),
-            "kinds": Instruction.KINDS, "machines": list(Machine.objects.order_by("sort", "id")), **kw}
+            "kinds": Instruction.KINDS, "machines": list(Machine.objects.order_by("sort", "id")),
+            # what Also read suggests as you type (wi.js)
+            "wiDocs": [{"doc": d, "title": t, "kind": k} for d, t, k in Instruction.objects.filter(active=True, revisions__status="approved").distinct().values_list("doc_no", "title", "kind")], **kw}
 
 
 def index(request):
@@ -217,8 +219,8 @@ def preview(request, pk):
         except ValueError:
             new_files = 0
         try:
-            params = _clean_params(raw_params)
             fixes = []
+            params = _clean_params(raw_params, fixes)
             steps = _clean_steps(raw_steps, x, [q["name"] for q in params], fixes)
             if fixes:
                 err = "Read as: " + "; ".join(f"{a} → {b}" for a, b in fixes[:8]) + ". Saving makes these corrections."

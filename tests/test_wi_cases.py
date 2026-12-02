@@ -1,4 +1,5 @@
 """Only if it changes, with cases: what to say when some of the compared values change and others stay the same."""
+import re
 from django.test import TestCase
 
 from instructions import formula
@@ -175,3 +176,34 @@ class RefusedSaveKeepsWork(TestCase):
             self.assertIn(typed, h)
         x.refresh_from_db()
         self.assertEqual((x.title, x.draft().steps[0]["text"]), ("Old title", "Saved step"))   # nothing saved
+
+
+class EditorPage(TestCase):
+    """The editor's variable list down the left (drag and drop) and Also read suggestions."""
+    def test_page(self):
+        import json as J
+
+        from django.test import Client
+        from django.utils import timezone
+
+        from instructions.models import Instruction, Revision
+        from plant.demo import seed_demo
+        seed_demo(reset=True)
+        now = timezone.now()
+        x = Instruction.objects.create(doc_no="WI-400", title="Pleater", created=now, created_by="t")
+        y = Instruction.objects.create(doc_no="WI-401", title="Glue station", created=now, created_by="t")
+        Revision.objects.create(instruction=y, rev=1, status="approved", author="t", created=now, updated=now, steps=[])
+        Instruction.objects.create(doc_no="WI-402", title="Only a draft", created=now, created_by="t")
+        Revision.objects.create(instruction=x, rev=1, status="draft", author="t", created=now, updated=now, steps=[])
+        c = Client()
+        c.get("/quality/")
+        c.post("/api/hmi/login", J.dumps({"pin": "9999"}), content_type="application/json")
+        h = c.get(f"/instructions/{x.pk}/").content.decode()
+        self.assertIn("data-wi-ins-side", h)
+        self.assertIn('draggable="true"', h)
+        self.assertNotIn("data-wi-ins-open", h)   # no pop-up in the editor: the list is always there
+        self.assertIn("data-wi-docs", h)
+        docs = J.loads(re.search(r'<script id="wi-docs" type="application/json">(.*?)</script>', h, re.S).group(1))
+        self.assertIn({"doc": "WI-401", "title": "Glue station", "kind": "changeover"}, docs)
+        self.assertNotIn("WI-402", [d["doc"] for d in docs])   # suggested only once in effect
+        self.assertIn("data-wi-docs", c.get("/instructions/").content.decode())   # the New dialog too

@@ -16,12 +16,13 @@
 
     {% if edit %}
       <div class="flash warn">You're changing the draft (rev {{ draft.rev }}). The kiosks keep showing {% if cur %}rev {{ cur.rev }}{% else %}nothing{% endif %} until it's approved. <a href="?view=1">See {% if cur %}rev {{ cur.rev }}{% else %}it as it reads{% endif %}</a></div>
+      <div class="wi-split"><aside class="wi-side">{% include "instructions/_ins.html" with side=True %}</aside><div class="wi-main">
       <form method="post" action="/instructions/do/wiSaveAll" enctype="multipart/form-data" data-wi-form{% if unsaved %} data-wi-unsaved{% endif %}>{% csrf_token %}<input type="hidden" name="id" value="{{ x.pk }}">
         <details class="wi-details" {% if not x.revisions.count or x.revisions.count == 1 and not cur %}open{% endif %}><summary><b>Details</b>: title, kind, machines, parts and when it shows</summary>
           <div class="wi-grid">{% include "instructions/_details_fields.html" %}</div></details>
         <h3>Steps</h3>
         <div class="wi-vars">
-          <span class="note"><b>Insert variable</b> (by Save) puts a parameter or the filter's data into the step you were last in. In a step, <code>{Screw height}</code> shows that parameter's target with its unit (e.g. 31.5 mm); <code>{Screw height:min}</code>, <code>:max</code> and <code>:range</code> its limits; <code>{[Pleat height (mm)] + 1}</code> works a formula out right there.</span></div>
+          <span class="note"><b>Variables</b> (on the left): click one to put it into the step you were last in, or drag it where you want it. In a step, <code>{Screw height}</code> shows that parameter's target with its unit (e.g. 31.5 mm); <code>{Screw height:min}</code>, <code>:max</code> and <code>:range</code> its limits; <code>{[Pleat height (mm)] + 1}</code> works a formula out right there.</span></div>
         <div class="wi-step-list" data-wi-list="step">{% for s in steps %}{% if s.card %}{% include "instructions/_edit_card.html" with s=s i=forloop.counter0 %}{% else %}{% include "instructions/_edit_step.html" with s=s i=forloop.counter0 %}{% endif %}{% endfor %}</div>
         <div class="wi-actions"><button type="button" class="btn" data-wi-add="step">+ Add step</button>{% if x.kind != "note" %}<button type="button" class="btn" data-wi-add="card" data-wi-into="step">⚑ + Add special card</button>{% endif %}</div>
         <template id="wi-tpl-step">{% include "instructions/_edit_step.html" with s=None i=0 %}</template>
@@ -30,15 +31,15 @@
         <h3>Approved process parameters</h3>
         <p class="note">{% if x.kind == "changeover" or x.kind == "inkjet" %}Shown above the steps as the settings to set during a changeover.{% else %}Shown with the steps.{% endif %}</p>
         <div class="wi-vars">
-          <span class="note"><b>Insert variable</b> (by Save) puts the filter's data into the box you were last in. Target, Min and Max take a number or a formula worked out for the filter being run: <code>[Pleat height (mm)] + 1</code>, <code>round([Overall length (mm)] / 25.4, 2)</code>. + − * / ^, brackets, round, min, max, abs, ceil, floor. Text too: <code>[Pleat height (mm)] + [Media type]</code> gives <i>23 Particulate</i> (+ joins with a space), <code>[Pleat height (mm)] &amp; "mm"</code> gives <i>23mm</i>. Values come from the filter in the 3D viewer's library, in mm.</span></div>
+          <span class="note"><b>Variables</b> (on the left): click one to put it into the box you were last in, or drag it there. Target, Min and Max take a number or a formula worked out for the filter being run: <code>[Pleat height (mm)] + 1</code>, <code>round([Overall length (mm)] / 25.4, 2)</code>. + − * / ^, brackets, round, min, max, abs, ceil, floor. Text too: <code>[Pleat height (mm)] + [Media type]</code> gives <i>23 Particulate</i> (+ joins with a space), <code>[Pleat height (mm)] &amp; "mm"</code> gives <i>23mm</i>. Values come from the filter in the 3D viewer's library, in mm.</span></div>
         <table class="st wi-params"><thead><tr><th>Parameter</th><th>Description</th><th>Target</th><th>Min</th><th>Max</th><th>Unit</th><th></th></tr></thead><tbody data-wi-list="param">
           {% for p in params %}{% include "instructions/_edit_param.html" with p=p %}{% endfor %}</tbody></table>
         <template id="wi-tpl-param">{% include "instructions/_edit_param.html" with p=None %}</template>
         <div class="wi-actions"><button type="button" class="btn" data-wi-add="param">+ Add parameter</button></div>
         <label class="wi-note">What changed and why <small>(needed to approve)</small><textarea name="change_note" rows="2" maxlength="4000">{{ draft.change_note }}</textarea></label>
         <div class="wi-savebar" data-wi-savebar><span class="wi-dirty" data-wi-dirty hidden>● Unsaved changes</span><span class="note" data-wi-clean>All changes saved.</span><span class="grow"></span>
-          <button type="button" class="btn ghost" data-wi-discard hidden>Discard changes</button>{% include "instructions/_ins.html" %}<button class="btn go">Save</button></div>
-        {% include "instructions/_preview_bar.html" with rev=None %}</form>
+          <button type="button" class="btn ghost" data-wi-discard hidden>Discard changes</button><button class="btn go">Save</button></div>
+        {% include "instructions/_preview_bar.html" with rev=None %}</form></div></div>
       <form method="post" action="/instructions/{{ x.pk }}/upload" enctype="multipart/form-data" class="wi-up">{% csrf_token %}
         <label>Add photos or videos to the library <small>(to tick on steps; or use 📷 Add photo / video on a step; videos up to 300 MB)</small><input type="file" name="files" multiple accept="image/*,video/mp4,video/webm,video/quicktime"></label><button class="btn">Upload</button></form>
       <div class="wi-actions">

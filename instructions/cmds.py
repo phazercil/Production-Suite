@@ -32,7 +32,8 @@ def _meta(x, p):
     x.parts = ", ".join(dict.fromkeys(pats))[:400]
     if "condition" in p:   # Show when: a condition on the filter's data (checked here, worked out per part)
         from .formula import FormulaError, check
-        cond = " ".join(str(p.get("condition") or "").split())[:400]
+        from .formula import correct_formula
+        cond = correct_formula(" ".join(str(p.get("condition") or "").split()), _fixes(p))[:400]
         if cond:
             try:
                 check(cond)
@@ -41,7 +42,8 @@ def _meta(x, p):
         x.condition = cond
     if "exclude" in p:   # Not for filters where: the same kind of condition, the other way
         from .formula import FormulaError, check
-        exc = " ".join(str(p.get("exclude") or "").split())[:400]
+        from .formula import correct_formula
+        exc = correct_formula(" ".join(str(p.get("exclude") or "").split()), _fixes(p))[:400]
         if exc:
             try:
                 check(exc)
@@ -211,10 +213,17 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
     return out
 
 
-def _clean_params(raw):
+def _fixes(p):
+    """The list a save adds its name corrections to (shared by the details and the draft in one Save)."""
+    if not isinstance(p.get("_fixes"), list):
+        p["_fixes"] = []
+    return p["_fixes"]
+
+
+def _clean_params(raw, fixes=None):
     """Each parameter: a name, what it is in words (desc), and target / min / max as numbers or formulas using the
     filter's data ([Pleat height (mm)] + 1; instructions/formula.py)."""
-    from .formula import FormulaError, check, is_formula
+    from .formula import FormulaError, check, correct_formula, is_formula
     out = []
     for r in raw if isinstance(raw, list) else []:
         name = str((r or {}).get("name") or "").strip()[:80]
@@ -224,6 +233,7 @@ def _clean_params(raw):
         for k in ("target", "min", "max"):
             v = str(r.get(k) or "").strip()[:200]
             if v and is_formula(v):
+                v = correct_formula(v, fixes)[:200]
                 try:
                     check(v)
                 except FormulaError as e:
@@ -247,8 +257,8 @@ def wi_save(p, ctx):
     x = _instruction(p, lock=True)
     r = x.draft()
     need(r, f"{x.doc_no} has no draft. Start one (New revision) to change it.")
-    r.params = _clean_params(p.get("params"))
-    fixes = []
+    fixes = _fixes(p)
+    r.params = _clean_params(p.get("params"), fixes)
     r.steps = _clean_steps(p.get("steps"), x, [q["name"] for q in r.params], fixes)
     r.change_note = str(p.get("change_note") or "").strip()[:4000]
     r.updated = ctx.now
@@ -263,6 +273,7 @@ def wi_save(p, ctx):
 def wi_save_all(p, ctx):
     """The editor's one Save: its details (title, kind, machines, parts, conditions) and the draft together, both or
     neither (one command: an error in either changes nothing)."""
+    p["_fixes"] = []   # name corrections in the details and the draft, said once
     wi_meta(p, ctx)
     r = wi_save(p, ctx)
     return {"msg": r.get("msg") or "Saved."}
