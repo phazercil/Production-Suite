@@ -222,7 +222,7 @@ def _parse(expr):
         raise FormulaError("That isn't a formula the suite can work out (numbers, [variables], + - * / ^ and brackets).") from None
     tree = _lists(tree)
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod,
+        if isinstance(node, (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod, ast.BitAnd,
                              ast.USub, ast.UAdd, ast.Not, ast.BoolOp, ast.And, ast.Or, ast.Compare, ast.Eq, ast.NotEq,
                              ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn, ast.Tuple)):
             continue
@@ -232,7 +232,7 @@ def _parse(expr):
             continue
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FUNCS and not node.keywords:
             continue
-        raise FormulaError("Only numbers, \"text\", [variables], + - * / ^, = < > <= >= <>, and / or / not, brackets and "
+        raise FormulaError("Only numbers, \"text\", [variables], + - * / ^, & (joins text), = < > <= >= <>, and / or / not, brackets and "
                            "round(), min(), max(), abs(), ceil(), floor().")
     return tree, slots
 
@@ -288,6 +288,13 @@ def _eval(node, env):
         return 1.0
     if isinstance(node, ast.BinOp):
         a, b = _eval(node.left, env), _eval(node.right, env)
+        # text: + joins with a space ([Pleat height (mm)] + [Media type] → "23 Particulate"), & joins as it is
+        # ([Pleat height (mm)] & "mm" → "23mm"); text that is a number ("8.1") still adds as one
+        if isinstance(node.op, ast.BitAnd):
+            return _as_text(a) + _as_text(b)
+        if isinstance(node.op, ast.Add) and (_text_only(a) or _text_only(b)):
+            return " ".join(t for t in (_as_text(a).strip(), _as_text(b).strip()) if t)
+        a, b = _as_num(a), _as_num(b)
         _need_num(a)
         _need_num(b)
         if isinstance(node.op, ast.Add):
@@ -313,9 +320,25 @@ def _eval(node, env):
     raise FormulaError("Not a formula.")
 
 
+def _as_text(v):
+    return v if isinstance(v, str) else fmt(v)
+
+
+def _as_num(v):
+    """Text that is a number ("8.1", " 24 ") counts as that number."""
+    if isinstance(v, str):
+        n = _num(v.strip())
+        return v if n is None else n
+    return v
+
+
+def _text_only(v):
+    return isinstance(v, str) and _num(v.strip()) is None
+
+
 def _need_num(v):
     if isinstance(v, str):
-        raise FormulaError(f"\"{v}\" is text: only = and <> work with text.")
+        raise FormulaError(f"\"{v}\" is text: text works with + or & (to join it) and = or <> (to compare it).")
 
 
 def _truth(v):
@@ -541,10 +564,10 @@ def fill_text(text, resolved, vals=None, old=None, now=None):
     def one(m):
         ref = m.group(1)
         if "[" in ref:
-            v, missing, err = evaluate(ref, now.vals)
+            v, missing, err = evaluate(ref, now.vals, allow_text=True)   # {[Pleat height (mm)] + [Media type]} → 23 Particulate
             if missing:
                 return f"(not on file: {', '.join(missing)})"
-            return fmt(v) if v is not None else f"({err or 'can’t be worked out'})"
+            return v if isinstance(v, str) else fmt(v) if v is not None else f"({err or 'can’t be worked out'})"
         name, part, was = _split(ref)
         if was:
             if old is None or not old.part:

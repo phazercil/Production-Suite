@@ -34,6 +34,21 @@ class Formulas(TestCase):
         self.assertNotIn("Length (in)", [v["name"] for v in formula.variables()])   # nothing from the drawing
         self.assertEqual(formula.values_for("NOPE1"), {})
 
+    def test_text_joins(self):
+        """+ joins text with a space, & joins it as it is; text that's a number still adds as one."""
+        vals = {"pleat height (mm)": 23.0, "media type": "Particulate", "screw #": "8.1"}
+        self.assertEqual(formula.evaluate("[Pleat height (mm)]+[Media type]", vals, allow_text=True)[0], "23 Particulate")
+        self.assertEqual(formula.evaluate('[Pleat height (mm)] & "mm"', vals, allow_text=True)[0], "23mm")
+        self.assertEqual(formula.evaluate('"Size " & [Pleat height (mm)] + [Media type]', vals, allow_text=True)[0], "Size 23 Particulate")
+        self.assertEqual(formula.evaluate("[Screw #] + 1", vals)[0], 9.1)
+        self.assertEqual(formula.evaluate("[Pleat height (mm)] + 1", vals)[0], 24)
+        self.assertIn("is text", formula.evaluate("[Media type] * 2", vals)[2])
+        self.assertIn("not a number", formula.evaluate("[Pleat height (mm)]+[Media type]", vals)[2])   # where a number is needed
+        p = formula.resolve_params([{"name": "Label", "target": "[Pleat height (mm)]+[Media type]"}], "")
+        self.assertEqual(p[0]["f_target"], "[Pleat height (mm)]+[Media type]")
+        out = formula.fill_text("Label: {[Pleat height (mm)] + [Media type]}", [], vals=vals)
+        self.assertEqual(out, "Label: 23 Particulate")
+
     def test_only_arithmetic_is_allowed(self):
         for bad in ("__import__('os')", "[Nope] + 1", "open('x')", "[Pleat count].real", "lambda: 1", "1 if 1 else 2", "[Pleat count"):
             with self.assertRaises(formula.FormulaError, msg=bad):
