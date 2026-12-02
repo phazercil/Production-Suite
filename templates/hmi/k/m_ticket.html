@@ -3,7 +3,7 @@
 {% block form_attrs %}hx-post="/kiosk/do/ticketAdd" hx-encoding="multipart/form-data"{% endblock %}
 {% block body %}
   <div class="grid2">
-    <label class="f">Machine<select name="machine">{% for m in machines %}<option {% if m == sel %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+    <label class="f">Machine<select name="machine">{% for c in choices %}<option value="{{ c.v }}" {% if c.v == sel %}selected{% endif %}>{% if c.sub %}&nbsp;&nbsp;{% endif %}{{ c.label }}</option>{% endfor %}</select></label>
     <label class="f">Issue<select name="type">{% for x in issues %}<option>{{ x }}</option>{% endfor %}</select></label>
     <label class="f">Priority<select name="priority"><option>Low</option><option selected>Medium</option><option value="High">High · line down</option></select></label></div>
   <label class="f">Notes<textarea name="notes" placeholder="What is happening, when it started, what you tried" autofocus></textarea></label>

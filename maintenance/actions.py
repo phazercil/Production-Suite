@@ -37,8 +37,10 @@ def _qty(n, it):
 
 @cmd("ticketSet", "tickets.work")
 def ticket_set(p, ctx):
-    """Set a request's status: Open, Reviewed, In progress, Waiting on parts or Completed (with a note on why)."""
-    t = Ticket.objects.select_for_update().filter(pk=p.get("id") or 0).first()
+    """Set a request's status: Open, Reviewed, In progress, Waiting on parts or Completed (with a note on why), or
+    Cancelled (entered by mistake: a test or a duplicate). A cancelled request is left out of every list, count and
+    report (Ticket.objects); Maintenance › Completed › Cancelled shows them, to put one back."""
+    t = Ticket.all_objects.select_for_update().filter(pk=p.get("id") or 0).first()   # a cancelled one can be put back
     need(t, "That request is no longer on file.")
     st = str(p.get("status") or "")
     need(st in STATUS, "Pick the status.")
@@ -65,7 +67,7 @@ def ticket_set(p, ctx):
         from .cmms import on_completed
         on_completed(t, ctx)
     event("maintenance_status", {"id": t.id, "status": t.status})
-    if st != old:
+    if st != old and "Cancelled" not in (st, old):
         notify(f"Maintenance on {t.machine} · {t.type}: {STATUS[st]} ({ctx.by})" + (f": {note}" if note else ""), "maint",
                lines=[t.line or t.machine, t.machine], go="maintenance")
     audit(ctx, f"Maintenance request #{t.id} ({t.machine} · {t.type}): {text}")
@@ -177,7 +179,7 @@ def item_use(p, ctx):
     if str(p.get("ticket") or "").isdigit():
         t = Ticket.objects.filter(pk=p.get("ticket")).first()
         need(t, "That request is no longer on file.")
-    machine = str(p.get("machine") or (t.machine if t else "")).strip()
+    machine, sub = engine.split_machine(p.get("machine") or (t.machine if t else ""))   # or a machine on it (Barbara › P7 Pleater)
     need(machine, "Pick the machine it was used on.")
     need(machine in machines() or (t and machine == t.machine) or InventoryMove.objects.filter(machine=machine).exists(),
          "Pick the machine from the list.")
@@ -189,7 +191,7 @@ def item_use(p, ctx):
     it.updated, it.updated_by = ctx.now, ctx.by
     it.save(update_fields=["qty", "updated", "updated_by"])
     InventoryMove.objects.create(item=it, kind="used", qty=n, machine=machine, ticket=t, note=note, t=ctx.now, by=ctx.by,
-                                 unit_cost=it.unit_cost, asset=t.asset if t else None)
+                                 unit_cost=it.unit_cost, asset=(t.asset if t else None) or sub)
     if t:
         from .cmms import used_reserved
         used_reserved(t, it, n)   # what was reserved for this request is used now

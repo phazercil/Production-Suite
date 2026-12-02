@@ -1,0 +1,1 @@
+{% for c in choices %}<option value="{{ c.v }}" {% if c.v == sel %}selected{% endif %} {% if c.sub %}class="mopt-sub"{% endif %}>{% if c.sub %}&nbsp;&nbsp;{% endif %}{{ c.label }}{% if fits and c.machine in fits %} ✓ goes on it{% endif %}</option>{% endfor %}

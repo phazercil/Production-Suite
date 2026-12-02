@@ -164,6 +164,7 @@ def page(request):
             p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "action", "m")}
             if a == "pmSave":
                 p["active"] = request.POST.get("active") == "1"
+                p["at_start"], p["at_start_f"] = request.POST.get("at_start") == "1", "1"
             r = engine.execute(a, p, engine.Ctx(user=me))
             if r.get("ok"):
                 return HttpResponseRedirect("/maintenance/?" + urlencode({"tab": "pm", **({"machine": mach} if mach else {}), "msg": r.get("msg") or "Saved."}))
@@ -173,6 +174,7 @@ def page(request):
             err = "Unknown action."
     ctx = {"mode": "maintenance", "me": me, "tab": tab, "tabs": TABS, "now": now, "msg": q.get("msg", ""), "err": err,
            "fmachine": mach, "fstatus": st, "statuses": Ticket.STATUSES, "machines": machines(),
+           "machineChoices": engine.machine_choices(machines()),   # lines, and the machines on them (Barbara › P7 Pleater)
            "canWork": perms.can(me, "tickets.work"), "canStock": perms.can(me, "inventory.edit"),
            "here": request.get_full_path(),
            "items": list(InventoryItem.objects.filter(active=True)),
@@ -184,7 +186,11 @@ def page(request):
                       "parts": Ticket.objects.filter(status="Waiting on parts").count(),
                       "done": Ticket.objects.filter(status="Closed", closed_at__gte=now - timedelta(days=7)).count()}}
     if tab in ("requests", "done"):
-        qs = Ticket.objects.exclude(status="Closed") if tab == "requests" else Ticket.objects.filter(status="Closed", closed_at__gte=now - timedelta(days=30))
+        cancelled = tab == "done" and q.get("show") == "cancelled"   # requests cancelled as entered by mistake, to put one back
+        qs = Ticket.objects.exclude(status="Closed") if tab == "requests" else Ticket.all_objects.filter(status="Cancelled") if cancelled \
+            else Ticket.objects.filter(status="Closed", closed_at__gte=now - timedelta(days=30))
+        ctx["fshow"] = "cancelled" if cancelled else ""
+        ctx["nCancelled"] = Ticket.all_objects.filter(status="Cancelled").count()
         if mach:
             qs = qs.filter(machine=mach)
         if st and tab == "requests":
@@ -218,7 +224,8 @@ def page(request):
         edit = int(q.get("edit")) if str(q.get("edit") or "").isdigit() else None
         ctx.update(inv=[{"i": i, "on": on.get(i.pk, []), "fits": i.fits(),
                          # Use on a machine: the machines it goes on first
-                         "use": sorted(ctx["machines"], key=lambda m, i=i: not i.fits_machine(m)), "fitsOn": [m for m in ctx["machines"] if i.fits_machine(m)],
+                         "use": sorted(ctx["machineChoices"], key=lambda c, i=i: not i.fits_machine(c["machine"])),
+                         "fitsOn": [m for m in ctx["machines"] if i.fits_machine(m)],
                          "tree": fit_tree(ctx["machines"], i) if i.pk == edit else None} for i in items],
                    fitTree=tree, q=s, showAll=show_all, belowZero=stock_below_zero(),
                    low=sum(1 for i in items if i.active and i.low),

@@ -2,6 +2,15 @@
 
 **Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.
 
+**Machines on a line in the machine lists.** Add each machine a line is made of (pleater, bander, L-sealer…) in **Maintenance › Assets**, with Kind **Machine / equipment** under the line. New request (here and on the kiosk), PM tasks and Use on a machine then list them under the line as **Barbara › P7 Pleater**. Picking one records the line and that machine (the request's or task's asset), so each machine keeps its own history.
+
+**Cancel a request entered by mistake.** On a request, set the status to **Cancelled (entered by mistake)** for tests and duplicates. It drops out of every list, count and report (Pending, Completed, reliability, the kiosk, the Data Kiosk, the Supervisor). **Completed › Show: Cancelled** lists them, to put one back.
+
+**PM tasks the operator does at shift start.** On a PM task, tick **Operator does it at shift start**.
+- **When it falls due:** no maintenance request opens. It shows on that line's Start shift screen under **PM due on Barbara**, with its steps.
+- **Ticked at Start shift:** it's logged done by the operator, the same as completing its request, and it shows in PM history.
+- **Not ticked:** it stays due and shows at the next shift start.
+
 **Maintenance: New request from Pending requests.** **+ New request** at the top of Pending requests makes the same request the Operator Kiosk sends: machine, issue, priority, what's wrong and pictures.
 
 **Inventory: what each part goes on.** Add an item and Edit have a **Goes on** checklist: each machine (and the other equipment Maintenance lists) with its equipment, assemblies and components from the Assets tab under it. Tick where the part fits.

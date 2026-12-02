@@ -18,6 +18,8 @@
       <span><b>{{ n.text }}</b><br><span class="note">{{ n.by }} · {{ n.t|day }} {{ n.t|clock }}</span></span></label>{% endfor %}</div>{% endif %}
   {% if not trained %}<p style="color:var(--bad)">You are not trained on any machine. Ask your shift lead.</p>{% endif %}
   <div><h3 class="h2">QC and safety checklist</h3><div class="grid2" style="margin-top:8px">{% for c in safety %}<label class="chk"><input type="checkbox" name="check" value="s{{ forloop.counter0 }}"> {{ c }}</label>{% endfor %}</div></div>
+  {% if pmDue %}<div><h3 class="h2">PM due on {{ line }}</h3><p class="note">Tick each one you've done: it's logged as done. One not ticked stays due and shows at the next shift start.</p>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">{% for t in pmDue %}<label class="chk" style="align-items:flex-start"><input type="checkbox" name="pmtask" value="{{ t.pk }}"> <span><b>{{ t.title }}</b>{% if t.asset %} <span class="note">· {{ t.asset.name }}</span>{% endif %}{% if t.steps %}<br><span class="note" style="white-space:pre-line">{{ t.steps }}</span>{% endif %}</span></label>{% endfor %}</div></div>{% endif %}
   <div><h3 class="h2">Shift PM checklist</h3><div class="grid2" style="margin-top:8px">{% for c in pm %}<label class="chk"><input type="checkbox" name="check" value="p{{ forloop.counter0 }}"> {{ c }}</label>{% endfor %}</div></div>
   {% include "hmi/k/_roll_pics.html" with when="start" %}
   <label class="f">Issues to report<textarea name="issues" placeholder="Anything found during the walk-around"></textarea></label>
