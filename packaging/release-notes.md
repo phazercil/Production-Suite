@@ -2,6 +2,11 @@
 
 **Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.
 
+**Reports by operator.** Reports has **Break down by: Operator** for people with the new **See operators' numbers** permission (shift leads and Admins to start with; change it on the Permissions page).
+- **Each row is a person:** filters made, running hours, rate, uptime, speed, downtime and its top reason, scrap, QC pass and MOs finished, for the lines, shift or MO and period you're looking at. Records from shifts nobody logged into are **Nobody logged in**.
+- **Click a person** for their own report. It works like the usual one (chart, downtime reasons, drill into lines, shifts and MOs) using only what was logged while they were on the machine. ✕ goes back to everyone.
+- **Wages** are never shown per person.
+
 ## What's new in 1.9.19
 
 **End Band, Arts & Crafts and Glue Bead machines on the Operator Kiosk.**
@@ -25,11 +30,6 @@
 - **Cases:** each says which values stay the same and which change, and what to say then. For example, "helix changes, screws stay the same: keep the screws, change the helix".
 - **Insert variable** adds to what a step compares instead of replacing it.
 - **New work instruction:** it has the searchable Insert variable picker.
-
-**Reports by operator.** Reports has **Break down by: Operator** for people with the new **See operators' numbers** permission (shift leads and Admins to start with; change it on the Permissions page).
-- **Each row is a person:** filters made, running hours, rate, uptime, speed, downtime and its top reason, scrap, QC pass and MOs finished, for the lines, shift or MO and period you're looking at. Records from shifts nobody logged into are **Nobody logged in**.
-- **Click a person** for their own report. It works like the usual one (chart, downtime reasons, drill into lines, shifts and MOs) using only what was logged while they were on the machine. ✕ goes back to everyone.
-- **Wages** are never shown per person.
 
 **Scheduler Day view shows one day at a time.** ‹ and › go to the day before or after, and the heading names the day (Today, Tomorrow or Yesterday). The scroll bar no longer jumps to the middle.
 
