@@ -1,6 +1,6 @@
 /* Charts built on the server (suite/svg.py): hover over the speed line to see the reading under the mouse.
    The server sends every reading's place, height and text in data-hover; this only finds the nearest one and shows
-   it. Works with a finger too. Screens that refresh swap the chart; the next move finds the new one. */
+   it. Works with a finger too. When a screen redraws the chart under a still mouse, the reading comes back on the new one. */
 (function () {
   "use strict";
   var cache = new WeakMap();
@@ -19,8 +19,9 @@
     return g;
   }
   function hide(plot) { var g = plot && plot.querySelector(".c-hov"); if (g) g.hidden = true; }
-  var last = null;
+  var last = null, at = null;
   function move(e) {
+    at = { x: e.clientX, y: e.clientY };
     var plot = e.target.closest && e.target.closest(".chartbox .plot[data-hover]");
     if (plot !== last) { hide(last); last = plot; }
     if (!plot) return;
@@ -37,5 +38,11 @@
   }
   document.addEventListener("pointermove", move, { passive: true });
   document.addEventListener("pointerdown", move, { passive: true });
-  document.addEventListener("pointerleave", function () { hide(last); last = null; });
+  document.addEventListener("pointerleave", function () { hide(last); last = null; at = null; });
+  // the kiosk redraws the chart every so often (htmx): show the reading again where the mouse still is
+  document.addEventListener("htmx:afterSettle", function () {
+    if (!at || !last || document.contains(last)) return;
+    var el = document.elementFromPoint(at.x, at.y); last = null;
+    if (el) move({ target: el, clientX: at.x, clientY: at.y });
+  });
 })();
