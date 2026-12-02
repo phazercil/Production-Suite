@@ -1,3 +1,7 @@
+## What's new in 1.9.20
+
+**Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.
+
 ## What's new in 1.9.19
 
 **End Band, Arts & Crafts and Glue Bead machines on the Operator Kiosk.**

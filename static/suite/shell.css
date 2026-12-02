@@ -146,3 +146,13 @@ html.fs-on [data-fullscreen] .fs-out{display:inline}
   background:var(--s-warn-bg);color:var(--s-warn-ink);border-bottom:1px solid var(--s-warn);font:500 14px var(--s-body)}
 .suitewarn a{color:var(--s-ink);font-weight:600}
 .suitemenu a:focus-visible,.suitemenu button:focus-visible,.suitemore>summary:focus-visible,.suiteuser>summary:focus-visible{outline:3px solid var(--s-accent);outline-offset:2px}
+/* hover over a chart's line: the reading under the mouse (static/suite/charthover.js) */
+.chartbox .plot[data-hover]{cursor:crosshair}
+.chartbox .c-hov{position:absolute;inset:0;pointer-events:none;z-index:2}
+.chartbox .c-hov[hidden]{display:none}
+.chartbox .c-hline{position:absolute;top:0;bottom:0;left:var(--x);width:1px;background:rgba(231,236,241,.45)}
+.chartbox .c-hdot{position:absolute;left:var(--x);top:var(--y);width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#5B9BD5;box-shadow:0 0 0 2px #0F1419}
+.chartbox .c-htip{position:absolute;left:var(--x);top:calc(var(--y) - 12px);transform:translate(8px,-100%);background:#1C2229;border:1px solid #3E4752;border-radius:6px;padding:4px 8px;color:#E7ECF1;font:600 12px 'IBM Plex Sans',system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.chartbox .c-htip.r{transform:translate(calc(-100% - 8px),-100%)}
+.chartbox .c-htip.b{top:calc(var(--y) + 12px);transform:translate(8px,0)}
+.chartbox .c-htip.r.b{transform:translate(calc(-100% - 8px),0)}
