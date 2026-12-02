@@ -2,7 +2,7 @@
 
 **Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.
 
-**Inventory: what each part goes on.** Add an item and Edit have a **Goes on** checklist: each machine (and the other equipment Maintenance lists) with its assemblies and components from the Assets tab under it. Tick where the part fits.
+**Inventory: what each part goes on.** Add an item and Edit have a **Goes on** checklist: each machine (and the other equipment Maintenance lists) with its equipment, assemblies and components from the Assets tab under it. Tick where the part fits.
 - **In the list:** the item shows "Goes on" with those machines and assemblies.
 - **Find:** also searches by machine or assembly name.
 - **Use on a machine:** lists the machines it goes on first, marked ✓.

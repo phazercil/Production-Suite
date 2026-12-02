@@ -12,6 +12,8 @@ class GoesOn(TestCase):
         seed_demo(reset=True)
         self.head = Asset.objects.create(name="Pleater head", machine="Barbara", kind="assembly")
         self.knife = Asset.objects.create(name="Knife holder", machine="Barbara", kind="component", parent=self.head)
+        self.gauge = Asset.objects.create(name="Depth gauge", machine="Barbara", kind="instrument")
+        self.p7 = Asset.objects.create(name="P7 Pleater", machine="Barbara", kind="machine")
         self.c = Client()
         self.c.get("/maintenance/")
         self.c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
@@ -29,6 +31,8 @@ class GoesOn(TestCase):
         self.assertIn("Goes on", h)
         self.assertIn("Barbara › Pleater head › Knife holder", h)
         self.assertIn('name="fit_asset" value="%d"' % self.knife.pk, h)   # the checklist in Add an item
+        self.assertIn('name="fit_asset" value="%d"' % self.p7.pk, h)      # equipment under a machine too
+        self.assertNotIn('name="fit_asset" value="%d"' % self.gauge.pk, h)   # not gauges
         self.assertIn("✓ goes on it", h)
         self.assertIn("Drive belt", self.c.get("/maintenance/?tab=inventory&q=knife").content.decode())
         self.assertIn("No items match", self.c.get("/maintenance/?tab=inventory&q=tone").content.decode())

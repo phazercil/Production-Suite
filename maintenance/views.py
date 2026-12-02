@@ -299,12 +299,12 @@ def do(request, name):
 
 
 def fit_tree(names, item=None):
-    """The Goes on checklist: each machine with its assemblies and components (Maintenance › Assets) under it, in
+    """The Goes on checklist: each machine with its equipment, assemblies and components (Maintenance › Assets) under it, in
     tree order, ticked where item goes."""
     from .models import Asset
     on_m = set(item.fit_machines or []) if item else set()
     on_a = {a.pk for a in item.fit_assets.all()} if item else set()
-    assets = list(Asset.objects.filter(active=True, kind__in=("assembly", "component")).select_related("parent"))
+    assets = list(Asset.objects.filter(active=True, kind__in=("machine", "assembly", "component")).select_related("parent"))   # not gauges
     kids = {}
     for a in assets:
         kids.setdefault((a.machine, a.parent_id if a.parent_id in {b.pk for b in assets} else None), []).append(a)
