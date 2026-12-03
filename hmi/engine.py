@@ -200,6 +200,20 @@ def co_steps(co, line=""):
     return (co or {}).get("steps") or [{"text": t} for t in machine_list("coSteps", line)]
 
 
+def co_shown(co, line=""):
+    """The indexes of a changeover's steps that show for the yes / no answers given so far (all of them when the
+    instruction asks nothing). Only these count: to finish, and in done / to do."""
+    from instructions.formula import answered
+    return answered(co_steps(co, line), (co or {}).get("answers"))
+
+
+def co_counts(co, line=""):
+    """(steps showing, of those done)."""
+    shown = co_shown(co, line)
+    done = set((co or {}).get("done") or [])
+    return len(shown), sum(1 for i in shown if i in done)
+
+
 def inkjet_change(old, new):
     """Going from MO old to MO new only changes the inkjet branding (same base part, Scheduler › Lines & Shifts)."""
     from plant.models import inkjet_only
@@ -796,6 +810,10 @@ def start_shift(p, ctx):
     acks = {str(x) for x in (p.get("acks") or [])}
     must = handoffs(m.name, ctx.now)
     need(all(str(n.pk) in acks for n in must), "Read the handoff notes and tick each one before you start.")
+    from . import pm as _pm
+    pm_done = _pm.log_at_start(m.name, p.get("pmTasks") if isinstance(p.get("pmTasks"), list) else [], ctx.now, ctx.by)   # PM due, ticked
+    if pm_done:
+        audit(ctx, f"{m.name}: PM done at shift start by {ctx.by}: {', '.join(pm_done)}")
     for n in must:
         ShiftNote.objects.filter(pk=n.pk, acked_t__isnull=True).update(acked_by=ctx.user.name, acked_t=ctx.now)
     mo = None
@@ -1207,7 +1225,12 @@ def load_changeover_steps(sh, co):
     # special note cards for this filter (e.g. its 2 mm side bands) come first, each ticked like a step
     part = new.part if new else ""
     inline = {s["card"] for s in (r.steps if r else []) if s.get("card")}
-    co["steps"] = note_cards(sh.machine, part, old.part if old else "", inline) + co["steps"]
+    notes = note_cards(sh.machine, part, old.part if old else "", inline)
+    for st in co["steps"]:   # a step's questions are counted from the top of the list: the cards go first
+        if st.get("gate"):
+            st["gate"] = [[q + len(notes), a] for q, a in st["gate"]]
+    co["steps"] = notes + co["steps"]
+    co["answers"] = {}
     co["alsoRead"] = also_read(sh.machine, part, x if r else None)
 
 
@@ -1473,13 +1496,40 @@ def co_step(p, ctx):
     sh.save(update_fields=["co"])
 
 
+@cmd("coAnswer")
+def co_answer(p, ctx):
+    """A yes / no question in the changeover's steps answered: the steps for that answer show (and the question
+    counts as done). The answer can be changed: the steps for the other answer go away, ticks kept."""
+    from instructions.formula import answered
+    sh = shift_of(p, ctx)
+    co = sh.co
+    need(co and co.get("step") == 3, "No changeover in progress.")
+    i = int(p.get("i", -1)) if str(p.get("i", "")).lstrip("-").isdigit() else -1
+    steps = co_steps(co, sh.line)
+    need(0 <= i < len(steps) and steps[i].get("ask"), "That isn't a question.")
+    need(i in co_shown(co, sh.line), "Answer the question before it first.")
+    a = str(p.get("a") or "")
+    need(a in ("yes", "no"), "Answer yes or no.")
+    answers = dict(co.get("answers") or {})
+    answers[str(i)] = a
+    for q in [k for k in answers if k.isdigit() and int(k) > i]:   # a later question may not show for the new answer
+        if int(q) not in answered(steps, answers):
+            answers.pop(q)
+    done, by = set(co.get("done") or []), dict(co.get("doneBy") or {})
+    done.add(i)
+    by[str(i)] = {"by": sh.user_name, "t": ms(ctx.now), "a": a}
+    co["answers"], co["done"], co["doneBy"] = answers, sorted(done), by
+    sh.co = co
+    sh.save(update_fields=["co"])
+
+
 @cmd("coFinish")
 def co_finish(p, ctx):
     sh = shift_of(p, ctx)
     co = sh.co
     need(co and co.get("step") == 3, "Pick the next MO first.")
-    n = len(co_steps(co, sh.line))
-    need(len(co.get("done") or []) >= n, f"Finish all {n} steps first ({len(co.get('done') or [])} done).")
+    n, d = co_counts(co, sh.line)
+    need(d >= n, f"Finish all {n} steps first ({d} done).")
     m = MO.objects.select_for_update().filter(pk=co["newMo"]).first()
     m = m if m and (stagework.can_run(sh.machine, m) if stagework.is_stage(sh.machine) else m.status == "OPEN") else None
     need(m, "That MO was closed or removed while you were setting up. Pick the next MO again.")
@@ -1520,8 +1570,8 @@ def co_force_end(p, ctx):
         sh.save(update_fields=["co"])
         audit(ctx, f"{sh.line}: changeover closed before it started (order not ended). {why}")
         return {"msg": f"Closed the changeover on {sh.line}; the order it was on keeps running."}
-    steps = co_steps(co, sh.line)
-    skipped = len(steps) - len(set(co.get("done") or []))
+    n, d = co_counts(co, sh.line)
+    skipped = n - d
     new = MO.objects.filter(pk=co.get("newMo")).first() if co.get("newMo") else None
     new = new if new and (stagework.can_run(sh.machine, new) if stagework.is_stage(sh.machine) else new.status == "OPEN") else None
     run = bool(p.get("run", True)) and new and not running_elsewhere(new, sh.machine)
@@ -1726,14 +1776,40 @@ def roll_off(p, ctx):
     return {"msg": f"Roll {r.roll} taken off"}
 
 
+def machine_choices(names):
+    """A machine picker's choices: each line or piece of equipment, then the machines on it (Maintenance › Assets,
+    kind Machine / equipment) as "Barbara › P7 Pleater". [{v, label, machine, sub}]; v is "Barbara" or "Barbara|<asset id>"."""
+    from maintenance.models import Asset
+    on = {}
+    for a in Asset.objects.filter(active=True, kind="machine").select_related("parent"):
+        on.setdefault(a.machine, []).append(a)
+    out = []
+    for m in names:
+        out.append({"v": m, "label": m, "machine": m, "sub": False})
+        out += [{"v": f"{m}|{a.pk}", "label": f"{m} › {a.path()}", "machine": m, "sub": True}
+                for a in sorted(on.get(m, []), key=lambda a: a.path().lower())]
+    return out
+
+
+def split_machine(v):
+    """A machine picker's value → (machine, the machine on it from Assets or None): "Barbara|12" is P7 Pleater on Barbara."""
+    v = str(v or "").strip()
+    if "|" in v:
+        m, aid = v.rsplit("|", 1)
+        from maintenance.models import Asset
+        a = Asset.objects.filter(pk=int(aid) if aid.strip().isdigit() else 0, machine=m.strip()).first()
+        return m.strip(), a
+    return v, None
+
+
 @cmd("ticketAdd")
 def ticket_add(p, ctx):
     m = line_of(ctx.line)
     sh = active_run(m) if m else None
-    machine = str(p.get("machine") or "")
+    machine, sub = split_machine(p.get("machine"))   # a machine on the line (Barbara › P7 Pleater): the request names it
     need(machine, "Pick the machine.")
     need(len(machine) <= 60, "Pick the machine from the list.")
-    t = Ticket.objects.create(shift=sh, t=ctx.now, line=(ctx.line or "")[:60], by=ctx.by, machine=machine, type=str(p.get("type") or "")[:80],
+    t = Ticket.objects.create(shift=sh, t=ctx.now, line=(ctx.line or "")[:60], by=ctx.by, machine=machine, asset=sub, type=str(p.get("type") or "")[:80],
                               priority=p.get("priority") if p.get("priority") in ("Low", "Medium", "High") else "Medium",
                               notes=str(p.get("notes") or "").strip())
     event("maintenance", {"id": t.id, "machine": machine, "type": t.type, "priority": t.priority})
@@ -1798,7 +1874,8 @@ def pm_save(p, ctx):
     from .models import PMTask
     t = PMTask.objects.filter(pk=p.get("id")).first() if p.get("id") else PMTask(created=ctx.now)
     need(t is not None, "That PM task is no longer on file.")
-    machine = str(p.get("machine") or "").strip()[:60]
+    machine, sub = split_machine(p.get("machine"))   # Barbara, or a machine on it (Barbara › P7 Pleater)
+    machine = machine[:60]
     need(machine, "Pick the machine or equipment.")
     known = set(Machine.objects.values_list("name", flat=True)) | set(config().get("equipment", []))
     need(machine in known or machine == t.machine, "Pick the machine or equipment from the list.")
@@ -1819,11 +1896,13 @@ def pm_save(p, ctx):
         t.meter_at = meter.value   # counts from the meter's value now
     t.machine, t.title, t.unit, t.every, t.meter = machine, title, unit, every, meter
     from maintenance.models import Asset
-    t.asset = Asset.objects.filter(pk=p.get("asset") or 0).first() if str(p.get("asset") or "").isdigit() else None
+    t.asset = (Asset.objects.filter(pk=p.get("asset") or 0).first() if str(p.get("asset") or "").isdigit() else None) or sub
     eh = str(p.get("est_hours") or "").strip()
     t.est_hours = _pm_number(eh, "Estimated hours: a number above 0.") if eh else None
     t.steps = str(p.get("steps") or "").strip()[:4000]
     t.priority = p.get("priority") if p.get("priority") in ("Low", "Medium", "High") else "Medium"
+    if "at_start_f" in p or "at_start" in p:   # the form says (an unticked box isn't posted)
+        t.at_start = str(p.get("at_start") or "") in ("1", "true", "on", "True")   # a request already open for it stays
     if "active" in p:
         t.active = bool(p.get("active")) and p.get("active") not in ("0", "false", "off")
     if p.get("lastDone"):   # when it was last done, if before the suite knew about it

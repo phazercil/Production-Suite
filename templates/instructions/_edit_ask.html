@@ -1,0 +1,10 @@
+<div class="wi-edit-step wi-edit-ask" data-wi-row><span class="wi-n">{{ i|add:1 }}</span>
+  <div class="wi-edit-body"><input type="hidden" name="s_id" value="{{ s.id|default:'' }}" data-wi-id><input type="hidden" name="s_ncases" value="0"><input type="hidden" name="s_ask" value="1">
+    <input type="hidden" name="s_caution" value=""><input type="hidden" name="s_card" value=""><input type="hidden" name="s_watch" value=""><input type="hidden" name="s_same" value="">
+    <label class="wi-ask-q"><span>❓ Yes / no question <small>(the operator answers it on the kiosk; the steps after it show for their answer)</small></span>
+      <textarea name="s_text" rows="2" maxlength="1000" placeholder="Is the old helix worn or chipped?">{{ s.text|default:"" }}</textarea></label>
+    <div class="wi-ask-ans">
+      <label class="wi-ask-yes"><span>If <b>Yes</b></span><select name="s_yes" data-wi-go data-value="{{ s.yes|default:'' }}">{% include "instructions/_go_options.html" with v=s.yes ask=True %}</select></label>
+      <label class="wi-ask-no"><span>If <b>No</b></span><select name="s_no" data-wi-go data-value="{{ s.no|default:'' }}">{% include "instructions/_go_options.html" with v=s.no ask=True %}</select></label>
+    </div></div>
+  <div class="wi-row-tools"><button type="button" class="btn ghost sm" data-wi-up title="Move up" aria-label="Move question up">↑</button><button type="button" class="btn ghost sm" data-wi-down title="Move down" aria-label="Move question down">↓</button><button type="button" class="btn ghost sm" data-wi-insert title="Add a step below this one" aria-label="Add a step below">+</button><button type="button" class="btn bad sm" data-wi-remove title="Remove this question" aria-label="Remove question">✕</button></div></div>

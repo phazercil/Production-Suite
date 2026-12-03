@@ -317,6 +317,7 @@ def m_start(request, s):
     return modal_response(request, "hmi/k/m_start.html", **ctx_for(s, lines=lines, line=want, queue=q, trained=bool(trained), mo_pick=pick,
                                                                    stageLine=stagework.is_stage(wm),
                                                                    safety=s.cfg.get("safety", []), pm=s.cfg.get("pm", []),
+                                                                   pmDue=pm_due_at_start(want, s.t) if want else [],
                                                                    handoffs=engine.handoffs(want, s.t) if want else [],
                                                                    rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS, left=last_left(want, s.t)))
 
@@ -388,7 +389,9 @@ def changeover_modal(request, s):
                       imageOk=str(st.get("image") or "").lower().startswith(("http://", "https://")),
                       m=[media[k] for k in st.get("media") or [] if k in media])
             return st
-        c.update(nmo=nmo, p=p, steps=[step(i, st) for i, st in enumerate(steps)], inkjet=co.get("inkjet"), ovr=co.get("override"),
+        shown = set(engine.co_shown(co, sh.line))   # yes / no questions: only the steps for the answers given
+        answers = co.get("answers") or {}
+        c.update(nmo=nmo, p=p, steps=[{**step(i, st), "ans": answers.get(str(i), "")} for i, st in enumerate(steps) if i in shown], inkjet=co.get("inkjet"), ovr=co.get("override"),
                  oldMo=s.mo(co.get("oldMo")) if co.get("oldMo") else None,
                  settingsRows=co.get("settings") or [], src=co.get("src"), cacheT=co.get("cacheT"),
                  wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [],
@@ -429,7 +432,7 @@ def m_copass(request, s):
     if not (sh and sh.co and sh.co.get("start") and sh.person_id):
         return thin.refused("There's no changeover under way to pass over.")
     co = sh.co
-    n, done = len(engine.co_steps(co, sh.line)), len(co.get("done") or [])
+    n, done = engine.co_counts(co, sh.line)
     w = engine.log_window(sh, s.t)
     return modal_response(request, "hmi/k/m_copass.html", **ctx_for(s, sh=sh, n=n, done=done, nextShift="the next operator" if w.get("noShift") else "the next shift",
                                                                  newMo=s.mo(co.get("newMo"))))
@@ -515,7 +518,7 @@ def _rolltag_assets():
 @modal("ticket", login=True)
 def m_ticket(request, s):
     machines = [m.name for m in s.lines] + list(s.cfg.get("equipment", []))
-    return modal_response(request, "hmi/k/m_ticket.html", **ctx_for(s, machines=machines, issues=s.cfg.get("issueTypes", []),
+    return modal_response(request, "hmi/k/m_ticket.html", **ctx_for(s, machines=machines, choices=engine.machine_choices(machines), issues=s.cfg.get("issueTypes", []),
                                                                     sel=s.shift.line if s.shift else s.station, limit=kscreen.PHOTO_LIMIT))
 
 
@@ -862,6 +865,12 @@ def co_pick(line, number):
     return {"ask": True, "old": cur.mo, "new": mo, "since": cur.start, "made": cur.count, "stops": stops, "stopped": cur.stop_start}
 
 
+def pm_due_at_start(machine, t):
+    """The operator's PM tasks due on this machine (Maintenance › PM schedule, Operator does it at shift start)."""
+    from .pm import due_at_start
+    return due_at_start(machine, t)
+
+
 @action("startShift")
 def a_start(request, s, p):
     n_safety, n_pm = len(s.cfg.get("safety", [])), len(s.cfg.get("pm", []))
@@ -869,7 +878,7 @@ def a_start(request, s, p):
     p = {"line": p.get("line", ""), "mo": (p.get("mo") or "").strip(), "issues": p.get("issues", ""),
          "part": (p.get("part") or "").strip() if not (p.get("mo") or "").strip() else "", "qty": p.get("qty", ""),
          "safety": [f"s{i}" in on for i in range(n_safety)], "pm": [f"p{i}" in on for i in range(n_pm)],
-         "acks": request.POST.getlist("ack"), "coAt": p.get("coAt", "")}
+         "acks": request.POST.getlist("ack"), "coAt": p.get("coAt", ""), "pmTasks": request.POST.getlist("pmtask")}
     from . import photos
     try:
         pics = _roll_pics(request, "start")
@@ -1048,6 +1057,11 @@ def a_co_step(request, s, p):
         return thin.refused("Unknown step.")
     r = run(request, s, "coStep", {"i": i, "checked": bool(p.get(f"step{i}"))})
     return thin.done(changed=True) if r["ok"] else thin.refused(r["error"])
+@action("coAnswer")
+def a_co_answer(request, s, p):
+    """A yes / no question in the changeover steps: the window again, with the steps for that answer."""
+    r = run(request, s, "coAnswer", {"i": p.get("i"), "a": p.get("a")})
+    return changeover_modal(request, screen(request)) if r["ok"] else thin.refused(r["error"])   # read again: the answer is in
 ACTIONS["rollAdd"] = simple("rollAdd", toast=False, then=lambda request, s, r: m_rolls(request, s))
 ACTIONS["rollOff"] = simple("rollOff", then=lambda request, s, r: thin.trigger(m_rolls(request, s), toast=r.get("msg")))
 

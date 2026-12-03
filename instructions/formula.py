@@ -222,7 +222,7 @@ def _parse(expr):
         raise FormulaError("That isn't a formula the suite can work out (numbers, [variables], + - * / ^ and brackets).") from None
     tree = _lists(tree)
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod,
+        if isinstance(node, (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod, ast.BitAnd,
                              ast.USub, ast.UAdd, ast.Not, ast.BoolOp, ast.And, ast.Or, ast.Compare, ast.Eq, ast.NotEq,
                              ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn, ast.Tuple)):
             continue
@@ -232,7 +232,7 @@ def _parse(expr):
             continue
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FUNCS and not node.keywords:
             continue
-        raise FormulaError("Only numbers, \"text\", [variables], + - * / ^, = < > <= >= <>, and / or / not, brackets and "
+        raise FormulaError("Only numbers, \"text\", [variables], + - * / ^, & (joins text), = < > <= >= <>, and / or / not, brackets and "
                            "round(), min(), max(), abs(), ceil(), floor().")
     return tree, slots
 
@@ -288,6 +288,13 @@ def _eval(node, env):
         return 1.0
     if isinstance(node, ast.BinOp):
         a, b = _eval(node.left, env), _eval(node.right, env)
+        # text: + joins with a space ([Pleat height (mm)] + [Media type] → "23 Particulate"), & joins as it is
+        # ([Pleat height (mm)] & "mm" → "23mm"); text that is a number ("8.1") still adds as one
+        if isinstance(node.op, ast.BitAnd):
+            return _as_text(a) + _as_text(b)
+        if isinstance(node.op, ast.Add) and (_text_only(a) or _text_only(b)):
+            return " ".join(t for t in (_as_text(a).strip(), _as_text(b).strip()) if t)
+        a, b = _as_num(a), _as_num(b)
         _need_num(a)
         _need_num(b)
         if isinstance(node.op, ast.Add):
@@ -313,9 +320,25 @@ def _eval(node, env):
     raise FormulaError("Not a formula.")
 
 
+def _as_text(v):
+    return v if isinstance(v, str) else fmt(v)
+
+
+def _as_num(v):
+    """Text that is a number ("8.1", " 24 ") counts as that number."""
+    if isinstance(v, str):
+        n = _num(v.strip())
+        return v if n is None else n
+    return v
+
+
+def _text_only(v):
+    return isinstance(v, str) and _num(v.strip()) is None
+
+
 def _need_num(v):
     if isinstance(v, str):
-        raise FormulaError(f"\"{v}\" is text: only = and <> work with text.")
+        raise FormulaError(f"\"{v}\" is text: text works with + or & (to join it) and = or <> (to compare it).")
 
 
 def _truth(v):
@@ -432,6 +455,57 @@ def _split(ref):
     return ref.strip(), "target", False
 
 
+def closest_name(name, param_names):
+    """A mistyped parameter or filter value name corrected to the one meant: "Hlix #" → "Helix #", "screw#" →
+    "Screw #". None when it's already right, or when nothing is close enough or two names are equally close (no guessing)."""
+    import difflib
+    known = {}
+    for n in [*(param_names or []), *(v["name"] for v in variables())]:
+        if n:
+            known.setdefault(_norm(n), n)
+    k = _norm(name)
+    if not k or k in known:
+        return None
+    squash = lambda s: re.sub(r"[\s_\-]+", "", s)   # noqa: E731  (spaces, dashes and underscores don't count)
+    same = [v for kk, v in known.items() if squash(kk) == squash(k)]
+    if len(same) == 1:
+        return same[0]
+    scored = sorted(((difflib.SequenceMatcher(None, k, kk).ratio(), v) for kk, v in known.items()), key=lambda t: -t[0])
+    if scored and scored[0][0] >= 0.8 and (len(scored) == 1 or scored[0][0] - scored[1][0] >= 0.05):
+        return scored[0][1]
+    return None
+
+
+def correct_text(text, param_names, fixes=None):
+    """A step's text with each mistyped name in {…} (and in [ ] inside a {formula}) corrected; fixes gets
+    (as typed, corrected) for each change."""
+    def fix(name):
+        c = closest_name(name, param_names)
+        if c and fixes is not None and (name, c) not in fixes:
+            fixes.append((name.strip(), c))
+        return c
+
+    def place(m):
+        ref = m.group(1)
+        if "[" in ref:
+            return "{" + VAR.sub(lambda v: "[" + (fix(v.group(1)) or v.group(1)) + "]", ref) + "}"
+        name, _, _ = _split(ref)
+        c = fix(name)
+        return "{" + (c + ref.strip()[len(name):] if c else ref) + "}"
+    return PLACE.sub(place, str(text or ""))
+
+
+def correct_formula(expr, fixes=None):
+    """A formula or condition with each mistyped [name] corrected to the filter value meant ([Pleat hieght (mm)] →
+    [Pleat height (mm)]); fixes gets (as typed, corrected)."""
+    def one(m):
+        c = closest_name(m.group(1), [])
+        if c and fixes is not None and (m.group(1).strip(), c) not in fixes:
+            fixes.append((m.group(1).strip(), c))
+        return "[" + (c or m.group(1)) + "]"
+    return VAR.sub(one, str(expr or ""))
+
+
 def check_text(text, param_names):
     """Raise FormulaError for a {…} in a step that isn't a parameter, one of the filter's variables or a formula."""
     names = {_norm(n) for n in param_names if n} | {_norm(v["name"]) for v in variables()}
@@ -501,10 +575,10 @@ def fill_text(text, resolved, vals=None, old=None, now=None):
     def one(m):
         ref = m.group(1)
         if "[" in ref:
-            v, missing, err = evaluate(ref, now.vals)
+            v, missing, err = evaluate(ref, now.vals, allow_text=True)   # {[Pleat height (mm)] + [Media type]} → 23 Particulate
             if missing:
                 return f"(not on file: {', '.join(missing)})"
-            return fmt(v) if v is not None else f"({err or 'can’t be worked out'})"
+            return v if isinstance(v, str) else fmt(v) if v is not None else f"({err or 'can’t be worked out'})"
         name, part, was = _split(ref)
         if was:
             if old is None or not old.part:
@@ -533,11 +607,19 @@ def watch_names(text):
             if n]
 
 
-def changes_pick(s, now, old):
+def _says(names, one, many):
+    """"Screw # stays" / "Helix # and Screw # stay"."""
+    names = [str(n).strip() for n in names]
+    return (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]) + " " + (one if len(names) == 1 else many)
+
+
+def changes_pick(s, now, old, why=None, go=None):
     """What an "only if it changes" step says for this changeover: None for its own text, "skip" to leave it out, or
     the other wording. Its cases are checked in order (each: these stay the same and these change); then, when
     everything it compares stays the same, its "same" wording (blank: skip). A value that isn't known for either
-    filter can't be compared: the step's own text."""
+    filter can't be compared: the step's own text. why (a list): the reason is added to it, for the note under the
+    step ("case 2: Helix # stays the same and Screw # changes"). go (a list): where the case that fits goes next
+    ("step:<step id>", "wi:<WI number>"), when it says."""
     names = watch_names(s.get("watch"))
     cache = {}
 
@@ -546,46 +628,161 @@ def changes_pick(s, now, old):
         if k not in cache:
             cache[k] = same_value(n, now, old)
         return cache[k]
-    for c in s.get("cases") or []:
+    for i, c in enumerate(s.get("cases") or [], 1):
         need_same, need_changed = watch_names(c.get("same")), watch_names(c.get("changed"))
         if not (need_same or need_changed):
             continue
         if all(same(n) is True for n in need_same) and all(same(n) is False for n in need_changed):
+            if why is not None:
+                why.append(f"case {i}: " + " and ".join(x for x in (need_same and _says(need_same, "stays the same", "stay the same"),
+                                                                       need_changed and _says(need_changed, "changes", "change")) if x))
+            if go is not None and c.get("go"):
+                go.append(c["go"])
             t = str(c.get("text") or "").strip()
             return t or "skip"
     if names and all(same(n) is True for n in names):
+        if why is not None:
+            why.append(_says(names, "is the same", "are all the same"))
         t = str(s.get("same") or "").strip()
         return t or "skip"
     return None
 
 
-def fill_steps(steps, params, part, old_part=None, cards=True):
+MAX_FILLED = 400   # steps after working out every answer to the questions (each answer's steps are kept)
+
+
+def fill_steps(steps, params, part, old_part=None, cards=True, _seen=None):
     """Steps worked out for a part (and the one before it, when changing over), and the parameters: (steps, resolved).
     - {…} filled in;
     - a special card step shows its card here only when the filter meets the card's conditions (or they can't be
       checked: shown, marked), else it's left out;
-    - a step set to "only if it changes" uses its other wording (or is left out) when the value is the same."""
-    now = Filled(params, part)
-    old = Filled(params, old_part) if old_part else None
-    out = []
-    for s in steps:
-        if s.get("card"):
-            if not cards:
+    - a step set to "only if it changes" uses its other wording (or is left out) when the value is the same;
+    - a case can then go to a later step (the steps between are left out) or carry on in another work instruction
+      (its approved steps, worked out the same way, in place of the rest of this one; "from" marks its first step);
+    - a yes/no question ("ask") is answered at the kiosk: the steps for each answer are all here, each with "gate",
+      the answers it needs ([[index of the question in this list, "yes" or "no"], ...]), and "when" in words. A step
+      whose question isn't answered yet isn't shown. Each answer can carry on, go to a later step, carry on in another
+      work instruction, or skip the rest of this one ("end")."""
+    out, extra = [], []
+    first = _Wi(steps, params, part, old_part)
+
+    def emit(row, gate):
+        if len(out) < MAX_FILLED:
+            out.append({**row, **({"gate": [list(g) for g in gate]} if gate else {})})
+            return True
+        return False
+
+    def follow(w, target, i, gate, seen, label_into=None):
+        """Carry on from step i of w as target says."""
+        if target == "end":
+            return
+        if target.startswith("step:") and w.pos.get(target[5:], -1) > i:
+            walk(w, w.pos[target[5:]], gate, seen)
+        elif target.startswith("wi:") and target[3:] not in seen and len(seen) < 5:
+            other = _other_wi(target[3:])
+            if other:
+                x, r = other
+                o = _Wi(r.steps, r.params, part, old_part)
+                extra.extend(q for q in o.now.resolved if _norm(q.get("name")) not in {_norm(e.get("name")) for e in first.now.resolved + extra})
+                n0 = len(out)
+                walk(o, 0, gate, seen | {target[3:]})
+                if len(out) > n0:
+                    out[n0] = {**out[n0], "from": f"{x.doc_no} · {x.title}"}
+            else:
+                walk(w, i + 1, gate, seen)
+        else:
+            walk(w, i + 1, gate, seen)
+
+    def says(w, target, i):
+        if target == "end":
+            return "skip the rest of this instruction"
+        if target.startswith("step:") and w.pos.get(target[5:], -1) > i:
+            return f"go to step {w.pos[target[5:]] + 1}"
+        if target.startswith("wi:"):
+            other = _other_wi(target[3:])
+            return f"carry on in {other[0].doc_no} · {other[0].title}" if other else "carry on"
+        return "carry on"
+
+    def walk(w, i, gate, seen):
+        now, old = w.now, w.old
+        while i < len(w.steps):
+            s = w.steps[i]
+            if s.get("ask"):   # a yes/no question: both answers' steps, each kept for its answer
+                yes, no = str(s.get("yes") or ""), str(s.get("no") or "")
+                if not emit({"id": s.get("id"), "ask": True, "text": fill_text(s.get("text"), None, old=old, now=now), "caution": "", "media": [],
+                             "yesSays": says(w, yes, i), "noSays": says(w, no, i)}, gate):
+                    return
+                qi = len(out) - 1
+                if yes == no:   # both answers go the same way
+                    follow(w, yes, i, gate + [[qi, "any"]], seen)
+                else:
+                    follow(w, yes, i, gate + [[qi, "yes"]], seen)
+                    follow(w, no, i, gate + [[qi, "no"]], seen)
+                return
+            if s.get("card"):
+                if cards:
+                    c = card_step(s["card"], part, old_part) if part else None
+                    if c and not emit({**c, "media": c.get("media") or []}, gate):
+                        return
+                i += 1
                 continue
-            c = card_step(s["card"], part, old_part) if part else None
-            if c:
-                out.append({**c, "media": c.get("media") or []})
-            continue
-        s = dict(s)
-        if s.get("watch") and old is not None:
-            pick = changes_pick(s, now, old)
-            if pick == "skip":
+            s = dict(s)
+            go = []
+            shown = True
+            if s.get("watch") and old is not None:
+                why = []
+                pick = changes_pick(s, now, old, why, go)
+                if pick is not None and pick != "skip":
+                    s["text"], s["caution"], s["unchanged"] = pick, "", (why[0] if why else True)
+                shown = pick != "skip"
+            if shown and not emit({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
+                                   "caution": fill_text(s.get("caution"), None, old=old, now=now)}, gate):
+                return
+            jump = go[0] if go else ""
+            if jump.startswith("step:") and w.pos.get(jump[5:], -1) > i:
+                t = w.pos[jump[5:]]
+                if shown:
+                    out[-1]["then"] = f"then on to step {t + 1}" + (f" (step{'s' if t - i > 2 else ''} {i + 2}{'–' + str(t) if t - i > 2 else ''} left out)" if t - i > 1 else "")
+                i = t
                 continue
-            if pick is not None:
-                s["text"], s["caution"], s["unchanged"] = pick, "", True
-        out.append({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
-                    "caution": fill_text(s.get("caution"), None, old=old, now=now)})
-    return out, now.resolved
+            if jump.startswith("wi:") and jump[3:] not in seen and len(seen) < 5 and _other_wi(jump[3:]):
+                x, _ = _other_wi(jump[3:])
+                if shown:
+                    out[-1]["then"] = f"then carries on in {x.doc_no} · {x.title}"
+                follow(w, jump, i, gate, seen)
+                return
+            i += 1
+
+    walk(first, 0, [], set(_seen or ()))
+    for row in out:   # in words: which answers a step needs
+        if row.get("gate"):
+            row["when"] = " and ".join(f"{'Yes' if a == 'yes' else 'No' if a == 'no' else 'either answer'} to “{out[q]['text']}”"
+                                       for q, a in row["gate"] if q < len(out))
+    return out, first.now.resolved + extra
+
+
+class _Wi:
+    """One instruction's steps being worked out: its parameters for the new filter (now) and the one before (old)."""
+    def __init__(self, steps, params, part, old_part):
+        self.steps = list(steps or [])
+        self.now = Filled(params, part)
+        self.old = Filled(params, old_part) if old_part else None
+        self.pos = {str(s.get("id")): i for i, s in enumerate(self.steps) if s.get("id")}
+
+
+def answered(steps, answers):
+    """Which of a changeover's steps show for the answers given so far ({question index: "yes"/"no"}): their indexes.
+    A step shows when every question it waits on has the answer it needs ("any": any answer)."""
+    got = {str(k): v for k, v in (answers or {}).items()}
+    return [i for i, s in enumerate(steps) if all(got.get(str(q)) in (("yes", "no") if a == "any" else (a,)) for q, a in s.get("gate") or [])]
+
+
+def _other_wi(doc):
+    """A work instruction a case carries on in: (instruction, its approved revision), or None."""
+    from .models import Instruction
+    x = Instruction.objects.filter(doc_no=doc, active=True).exclude(kind="note").first()
+    r = x.current() if x else None
+    return (x, r) if r else None
 
 
 def card_step(doc, part, old_part=None):

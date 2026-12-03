@@ -43,6 +43,7 @@ PERMS = OrderedDict((k, {"key": k, "group": g, "label": l, "help": h, "roles": r
     ]),
     ("Planning", [
         ("schedule.edit", "Change the schedule", "Move, add and change MOs, lines and shifts in the Scheduler; pull MOs from S2K.", LEAD),
+        ("reports.operators", "See operators' numbers", "Reports › Break down by Operator: each person's hours, filters made, rate, uptime, downtime, scrap and QC, and the report for one person.", LEAD),
         ("orders.close", "Close and reopen orders", "Close (cancel) an order from the Scheduler or the kiosk without starting a shift: its run on a machine ends, it and its stage MOs close and it comes off the schedule. Reopen a closed order.", LEAD),
         ("labor.view", "Open the Labor Budget", "See the Labor Budget, including wages.", LEAD),
         ("labor.edit", "Change the Labor Budget", "Save changes to the Labor Budget.", LEAD),

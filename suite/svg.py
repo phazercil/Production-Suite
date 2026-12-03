@@ -5,6 +5,7 @@ half hour, and the latest reading. The plot is
 an SVG stretched to its box (lines keep their width at any size) and the labels are ordinary text placed by
 percentage, so the chart reads the same on a phone and on a wall screen. Every piece of text is escaped.
 """
+import json
 import math
 from datetime import datetime, timedelta
 
@@ -19,6 +20,21 @@ def _nice_top(v):
 def hour_label(t):
     h = t.hour % 12 or 12
     return f"{h}{'am' if t.hour < 12 else 'pm'}"
+
+
+def clock(t):
+    """7:45am"""
+    t = timezone.localtime(t)
+    return f"{t.hour % 12 or 12}:{t.minute:02d}{'am' if t.hour < 12 else 'pm'}"
+
+
+def _hover(points, X, Y, span):
+    """What the mouse shows over the line (static/suite/charthover.js): each reading's place across the plot (%),
+    height (%) and its text, and how far a reading may be from the mouse before it's a gap (the 5 minutes that
+    break the line)."""
+    pts = [[round(X(t) / 10, 2), round(Y(v), 2), f"{clock(t)} · {int(round(v))} P/m"] for t, v in points]
+    gap = round(300 / span * 100, 2)
+    return f' data-hover="{escape(json.dumps(pts, separators=(",", ":")))}" data-gap="{gap}"'
 
 
 def speed_chart(points, rated, empty="No readings this shift", label="Pleater speed", start=None, end=None, now=None, marks=(), shade=None):
@@ -94,7 +110,7 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
     lt, lv = points[-1]
     dot = f'<i class="c-dot" style="left:{X(lt) / 10:.2f}%;top:{Y(lv):.2f}%"></i>'
     return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {int(lv)} pleats per minute now, rated {int(rated or 0)}">'
-            f'<div class="plot">{"".join(svg)}{dot}{"".join(labels)}</div></div>')
+            f'<div class="plot"{_hover(points, X, Y, span)}>{"".join(svg)}{dot}{"".join(labels)}</div></div>')
 
 
 def as_points(hist):

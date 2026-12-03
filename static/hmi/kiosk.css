@@ -766,3 +766,9 @@ tr.hl td{background:rgba(242,182,109,.22)!important;outline:2px solid var(--warn
 .ov-card .note{margin:0}
 .ov-errs{margin:0;padding-left:16px;font-size:13px;color:var(--ink-2)}
 .ov-disk{display:flex;gap:8px;align-items:baseline}.ov-disk span:first-child{flex:1;color:var(--ink-2)}
+/* a yes / no question in the changeover steps */
+.coask{border:2px solid var(--accent,#5B9BD5);border-radius:10px;padding:10px 12px;color:var(--ink)}
+.coask.done{border-color:var(--ok)}
+.coask-q b{font-size:17px}
+.coask-btns{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.coask-btns .btn{min-width:110px;min-height:52px;font-size:18px}

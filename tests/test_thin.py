@@ -103,6 +103,21 @@ class ChartTests(TestCase):
         self.assertIn("vector", open("static/suite/shell.css").read())
         self.assertIn("No readings", svg.speed_chart([], 180))
 
+    def test_hover_values(self):
+        """Every reading is on the chart for the mouse to show (static/suite/charthover.js), with its time."""
+        import html as H
+        import json
+        import re
+        from django.utils import timezone
+        start = timezone.localtime(now()).replace(hour=7, minute=0, second=0, microsecond=0)
+        out = svg.speed_chart([(start + timedelta(minutes=45), 172.4), (start + timedelta(minutes=46), 0)], 180,
+                              start=start, end=start + timedelta(hours=8))
+        pts = json.loads(H.unescape(re.search(r'data-hover="([^"]*)"', out).group(1)))
+        self.assertEqual([p[2] for p in pts], ["7:45am · 172 P/m", "7:46am · 0 P/m"])
+        self.assertEqual((pts[1][0], pts[1][1]), (9.58, 100.0))   # 46 of 480 minutes across; 0 is the bottom
+        self.assertEqual(re.search(r'data-gap="([^"]*)"', out).group(1), "1.04")   # 5 of 480 minutes
+        self.assertIn("charthover.js", open("templates/base.html").read())
+
 
 class ChartWindowTests(TestCase):
     """The run screen's speed chart: an operator sees the whole shift plus the last half of the shift before it; a

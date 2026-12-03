@@ -118,7 +118,7 @@ def check(now):
     Returns the requests opened."""
     opened = []
     busy = set(Ticket.objects.filter(pm__isnull=False).exclude(status="Closed").values_list("pm_id", flat=True))
-    for task in PMTask.objects.filter(active=True).exclude(pk__in=busy):
+    for task in PMTask.objects.filter(active=True, at_start=False).exclude(pk__in=busy):   # the operator's ones: Start shift
         if used(task, now) >= task.every:
             try:
                 with transaction.atomic():     # the open_pm key: another process opened it a moment ago
@@ -135,6 +135,23 @@ def completed(ticket, now, by):
         task = PMTask.objects.filter(pk=ticket.pm_id).select_related("meter").first()
         if task and task.meter:   # a meter PM counts again from the meter's value now
             PMTask.objects.filter(pk=task.pk).update(meter_at=task.meter.value)
+
+
+def due_at_start(machine, now):
+    """The operator's PM tasks due on this machine: on its Start shift checklist until one is ticked."""
+    return [t for t in PMTask.objects.filter(active=True, at_start=True, machine=machine).select_related("asset", "meter")
+            if used(t, now) >= t.every]
+
+
+def log_at_start(machine, ids, now, by):
+    """The PM tasks ticked on Start shift: each logged done (as a completed request, with its history). Their titles."""
+    ids = {str(i) for i in ids or []}
+    out = []
+    for t in due_at_start(machine, now):
+        if str(t.pk) in ids:
+            log_done(t, now, by, "Done by the operator at the start of the shift")
+            out.append(t.title)
+    return out
 
 
 def log_done(task, now, by, note=""):

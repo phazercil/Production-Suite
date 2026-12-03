@@ -138,7 +138,8 @@
       {% if canModel %}<a class="btn go" href="/quality/viewer/?new=1">+ Add new model</a>{% endif %}
     </div>
     <div class="fc-tools">
-      <label class="fc-search"><span class="sr">Search</span><input type="search" id="fc-q" placeholder="Search part, customer, media, feature… or pleats&gt;28  width:215  height:25-30  flagged" autocomplete="off"></label>
+      <label class="fc-search"><span class="sr">Search</span><input type="search" id="fc-q" placeholder="Search part, customer, media, feature… or pleats&gt;28  width:215  height:25-30  flagged" autocomplete="off"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fc-sug"><ul class="fc-sug" id="fc-sug" role="listbox" hidden></ul></label>
       <label>Media<select id="fc-media"><option value="">Any</option></select></label>
       <label>Feature<select id="fc-feat"><option value="">Any</option></select></label>
       <button type="button" class="btn ghost" id="fc-clear">Clear</button>
@@ -151,6 +152,7 @@
     </div>
   </div>
   {{ cat|json_script:"fc-data" }}
+  {{ catHints|json_script:"fc-hints" }}
   <script src="{% static 'quality/catalog.js' %}" defer></script>
   <link rel="stylesheet" href="{% static 'quality/catalog.css' %}">
   <details class="card" style="margin-top:14px" {% if qcOpen %}open{% endif %}><summary><b>What QC checks use</b> <span class="muted">· Parts &amp; specs in inches, read from the filters above: tolerance, rev and drawing link for each part</span></summary>

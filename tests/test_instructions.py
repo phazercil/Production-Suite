@@ -78,7 +78,8 @@ class WorkInstructions(TestCase):
         c.post("/instructions/do/wiSave", {"id": x.pk, "s_text": ["Swap the guide", ""], "s_caution": ["", ""], "s_media_0": [img.pk, vid.pk],
                                            "p_name": ["Speed"], "p_target": ["180"], "p_min": [""], "p_max": ["200"], "p_unit": ["P/m"], "change_note": "First"})
         rv = x.draft()
-        self.assertEqual(rv.steps, [{"text": "Swap the guide", "caution": "", "media": [img.pk, vid.pk]}])
+        self.assertEqual([{k: v for k, v in s.items() if k != "id"} for s in rv.steps], [{"text": "Swap the guide", "caution": "", "media": [img.pk, vid.pk]}])
+        self.assertTrue(rv.steps[0]["id"])   # each step keeps an id (a case's "go to step")
         self.assertEqual(rv.params[0]["target"], "180")
         self.assertEqual(c.get("/quality/wi/")["Location"], "/instructions/")
         self.assertContains(c.get("/instructions/?show=drafts"), "WI-001")   # not approved yet: under Drafts

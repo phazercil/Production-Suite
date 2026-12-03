@@ -55,3 +55,10 @@ table.rt tfoot td{font-weight:700;border-top:2px solid var(--s-rule)}
 @media (max-width:700px){.crumbs{font-size:17px}.kpi b{font-size:22px}}
 .pareto td .pb{display:inline-block;height:8px;background:var(--s-accent);border-radius:2px;vertical-align:middle;max-width:80px}
 .pareto tr.vital td{font-weight:600}
+
+/* Break down by: Operator */
+.rp-by{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.rp-by>span:first-child{font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--s-ink-2)}
+.rp-by .muted{font-size:13px}
+.rp-who{display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:2px 4px 2px 10px;border:1px solid var(--s-accent);border-radius:999px;font-size:13px}
+.rp-who .btn{padding:0 8px;min-height:26px}

@@ -27,8 +27,15 @@ CARRY_GAP = 5   # minutes: a log that starts within this of the last one ending 
 class _OpenPmQS(models.QuerySet):
     def update(self, **kw):
         if "status" in kw and "open_pm" not in kw:
-            kw["open_pm"] = None if kw["status"] == "Closed" else models.F("pm")
+            kw["open_pm"] = None if kw["status"] in ("Closed", "Cancelled") else models.F("pm")
         return super().update(**kw)
+
+
+class _ShownTickets(models.Manager.from_queryset(_OpenPmQS)):
+    """Requests as every screen, count and report sees them: one cancelled as entered by mistake (a test, a
+    duplicate) is left out everywhere. Ticket.all_objects still has it (Maintenance › Completed › Cancelled)."""
+    def get_queryset(self):
+        return super().get_queryset().exclude(status="Cancelled")
 
 
 class ShiftRun(models.Model):
@@ -214,9 +221,11 @@ class RollTag(models.Model):
 
 
 class Ticket(models.Model):
-    objects = _OpenPmQS.as_manager()
+    objects = _ShownTickets()
+    all_objects = _OpenPmQS.as_manager()
     # stored value, shown as; "Closed" is shown as Completed (older screens and reports read "Closed")
-    STATUSES = [("Open", "Open"), ("Reviewed", "Reviewed"), ("In progress", "In progress"), ("Waiting on parts", "Waiting on parts"), ("Closed", "Completed")]
+    STATUSES = [("Open", "Open"), ("Reviewed", "Reviewed"), ("In progress", "In progress"), ("Waiting on parts", "Waiting on parts"), ("Closed", "Completed"),
+                ("Cancelled", "Cancelled (entered by mistake)")]
     shift = models.ForeignKey(ShiftRun, null=True, blank=True, on_delete=models.SET_NULL)
     t = models.DateTimeField()
     line = models.CharField(max_length=60, blank=True)
@@ -257,7 +266,7 @@ class Ticket(models.Model):
     open_pm = models.PositiveIntegerField(null=True, blank=True, unique=True, editable=False)
 
     def save(self, *a, **kw):
-        self.open_pm = self.pm_id if self.pm_id and self.status != "Closed" else None
+        self.open_pm = self.pm_id if self.pm_id and self.status not in ("Closed", "Cancelled") else None
         uf = kw.get("update_fields")
         if uf is not None and ("status" in uf or "pm" in uf):
             kw["update_fields"] = list(uf) + ["open_pm"]
@@ -321,10 +330,17 @@ class PMTask(models.Model):
     unit = models.CharField(max_length=6, choices=UNITS, default="days")
     priority = models.CharField(max_length=10, default="Medium")
     active = models.BooleanField(default=True)
+    at_start = models.BooleanField(default=False, help_text="The operator does it: when due it's on the line's Start shift "
+                                                            "checklist (no maintenance request), and ticking it logs it done")
     created = models.DateTimeField()
     last_done = models.DateTimeField(null=True, blank=True, help_text="Blank = never: counted from when the task was added")
     last_by = models.CharField(max_length=120, blank=True)
     updated_by = models.CharField(max_length=120, blank=True)
+
+    @property
+    def machine_choice(self):
+        """Its value in a machine picker: the machine on the line when its asset is one (Barbara › P7 Pleater)."""
+        return f"{self.machine}|{self.asset_id}" if self.asset_id and self.asset.kind == "machine" else self.machine
 
     class Meta:
         db_table = "hmi_pm_tasks"

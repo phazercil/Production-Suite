@@ -1,6 +1,7 @@
 """Quality › Work instructions: the list, one instruction (its approved revision, the draft being written, and every
 revision before), the photos and videos, and the form posts. Writing needs "Write work instructions"; approving
 needs "Approve work instructions"; anyone who may open Quality can read them (and every operator on the kiosk)."""
+import copy
 import json
 import mimetypes
 import os
@@ -47,7 +48,9 @@ def _gate(request, need_section=True):
 def _ctx(me, **kw):
     from quality.views import TABS
     return {"mode": "quality", "me": me, "tabs": TABS, "canEdit": perms.can(me, "wi.edit"), "canApprove": perms.can(me, "wi.approve"),
-            "kinds": Instruction.KINDS, "machines": list(Machine.objects.order_by("sort", "id")), **kw}
+            "kinds": Instruction.KINDS, "machines": list(Machine.objects.order_by("sort", "id")),
+            # what Also read suggests as you type (wi.js)
+            "wiDocs": [{"doc": d, "title": t, "kind": k} for d, t, k in Instruction.objects.filter(active=True, revisions__status="approved").distinct().values_list("doc_no", "title", "kind")], **kw}
 
 
 def index(request):
@@ -79,7 +82,9 @@ def index(request):
                                                            newMachines=[m for m in str(q.get("m") or "").split(",") if m], fvars=variables() if perms.can(me, "wi.edit") else [], msg=q.get("msg", ""), err=q.get("err", ""), savedCo=saved))
 
 
-def detail(request, pk, rev=None):
+def detail(request, pk, rev=None, posted=None):
+    """An instruction: its approved revision, or the draft in the editor. posted: a save that was refused comes back
+    here with everything as it was typed (nothing saved), and why."""
     me, denied = _gate(request)
     if denied:
         return denied
@@ -95,17 +100,32 @@ def detail(request, pk, rev=None):
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
     edit = draft and perms.can(me, "wi.edit") and not rev and request.GET.get("view") != "1"
     r = shown or (draft if edit else cur or draft)
-    steps = [{**s, "m": [media[i] for i in s.get("media", []) if i in media]} for s in (r.steps if r else [])]
+    mids = None
+    if posted and edit:   # nothing is saved: the page shows what was typed, to fix and save again
+        for f in ("title", "kind", "parts", "condition", "exclude", "except_parts", "see_also"):
+            if f in posted["meta"]:
+                setattr(x, f, str(posted["meta"][f] or "")[:Instruction._meta.get_field(f).max_length])
+        mids = [int(m) for m in posted["machines"] if str(m).isdigit()]
+        r = copy.copy(r)
+        r.steps = [{**s, "media": [int(m) for m in s.get("media") or [] if str(m).isdigit()]} for s in posted["steps"]]
+        r.params = [q for q in posted["params"] if any(str(v or "").strip() for v in q.values())]
+        r.change_note = posted["change_note"]
+        draft = r
+    steps = [{**s, "id": s.get("id") or f"s{i + 1}", "m": [media[i] for i in s.get("media", []) if i in media]} for i, s in enumerate(r.steps if r else [])]
     if edit and not steps:   # an empty draft: one step and one parameter to type into (Add step / Add parameter for more)
-        steps = [{"text": "", "caution": "", "media": [], "m": []}]
+        steps = [{"id": "s1", "text": "", "caution": "", "media": [], "m": []}]
     params = list(r.params if r else []) + ([{}] if edit and not (r and r.params) else [])
     acks = list(cur.acks.all()[:200]) if cur else []
     return render(request, "instructions/detail.html", _ctx(
         me, x=x, revs=revs, r=r, cur=cur, draft=draft, edit=edit, steps=steps, params=params, media=list(media.values()),
-        acks=acks, mids=[m.pk for m in x.machines.all()], 
+        acks=acks, mids=mids if mids is not None else [m.pk for m in x.machines.all()], 
         noteCards=list(Instruction.objects.filter(kind="note", active=True).exclude(pk=x.pk)) if edit else [],
+        goWis=list(Instruction.objects.filter(active=True).exclude(kind="note").exclude(pk=x.pk)) if edit else [],
+        goSteps=[{"id": s["id"], "n": i + 1, "t": (f"Special card {s['card']}" if s.get("card") else ("❓ " if s.get("ask") else "") + " ".join(str(s.get("text") or "").split()))[:50]}
+                 for i, s in enumerate(steps)] if edit else [],
         fvars=variables() if edit else [], allvars=variables() if perms.can(me, "wi.edit") else [],
-        seeAlso=list(Instruction.objects.filter(doc_no__in=x.see_also_list())), msg=request.GET.get("msg", ""), err=request.GET.get("err", ""),
+        seeAlso=list(Instruction.objects.filter(doc_no__in=x.see_also_list())), msg=request.GET.get("msg", "") if not posted else "",
+        unsaved=bool(posted), err=(posted["err"] + " Nothing was saved: what you typed is still here. Fix it and save again.") if posted else request.GET.get("err", ""),
         mine=bool(draft and me and me.name in [a.strip() for a in draft.author.split(",")])))
 
 
@@ -139,6 +159,10 @@ def do(request, name):
     r = engine.execute(name, p, engine.Ctx(user=me))
     if name in ("wiSave", "wiSaveAll") and r.get("ok") and skipped:
         r["msg"] = f"{r.get('msg') or 'Saved.'} {skipped} file{'s' if skipped != 1 else ''} not added: photos (JPEG, PNG…) up to 25 MB, videos (MP4, WebM, MOV) up to 300 MB."
+    if name in ("wiSave", "wiSaveAll") and not r.get("ok") and str(p.get("id") or "").isdigit():   # keep what was typed
+        return detail(request, int(p["id"]), posted={"steps": p["steps"], "params": p["params"], "machines": P.getlist("machines"),
+                                                     "meta": {k: P.get(k) for k in P}, "change_note": str(P.get("change_note") or ""),
+                                                     "err": r.get("error") or "That didn't save."})
     pk = (r.get("data") or {}).get("id") or p.get("id")
     base = f"/instructions/{pk}/" if pk else "/instructions/"
     from urllib.parse import urlencode
@@ -149,18 +173,22 @@ def do(request, name):
     return HttpResponseRedirect(base + "?" + urlencode({"msg": r.get("msg") or "Saved."} if r.get("ok") else {"err": r.get("error") or "That didn't save."}))
 
 
-CASES = 3   # case rows per step in the editor ("only if it changes")
-
-
 def editor_fields(P):
-    """The draft editor's steps and parameters as posted: one list per field, in row order."""
+    """The draft editor's steps and parameters as posted: one list per field, in row order. Cases ("only if it
+    changes") are one list for the whole form, s_ncases saying how many belong to each step."""
     texts, cautions = P.getlist("s_text"), P.getlist("s_caution")
-    cards, watch, same = P.getlist("s_card"), P.getlist("s_watch"), P.getlist("s_same")
+    cards, watch, same, ids, ncases = P.getlist("s_card"), P.getlist("s_watch"), P.getlist("s_same"), P.getlist("s_id"), P.getlist("s_ncases")
     at = lambda xs, i: xs[i] if i < len(xs) else ""   # noqa: E731
-    cases = [(P.getlist(f"s_c{k}_same"), P.getlist(f"s_c{k}_changed"), P.getlist(f"s_c{k}_text")) for k in range(CASES)]
-    steps = [{"text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "card": at(cards, i),
-              "watch": at(watch, i), "same": at(same, i),
-              "cases": [{"same": at(a, i), "changed": at(b, i), "text": at(t, i)} for a, b, t in cases]} for i in range(len(texts))]
+    cs, cc, ct, cg = P.getlist("s_c_same"), P.getlist("s_c_changed"), P.getlist("s_c_text"), P.getlist("s_c_go")
+    ask, yes, no = P.getlist("s_ask"), P.getlist("s_yes"), P.getlist("s_no")
+    steps, k = [], 0
+    for i in range(len(texts)):
+        n = int(at(ncases, i)) if str(at(ncases, i)).isdigit() else 0
+        steps.append({"id": at(ids, i), "text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "card": at(cards, i),
+                      "watch": at(watch, i), "same": at(same, i),
+                      "cases": [{"same": at(cs, j), "changed": at(cc, j), "text": at(ct, j), "go": at(cg, j)} for j in range(k, k + n)],
+                      **({"ask": True, "yes": at(yes, i), "no": at(no, i)} if at(ask, i) == "1" else {})})
+        k += n
     cols = {k: P.getlist(f"p_{k}") for k in ("name", "desc", "target", "min", "max", "unit")}
     params = [{k: (v[i] if i < len(v) else "") for k, v in cols.items()} for i in range(len(cols["name"]))]
     return steps, params
@@ -193,19 +221,33 @@ def preview(request, pk):
         except ValueError:
             new_files = 0
         try:
-            params = _clean_params(raw_params)
-            steps = _clean_steps(raw_steps, x, [q["name"] for q in params])
+            fixes = []
+            params = _clean_params(raw_params, fixes)
+            steps = _clean_steps(raw_steps, x, [q["name"] for q in params], fixes)
+            if fixes:
+                err = "Read as: " + "; ".join(f"{a} → {b}" for a, b in fixes[:8]) + ". Saving makes these corrections."
         except Need as e:   # shown in the preview: a typo shouldn't stop you seeing the rest
             err = str(e)
             params = [q for q in raw_params if str(q.get("name") or "").strip()]
-            steps = [{"text": s["text"], "caution": s["caution"], "media": [int(m) for m in s["media"] if str(m).isdigit()],
+            steps = [{"id": s.get("id") or "", "text": s["text"], "caution": s["caution"], "media": [int(m) for m in s["media"] if str(m).isdigit()],
+                      **({"ask": True, "yes": s.get("yes") or "", "no": s.get("no") or ""} if s.get("ask") else {}),
                       "card": s.get("card") or "", "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or []}
                      for s in raw_steps if s["text"].strip() or s["media"] or s.get("card")]
         label = "what's in the editor now (not saved)"
     from_part = " ".join(str(P.get("from_part") or "").split()).upper()[:40]
     filled, resolved = fill_steps(steps, params, part, from_part) if part else (steps, resolve_params(params, ""))
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
-    filled = [{**s, "m": [media[i] for i in s.get("media", []) if i in media]} for s in filled]
+    # yes / no questions: answered in the preview to see each way through (answers: {question's index: "yes"/"no"})
+    try:
+        answers = {str(k): v for k, v in json.loads(P.get("answers") or "{}").items() if v in ("yes", "no")}
+    except (ValueError, AttributeError):
+        answers = {}
+    from .formula import answered
+    shown = answered(filled, answers) if part else list(range(len(filled)))
+    at_q = str(P.get("at_q") or "")
+    start = shown.index(int(at_q)) + 1 if at_q.isdigit() and int(at_q) in shown else 0
+    filled = [{**filled[i], "qi": i, "ans": answers.get(str(i), ""), "m": [media[k] for k in filled[i].get("media", []) if k in media]} for i in shown]
+    start = min(start, max(0, len(filled) - 1))
     known = bool(part) and (viewer_has(part))
     cond = excl = None
     if part and (x.condition or x.exclude):
@@ -218,7 +260,7 @@ def preview(request, pk):
             ok, missing, cerr = condition(x.exclude, vals)
             excl = {"ok": ok, "missing": missing, "err": cerr}
     exceptPart = bool(part) and any(__import__("fnmatch").fnmatchcase(part, p) for p in x.except_patterns())
-    return render(request, "instructions/_preview.html", {"x": x, "steps": filled, "params": resolved, "part": part, "err": err,
+    return render(request, "instructions/_preview.html", {"x": x, "steps": filled, "params": resolved, "part": part, "err": err, "start": start,
                                                           "label": label, "newFiles": new_files, "known": known, "cond": cond, "excl": excl, "fromPart": from_part,
                                                           "exceptPart": exceptPart})
 

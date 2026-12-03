@@ -34,6 +34,21 @@ class Formulas(TestCase):
         self.assertNotIn("Length (in)", [v["name"] for v in formula.variables()])   # nothing from the drawing
         self.assertEqual(formula.values_for("NOPE1"), {})
 
+    def test_text_joins(self):
+        """+ joins text with a space, & joins it as it is; text that's a number still adds as one."""
+        vals = {"pleat height (mm)": 23.0, "media type": "Particulate", "screw #": "8.1"}
+        self.assertEqual(formula.evaluate("[Pleat height (mm)]+[Media type]", vals, allow_text=True)[0], "23 Particulate")
+        self.assertEqual(formula.evaluate('[Pleat height (mm)] & "mm"', vals, allow_text=True)[0], "23mm")
+        self.assertEqual(formula.evaluate('"Size " & [Pleat height (mm)] + [Media type]', vals, allow_text=True)[0], "Size 23 Particulate")
+        self.assertEqual(formula.evaluate("[Screw #] + 1", vals)[0], 9.1)
+        self.assertEqual(formula.evaluate("[Pleat height (mm)] + 1", vals)[0], 24)
+        self.assertIn("is text", formula.evaluate("[Media type] * 2", vals)[2])
+        self.assertIn("not a number", formula.evaluate("[Pleat height (mm)]+[Media type]", vals)[2])   # where a number is needed
+        p = formula.resolve_params([{"name": "Label", "target": "[Pleat height (mm)]+[Media type]"}], "")
+        self.assertEqual(p[0]["f_target"], "[Pleat height (mm)]+[Media type]")
+        out = formula.fill_text("Label: {[Pleat height (mm)] + [Media type]}", [], vals=vals)
+        self.assertEqual(out, "Label: 23 Particulate")
+
     def test_only_arithmetic_is_allowed(self):
         for bad in ("__import__('os')", "[Nope] + 1", "open('x')", "[Pleat count].real", "lambda: 1", "1 if 1 else 2", "[Pleat count"):
             with self.assertRaises(formula.FormulaError, msg=bad):
@@ -128,7 +143,11 @@ class ChangeoverFromInstructions(TestCase):
         x = self.wi(parts="", steps=("a",))
         self.assertTrue(self.ex("wiDraft", self.lead, id=x.pk)["ok"])
         r = self.ex("wiSave", self.lead, id=x.pk, steps=[{"text": "a"}], params=[{"name": "Screw", "target": "[Pleat hieght (mm)] + 1"}])
-        self.assertIn("no variable [Pleat hieght (mm)]", r["error"])
+        self.assertTrue(r["ok"], r)   # a typo close to one name is corrected
+        self.assertIn("Pleat hieght (mm) → Pleat height (mm)", r["msg"])
+        self.assertEqual(x.draft().params[0]["target"], "[Pleat height (mm)] + 1")
+        r = self.ex("wiSave", self.lead, id=x.pk, steps=[{"text": "a"}], params=[{"name": "Screw", "target": "[Glorp] + 1"}])
+        self.assertIn("no variable [Glorp]", r["error"])   # nothing close: refused
         self.assertTrue(self.ex("wiSave", self.lead, id=x.pk, steps=[{"text": "a"}],
                                 params=[{"name": "Screw", "desc": "1mm above", "target": "[Pleat height (mm)] + 1", "min": "5"}])["ok"])
         self.assertEqual(x.draft().params[0]["desc"], "1mm above")
@@ -136,7 +155,7 @@ class ChangeoverFromInstructions(TestCase):
         cl.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
         r = cl.get(f"/instructions/{x.pk}/")
         self.assertContains(r, "data-wi-add=\"step\"")
-        self.assertContains(r, "data-wi-ins-open")                         # Insert variable, by Save
+        self.assertContains(r, "data-wi-ins-side")                         # the variables, down the left
         self.assertContains(r, "Pleat height (mm)")
         self.assertContains(r, "instructions/wi.js")
         r = cl.post(f"/instructions/{x.pk}/preview", {"rev": x.draft().pk, "part": "NOPE1"})
@@ -246,8 +265,12 @@ class ParametersInSteps(TestCase):
     def test_saving_checks_the_names(self):
         r = engine.execute("wiSave", {"id": self.x.pk, "steps": [{"text": "Set {Screw hieght}"}], "params": self.params},
                            engine.Ctx(user=self.lead))
+        self.assertTrue(r["ok"], r)   # corrected to the parameter meant
+        self.assertEqual(self.x.draft().steps[0]["text"], "Set {Screw height}")
+        r = engine.execute("wiSave", {"id": self.x.pk, "steps": [{"text": "Set {Wombat speed}"}], "params": self.params},
+                           engine.Ctx(user=self.lead))
         self.assertFalse(r["ok"])
-        self.assertIn("Step 1: {Screw hieght}: there's no parameter or filter value called Screw hieght", r["error"])
+        self.assertIn("Step 1: {Wombat speed}: there's no parameter or filter value called Wombat speed", r["error"])
         self.assertFalse(engine.execute("wiSave", {"id": self.x.pk, "steps": [{"text": "x {[Nope] + 1}"}], "params": self.params},
                                         engine.Ctx(user=self.lead))["ok"])
         self.assertTrue(engine.execute("wiSave", {"id": self.x.pk, "steps": [{"text": "Set the screws to {Screw height}"}],
@@ -286,7 +309,7 @@ class ParametersInSteps(TestCase):
         cl = Client()
         cl.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
         r = cl.get(f"/instructions/{self.x.pk}/")
-        for bit in ("data-wi-preview", "data-wi-savebar", "data-wi-dirty", "data-wi-ins-open", "data-wi-modal"):
+        for bit in ("data-wi-preview", "data-wi-savebar", "data-wi-dirty", "data-wi-ins-side", "data-wi-modal"):
             self.assertContains(r, bit)
         self.assertNotContains(r, 'method="get" class="wi-try"')              # the old Work out form (it left the page)
 
@@ -519,7 +542,10 @@ class OneSaveAndCatalog(TestCase):
         self.assertEqual((x.title, x.parts, x.draft().steps[0]["text"]), ("New title", "MG*", "Lock out"))
         r = self.cl.post("/instructions/do/wiSaveAll", {"id": x.pk, "title": "Changed again", "kind": "changeover", "parts": "MG*",
                                                          "s_text": ["Set {Nope}"], "s_caution": [""], "p_name": [""]})
-        self.assertIn("err=", r["Location"])
+        self.assertEqual(r.status_code, 200)   # the editor again, with what was typed
+        self.assertContains(r, "Nothing was saved")
+        self.assertContains(r, "Set {Nope}")
+        self.assertContains(r, 'value="Changed again"')
         x.refresh_from_db()
         self.assertEqual((x.title, x.draft().steps[0]["text"]), ("New title", "Lock out"))   # neither saved
 

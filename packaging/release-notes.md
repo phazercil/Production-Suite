@@ -1,3 +1,41 @@
+## What's new in 1.9.20
+
+**Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.
+
+**Machines on a line in the machine lists.** Add each machine a line is made of (pleater, bander, L-sealer…) in **Maintenance › Assets**, with Kind **Machine / equipment** under the line. New request (here and on the kiosk), PM tasks and Use on a machine then list them under the line as **Barbara › P7 Pleater**. Picking one records the line and that machine (the request's or task's asset), so each machine keeps its own history.
+
+**Cancel a request entered by mistake.** On a request, set the status to **Cancelled (entered by mistake)** for tests and duplicates. It drops out of every list, count and report (Pending, Completed, reliability, the kiosk, the Data Kiosk, the Supervisor). **Completed › Show: Cancelled** lists them, to put one back.
+
+**PM tasks the operator does at shift start.** On a PM task, tick **Operator does it at shift start**.
+- **When it falls due:** no maintenance request opens. It shows on that line's Start shift screen under **PM due on Barbara**, with its steps.
+- **Ticked at Start shift:** it's logged done by the operator, the same as completing its request, and it shows in PM history.
+- **Not ticked:** it stays due and shows at the next shift start.
+
+**Maintenance: New request from Pending requests.** **+ New request** at the top of Pending requests makes the same request the Operator Kiosk sends: machine, issue, priority, what's wrong and pictures.
+
+**Inventory: what each part goes on.** Add an item and Edit have a **Goes on** checklist: each machine (and the other equipment Maintenance lists) with its equipment, assemblies and components from the Assets tab under it. Tick where the part fits.
+- **In the list:** the item shows "Goes on" with those machines and assemblies.
+- **Find:** also searches by machine or assembly name.
+- **Use on a machine:** lists the machines it goes on first, marked ✓.
+
+**Filter Catalog search suggests as you type.** Start typing in the search box and it lists what you can use: sizes to compare (pleats, ph, length, width, height, sb, rev, each with its range in the library), and media, features, glue, screws, helix, part numbers and "flagged". Use the up and down arrows, then Enter or Tab, or click a suggestion.
+
+**Work instructions: cases you can add and remove, and where each goes next.**
+- **Cases:** a step that's "only if it changes" has as many cases as you need. Use **+ Add case** and each case's **✕**.
+- **Then:** each case can carry on to the next step, **go to a later step** (the steps between are left out), or **carry on in another work instruction** (its approved steps replace the rest of this one). Moving steps around keeps "go to step" pointing at the same step.
+- **Why it reads that way:** the preview and the kiosk say which case fit, or that everything compared stayed the same, and where it went next. Before, the note always said "Same as the filter before".
+- **Typos in names are corrected:** a mistyped name in a step's `{…}`, a compared name, a parameter's Target / Min / Max formula, or a Show when / Not for condition is changed to the one meant when it's close to just one (`{Hlix #}` → `{Helix #}`). Saving tells you what it corrected, and the preview shows it first.
+- **Yes / no questions:** **❓ + Add yes / no question** puts a question among the steps ("Is the helix worn?"). For **If Yes** and **If No**, pick where it goes: carry on, go to a later step, carry on in another work instruction, or skip the rest of this instruction. On the kiosk the operator taps **Yes** or **No**. The steps for that answer appear, steps after an unanswered question stay hidden, and only the steps that show count toward finishing. The answer can be changed. In the preview, answer it to walk each way through.
+- **Variables down the left:** in the editor, the variable list sits in its own column on the left, with search at the top. The mouse wheel over it scrolls just the list, and it moves down with the page as you scroll the steps. Click a variable to put it where you were typing, or **drag it** into a step, a compare box, or a Target / Min / Max box. It's written the way that box takes it.
+- **Text from formulas:** `[Pleat height (mm)] + [Media type]` gives **23 Particulate** (+ joins text with a space), and `[Pleat height (mm)] & "mm"` gives **23mm** (& joins with no space). This works in parameters and in `{…}` in steps. Text that's a number, like a Screw # of 8.1, still adds as a number.
+- **Also read suggests as you type:** in the New dialog and in Details, typing a WI number or part of a title lists the matching instructions that are in effect.
+- **A refused save keeps your work:** if a save is refused (for example a name that can't be found), the editor comes back with everything you typed and says why. Before, it went back to the last saved draft.
+
+**Reports by operator.** Reports has **Break down by: Operator** for people with the new **See operators' numbers** permission (shift leads and Admins to start with; change it on the Permissions page).
+- **Each row is a person:** filters made, running hours, rate, uptime, speed, downtime and its top reason, scrap, QC pass and MOs finished, for the lines, shift or MO and period you're looking at. Records from shifts nobody logged into are **Nobody logged in**.
+- **Click a person** for their own report. It works like the usual one (chart, downtime reasons, drill into lines, shifts and MOs) using only what was logged while they were on the machine. ✕ goes back to everyone.
+- **Wages** are never shown per person.
+
 ## What's new in 1.9.19
 
 **End Band, Arts & Crafts and Glue Bead machines on the Operator Kiosk.**

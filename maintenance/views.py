@@ -36,7 +36,7 @@ STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen"}
+         "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -164,6 +164,7 @@ def page(request):
             p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "action", "m")}
             if a == "pmSave":
                 p["active"] = request.POST.get("active") == "1"
+                p["at_start"], p["at_start_f"] = request.POST.get("at_start") == "1", "1"
             r = engine.execute(a, p, engine.Ctx(user=me))
             if r.get("ok"):
                 return HttpResponseRedirect("/maintenance/?" + urlencode({"tab": "pm", **({"machine": mach} if mach else {}), "msg": r.get("msg") or "Saved."}))
@@ -173,6 +174,7 @@ def page(request):
             err = "Unknown action."
     ctx = {"mode": "maintenance", "me": me, "tab": tab, "tabs": TABS, "now": now, "msg": q.get("msg", ""), "err": err,
            "fmachine": mach, "fstatus": st, "statuses": Ticket.STATUSES, "machines": machines(),
+           "machineChoices": engine.machine_choices(machines()),   # lines, and the machines on them (Barbara › P7 Pleater)
            "canWork": perms.can(me, "tickets.work"), "canStock": perms.can(me, "inventory.edit"),
            "here": request.get_full_path(),
            "items": list(InventoryItem.objects.filter(active=True)),
@@ -184,7 +186,11 @@ def page(request):
                       "parts": Ticket.objects.filter(status="Waiting on parts").count(),
                       "done": Ticket.objects.filter(status="Closed", closed_at__gte=now - timedelta(days=7)).count()}}
     if tab in ("requests", "done"):
-        qs = Ticket.objects.exclude(status="Closed") if tab == "requests" else Ticket.objects.filter(status="Closed", closed_at__gte=now - timedelta(days=30))
+        cancelled = tab == "done" and q.get("show") == "cancelled"   # requests cancelled as entered by mistake, to put one back
+        qs = Ticket.objects.exclude(status="Closed") if tab == "requests" else Ticket.all_objects.filter(status="Cancelled") if cancelled \
+            else Ticket.objects.filter(status="Closed", closed_at__gte=now - timedelta(days=30))
+        ctx["fshow"] = "cancelled" if cancelled else ""
+        ctx["nCancelled"] = Ticket.all_objects.filter(status="Cancelled").count()
         if mach:
             qs = qs.filter(machine=mach)
         if st and tab == "requests":
@@ -197,6 +203,8 @@ def page(request):
             rows.sort(key=lambda r: (PRIORITY.get(r["t"].priority, 1), r["t"].t))
             from .cmms import suggestions
             ctx["suggest"] = suggestions(now, mach)
+            from .actions import config
+            ctx["issues"] = [str(x) for x in config().get("issueTypes") or []]
         ctx["rows"], ctx["fwho"] = rows, who
         ctx["reqMachines"] = sorted(set(Ticket.objects.values_list("machine", flat=True)) | set(ctx["machines"]))
     elif tab == "inventory":
@@ -204,16 +212,24 @@ def page(request):
         show_all = q.get("all") == "1"
         qs = InventoryItem.objects.all() if show_all else InventoryItem.objects.filter(active=True)
         s = str(q.get("q") or "").strip()[:60]
-        if s:
-            qs = qs.filter(Q(name__icontains=s) | Q(part_no__icontains=s) | Q(location__icontains=s))
-        items = list(qs.annotate(used30=Sum("moves__qty", filter=Q(moves__kind="used", moves__t__gte=month))))
+        items = list(qs.prefetch_related("fit_assets").annotate(used30=Sum("moves__qty", filter=Q(moves__kind="used", moves__t__gte=month))))
+        if s:   # name, part #, location, or a machine or assembly it goes on
+            low_s = s.lower()
+            items = [i for i in items if any(low_s in str(v).lower() for v in (i.name, i.part_no, i.location, *i.fits()))]
         on = {}
         for r in InventoryMove.objects.filter(kind="used", item__in=items).values("item_id", "machine").annotate(n=Sum("qty")).order_by("-n"):
             on.setdefault(r["item_id"], []).append((r["machine"], r["n"]))
         from .actions import stock_below_zero
-        ctx.update(inv=[{"i": i, "on": on.get(i.pk, [])} for i in items], q=s, showAll=show_all, belowZero=stock_below_zero(),
+        tree = fit_tree(ctx["machines"])
+        edit = int(q.get("edit")) if str(q.get("edit") or "").isdigit() else None
+        ctx.update(inv=[{"i": i, "on": on.get(i.pk, []), "fits": i.fits(),
+                         # Use on a machine: the machines it goes on first
+                         "use": sorted(ctx["machineChoices"], key=lambda c, i=i: not i.fits_machine(c["machine"])),
+                         "fitsOn": [m for m in ctx["machines"] if i.fits_machine(m)],
+                         "tree": fit_tree(ctx["machines"], i) if i.pk == edit else None} for i in items],
+                   fitTree=tree, q=s, showAll=show_all, belowZero=stock_below_zero(),
                    low=sum(1 for i in items if i.active and i.low),
-                   edit=int(q.get("edit")) if str(q.get("edit") or "").isdigit() else None,
+                   edit=edit,
                    moves=list(InventoryMove.objects.select_related("item", "ticket")[:60]),
                    pending=list(Ticket.objects.exclude(status="Closed").order_by("machine", "t")))
     elif tab == "pm":
@@ -278,8 +294,14 @@ def do(request, name):
     if name not in POSTS:
         r = {"ok": False, "error": "Unknown action."}
     else:
-        p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "back")}
+        p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "back", "fit_machine", "fit_asset")}
+        if name == "ticketAdd":   # New request (Pending requests): the same as the kiosk's, made here
+            p = {k: str(request.POST.get(k) or "") for k in ("machine", "type", "priority", "notes")}
+        if name == "itemSave" and request.POST.get("fits"):   # the Goes on checklist: every ticked box
+            p["fit_machines"], p["fit_assets"] = request.POST.getlist("fit_machine"), request.POST.getlist("fit_asset")
         r = engine.execute(name, p, engine.Ctx(user=me))
+        if name == "ticketAdd" and r.get("ok"):
+            r["msg"] = _request_photos(request, r, me) or f"Request #{r['data']['id']} added."
     u = urlsplit(back)
     q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in ("msg", "err", "edit")]   # the last answer goes
     q.append(("msg", r.get("msg") or "Saved.") if r.get("ok") else ("err", r.get("error") or "That didn't save."))
@@ -287,6 +309,50 @@ def do(request, name):
         q.append(("edit", str(request.POST.get("id"))))
     anchor = request.POST.get("anchor") or ""
     return HttpResponseRedirect(urlunsplit(("", "", u.path, urlencode(q), anchor)))
+
+
+def _request_photos(request, r, me):
+    """The pictures picked on New request, kept with it (as the kiosk does). A message when one couldn't be read."""
+    from hmi import photos
+    from hmi.kscreen import PHOTO_LIMIT
+    files = request.FILES.getlist("photo")[:PHOTO_LIMIT]
+    if not files:
+        return ""
+    t = Ticket.objects.get(pk=r["data"]["id"])
+    bad = 0
+    for f in files:
+        try:
+            if f.size > photos.MAX_BYTES:
+                raise photos.PhotoError("too large")
+            photos.add(t, f.read(), me.name if me else "", timezone.now())
+        except photos.PhotoError:
+            bad += 1
+    n = len(files) - bad
+    return (f"Request #{t.id} added" + (f" with {n} picture{'s' if n != 1 else ''}" if n else "")
+            + (f"; {bad} picture{'s' if bad != 1 else ''} couldn't be read" if bad else "") + ".")
+
+
+def fit_tree(names, item=None):
+    """The Goes on checklist: each machine with its equipment, assemblies and components (Maintenance › Assets) under it, in
+    tree order, ticked where item goes."""
+    from .models import Asset
+    on_m = set(item.fit_machines or []) if item else set()
+    on_a = {a.pk for a in item.fit_assets.all()} if item else set()
+    assets = list(Asset.objects.filter(active=True, kind__in=("machine", "assembly", "component")).select_related("parent"))   # not gauges
+    kids = {}
+    for a in assets:
+        kids.setdefault((a.machine, a.parent_id if a.parent_id in {b.pk for b in assets} else None), []).append(a)
+    out = []
+    for m in dict.fromkeys(list(names) + sorted({a.machine for a in assets})):
+        rows = []
+
+        def walk(parent, depth, m=m, rows=rows):
+            for a in sorted(kids.get((m, parent), []), key=lambda a: a.name.lower()):
+                rows.append({"id": a.pk, "name": a.name, "kind": a.get_kind_display(), "depth": depth, "on": a.pk in on_a})
+                walk(a.pk, depth + 1)
+        walk(None, 0)
+        out.append({"machine": m, "on": m in on_m, "assets": rows})
+    return out
 
 
 @require_http_methods(["GET"])
