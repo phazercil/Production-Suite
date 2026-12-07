@@ -8,10 +8,10 @@ completed, planned maintenance (PM schedule and PM history), the inventory, and 
 People with "Open Maintenance" (Admin › Permissions). Changing the PM schedule needs "PM schedule", logging a job
 done needs "Work maintenance requests". PM rules are in hmi/pm.py and hmi/engine.py."""
 from datetime import timedelta
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from django.db.models import Count, Max, Q, Sum
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -29,14 +29,14 @@ from .models import InventoryItem, InventoryMove
 
 PERM = "section.maintenance"
 TABS = [("requests", "Pending requests"), ("workload", "Workload"), ("done", "Completed"), ("pm", "PM schedule"), ("history", "PM history"),
-        ("windows", "Windows"), ("assets", "Assets"), ("calibration", "Calibration"), ("inventory", "Inventory"),
+        ("windows", "Windows"), ("assets", "Assets"), ("meters", "Meters & readings"), ("calibration", "Calibration"), ("inventory", "Inventory"),
         ("machines", "Parts by machine"), ("reliability", "Reliability")]
 PM_ACTIONS = {"pmSave", "pmDelete", "pmDone", "pmOpenNow"}   # posted to the page itself, so a refused PM task form keeps what was typed
 STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn", "DUE SOON"), "ok": ("ok", "OK"), "off": ("idle", "PAUSED")}
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd"}
+         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -252,13 +252,27 @@ def page(request):
         from .cmms import workload
         ctx["load"] = workload(now)
     elif tab == "assets":
-        from . import cmms
-        from .models import Asset, Meter
-        sel = Asset.objects.filter(pk=_int(q.get("a")) or 0).first()
-        ctx.update(tree=cmms.asset_tree(mach), kinds=Asset.KINDS, sel=sel, hist=cmms.history(sel) if sel else [],
-                   meters=list(Meter.objects.filter(**({"machine": mach} if mach else {})).select_related("asset")),
-                   sources=Meter.SOURCES, events=__import__("maintenance.models", fromlist=["AssetEvent"]).AssetEvent.KINDS,
-                   editA=_int(q.get("edit")))
+        from . import assets
+        from .actions import config
+        from .models import Asset, AssetEvent
+        sel = Asset.objects.select_related("parent").filter(pk=_int(q.get("a")) or 0).first()
+        fq, ff = str(q.get("q") or "").strip()[:60], q.get("f") if q.get("f") in dict(assets.FILTERS) else ""
+        sched = schedule(now)
+        ctx.update(X=assets.explorer(now, sched, fq, ff, sel), filters=assets.FILTERS, fq=fq, ff=ff, sel=sel,
+                   D=assets.detail(sel, now, sched) if sel else None, events=AssetEvent.KINDS,
+                   dt=q.get("dt") if q.get("dt") in ("work", "pm", "parts", "events", "cal") else "overview",
+                   keep="".join(f"&{k}={quote(v)}" for k, v in (("q", fq), ("f", ff)) if v),
+                   issues=[str(x) for x in config().get("issueTypes") or []])
+        part = {"mt-detail": "_asset_detail.html", "mt-explorer": "_asset_explorer.html"}.get(request.headers.get("HX-Target"))
+        if part:   # picking an asset or searching swaps just that panel (the page stays where it is)
+            return render(request, "maintenance/" + part, ctx)
+    elif tab == "meters":
+        from . import assets
+        from .models import Meter
+        fq = str(q.get("q") or "").strip()[:60]
+        selm = Meter.objects.select_related("asset").filter(pk=_int(q.get("m")) or 0).first()
+        ctx.update(mrows=assets.meter_list(now, fq, mach), fq=fq, sources=Meter.SOURCES,
+                   M=assets.meter_detail(selm, now, schedule(now)) if selm else None)
     elif tab == "calibration":
         from .cmms import calibration_rows
         from .models import Calibration
@@ -315,6 +329,58 @@ def do(request, name):
         q.append(("edit", str(request.POST.get("id"))))
     anchor = request.POST.get("anchor") or ""
     return HttpResponseRedirect(urlunsplit(("", "", u.path, urlencode(q), anchor)))
+
+
+ASSET_FIELDS = ("name", "kind", "parent", "machine", "tag", "make", "model", "serial", "installed", "status", "retired", "cal_every",
+                "cal_spec", "notes")
+
+
+@require_http_methods(["GET", "POST"])
+def asset_form(request):
+    """Maintenance › Assets › Add / Edit asset, shown in the page's side panel. A form that can't be saved comes back
+    as it was typed, with what's wrong under each field. Taking an asset out of service or retiring it asks first."""
+    from . import cmms
+    from .models import Asset
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    if not perms.can(me, "assets.edit"):
+        return HttpResponse("Adding and changing assets needs the Assets, meters and calibration permission (Admin › Permissions).", status=403)
+    src = request.POST if request.method == "POST" else request.GET
+    a = Asset.objects.select_related("parent").filter(pk=_int(src.get("id")) or 0).first()
+    errors, ask = {}, False
+    if request.method == "POST":
+        v = {f: str(request.POST.get(f) or "").strip() for f in ASSET_FIELDS}
+        errors = cmms.asset_problems(v, a)[0]
+        ask = v["status"] in ("out", "retired") and (a.state if a else "in") in ("in", "hold")
+        if ask and request.POST.get("confirm") != "1":
+            errors["status"] = ("Tick the box below to confirm. " + ("Retiring it" if v["status"] == "retired" else "Taking it out of service")
+                                + " keeps all of its history; it stops being offered for new requests and parts.")
+        if not errors:
+            r = engine.execute("assetSave", {**v, **({"id": a.pk} if a else {})}, engine.Ctx(user=me))
+            if r.get("ok"):
+                resp = HttpResponse(status=204)   # saved: the page reloads on that asset, with what happened
+                resp["HX-Redirect"] = "/maintenance/?" + urlencode({"tab": "assets", "a": r["data"]["id"], "msg": r.get("msg") or "Saved.",
+                                                                   **{k: request.POST.get(k) for k in ("q", "f") if request.POST.get(k)}})
+                return resp
+            errors["form"] = r.get("error") or "That didn't save."
+    elif a:
+        v = {**{f: getattr(a, f, "") or "" for f in ASSET_FIELDS}, "parent": a.parent_id or "", "machine": "" if a.parent_id else a.machine,
+             "installed": a.installed.isoformat() if a.installed else "", "retired": a.retired.isoformat() if a.retired else "",
+             "status": "in" if a.state == "hold" else a.state, "cal_every": a.cal_every or ""}
+    else:   # a new one: under the asset it was added from, or on the machine picked
+        par = Asset.objects.filter(pk=_int(request.GET.get("parent")) or 0).first()
+        v = {**{f: "" for f in ASSET_FIELDS}, "parent": par.pk if par else "", "machine": "" if par else str(request.GET.get("machine") or ""),
+             "kind": "component" if par else "machine", "status": "in"}
+    skip = cmms.below(a.pk) if a else set()
+    parents = {}
+    for r in cmms.asset_tree():   # where it can go: not itself or anything under it, nor a retired asset (unless it's there now)
+        x = r["a"]
+        if x.pk not in skip and (not x.retired or str(x.pk) == str(v["parent"])):
+            parents.setdefault(x.machine, []).append((x.pk, "· " * r["depth"] + x.name + (f" ({x.tag})" if x.tag else "")))
+    return render(request, "maintenance/_asset_form.html",
+                  {"a": a, "v": v, "errors": errors, "ask": ask, "kinds": Asset.KINDS, "parents": parents, "machines": machines(),
+                   "q": src.get("q", ""), "f": src.get("f", ""), "blockers": cmms.delete_blockers(a) if a else []})
 
 
 def _bulk_status(request, me):
