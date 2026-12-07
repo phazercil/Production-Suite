@@ -32,7 +32,7 @@ def start_shift(p, ctx):
     must = handoffs(m.name, ctx.now)
     need(all(str(n.pk) in acks for n in must), "Read the handoff notes and tick each one before you start.")
     from hmi import pm as _pm
-    pm_done = _pm.log_at_start(m.name, p.get("pmTasks") if isinstance(p.get("pmTasks"), list) else [], ctx.now, ctx.by)   # PM due, ticked
+    pm_done = _pm.log_ticked(m.name, p.get("pmTasks") if isinstance(p.get("pmTasks"), list) else [], ctx.now, ctx.by)   # PM due, ticked
     if pm_done:
         audit(ctx, f"{m.name}: PM done at shift start by {ctx.by}: {', '.join(pm_done)}")
     for n in must:
@@ -236,13 +236,16 @@ def end_shift(p, ctx):
         MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, rolls=rolls,
                              start_time=sh.mo_start or sh.start, end_time=ctx.now)
     close_stop(sh, ctx.now)
+    from hmi import pm as _pm
+    pm_done = _pm.log_ticked(sh.line, p.get("pmTasks") if isinstance(p.get("pmTasks"), list) else [], ctx.now, ctx.by,
+                             "end", sh.shift_name)   # PM due at shift end, ticked
     sh.end_issues = str(p.get("issues") or "").strip()
     st = shift_stats(sh)
     sh.active, sh.end, sh.mo, sh.state, sh.co = False, ctx.now, None, "idle", None
     sh.uptime, sh.down_mins = st["uptime"], st["down"]
     sh.save()
     event("shift_end", {"line": sh.line, "count": sh.count, "uptime": st["uptime"], "down": st["down"]})
-    return {"msg": f"Shift ended on {sh.line}"}
+    return {"msg": f"Shift ended on {sh.line}" + (f". PM logged done: {', '.join(pm_done)}" if pm_done else "")}
 
 
 @cmd("noteAdd")

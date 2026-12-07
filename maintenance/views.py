@@ -164,7 +164,7 @@ def page(request):
             p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "action", "m")}
             if a == "pmSave":
                 p["active"] = request.POST.get("active") == "1"
-                p["at_start"], p["at_start_f"] = request.POST.get("at_start") == "1", "1"
+                p["shifts"] = request.POST.getlist("shifts")
             r = engine.execute(a, p, engine.Ctx(user=me))
             if r.get("ok"):
                 return HttpResponseRedirect("/maintenance/?" + urlencode({"tab": "pm", **({"machine": mach} if mach else {}), "msg": r.get("msg") or "Saved."}))
@@ -236,10 +236,12 @@ def page(request):
                    pending=list(Ticket.objects.exclude(status="Closed").order_by("machine", "t")))
     elif tab == "pm":
         rows = schedule(now, mach)
+        from plant.models import Shift
         from .models import Meter
         ctx.update(rows=rows, edit=_int(q.get("edit")), canEdit=perms.can(me, "pm.edit"), units=PMTask.UNITS, meterList=list(Meter.objects.filter(active=True)),
+                   operatorAt=PMTask.OPERATOR_AT, shiftNames=list(dict.fromkeys(Shift.objects.order_by("sort", "start").values_list("name", flat=True))),
                    pmcounts={k: sum(1 for r in rows if r["state"] == k) for k in ("due", "open", "soon")},
-                   form={**{k: "" for k in ("machine", "title", "every", "unit", "priority", "steps")}, **(form or {})})
+                   form={**{k: "" for k in ("machine", "title", "every", "unit", "priority", "steps", "operator_at")}, "shifts": [], **(form or {})})
     elif tab == "history":
         ctx["hist"] = pm_history(now, mach)
     elif tab == "reliability":

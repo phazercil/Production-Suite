@@ -312,8 +312,14 @@ def pm_save(p, ctx):
     t.est_hours = _pm_number(eh, "Estimated hours: a number above 0.") if eh else None
     t.steps = str(p.get("steps") or "").strip()[:4000]
     t.priority = p.get("priority") if p.get("priority") in ("Low", "Medium", "High") else "Medium"
-    if "at_start_f" in p or "at_start" in p:   # the form says (an unticked box isn't posted)
-        t.at_start = str(p.get("at_start") or "") in ("1", "true", "on", "True")   # a request already open for it stays
+    if "operator_at" in p:   # who does it: maintenance (a request), or the operator at shift start / end
+        need(p.get("operator_at") in dict(t.OPERATOR_AT), "Pick who does it.")
+        t.operator_at = p["operator_at"]   # a request already open for it stays
+    if "shifts" in p:   # the operator's shifts it's on; none ticked = any shift
+        from plant.models import Shift
+        names = set(Shift.objects.values_list("name", flat=True))
+        picked = [x for x in dict.fromkeys(str(x).strip() for x in (p.get("shifts") or [])) if x in names]
+        t.shifts = picked if t.operator_at else []
     if "active" in p:
         t.active = bool(p.get("active")) and p.get("active") not in ("0", "false", "off")
     if p.get("lastDone"):   # when it was last done, if before the suite knew about it

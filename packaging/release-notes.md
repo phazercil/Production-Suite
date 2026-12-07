@@ -8,6 +8,12 @@
 
 **Admin lists: an edit from a screen that wasn't refreshed is refused.** If two screens have Checklists or Downtime reasons open and one removes or moves an item, the other's ✕, ↑ ↓ or rename says **The list changed on another screen. Refresh and try again.** Before, it changed whichever item had moved into that place.
 
+**PM tasks: which shift does it, and when.** In Maintenance › PM schedule, **Who does it** replaces the "Operator does it at shift start" box:
+- **Maintenance (a request):** a request opens when it's due, as before.
+- **Operator, at shift start:** it's on the line's Start shift checklist when due (tasks that had the box ticked are set to this).
+- **Operator, at shift end:** it's on the End shift window when due. Ticking it there logs it done, like at the start.
+- **Which shifts:** tick the shifts it's for, such as only 2nd shift. None ticked means any shift.
+
 **Behind the scenes:** the server's command code is split into one file per topic (shifts, changeovers, QC and maintenance, parts, people, machines, shifts and breaks, settings, connections, alerts). Nothing changes on the screens.
 
 ## What's new in 1.9.21

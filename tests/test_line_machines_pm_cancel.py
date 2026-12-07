@@ -11,7 +11,7 @@ from hmi.models import PMTask, Person, ShiftRun, Ticket
 from maintenance import reliability
 from maintenance.models import Asset
 from plant.demo import seed_demo
-from plant.models import Machine
+from plant.models import Machine, Shift
 
 
 class Base(TestCase):
@@ -78,7 +78,7 @@ class Cancelled(Base):
 class OperatorPm(Base):
     def test_on_start_shift_and_logged_done(self):
         long_ago = timezone.now() - timedelta(days=10)
-        task = PMTask.objects.create(machine="Barbara", title="Wipe the knife", every=1, unit="days", at_start=True, steps="Lock out\nWipe",
+        task = PMTask.objects.create(machine="Barbara", title="Wipe the knife", every=1, unit="days", operator_at="start", steps="Lock out\nWipe",
                                      created=long_ago, last_done=long_ago)
         self.assertEqual([x for x in pm.check(timezone.now()) if x.pm_id == task.pk], [])   # no request: the operator does it
         self.assertEqual(pm.due_at_start("Barbara", timezone.now()), [task])
@@ -97,8 +97,38 @@ class OperatorPm(Base):
         self.assertEqual(pm.due_at_start("Barbara", timezone.now()), [])
         done = Ticket.objects.get(pm=task)
         self.assertEqual((done.status, done.by), ("Closed", op.name))   # in PM history
-        # the PM form saves the box both ways
-        r = engine.execute("pmSave", {"id": task.pk, "machine": "Barbara", "title": "Wipe the knife", "every": "1", "unit": "days", "at_start_f": "1"},
-                           engine.Ctx(user=self.admin))
+        # the PM form saves who does it, and the shifts
+        shift = Shift.objects.first().name
+        r = engine.execute("pmSave", {"id": task.pk, "machine": "Barbara", "title": "Wipe the knife", "every": "1", "unit": "days",
+                                      "operator_at": "end", "shifts": [shift, "Not a shift"]}, engine.Ctx(user=self.admin))
+        self.assertTrue(r["ok"], r)
         task.refresh_from_db()
-        self.assertFalse(task.at_start)
+        self.assertEqual((task.operator_at, task.shifts), ("end", [shift]))
+        engine.execute("pmSave", {"id": task.pk, "machine": "Barbara", "title": "Wipe the knife", "every": "1", "unit": "days",
+                                  "operator_at": "", "shifts": [shift]}, engine.Ctx(user=self.admin))
+        task.refresh_from_db()
+        self.assertEqual((task.operator_at, task.shifts), ("", []))   # a maintenance request: no shifts
+
+    def test_only_on_its_shifts(self):
+        long_ago = timezone.now() - timedelta(days=10)
+        task = PMTask.objects.create(machine="Barbara", title="Check the guard", every=1, unit="days", operator_at="start",
+                                     shifts=["2nd shift"], created=long_ago, last_done=long_ago)
+        self.assertEqual(pm.due_on("Barbara", timezone.now(), "start", "1st shift"), [])
+        self.assertEqual(pm.due_on("Barbara", timezone.now(), "start", "2nd shift"), [task])
+        task.shifts = []
+        task.save()
+        self.assertEqual(pm.due_on("Barbara", timezone.now(), "start", "1st shift"), [task])   # none ticked: any shift
+
+    def test_on_end_shift_and_logged_done(self):
+        long_ago = timezone.now() - timedelta(days=10)
+        sh = ShiftRun.objects.get(line="Barbara", active=True)
+        task = PMTask.objects.create(machine="Barbara", title="Blow out the pleater", every=1, unit="days", operator_at="end",
+                                     shifts=[sh.shift_name] if sh.shift_name else [], created=long_ago, last_done=long_ago)
+        self.assertEqual(pm.due_at_start("Barbara", timezone.now()), [])   # not on Start shift
+        op = sh.person or Person.objects.get(pin="1111")
+        r = engine.execute("endShift", {"line": "Barbara", "rolls": "0", "pmTasks": [str(task.pk)]}, engine.Ctx(user=op, line="Barbara"))
+        self.assertTrue(r["ok"], r)
+        self.assertIn("Blow out the pleater", r["msg"])
+        task.refresh_from_db()
+        self.assertEqual(task.last_by, op.name)
+        self.assertEqual(Ticket.objects.get(pm=task).status, "Closed")

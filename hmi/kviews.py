@@ -609,7 +609,9 @@ def m_end(request, s):
     if not s.me:
         return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, people=kscreen.people_for_login(), next="end"))
     from .engine import shift_stats
+    from .pm import due_on
     return modal_response(request, "hmi/k/m_end.html", **ctx_for(s, stats=shift_stats(s.shift), mo=s.cur_mo, need=len(s.need_reason()),
+                                                                 pmDue=due_on(s.shift.line, s.t, "end", s.shift.shift_name),
                                                                  rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS,
                                                                  **_rolls_ctx(s.shift)))
 
@@ -1307,7 +1309,7 @@ def a_end(request, s, p):
     except photos.PhotoError as e:
         return err_in_modal(str(e))
     sh = s.shift
-    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", "")})
+    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", ""), "pmTasks": request.POST.getlist("pmtask")})
     if not r["ok"]:
         return err_in_modal(r["error"])
     if pics and sh:
