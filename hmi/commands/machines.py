@@ -1,0 +1,288 @@
+"""Admin › Machines: lines, their data feeds and tag systems."""
+import json
+import re
+
+from hmi import engine
+from hmi.engine import Need, active_run, audit, cmd, config, line_of, need, refresh_schedule, rename_machine_records, settings_obj
+from hmi.models import LineState, ShiftRun
+from plant import netsafety
+from plant.models import Machine, PALETTE, Shift
+
+
+@cmd("lineAdd", "machines.edit")
+def line_add(p, ctx):
+    n = Machine.objects.filter(stage="s1").count() + 1
+    while Machine.objects.filter(name=f"Machine {n}").exists():
+        n += 1
+    m = Machine.objects.create(name=f"Machine {n}", code=f"M{n}", stage="s1", speed_mode="fixed", ppm=200,
+                               color=PALETTE[Machine.objects.count() % len(PALETTE)], feed_type="none",
+                               sort=Machine.objects.count())
+    m.shifts.set(Shift.objects.all())
+    audit(ctx, f"Added machine {m.name}")
+    return {"data": {"id": m.name}}
+
+
+SOURCE_KEYS = {"db", "table", "orderCol", "keyCol", "keyVal", "maxAge"}
+
+
+# prefix of the Admin field -> (Machine attribute, extra keys it takes, columns cleared when the table changes)
+SOURCES = {"feed.src.": ("feed_src", set(), ()),
+           "uptime.": ("uptime_src", {"type", "field", "runWhen"}, ("field",)),
+           "err.": ("error_src", {"type", "field", "textField", "timeCol", "codeCol", "textCol", "ok"}, ("timeCol", "codeCol", "textCol"))}
+
+
+def _set_source(m, f, v):
+    """Admin > Machine data: one setting of the machine's table (feed.src.<key>), its run signal (uptime.<key>) or
+    its errors and alarms (err.<key>). Table and column names are only stored here; they are checked against the
+    database's own list whenever they are read."""
+    from hmi import machinedata
+    pre = next(x for x in SOURCES if f.startswith(x))
+    attr, extra, cols = SOURCES[pre]
+    key = f[len(pre):]
+    cur = dict(getattr(m, attr) or {})
+    need(key in SOURCE_KEYS | extra, "Unknown field.")
+    clear = {c: "" for c in ("orderCol", "keyCol", *cols)}
+    if attr == "feed_src" and key in ("db", "table", "keyCol", "keyVal"):
+        cur.pop("where", None)    # set by hand here: no longer the connector builder's source card
+        cur.pop("source", None)
+    if key == "db":
+        need(v in machinedata.TABLE_DBS, "Pick the machine data database or the asset database.")
+        if cur.get("db") != v:
+            cur.update(table="", **clear)
+    elif key == "type":
+        need(v in ("", "feed", "db"), "Unknown source.")
+        if v == "db":
+            cur.setdefault("db", "machines")
+    elif key == "runWhen":
+        need(v in ("high", "low"), "Pick High or Low.")
+    elif key == "maxAge":
+        try:
+            v = max(0.0, min(1440.0, float(v or 0)))
+        except (TypeError, ValueError):
+            raise Need("Type the minutes as a number (0 = never).")
+    else:
+        v = str(v or "").strip()
+        need(len(v) <= (200 if key == "ok" else 80 if key in ("keyVal", "field", "textField") else 64), "That is too long.")
+        if key == "table" and cur.get("table") != v:
+            cur.update(**clear)
+    cur[key] = v
+    setattr(m, attr, cur)
+
+
+@cmd("lineFeedTest", "machines.edit")
+def line_feed_test(p, ctx):
+    """Admin > Machine data > Test: the newest row of the machine's table, run signal or alarm log, and what the
+    suite reads from it. Changes nothing."""
+    from hmi import machinedata, machineerrors
+    m = line_of(p.get("id"))
+    need(m, "Machine not found.")
+    which = p.get("which") if p.get("which") in ("uptime", "err") else "feed"
+    try:
+        if which == "feed":
+            need(m.feed_type == "db", "Test reads a database table; set the source to Database table first.")
+        elif which == "uptime":
+            need((m.uptime_src or {}).get("type") == "db", "Set the run signal to come from a database table first.")
+        else:
+            need((m.error_src or {}).get("type") == "db", "Set errors to come from an alarm log table first.")
+            return {"data": {"rows": machineerrors.preview(m)}}
+        return {"data": machinedata.preview(m, which)}
+    except engine.integrations.ConnError as e:
+        raise Need(str(e))
+    except Need:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise Need(f"Couldn't read it: {str(e)[:200]}")
+
+
+@cmd("machineTables", "machines.edit")
+def machine_tables(p, ctx):
+    """Tables and their columns, for the machine-data pickers."""
+    from hmi import machinedata
+    db = p.get("db") or "machines"
+    need(db in machinedata.TABLE_DBS, "Pick the machine data database or the asset database.")
+    engine.integrations.liveconfig.refresh()
+    need(db in engine.integrations.connections.databases, f"{engine.integrations.DB_NAMES[db]} is not set up yet. Add it under Databases and accounts above.")
+    try:
+        return {"data": {"db": db, "tables": machinedata.tables(db)}}
+    except engine.integrations.ConnError as e:
+        raise Need(str(e))
+
+
+def tag_systems():
+    """The other systems machines have a tag in (besides S2K's process code), e.g. PIM: Admin › Machines."""
+    return [str(x) for x in config().get("tagSystems") or []]
+
+
+def tag_param(name):
+    """The placeholder a saved query uses for a system's tag: PIM → :tag_pim."""
+    return "tag_" + (re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_") or "x")
+
+
+def machine_params(m):
+    """The machine's codes for a saved query: :line_code (S2K process code) and :tag_<system> for each system."""
+    out = {"line_code": (m.code if m else "") or ""}
+    for name in tag_systems():
+        out[tag_param(name)] = ((m.tags or {}).get(name, "") if m else "") or ""
+    return out
+
+
+@cmd("tagSysAdd", "machines.edit")
+def tag_sys_add(p, ctx):
+    name = str(p.get("v") or "").strip()
+    need(name, "Type the system's name, e.g. PIM.")
+    need(len(name) <= 30, "System names can be up to 30 characters.")
+    have = tag_systems()
+    need(name.lower() not in [x.lower() for x in have] and name.upper() != "S2K", f"{name} is already there.")
+    need(tag_param(name) not in [tag_param(x) for x in have], f"{name} would share a query placeholder with another system: pick another name.")
+    st = settings_obj()
+    st.config["tagSystems"] = have + [name]
+    st.save()
+    audit(ctx, f"Added the system {name} to machine tags (queries use :{tag_param(name)})")
+
+
+@cmd("tagSysDel", "machines.edit")
+def tag_sys_del(p, ctx):
+    name = str(p.get("sys") or "")
+    need(name in tag_systems(), "Unknown system.")
+    st = settings_obj()
+    st.config["tagSystems"] = [x for x in tag_systems() if x != name]
+    st.save()
+    for m in Machine.objects.all():
+        if name in (m.tags or {}):
+            m.tags = {k: v for k, v in m.tags.items() if k != name}
+            m.save(update_fields=["tags"])
+    audit(ctx, f"Removed the system {name} from machine tags")
+
+
+@cmd("lineOperated", "machines.edit")
+def line_operated(p, ctx):
+    """An End Band / Arts & Crafts / Glue Bead line is a machine with operators (Operator Kiosk) or a station (Stations)."""
+    m = Machine.objects.filter(name=p.get("id") or "").exclude(stage="s1").first()
+    need(m, "That line isn't an End Band, Arts & Crafts or Glue Bead line.")
+    on = bool(p.get("v"))
+    need(on or not active_run(m), f"A shift is running on {m.name} at the Operator Kiosk. End it first.")
+    if on:
+        from scheduler.models import Job
+        need(not Job.objects.filter(machine=m, op=m.stage, wip_started__isnull=False, wip_done__isnull=True).exists(),
+             f"An MO is started on {m.name} at Stations. Complete it there first (or log what's done), then switch it to the Operator Kiosk.")
+    m.operated = on
+    m.save(update_fields=["operated"])
+    audit(ctx, f"{m.name} is now " + ("a machine with operators (Operator Kiosk)" if on else "a station (Stations)"))
+    return {"msg": f"{m.name} now runs from the " + ("Operator Kiosk" if on else "Stations screen") + "."}
+
+
+@cmd("lineSet", "machines.edit")
+def line_set(p, ctx):
+    m = line_of(p.get("id"))
+    need(m, "Machine not found.")
+    busy = bool(active_run(m))
+    f, v = p.get("f"), p.get("v")
+    if f == "id":
+        v = str(v or "").strip()
+        need(v, "A machine needs a name.")
+        need(len(v) <= 60, "Machine names can be up to 60 characters.")
+        if v == m.name:
+            return
+        need(not Machine.objects.filter(name=v).exists(), f"{v} already exists.")
+        old = m.name
+        m.name = v
+        m.save()
+        rename_machine_records(old, v)
+        audit(ctx, f"Renamed machine {old} to {v}")
+        return
+    if f == "code":
+        m.code = str(v or "").strip().upper()
+        need(len(m.code) <= 12, "Process codes can be up to 12 characters.")
+    elif f == "tag":   # this machine's tag in another system (Admin › Machines, one column per system)
+        sysname = str(p.get("sys") or "")
+        need(sysname in tag_systems(), "Unknown system.")
+        tag = str(v or "").strip()
+        need(len(tag) <= 60, "Tags can be up to 60 characters.")
+        tags = dict(m.tags or {})
+        if tag:
+            tags[sysname] = tag
+        else:
+            tags.pop(sysname, None)
+        m.tags = tags
+    elif f == "rated":
+        need(float(v or 0) > 0, "Rated speed must be above 0.")
+        m.ppm = float(v)
+    elif f == "unit":
+        from plant import units
+        need(v in units.UNITS, "Pick pleats per minute, linear mm per second or parts per minute.")
+        m.speed_unit = v
+    elif f == "mmpp":
+        try:
+            n = float(v) if str(v or "").strip() else None
+        except (TypeError, ValueError):
+            raise Need("Type the mm per part as a number, or leave it blank.")
+        need(n is None or 0 < n < 100000, "mm per part must be above 0.")
+        m.mm_per_part = n
+    elif f == "color":
+        need(re.match(r"^#[0-9a-fA-F]{6}$", str(v or "")), "Pick a color.")
+        m.color = v
+    elif f == "active":
+        need(v or not busy, f"A shift is running on {m.name}. End it first.")
+        m.active = bool(v)
+    elif f == "feed.type":
+        need(v in ("demo", "http", "push", "influx", "db", "none"), "Unknown feed type.")
+        m.feed_type = v
+        if v == "db":
+            m.feed_src = {"db": "machines", "maxAge": 3, **(m.feed_src or {})}
+        if v == "influx" and not m.feed_query:
+            from hmi import influx
+            m.feed_query = influx.default_query(m.name, influx.config()["version"])
+    elif f == "feed.url":
+        url = str(v or "").strip()
+        if url:
+            try:
+                url = netsafety.check_url(url, f"The machine data address for {m.name}")
+            except netsafety.NotPrivate as e:
+                raise Need(str(e))
+        need(len(url) <= 300, "That address is too long.")
+        m.feed_url = url
+    elif f == "feed.query":
+        from hmi import influx
+        q = str(v or "").strip()
+        if q:
+            try:
+                influx.check_query(q, influx.config()["version"])
+            except influx.InfluxError as e:
+                raise Need(str(e))
+        m.feed_query = q
+    elif f == "feed.poll":
+        m.feed_poll = max(2, int(float(v or 10)))
+    elif f == "feed.ppmField":
+        m.feed_ppm_field = str(v or "ppm").strip() or "ppm"
+    elif f == "feed.countField":
+        m.feed_count_field = str(v or "").strip()[:80]
+        ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
+    elif f == "countKind":
+        need(v in ("total", "minute"), "Pick what the counter value is.")
+        m.count_kind = v
+        # the running log starts its counting afresh (its carried fraction was pleats, or a total's last value)
+        ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
+    elif f == "countFromSpeed":
+        m.count_from_speed = bool(v) and str(v).lower() not in ("0", "false", "off")
+    elif f == "feed.recipeField":
+        m.feed_recipe_field = str(v or "").strip()[:80]
+    elif f.startswith(("feed.src.", "uptime.", "err.")):
+        _set_source(m, f, v)
+    else:
+        raise Need("Unknown field.")
+    m.save()
+    LineState.objects.filter(machine=m).update(feed={})
+    audit(ctx, f"{m.name} {f} set to {m.feed_url or '(blank)' if f == 'feed.url' else '(query changed)' if f == 'feed.query' else json.dumps(v)}")
+    if f in ("rated", "active", "unit", "mmpp"):
+        refresh_schedule("a machine change")
+
+
+@cmd("lineDel", "machines.edit")
+def line_del(p, ctx):
+    m = line_of(p.get("id"))
+    need(m, "Machine not found.")
+    need(not active_run(m), f"A shift is running on {m.name}. End it first.")
+    name = m.name
+    m.delete()
+    audit(ctx, f"Removed machine {name}")
+    refresh_schedule("removing a machine")
