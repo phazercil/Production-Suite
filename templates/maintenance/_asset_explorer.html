@@ -1,0 +1,7 @@
+{% load suite %}{# Maintenance › Assets: the equipment explorer (maintenance/assets.py explorer). Swapped by itself on a search. #}
+<p class="note mt-xcount" role="status">{% if X.filtered %}{{ X.shown }} of {{ X.counts.total }} asset{{ X.counts.total|pluralize }} match{% if X.shown == 1 %}es{% endif %}. Assets shown greyed are only there to show where a match sits.{% else %}{{ X.counts.total }} asset{{ X.counts.total|pluralize }}, by machine.{% endif %}</p>
+{% for g in X.groups %}<details class="mt-xgroup" open>
+  <summary><b>{{ g.machine }}</b><span class="note num">{{ g.n }} asset{{ g.n|pluralize }}{% if g.attention %} · {{ g.attention }} need{{ g.attention|pluralize:"s," }} attention{% endif %}</span></summary>
+  <ul class="mt-tree">{% include "maintenance/_asset_node.html" with nodes=g.nodes %}</ul>
+</details>
+{% empty %}<p class="muted mt-xempty">{% if X.filtered %}No asset matches. <a href="?tab=assets{% if sel %}&amp;a={{ sel.pk }}{% endif %}">Show all equipment</a>{% else %}No assets yet.{% if canAssets %} Add a machine with <b>Add asset</b>, then its assemblies and components under it.{% endif %}{% endif %}</p>{% endfor %}

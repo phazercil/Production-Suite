@@ -73,7 +73,7 @@
     <td>{{ r.note }}</td></tr>
   {% empty %}<tr><td colspan="6" class="empty">No planned maintenance done yet{% if fmachine %} on {{ fmachine }}{% endif %}.</td></tr>{% endfor %}</tbody></table></div></div>
   {% endif %}
-  {% elif tab == "workload" or tab == "windows" or tab == "assets" or tab == "calibration" %}{% include "maintenance/_cmms_tabs.html" %}
+  {% elif tab == "workload" or tab == "windows" or tab == "assets" or tab == "meters" or tab == "calibration" %}{% include "maintenance/_cmms_tabs.html" %}
   {% elif tab == "inventory" %}
   <div class="sv-kpis"><div class="kpi"><span>Items</span><b>{{ items|length }}</b></div><div class="kpi"><span>Low or out</span><b class="{% if low %}bad{% endif %}">{{ low }}</b></div>
     <a class="btn ghost" href="/maintenance/reorder.csv" style="align-self:center">Download reorder list</a></div>
@@ -181,4 +181,4 @@
   </div>
   {% endif %}
 </div>{% endblock %}
-{% block scripts %}<script src="{% static 'supervisor/supervisor.js' %}"></script><script src="{% static 'maintenance/bulk.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'supervisor/supervisor.js' %}"></script><script src="{% static 'maintenance/bulk.js' %}" defer></script>{% if tab == "assets" %}<script src="{% static 'vendor/htmx/htmx.min.js' %}"></script><script src="{% static 'maintenance/assets.js' %}" defer></script>{% endif %}{% endblock %}

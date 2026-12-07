@@ -1,13 +1,37 @@
-<form method="post" action="/maintenance/do/assetSave" class="mt-grid">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">{% if a %}<input type="hidden" name="id" value="{{ a.pk }}">{% endif %}
-  <label>Name<input name="name" required maxlength="120" value="{{ a.name|default:'' }}"></label>
-  <label>Kind<select name="kind">{% for k, l in kinds %}<option value="{{ k }}" {% if a and a.kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
-  <label>Under<select name="parent"><option value="">— (top: a machine or equipment)</option>{% for id, name, m in assetList %}{% if not a or id != a.pk %}<option value="{{ id }}" {% if a and a.parent_id == id %}selected{% endif %}>{{ m }} · {{ name }}</option>{% endif %}{% endfor %}</select></label>
-  <label>Machine / equipment<select name="machine">{% for m in machines %}<option {% if a and a.machine == m %}selected{% elif not a and m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
-  <label>Tag<input name="tag" maxlength="40" value="{{ a.tag|default:'' }}"></label><label>Make<input name="make" maxlength="80" value="{{ a.make|default:'' }}"></label>
-  <label>Model<input name="model" maxlength="80" value="{{ a.model|default:'' }}"></label><label>Serial<input name="serial" maxlength="80" value="{{ a.serial|default:'' }}"></label>
-  <label>Installed<input type="date" name="installed" value="{{ a.installed|date:'Y-m-d' }}"></label>
-  <label>Calibrate every (days)<input type="number" name="cal_every" min="1" value="{{ a.cal_every|default_if_none:'' }}" placeholder="instruments"></label>
-  <label>Range and tolerance<input name="cal_spec" maxlength="160" value="{{ a.cal_spec|default:'' }}" placeholder="0–300 mm ± 0.05"></label>
-  <label class="wide">Notes<textarea name="notes" rows="2" maxlength="4000">{{ a.notes|default:'' }}</textarea></label>
-  {% if a %}<label class="chk"><input type="hidden" name="active" value="0"><input type="checkbox" name="active" value="1" {% if a.active %}checked{% endif %}> In use</label>{% endif %}
-  <button class="btn go">{% if a %}Save{% else %}Add asset{% endif %}</button></form>
+{% load suite %}{# Maintenance › Assets › Add / Edit asset, in the page's side panel (maintenance/views.py asset_form). #}
+<div class="mt-fhead"><h2>{% if a %}Edit {{ a.name }}{% else %}Add an asset{% endif %}</h2><button type="button" class="btn ghost" data-mt-close aria-label="Close without saving">Close</button></div>
+<form hx-post="/maintenance/asset-form" hx-target="#mt-dialog-body" class="mt-form" novalidate>{% csrf_token %}{% if a %}<input type="hidden" name="id" value="{{ a.pk }}">{% endif %}<input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="f" value="{{ f }}">
+  {% if errors %}<p class="flash bad" role="alert">{% if errors.form %}{{ errors.form }}{% else %}Not saved yet: {{ errors|length }} thing{{ errors|length|pluralize }} to fix below. What you typed is still here.{% endif %}</p>{% endif %}
+  <fieldset><legend>Basic information</legend>
+    <label class="{% if errors.name %}err{% endif %}"><span>Asset name <small class="req">(required)</small></span><input name="name" maxlength="120" value="{{ v.name }}" {% if not errors or errors.name %}autofocus{% endif %}>{% if errors.name %}<span class="mt-err" role="alert">{{ errors.name }}</span>{% endif %}</label>
+    <label class="{% if errors.tag %}err{% endif %}">Asset tag<input name="tag" maxlength="40" value="{{ v.tag }}">{% if errors.tag %}<span class="mt-err" role="alert">{{ errors.tag }}</span>{% endif %}</label>
+    <label>Type<select name="kind">{% for k, l in kinds %}<option value="{{ k }}" {% if v.kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="{% if errors.parent %}err{% endif %}">Under (parent asset)<select name="parent"><option value="">— None: it's at the top of its machine</option>{% for m, xs in parents.items %}<optgroup label="{{ m }}">{% for id, name in xs %}<option value="{{ id }}" {% if v.parent|stringformat:"s" == id|stringformat:"s" %}selected{% endif %}>{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select>{% if errors.parent %}<span class="mt-err" role="alert">{{ errors.parent }}</span>{% endif %}</label>
+    <label class="wide {% if errors.machine %}err{% endif %}">Machine / equipment<select name="machine"><option value="">Same as the asset it's under</option>{% for m in machines %}<option {% if v.machine == m %}selected{% endif %}>{{ m }}</option>{% endfor %}{% if v.machine and v.machine not in machines %}<option selected>{{ v.machine }}</option>{% endif %}</select>
+      {% if errors.machine %}<span class="mt-err" role="alert">{{ errors.machine }}</span>{% else %}<span class="note">An asset under another one is always on that asset's machine. Pick a machine only for one at the top.</span>{% endif %}</label>
+  </fieldset>
+  <fieldset><legend>Identification</legend>
+    <label>Manufacturer<input name="make" maxlength="80" value="{{ v.make }}"></label>
+    <label>Model<input name="model" maxlength="80" value="{{ v.model }}"></label>
+    <label>Serial number<input name="serial" maxlength="80" value="{{ v.serial }}"></label>
+  </fieldset>
+  <fieldset><legend>Installation and lifecycle</legend>
+    <label class="{% if errors.installed %}err{% endif %}">Installed<input type="date" name="installed" value="{{ v.installed }}">{% if errors.installed %}<span class="mt-err" role="alert">{{ errors.installed }}</span>{% endif %}</label>
+    <label class="{% if errors.status %}err{% endif %}">Status<select name="status">{% for k, l in "in:In service,out:Out of service,retired:Retired"|pairs %}<option value="{{ k }}" {% if v.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="{% if errors.retired %}err{% endif %}">Retired on<input type="date" name="retired" value="{{ v.retired }}">{% if errors.retired %}<span class="mt-err" role="alert">{{ errors.retired }}</span>{% else %}<span class="note">Only with status Retired. Blank: today.</span>{% endif %}</label>
+    {% if errors.status %}<div class="wide mt-confirm"><span class="mt-err" role="alert">{{ errors.status }}</span><label class="chk"><input type="checkbox" name="confirm" value="1"> Yes, {% if v.status == "retired" %}retire it{% else %}take it out of service{% endif %}</label></div>{% elif ask %}<input type="hidden" name="confirm" value="1">{% endif %}
+    {% if a and a.cal_hold %}<p class="note wide">It is on calibration hold (it failed its last calibration). That is lifted by a passing calibration, not here.</p>{% endif %}
+  </fieldset>
+  <fieldset><legend>Calibration (instruments)</legend>
+    <label class="{% if errors.cal_every %}err{% endif %}">Calibrate every (days)<input type="number" name="cal_every" min="1" value="{{ v.cal_every }}">{% if errors.cal_every %}<span class="mt-err" role="alert">{{ errors.cal_every }}</span>{% else %}<span class="note">Blank: not calibrated.</span>{% endif %}</label>
+    <label>Range and tolerance<input name="cal_spec" maxlength="160" value="{{ v.cal_spec }}" placeholder="0–300 mm ± 0.05"></label>
+  </fieldset>
+  <fieldset><legend>Additional information</legend>
+    <label class="wide">Description and notes<textarea name="notes" rows="3" maxlength="4000">{{ v.notes }}</textarea></label>
+  </fieldset>
+  <div class="mt-factions"><button class="btn go">{% if a %}Save changes{% else %}Add asset{% endif %}</button><button type="button" class="btn ghost" data-mt-close>Cancel</button></div>
+</form>
+{% if a %}<div class="mt-fdelete"><h3 class="eyebrow">Delete</h3>
+  {% if blockers %}<p class="note">{{ a.name }} can't be deleted: it has {{ blockers|join:", " }}. To stop using it and keep that history, set its status to Out of service or Retired above.</p>
+  {% else %}<p class="note">For an asset added by mistake. {{ a.name }} has nothing under it and no history, so it can be deleted.</p>
+    <form method="post" action="/maintenance/do/assetDelete">{% csrf_token %}<input type="hidden" name="id" value="{{ a.pk }}"><input type="hidden" name="back" value="/maintenance/?tab=assets"><button class="btn bad" data-confirm="Delete {{ a.name }}? This can't be undone.">Delete this asset</button></form>{% endif %}</div>{% endif %}

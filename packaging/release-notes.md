@@ -1,6 +1,23 @@
 ## What's new in 1.9.21
 
-**Maintenance › Assets: change a meter.** Each meter has **Change** under it: its machine, name, unit, asset, how it's read (by hand or from a machine data field) and **In use**. Its reading and the PMs on it stay as they are. Before, a meter could only be added.
+**Maintenance › Assets is an equipment workspace.**
+- **Equipment on the left, the asset on the right.** The equipment is listed by machine, with what is under each asset; open and close each level. Pick an asset and its details load beside the list, without leaving the page. Each side scrolls by itself.
+- **Search and filters:** search by name, tag, serial number, manufacturer or model; show only In service, Out of service, Retired, PM due or Calibration due. A match stays in its place, with the assets above it shown greyed.
+- **Counts above the list:** total assets, in service, out of service, with open requests, with PM due, and instruments with calibration overdue or failed. A warning belongs to the asset it is on: a machine is not marked failed because something under it needs attention.
+- **Tabs for each asset:** Overview, Work history (requests with status, who it is assigned to, dates and cost), Preventive maintenance, Parts, Events and, for instruments, Calibration. An asset's lists include what is under it.
+- **Add / Edit asset** opens in a panel at the side, in sections. What is wrong shows under the field, and what you typed is kept. **New maintenance request** on an asset opens a request that names it.
+- **Status: In service, Out of service or Retired** (with the date). Taking an asset out of service or retiring it asks you to confirm, keeps all of its history, and is noted in its Events.
+
+**Maintenance › Meters & readings: a tab of its own.** The meters moved here from under the asset list. Each shows its machine, asset, reading, whether it is read by hand or automatically, when it was last read and a status. Pick a meter for its reading history, a chart, its resets and the PMs that go by it. A reading that is missing, stale (not read by hand in 30 days) or was not a number says so, and is never shown as zero. An automatic meter says when the machine has stopped sending its field.
+
+**Calibration hold.** An instrument that fails calibration goes **on calibration hold** until it passes again. Passing lifts the hold and nothing else: an instrument that was taken out of service or retired for another reason stays that way. Before, any passing calibration put the instrument back in use. Instruments that are out of use today because of a failed calibration become "on calibration hold" with this update.
+
+**Assets: safer records.**
+- An asset cannot be put under itself or under something that is under it, and an asset under another is always on that asset's machine (the machine fills itself in). Moving an asset moves what is under it. Two assets cannot have the same tag.
+- An asset already in the wrong place is listed with what is wrong, so it can be put right.
+- **Delete** (Edit asset) is only for an asset added by mistake: one with nothing under it and no history. Otherwise it says what the asset has, and nothing is removed.
+
+**Maintenance › Meters & readings: change a meter.** Each meter has **Change** under it: its machine, name, unit, asset, how it's read (by hand or from a machine data field) and **In use**. Its reading and the PMs on it stay as they are. Before, a meter could only be added.
 
 **Reports load in a second.** A month's report took about 16 seconds and a year's about 40 while it worked out the planned time again for every bar. It now works it out once per day, with identical figures, so a month comes up in about half a second.
 

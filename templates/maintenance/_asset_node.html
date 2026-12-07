@@ -1,0 +1,1 @@
+{% load suite %}{% for n in nodes %}<li>{% if n.kids %}<details {% if n.expand %}open{% endif %}><summary>{% include "maintenance/_asset_row.html" %}</summary><ul class="mt-tree">{% include "maintenance/_asset_node.html" with nodes=n.kids %}</ul></details>{% else %}<div class="mt-leaf">{% include "maintenance/_asset_row.html" %}</div>{% endif %}</li>{% endfor %}
