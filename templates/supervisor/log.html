@@ -9,8 +9,8 @@
   <p class="muted">{% if P.sh.shift_name %}{{ P.sh.shift_name }} · {% endif %}{% if P.who %}{{ P.who }}{% else %}{{ nobody }}{% endif %} · {{ P.sh.start|day }} {{ P.sh.start|clock }} – {% if P.sh.active %}now (still running){% else %}{{ P.sh.end|clock }}{% endif %}</p>
   <div class="sv-kpis">
     <div class="kpi"><span>Units made</span><b>{{ P.sh.count|num }}</b></div>
-    <div class="kpi"><span>Uptime</span><b>{{ P.st.uptime }}%</b></div>
-    <div class="kpi"><span>Downtime</span><b>{{ P.st.down }} min</b></div>
+    <div class="kpi"><span>Uptime</span><b>{% if P.st.mins %}{{ P.st.uptime }}%{% else %}—{% endif %}</b></div>
+    <div class="kpi"><span>Downtime</span><b>{% if P.st.mins %}{{ P.st.down }} min{% else %}—{% endif %}</b></div>
     <div class="kpi"><span>QC checks</span><b>{{ P.qc }}{% if P.qcFail %} <small class="bad">{{ P.qcFail }} fail</small>{% endif %}</b></div>
     <div class="kpi"><span>Scrap</span><b>{{ P.scrap }}</b></div>
     <div class="kpi"><span>Rolls run</span><b>{{ P.rolls|length }}</b></div>

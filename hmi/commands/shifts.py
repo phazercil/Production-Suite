@@ -5,7 +5,7 @@ from django.db.models import Sum
 
 from hmi.commands import changeover
 from hmi import stagework
-from hmi.engine import Ctx, _carried, active_run, add_rolls, audit, claim, close_log, close_stop, cmd, co_piece, config, event, fmt_t, line_of, machine_window, need, no_floor_mo, notify, open_log, pick_order, queued_elsewhere, recipe_cut, running_elsewhere, shift_of, shift_stats, take_rolls, unattended
+from hmi.engine import Ctx, _carried, active_run, add_rolls, audit, claim, close_log, close_stop, cmd, co_piece, config, event, fmt_t, line_of, machine_window, need, no_floor_mo, notify, open_log, pick_order, queued_elsewhere, recipe_cut, running_elsewhere, shift_of, shift_stats, take_rolls, unattended, uptime_down
 from hmi.models import ChangeoverPiece, Downtime, MoRun, Notice, PpmReading, ShiftNote, ShiftRun
 from plant import perms
 from plant.models import Machine, Person, STAGES
@@ -242,7 +242,7 @@ def end_shift(p, ctx):
     sh.end_issues = str(p.get("issues") or "").strip()
     st = shift_stats(sh)
     sh.active, sh.end, sh.mo, sh.state, sh.co = False, ctx.now, None, "idle", None
-    sh.uptime, sh.down_mins = st["uptime"], st["down"]
+    sh.uptime, sh.down_mins = uptime_down(st)
     sh.save()
     event("shift_end", {"line": sh.line, "count": sh.count, "uptime": st["uptime"], "down": st["down"]})
     return {"msg": f"Shift ended on {sh.line}" + (f". PM logged done: {', '.join(pm_done)}" if pm_done else "")}

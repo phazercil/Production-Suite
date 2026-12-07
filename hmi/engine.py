@@ -299,7 +299,7 @@ def close_log(sh, end, why="window", note=""):
     co_piece(sh, end, CO_ENDED.get(why, why), note)   # (a stop during a changeover is Changeover downtime)
     st = shift_stats(sh)
     sh.active, sh.end, sh.state = False, end, "idle"
-    sh.uptime, sh.down_mins = st["uptime"], st["down"]
+    sh.uptime, sh.down_mins = uptime_down(st)
     sh.save()
     event("shift_end", {"line": sh.line, "count": sh.count, "uptime": st["uptime"], "down": st["down"], "auto": why})
 
@@ -538,6 +538,12 @@ def tick(machine, sample, t):
     ls, _ = LineState.objects.get_or_create(machine=machine)
     ls.last_tick = t
     sh = ShiftRun.objects.select_for_update().filter(machine=machine, active=True).select_related("mo").first()
+    if sh and sample is None and not (sh.person_id or sh.mo_id or sh.co) and rules().get("autoRuns", True) is not False \
+            and sh.machine_id and t > log_window(sh, t)["e"]:
+        # its window is over with no machine data and nobody on it (a line with no feed): close it, and don't start
+        # the next window's log until readings come (or someone starts a shift)
+        close_log(sh, log_window(sh, t)["e"])
+        sh = None
     if sh:
         sh = roll_over(sh, t)   # its window (shift, or the time between shifts) is over: the next window's log
     if not sh and sample is not None:   # data with no log open: the log always runs
@@ -747,6 +753,12 @@ def shift_stats(sh):
         n += 1
         r += bool(running)
     return {"mins": n, "run": r, "down": n - r, "uptime": round(r / n * 100) if n else 100}
+
+
+def uptime_down(st):
+    """A log's uptime % and downtime minutes as kept and listed: none (shown as —) when it has no machine readings
+    at all (a line with no feed), rather than 100% up."""
+    return (st["uptime"], st["down"]) if st["mins"] else (None, None)
 
 
 # every record that names a machine or line as text (tests/test_rename_machine.py checks no model is missing)

@@ -20,7 +20,7 @@
         {% if c.mo %}<dt>Qty</dt><dd><b class="big">{{ c.made|num }}</b> of {{ c.qty|num }}{% if c.pct is not None %}<div class="hbar" style="margin:4px 0 0;grid-template-columns:1fr auto"><i style="width:{{ c.pct }}%"></i><span class="n">{{ c.pct }}%</span></div>{% endif %}</dd>{% endif %}
         {% if c.co %}<dt>Changeover</dt><dd>{% if c.coSince %}since {{ c.coSince|clock }} <span class="note">({{ c.coMin }} min)</span>{% else %}open{% endif %} <a class="btn bad sm" href="/supervisor/coend/{{ c.sh.pk }}/">Force end changeover</a></dd>{% endif %}
         {% if c.recheck %}<dt>QC</dt><dd><span class="pill warn">Re-check due</span> <span class="note">after the failed check at {{ c.recheck.0.t|clock }}</span></dd>{% endif %}
-        {% if c.sh %}<dt>This shift</dt><dd>{{ c.sh.count|num }} made{% if c.target %} <span class="{% if c.behind %}bad{% else %}note{% endif %}">· target so far {{ c.target|num }}</span>{% endif %}{% if c.stats %} · {{ c.stats.uptime }}% up · {{ c.stats.down }} min down{% endif %}</dd>{% endif %}
+        {% if c.sh %}<dt>This shift</dt><dd>{{ c.sh.count|num }} made{% if c.target %} <span class="{% if c.behind %}bad{% else %}note{% endif %}">· target so far {{ c.target|num }}</span>{% endif %}{% if c.stats.mins %} · {{ c.stats.uptime }}% up · {{ c.stats.down }} min down{% endif %}</dd>{% endif %}
       </dl>
       <div class="lc-go">
         <a class="btn sm" href="/operator/?line={{ c.m.name|urlencode }}">Open kiosk</a>

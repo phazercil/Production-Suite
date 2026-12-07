@@ -204,9 +204,8 @@ def csv_rows(tab, qs):
         yield ["Line", "Shift", "Operator", "Start", "End", "Units", "Uptime %", "Downtime min", "QC checks", "QC failed", "Start issue", "End issue"]
         for x in qs:
             if x.active or x.uptime is None or x.down_mins is None:
-                from hmi.engine import shift_stats
-                st = shift_stats(x)
-                x.uptime, x.down_mins = st["uptime"], st["down"]
+                from hmi.engine import shift_stats, uptime_down
+                x.uptime, x.down_mins = uptime_down(shift_stats(x))
             yield [x.line, x.shift_name, _who(x.user_name), fmt(x.start), fmt(x.end) if not x.active else "running", x.count,
                    x.uptime, x.down_mins, x.qc_n, x.qc_fail, x.issues, x.end_issues]
     elif tab == "qc":
@@ -369,11 +368,10 @@ def page(request):
     rows = list(qs[first:first + PER_PAGE])
     totals = {k: (n if v is None else v) for k, v in totals.items()}
     if f["tab"] == "logs":   # logs closed before their figures were kept: work them out
-        from hmi.engine import shift_stats
+        from hmi.engine import shift_stats, uptime_down
         for x in rows:
             if x.active or x.uptime is None or x.down_mins is None:
-                st = shift_stats(x)
-                x.uptime, x.down_mins = st["uptime"], st["down"]
+                x.uptime, x.down_mins = uptime_down(shift_stats(x))
     if f["tab"] == "qc":
         labels = _qc_labels()
         for q in rows:

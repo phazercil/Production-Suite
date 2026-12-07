@@ -42,6 +42,21 @@ class Engine(TestCase):
         self.assertIsNone(engine.add_down(sh, t, t - timedelta(seconds=37), "Changeover"))
         self.assertFalse(Downtime.objects.filter(shift=sh, end_time__lt=t - timedelta(seconds=30), start_time__gte=t).exists())
 
+    def test_no_feed_and_nobody_no_new_log(self):
+        """A line with no machine data: its log closes at the end of its window, with no uptime figure, and the next
+        window's log isn't started until readings come."""
+        m = Machine.objects.get(name="Barbara")
+        ShiftRun.objects.filter(machine=m).delete()
+        t = timezone.now()
+        sh = ShiftRun.objects.create(machine=m, line="Barbara", shift_name="", start=t - timedelta(days=2), active=True, qc_last=t)
+        engine.tick(m, None, t)
+        sh.refresh_from_db()
+        self.assertFalse(sh.active)
+        self.assertIsNone(sh.uptime)   # shown as —, not 100%
+        self.assertFalse(ShiftRun.objects.filter(machine=m, active=True).exists())
+        engine.tick(m, {"ppm": 180, "count": 10}, t + timedelta(minutes=1))   # readings again: the log runs
+        self.assertTrue(ShiftRun.objects.filter(machine=m, active=True).exists())
+
     def test_co_end_needs_a_whole_count(self):
         op = engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara")
         engine.execute("coOpen", {}, op)
