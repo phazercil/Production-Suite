@@ -704,6 +704,7 @@ def m_confirm(request, s):
     spec = kadmin.CONFIRM.get(key or a)
     if not spec:
         return thin.refused("Unknown action.")
+    # the button sends only these (hx-params names them: "none" would drop them too, and the action arrive empty)
     vals = {k: v for k, v in request.GET.items() if k not in ("a", "k", "t")}
     tgt = request.GET.get("t", "")   # a panel the answer replaces (#sources), when the action sends one back
     tgt = tgt if re.fullmatch(r"#[a-z][a-z0-9-]*", tgt) else ""
@@ -713,7 +714,7 @@ def m_confirm(request, s):
         fmt["queued"] = f"{n} queued MO{'s' if n != 1 else ''} will go back to Unscheduled. " if n else ""
     title, body, note, yes = (x.format_map(_Blank(fmt)) for x in spec)
     return modal_response(request, "hmi/k/m_confirm.html", **ctx_for(s, title=title, body=body, note=note, yes=yes, action=a, tgt=tgt,
-                                                                     vals=json.dumps(vals)))
+                                                                     vals=json.dumps(vals), params=",".join(vals) or "none"))
 
 
 class _Blank(dict):
