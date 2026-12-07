@@ -14,10 +14,6 @@
 - **Operator, at shift end:** it's on the End shift window when due. Ticking it there logs it done, like at the start.
 - **Which shifts:** tick the shifts it's for, such as only 2nd shift. None ticked means any shift.
 
-**Behind the scenes:** the server's command code is split into one file per topic (shifts, changeovers, QC and maintenance, parts, people, machines, shifts and breaks, settings, connections, alerts). Nothing changes on the screens.
-
-## What's new in 1.9.21
-
 **Maintenance › Assets is an equipment workspace.**
 - **Equipment on the left, the asset on the right.** The equipment is listed by machine, with what is under each asset; open and close each level. Pick an asset and its details load beside the list, without leaving the page. Each side scrolls by itself.
 - **Search and filters:** search by name, tag, serial number, manufacturer or model; show only In service, Out of service, Retired, PM due or Calibration due. A match stays in its place, with the assets above it shown greyed.
@@ -36,6 +32,10 @@
 - **Delete** (Edit asset) is only for an asset added by mistake: one with nothing under it and no history. Otherwise it says what the asset has, and nothing is removed.
 
 **Maintenance › Meters & readings: change a meter.** Each meter has **Change** under it: its machine, name, unit, asset, how it's read (by hand or from a machine data field) and **In use**. Its reading and the PMs on it stay as they are. Before, a meter could only be added.
+
+**Behind the scenes:** the server's command code is split into one file per topic (shifts, changeovers, QC and maintenance, parts, people, machines, shifts and breaks, settings, connections, alerts). Nothing changes on the screens.
+
+## What's new in 1.9.21
 
 **Reports load in a second.** A month's report took about 16 seconds and a year's about 40 while it worked out the planned time again for every bar. It now works it out once per day, with identical figures, so a month comes up in about half a second.
 
