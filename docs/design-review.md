@@ -52,7 +52,7 @@ Beyond the checklist:
 | 🟢 | **Task bars** — Horizontal bars representing each task or milestone, positioned according to their start and end dates | Each MO is a bar on its line, changeover hatched. |
 | 🟡 | **Dependencies** — Visual connectors between tasks that must be completed in sequence, showing which items are blocked by others | Stage order (pleating before end bands) is enforced and shown in the card text, but not drawn between bars. |
 | 🟢 | **Today indicator** — A vertical line marking the current date so users can immediately see what is on track and what is overdue | Red now-line. |
-| 🔴 | **Milestones** — Distinct markers for key dates or deliverables that are not duration-based tasks | Due dates are only in the order cards and tooltips; a due marker on the board would show lateness at a glance (part of the scheduler redesign). |
+| 🟢 | **Milestones** — Distinct markers for key dates or deliverables that are not duration-based tasks | **Fixed:** a dashed "Due <MO>" marker on the line at each scheduled MO's due date, red when the run finishes after it. |
 | 🟢 | **Drag to reschedule** — The ability to move or resize task bars by dragging to update dates directly on the timeline | Drag from the queue onto a line and between lines. |
 | 🟢 | **Row grouping** — The ability to organise tasks by assignee, team, project phase, or another dimension | Lines grouped by stage, with stage totals. |
 
@@ -63,10 +63,10 @@ Beyond the checklist:
 | 🟢 | **Primary info hierarchy** — The primary identifier for each item prominent enough to scan without reading every detail. | "Barbara · Pleater jam" leads each card, status pill top right. |
 | 🟢 | **Secondary metadata without clutter** — Supporting details — date, category, owner — present but visually subordinate. | Number, who, when and how long open in one small line. |
 | ⚪ | **Item actions on hover** — Actions like edit, delete, or open appear when the user hovers over a list item. | Cards carry their actions openly (status, lock out, work order); this is used on shared floor PCs where hover-only actions get missed. |
-| 🔴 | **Bulk selection mode** — A way to select multiple items and act on them together. | Closing a batch of finished or test requests is one at a time. |
+| 🟢 | **Bulk selection mode** — A way to select multiple items and act on them together. | **Fixed:** tick requests and a bar sets one status (and note) for all of them, each with its own checks. |
 | 🟡 | **Sort and filter controls** — Controls for ordering the list and narrowing it to specific items. | Machine and status filters; the order is fixed (no oldest / priority sort). |
 | ⚪ | **Infinite scroll or load more** — A way to see additional items beyond the initial load. | Pending requests are a short list by nature. |
-| 🔴 | **Group or section headers** — Visual dividers and labels when items are organised into categories or time buckets. | High-priority and line-down requests sit in the same run as routine ones; a "Line down" group would bring them up. |
+| 🟢 | **Group or section headers** — Visual dividers and labels when items are organised into categories or time buckets. | **Fixed:** "Line down · high priority" first, then "Other requests". |
 | 🟢 | **Empty and first-use states** — Helpful messages and actions when there are no items to display. | "No pending maintenance requests", and "…for these filters" when a filter is why. |
 
 ## Work instructions — [Version History](https://www.checklist.design/web-app/version-history)
@@ -76,8 +76,8 @@ Beyond the checklist:
 | 🟢 | **Version timeline** — A list of saved versions in reverse chronological order, each labelled with a timestamp and the user who saved it | Revisions card with each rev, status and author. |
 | 🟢 | **Named versions** — The ability to give a version a name (a milestone, a submission date, a phase label) so it is findable without scrolling through timestamps | Each revision carries its "What changed and why" note. |
 | 🟢 | **Version preview** — A read-only preview of any past version, visible without committing to a restore | Each rev opens read-only. |
-| 🔴 | **Diff or change summary** — A visual indication of what changed between two versions (added, removed, or modified content) | Only the author's note; an approver can't see which steps or parameters actually changed. |
-| 🟡 | **Restore action** — A clear way to make a past version the current one, with a confirmation step that sets expectations about what will happen to the current content | Done by copying from an old rev into a new draft; there's no "start a draft from rev 2" button. |
+| 🟢 | **Diff or change summary** — A visual indication of what changed between two versions (added, removed, or modified content) | **Fixed:** "What changed · rev 1 → rev 2": steps added, removed, moved and changed word by word, and parameters; open for the approver. |
+| 🟢 | **Restore action** — A clear way to make a past version the current one, with a confirmation step that sets expectations about what will happen to the current content | **Fixed:** "Start a draft from rev N" on each revision; the approved one stays in effect until the draft is approved, which is the confirmation step. |
 | 🟢 | **Autosave indicator** — A persistent, subtle indicator of when the document was last saved automatically, visible without being disruptive | The save bar says "All changes saved" / unsaved, and a refused save keeps the work. |
 
 Beyond the checklist: **fixed** the floating Save bar covering the last step's buttons, and a loose colon in "Details :".
@@ -94,17 +94,17 @@ Beyond the checklist: **fixed** the floating Save bar covering the last step's b
 | 🟢 | **Empty state** — The state shown when there is nothing to show yet, with a clear first action | Idle line: "No shift running", "No readings this shift". |
 | 🟢 | **Layout control (if applicable)** — Controls to show, hide, or reorder widgets so the home screen matches how the user works | Line filter and TV / share layout. |
 
-## Activity record — [Audit Log](https://www.checklist.design/web-app/audit-log)
+## Admin › Audit log — [Audit Log](https://www.checklist.design/web-app/audit-log)
 
 | | Item | Why |
 |---|---|---|
-| 🟡 | **Event list** — A table of logged events showing the action performed, the user who performed it, and a timestamp | Every change is logged, but shown only as the last 8 on Admin › Overview and as "Settings changes" inside the Supervisor timeline. |
-| 🟢 | **Actor identification** — The name and identifier of the user who triggered each event, including system-generated actions | Each entry has who. |
-| 🔴 | **Event type** — A categorised label for what kind of action was taken (login, permission change, deletion, export) | Free text only. |
-| 🟡 | **Affected resource** — The specific record, file, or setting that was changed and what had been changed | In the sentence ("MO 306785 → 306856…"), not as its own field. |
-| 🟡 | **Date range filter** — The ability to narrow the log to a specific time period. | Via the Supervisor timeline's day picker only. |
-| 🔴 | **Search and filter** — The ability to filter by user, event type, or affected resource to narrow down | |
-| 🔴 | **Export** — The ability to download the audit log as a CSV for compliance reporting or external review | Supervisor tabs export; the change log doesn't. |
+| 🟢 | **Event list** — A table of logged events showing the action performed, the user who performed it, and a timestamp | **Fixed:** Admin › Audit log lists every entry, 100 a page, newest first. |
+| 🟢 | **Actor identification** — The name and identifier of the user who triggered each event, including system-generated actions | Each entry has who; "(the server)" when nobody was signed in. |
+| 🟢 | **Event type** — A categorised label for what kind of action was taken (login, permission change, deletion, export) | **Fixed:** each new entry keeps the command it came from and a kind (Settings, People & permissions, Orders, Maintenance…). Entries from before show as Other. |
+| 🟡 | **Affected resource** — The specific record, file, or setting that was changed and what had been changed | Still in the sentence ("Rule stopPpm set to 6"), not its own column; searchable with Words. |
+| 🟢 | **Date range filter** — The ability to narrow the log to a specific time period. | **Fixed:** From and To. |
+| 🟢 | **Search and filter** — The ability to filter by user, event type, or affected resource to narrow down | **Fixed:** who, kind and words, shown as chips. |
+| 🟢 | **Export** — The ability to download the audit log as a CSV for compliance reporting or external review | **Fixed:** Download CSV, every entry for the filters. |
 
 ## Not audited
 
@@ -112,9 +112,9 @@ The Operator Kiosk's PIN sign-in doesn't fit the Login checklist (email, passwor
 non-goals on a shared floor PC). Admin isn't a SaaS admin panel (billing, plans, workspace deletion). Both would
 read as a column of ⚪.
 
-## Suggested next fixes (not done here)
+## Done after the review
 
-1. An **Admin › Audit log** page: the full list, by date range, person and kind, with CSV.
-2. **What changed** between work instruction revisions on the approval screen, plus "Start a draft from this revision".
-3. **Due-date markers** on the scheduler board (with the scheduler redesign).
-4. **Line-down group** at the top of Pending requests, and select several to close or cancel.
+The four gaps it found were fixed in the same pull request: Admin › Audit log; what changed between work instruction
+revisions and a draft from an old one; due dates on the scheduler board; Pending requests with line down first and
+several changed at once. Still open: column choice and paging in the Filter Catalog, a PDF of a report, and the
+Data Kiosk showing open line-down requests.
