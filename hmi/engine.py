@@ -18,8 +18,8 @@ from django.db.models.functions import Greatest
 
 from plant import netsafety
 from plant import perms
-from plant.models import MO, PALETTE, STAGES, CostItem, Machine, PartSpec, Person, PlantSettings, Shift, ShiftBreak, part_key, DEFAULT_CONFIG
-from plant.util import MIN, Catalog, default_ops, from_ms, iso_date, ms, now, part_spec, shift_at
+from plant.models import MO, PALETTE, STAGES, Machine, PartSpec, Person, PlantSettings, Shift, ShiftBreak, part_key, DEFAULT_CONFIG
+from plant.util import Catalog, default_ops, from_ms, ms, now, part_spec
 
 from . import stagework
 from . import integrations
@@ -177,12 +177,6 @@ def machine_window(machine, t):
             "noShift": True}
 
 
-def machine_shift_at(machine, t):
-    """The machine's own shift window that t falls in, or None (between shifts)."""
-    w = machine_window(machine, t)
-    return None if w["noShift"] else {"name": w["name"], "s": ms(w["s"]), "e": ms(w["e"])}
-
-
 def open_log(machine, t, start=None, mo=None, offer=None, co=None, force=False, carry=None, at=None):
     """Start the log of the window t is in (nobody on it yet). `force`: also when Rules turn automatic logs off (a
     changeover passed over keeps going for the next operator). `carry`: the log this one follows on from (its QC
@@ -212,10 +206,6 @@ def _carried(old, at):
     if getattr(old, "_stopped_at", None):   # stopped at the change: the stop goes on in the new log
         out.update(stop_start=at, stop_what=old._stopped_what or "")
     return out
-
-
-def open_unattended(machine, t):
-    return open_log(machine, t)
 
 
 CO_ENDED = {"window": "shift change", "operator change": "operator change"}
@@ -344,15 +334,6 @@ def roll_over(sh, t):
     co = dict(sh.co) if was_co else None
     nxt = machine_window(sh.machine, t - timedelta(seconds=30))
     return open_log(sh.machine, t, start=max(end, nxt["s"]), mo=mo, offer=str(who) if who else None, co=co, carry=sh)
-
-
-def close_unattended_if_over(sh, t):
-    """(Kept for callers: True when the log's window is over; the log is closed.)"""
-    w = log_window(sh, t) if sh.machine_id else None
-    if w and t <= w["e"]:
-        return False
-    close_log(sh, w["e"] if w else t)
-    return True
 
 
 def shift_of(p, ctx):
@@ -497,9 +478,9 @@ _planned_cache = {}
 
 
 def planned_for_tick(sh, t):
-    """Planned windows for a running shift, looked up at most every 10 minutes (and again as soon as anything is
-    changed: shifts, breaks, rules all bump the settings' version), and written to hmi_planned (so Grafana can leave
-    the same time out)."""
+    """Planned windows for a running shift, written to hmi_planned when they change (so Grafana can leave the same
+    time out). Kept until the settings' version moves, which the ticker does every minute: the minute's tick looks
+    them up fresh, and kiosk screens checking a stop in that minute reuse them."""
     ver = PlantSettings.objects.filter(pk=1).values_list("version", flat=True).first()
     hit = _planned_cache.get(sh.id)
     if hit and (t - hit[0]).total_seconds() < 600 and hit[2] == ver:
