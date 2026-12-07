@@ -264,12 +264,11 @@ def line_status():
         stats = shift_stats(sh) if sh else None
         made = max(0, mo.produced - mo.scrap) if mo else 0
         target = None
-        if sh and sh.machine_id and m.ppm:
-            from hmi.engine import pleats_for, rules
-            per = pleats_for(sh)
+        if sh and sh.machine_id:
+            from hmi.engine import config, pleats_for, rules
+            from hmi.targets import target_so_far
             sched = PpmReading.objects.filter(shift=sh, planned=False).count()   # scheduled minutes so far (breaks left out)
-            if per > 0 and sched:
-                target = round(sched * m.ppm / per * float(rules().get("eff", 85) or 85) / 100)
+            target = target_so_far(sh, m, sched, config(), now, pleats_for(sh) if m.ppm else 0, float(rules().get("eff", 85) or 85))
         cards.append({"m": m, "sh": sh, "pill": pill, "mo": mo, "next": nxt, "made": made, "qty": mo.qty if mo else 0,
                       "pct": min(100, round(100 * made / mo.qty)) if mo and mo.qty else None,
                       "ppm": last["ppm"] if fresh else None, "since": last["t"] if last else None, "stale": bool(last) and not fresh,

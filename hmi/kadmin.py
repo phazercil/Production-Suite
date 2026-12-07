@@ -107,7 +107,7 @@ S2K_ROLES = [("mo", "MO number", True), ("item", "Item / part number", True), ("
 # (which line runs an MO is set in the Scheduler, not taken from S2K)
 # Commands a field or button can run as they are (the engine checks the person and every value)
 PASSTHROUGH = {"listAdd", "listDel", "listMove", "listSet", "lineAdd", "lineSet", "lineDel", "shiftAdd", "shiftSet", "shiftDel", "breakAdd",
-               "breakSet", "breakDel", "listReset", "tagSysAdd", "tagSysDel", "varAdd", "varSet", "varBreak", "varDel", "partAdd", "partSet", "partDel", "ruleSet", "settingSet", "configReset", "dataReset", "testAll",
+               "breakSet", "breakDel", "listReset", "tagSysAdd", "tagSysDel", "varAdd", "varSet", "varBreak", "varDel", "partAdd", "partSet", "partDel", "ruleSet", "targetSet", "settingSet", "configReset", "dataReset", "testAll",
                "s2kPull", "peoplePull", "paycomImport", "networkFirewallSync", "srcDelete", "alertContactDelete", "updCancel", "updGoBack",
                "updFolder", "updWhen", "permRole", "permPerson", "permReset", "qcItemAdd", "qcItemDel", "qcItemMove"}
 _tables_cache = {}
@@ -212,7 +212,11 @@ def tab_data(s, tab, request):
         return overview(s)
     if tab == "rules":
         r = s.rules
-        return {"groups": rule_groups(r, s.settings)}
+        from plant.models import Machine
+        from .targets import MODES, average_fpm, setting
+        targets = [{"m": m.name, **setting(s.cfg, m.name), "avg": average_fpm(m.name, s.t), "rated": m.ppm, "unit": m.speed_unit}
+                   for m in Machine.objects.filter(active=True, stage="s1").order_by("sort", "id")]
+        return {"groups": rule_groups(r, s.settings), "targets": targets, "targetModes": MODES}
     if tab == "backup":
         from .snapshot import build
         snap = build(s.me)
@@ -1547,6 +1551,8 @@ RULE_GROUPS = [
         ("caDays", "…within", "The window for repeat failures.", 7, "days", None),
         ("failRequired", "Failure code to complete a repair", "A repair request (not a PM) can't be completed without its failure code.", 0, "", [(1, "Required"), (0, "Optional")]),
         ("photoDays", "Keep pictures on closed requests for", "Pictures are kept in the records database. 0 keeps them for good.", 0, "days", None)]),
+    ("Line status targets", "The target so far on Supervisor › Line status (each line's own way of working it out is below).", [
+        ("eff", "Expected efficiency", "For lines whose target is their rated speed: the share of the rated speed a shift is expected to make, stops and slow running included.", 1, "%", None)]),
     ("Screens", "Sign-out and how sizes are shown.", [
         ("adminTimeout", "Log out a shift lead after idle", "0 keeps admin mode on until someone logs out.", 0, "min", None),
         ("set:dimsMm", "Show filter sizes in mm", "On the operator screens: the run screen, Part info, the drawing and QC checks (operators type measurements in mm). Part data stays in inches; only what's shown and typed changes.", 0, "", "bool")]),

@@ -77,6 +77,28 @@ def list_set(p, ctx):
         audit(ctx, f'Renamed "{old}" to "{v}" in {_lname(p)}')
 
 
+@cmd("targetSet", "lists.edit")
+def target_set(p, ctx):
+    """Admin › Rules › Target so far: how one line's target on Supervisor › Line status is worked out."""
+    from hmi.targets import MODES
+    m = str(p.get("m") or "")
+    need(Machine.objects.filter(name=m).exists(), "That machine is no longer on file. Reload the page.")
+    mode = p.get("mode") if p.get("mode") in dict(MODES) else None
+    need(mode, "Pick how the target is worked out.")
+    raw = str(p.get("fpm") if p.get("fpm") is not None else "").strip()
+    try:
+        fpm = float(raw) if raw else None
+    except ValueError:
+        fpm = -1
+    need(fpm is None or 0 < fpm <= 1000, "Filters per minute: a number above 0.")
+    need(mode != "set" or fpm, f"Enter the filters per minute {m} should make.")
+    st = settings_obj()
+    st.config.setdefault("targets", {})[m] = {"mode": mode, "fpm": fpm}
+    st.save(update_fields=["config"])
+    audit(ctx, f"Target so far on {m}: {dict(MODES)[mode].lower()}" + (f", {fpm:g} filters/min" if mode == "set" else ""))
+    return {"msg": f"{m}: target saved."}
+
+
 @cmd("ruleSet", "lists.edit")
 def rule_set(p, ctx):
     st = settings_obj()

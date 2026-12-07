@@ -11,6 +11,13 @@
 
 **History › Edit: the shift is picked from a list.** The shift of a shift log or changeover is chosen from the plant's shifts (and No shift), so it can't be mistyped.
 
+**Line status: choose how each line's "target so far" is worked out.** In Admin › Rules › **Target so far**, each line picks one:
+- **Rated speed × efficiency:** as before. **Expected efficiency** is now on the Rules tab too, under Line status targets (85% unless changed).
+- **Its average (last 30 days):** what the line made per scheduled minute over the last 30 days, stops included. The Rules tab shows each line's average.
+- **A rate I set:** the filters per minute you type.
+
+**Filter Catalog: a flagged filter shows Needs review** in its status until the flag is cleared.
+
 **History › Shift logs: change or delete many at once.** Tick shift logs (the box at the top ticks the whole page, Shift-click ticks a range), then:
 - **Change them:** set the operator and/or the shift on every ticked log, such as the operator who ran without logging in.
 - **Delete them:** remove old or bad data from every report.
