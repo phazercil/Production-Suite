@@ -3,6 +3,7 @@
 All plant logic lives here. Screens send a command name and parameters to /api/hmi/cmd; the view
 calls `execute()` inside one transaction and sends back a fresh snapshot.
 """
+import contextvars
 import json
 import logging
 import math
@@ -77,8 +78,32 @@ def notify(text, kind="schedule", t=None, lines=None, go=""):
         Notice.objects.filter(id__in=ids).delete()
 
 
+_running = contextvars.ContextVar("running_command", default="")   # the command execute() is running (for the audit log)
+
+# Admin › Audit log categories, by the command an entry came from (first match wins)
+AUDIT_KINDS = [("People & permissions", r"^(perm|person|user|people|paycom)"),
+               ("Settings", r"^(setting|rule|list|config|shift(Add|Del|Set)|break|var|extraBreak|override|line(Add|Del|Set|Operated)|tagSys|machineTables|digest|alert|network|qualityIssues)"),
+               ("Connections", r"^(conn|connector|db|src|testAll|testConn|s2k|parts(Pull|Refresh|Import)|peoplePull|lineFeedTest|sourceCard)"),
+               ("System", r"^(upd|dataReset)"),
+               ("Orders & schedule", r"^(mo|importMOs|floorAssign)"),
+               ("Shifts & changeovers", r"^(startShift|endShift|changeOperator|carryOn|co[A-Z]|roll)"),
+               ("Downtime", r"^down"),
+               ("Quality", r"^(qc|spec|part(Add|Del|Set)|partsSave|getDrawing)"),
+               ("Maintenance", r"^(ticket|pm|wo|item|asset|cal|meter|window|lockout|returnService|reserve|caOpen)"),
+               ("Work instructions", r"^wi"),
+               ("Records edited", r"^(hist|labor)")]
+
+
+def audit_kind(action):
+    for label, rx in AUDIT_KINDS:
+        if action and re.match(rx, action):
+            return label
+    return "Other"
+
+
 def audit(ctx, what):
-    AuditLog.objects.create(t=ctx.now, by=ctx.by, what=what)
+    action = _running.get()
+    AuditLog.objects.create(t=ctx.now, by=ctx.by, what=what, action=action[:40], kind=audit_kind(action))
     event("config_change", {"what": what, "by": ctx.by})
 
 
@@ -4519,6 +4544,7 @@ def execute(name, p, ctx):
         what = perms.PERMS[role]["label"]
         return {"ok": False, "error": f"{ctx.user.name} doesn't have permission for this ({what}). Log in as someone who does.",
                 "admin": True, "perm": role}
+    token = _running.set(name)
     try:
         with transaction.atomic():
             r = fn(p or {}, ctx) or {}
@@ -4539,3 +4565,5 @@ def execute(name, p, ctx):
         # Anything unexpected: the transaction above has already rolled back, so nothing half-changed is kept.
         log.exception("command %s failed", name)
         return {"ok": False, "error": "The server hit an error and nothing was changed. Try again; if it keeps happening, tell the shift lead."}
+    finally:
+        _running.reset(token)

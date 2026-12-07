@@ -23,14 +23,14 @@ LEAD_TABS = {"shifts", "reasons", "checklists", "maintenance", "parts", "rules"}
 TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Connections"), ("connector", "Connector builder"), ("codata", "Part data"), ("shifts", "Machine schedule"),
         ("reasons", "Downtime reasons"), ("checklists", "Checklists"), ("maintenance", "Maintenance lists"),
         ("rules", "Rules"), ("health", "Health"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
-        ("permissions", "Permissions")]
+        ("permissions", "Permissions"), ("audit", "Audit log")]
 # The Admin sidebar: the tabs by what they're for (every tab is in one group), with a line on each for the page and
 # the Admin search (words people might look for, beyond the name)
 GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above the groups
           ("setup", "Plant setup", ["machines", "shifts", "codata", "reasons", "checklists", "maintenance", "rules"]),
           ("integrations", "Integrations", ["connections", "connector"]),
           ("people", "People & access", ["permissions"]),
-          ("monitoring", "Monitoring", ["health", "sensors", "cameras"]),
+          ("monitoring", "Monitoring", ["health", "sensors", "cameras", "audit"]),
           ("notifications", "Notifications", ["alerts"]),
           ("system", "System", ["network", "updates", "backup"])]
 DESC = {"overview": "How the suite is doing right now: what needs a look, each part's status, and quick actions.",
@@ -50,7 +50,8 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
         "alerts": "Who is told about what, and how.",
         "network": "The server's network address and the plant networks allowed in.",
         "updates": "Install an update, schedule one, or go back to the version before.",
-        "backup": "Database backups: when, where, and restoring one."}
+        "backup": "Database backups: when, where, and restoring one.",
+        "audit": "Every change made in the suite: who, when and what, by date, person and kind, and as CSV."}
 WORDS = {"overview": "overview dashboard home status summary health", "machines": "line pleater speed s2k code screen station", "shifts": "shift break lunch calendar holiday schedule",
          "codata": "part data tooling drawing specs 3d filter library asset", "reasons": "downtime stop reason",
          "checklists": "checklist safety pm changeover inkjet end of order", "maintenance": "failure cause remedy issue equipment codes",
@@ -59,7 +60,8 @@ WORDS = {"overview": "overview dashboard home status summary health", "machines"
          "connector": "connector builder wire columns sql", "permissions": "users roles pin access who can",
          "health": "ticker heartbeat feed status errors", "sensors": "sensor alarm temperature pressure", "cameras": "camera video",
          "alerts": "email text sms notify notification contacts", "network": "ip address dhcp plant networks",
-         "updates": "update version install upgrade rollback go back", "backup": "backup restore offsite"}
+         "updates": "update version install upgrade rollback go back", "backup": "backup restore offsite",
+         "audit": "audit log history changes who changed what record compliance export"}
 
 
 def admin_nav(tab):
@@ -204,6 +206,8 @@ def tab_data(s, tab, request):
     if tab == "health":
         from plant import health
         return {"H": health.build()}
+    if tab == "audit":
+        return audit_page(request.GET)
     if tab == "overview":
         return overview(s)
     if tab == "rules":
@@ -1641,3 +1645,55 @@ def a_ov_backup(request, s, p):
         return thin.done(toast=f"Database backed up: {x['name']} ({x['size'] / 1e6:.1f} MB).", changed=True)
     except dbbackup.BackupError as e:
         return thin.refused(str(e))
+
+
+AUDIT_PAGE = 100   # entries a page on Admin › Audit log
+
+
+def audit_query(G):
+    """Admin › Audit log's entries for its filters (from / to dates, who, kind, words), newest first, and the filters
+    as read back. Also what the CSV download sends."""
+    from datetime import datetime, timedelta
+
+    from django.utils import timezone
+
+    from .models import AuditLog
+
+    def day(v):
+        try:
+            return datetime.strptime(str(v or "")[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return None
+    f = {"from": day(G.get("from")), "to": day(G.get("to")), "by": str(G.get("by") or "")[:120], "kind": str(G.get("kind") or "")[:30],
+         "q": str(G.get("q") or "").strip()[:100]}
+    qs = AuditLog.objects.all()
+    tz = timezone.get_current_timezone()
+    if f["from"]:
+        qs = qs.filter(t__gte=timezone.make_aware(datetime.combine(f["from"], datetime.min.time()), tz))
+    if f["to"]:
+        qs = qs.filter(t__lt=timezone.make_aware(datetime.combine(f["to"] + timedelta(days=1), datetime.min.time()), tz))
+    if f["by"]:
+        qs = qs.filter(by=f["by"])
+    if f["kind"]:
+        qs = qs.filter(kind__in=("Other", "")) if f["kind"] == "Other" else qs.filter(kind=f["kind"])
+    if f["q"]:
+        for w in f["q"].split()[:6]:
+            qs = qs.filter(what__icontains=w)
+    return qs, f
+
+
+def audit_page(G):
+    from urllib.parse import urlencode
+
+    from .models import AuditLog
+    qs, f = audit_query(G)
+    n = qs.count()
+    pages = max(1, -(-n // AUDIT_PAGE))
+    page = min(pages, max(1, int(G.get("page")) if str(G.get("page") or "").isdigit() else 1))
+    rows = list(qs[(page - 1) * AUDIT_PAGE: page * AUDIT_PAGE])
+    keep = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in f.items() if v}
+    return {"rows": [{"a": a, "kind": a.kind or "Other"} for a in rows], "f": f, "n": n, "page": page, "pages": pages,
+            "first": (page - 1) * AUDIT_PAGE + 1 if n else 0, "last": (page - 1) * AUDIT_PAGE + len(rows),
+            "people": sorted(set(AuditLog.objects.values_list("by", flat=True).distinct()[:500]) - {""}, key=str.lower),
+            "kinds": [k for k, _ in engine.AUDIT_KINDS] + ["Other"], "filtered": bool(keep),
+            "q": urlencode(keep), "prev": urlencode({**keep, "page": page - 1}), "next": urlencode({**keep, "page": page + 1})}

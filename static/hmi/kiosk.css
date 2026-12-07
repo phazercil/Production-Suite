@@ -772,3 +772,11 @@ tr.hl td{background:rgba(242,182,109,.22)!important;outline:2px solid var(--warn
 .coask-q b{font-size:17px}
 .coask-btns{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .coask-btns .btn{min-width:110px;min-height:52px;font-size:18px}
+/* Admin › Audit log */
+.aud-f{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:12px 0 6px}
+.aud-f label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2)}
+.aud-f label.grow{flex:1 1 220px}
+.aud-chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.aud-count{margin:6px 0}
+table.aud td{vertical-align:top}
+.aud-pages{justify-content:center;gap:14px;margin-top:10px}

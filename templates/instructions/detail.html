@@ -58,8 +58,9 @@
     {% endif %}
   </div>
   <div class="wi-modal" data-wi-modal hidden role="dialog" aria-modal="true" aria-label="Preview"></div>
+  {% include "instructions/_changes.html" %}
   <div class="grid2">
-    <div class="card"><h2>Revisions</h2><table class="st"><tbody>{% for v in revs %}<tr><td><a href="/instructions/{{ x.pk }}/rev/{{ v.rev }}/">Rev {{ v.rev }}</a></td><td>{{ v.get_status_display }}</td><td class="note">{{ v.author }}{% if v.approved_by %} · approved {{ v.approved_by }} {{ v.approved_at|day }}{% endif %}</td><td class="note">{{ v.change_note|truncatechars:90 }}</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card"><h2>Revisions</h2><table class="st"><tbody>{% for v in revs %}<tr><td><a href="/instructions/{{ x.pk }}/rev/{{ v.rev }}/">Rev {{ v.rev }}</a></td><td>{{ v.get_status_display }}</td><td class="note">{{ v.author }}{% if v.approved_by %} · approved {{ v.approved_by }} {{ v.approved_at|day }}{% endif %}</td><td class="note">{{ v.change_note|truncatechars:90 }}</td><td>{% if canEdit and not draft and v.status != "draft" %}<form method="post" action="/instructions/do/wiDraft">{% csrf_token %}<input type="hidden" name="id" value="{{ x.pk }}"><input type="hidden" name="from_rev" value="{{ v.rev }}"><button class="btn ghost sm" title="A new draft with this revision's steps, photos and parameters; the approved one stays in effect until the draft is approved">Start a draft from rev {{ v.rev }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     <div class="card"><h2>Read by {% if cur %}(rev {{ cur.rev }}){% endif %}</h2>{% for a in acks %}<div class="mt-urow"><span>{{ a.who }}</span><span class="note">{{ a.machine }} · {{ a.t|day }} {{ a.t|clock }}</span></div>{% empty %}<p class="note">Nobody yet.</p>{% endfor %}
       <a class="btn ghost po" href="/instructions/{{ x.pk }}/read-by.csv">Download who read each revision</a></div>
   </div>

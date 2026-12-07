@@ -82,6 +82,24 @@ def index(request):
                                                            newMachines=[m for m in str(q.get("m") or "").split(",") if m], fvars=variables() if perms.can(me, "wi.edit") else [], msg=q.get("msg", ""), err=q.get("err", ""), savedCo=saved))
 
 
+def _changes(revs, shown, cur, draft):
+    """What changed, for the page: a past revision against the one before it; otherwise the draft against the
+    approved one (what the approver is asked to approve); otherwise the approved one against the one it replaced."""
+    from .diff import compare
+    by = sorted(revs, key=lambda v: v.rev)
+
+    def before(v):
+        return next((o for o in reversed(by) if o.rev < v.rev), None)
+    if shown:
+        b = before(shown)
+        return compare(b, shown) if b else None
+    if draft and cur:
+        return compare(cur, draft)
+    if cur and before(cur):
+        return compare(before(cur), cur)
+    return None
+
+
 def detail(request, pk, rev=None, posted=None):
     """An instruction: its approved revision, or the draft in the editor. posted: a save that was refused comes back
     here with everything as it was typed (nothing saved), and why."""
@@ -118,6 +136,7 @@ def detail(request, pk, rev=None, posted=None):
     acks = list(cur.acks.all()[:200]) if cur else []
     return render(request, "instructions/detail.html", _ctx(
         me, x=x, revs=revs, r=r, cur=cur, draft=draft, edit=edit, steps=steps, params=params, media=list(media.values()),
+        changes=_changes(revs, shown, cur, draft),
         acks=acks, mids=mids if mids is not None else [m.pk for m in x.machines.all()], 
         noteCards=list(Instruction.objects.filter(kind="note", active=True).exclude(pk=x.pk)) if edit else [],
         goWis=list(Instruction.objects.filter(active=True).exclude(kind="note").exclude(pk=x.pk)) if edit else [],

@@ -449,6 +449,8 @@ class AuditLog(models.Model):
     t = models.DateTimeField(db_index=True)
     by = models.CharField(max_length=120)
     what = models.TextField()
+    action = models.CharField(max_length=40, blank=True, help_text="The command it came from (blank: before this was kept)")
+    kind = models.CharField(max_length=30, blank=True, db_index=True, help_text="Its category on Admin › Audit log")
 
     class Meta:
         db_table = "hmi_audit"

@@ -169,6 +169,7 @@ from sensors.views import TABS as _sn_tabs  # noqa: E402
 from supervisor.views import TABS as _sv_tabs  # noqa: E402
 
 urlpatterns += [
+    path("admin/audit.csv", kv.admin_audit_csv),   # Admin › Audit log, every entry for its filters
     path("admin/<slug:tab>/", tabbed(kv.admin_page, _admin_tabs, "/admin/")),
     path("supervisor/<slug:tab>/", tabbed(supervisor.page, _sv_tabs, "/supervisor/")),
     path("quality/<slug:tab>/", tabbed(quality.page, _q_tabs, "/quality/")),
