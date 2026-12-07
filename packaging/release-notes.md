@@ -11,6 +11,13 @@
 
 **History › Edit: the shift is picked from a list.** The shift of a shift log or changeover is chosen from the plant's shifts (and No shift), so it can't be mistyped.
 
+**History › Shift logs: change or delete many at once.** Tick shift logs (the box at the top ticks the whole page, Shift-click ticks a range), then:
+- **Change them:** set the operator and/or the shift on every ticked log, such as the operator who ran without logging in.
+- **Delete them:** remove old or bad data from every report.
+- **Why:** each change and deletion is kept in that log's history with the reason you give. A log that's still running is left alone.
+
+**Maintenance › Assets: the mouse wheel scrolls the page** when the pointer is over the equipment list or the asset panel and that panel has nothing more to scroll.
+
 **History: changing a date shows the list for it.** Picking a date, a line or the tick box updates the list at once. Typed words (operator, MO) still wait for Enter or **Show**.
 
 ## What's new in 1.9.22

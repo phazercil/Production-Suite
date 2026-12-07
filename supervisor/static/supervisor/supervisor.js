@@ -18,7 +18,7 @@
   var out = document.getElementById('sv-logout');
   if (out) out.addEventListener('click', function () { post('/api/hmi/logout').finally(function () { location.reload(); }); });
   document.querySelectorAll('tr.go[data-href]').forEach(function (tr) {
-    tr.addEventListener('click', function (e) { if (!e.target.closest('a,button')) location.href = tr.dataset.href; });
+    tr.addEventListener('click', function (e) { if (!e.target.closest('a,button,input,label')) location.href = tr.dataset.href; });
   });
   var ar = document.querySelector('[data-autorefresh]');   // Line status: fresh every few seconds
   if (ar) setTimeout(function () { if (!document.hidden) location.reload(); else document.addEventListener('visibilitychange', function () { location.reload(); }, { once: true }); },

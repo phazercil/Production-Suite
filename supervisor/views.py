@@ -16,7 +16,7 @@ from cameras.models import Camera
 from hmi.models import ChangeoverPiece, Downtime, QCCheck, ShiftRun, Ticket
 from hmi.views import current_person, touch
 from plant import perms
-from plant.models import MO, Machine, PlantSettings
+from plant.models import MO, Machine, Person, PlantSettings
 from plant.util import local
 
 PERM = "section.supervisor"
@@ -386,6 +386,7 @@ def page(request):
         "floor": floor, "canAssign": perms.can(me, "runs.nomo"),
         "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "rows": rows, "n": n, "totals": totals, "lines": lines, "openCo": open_changeovers(),
         "coRep": co_rep, "reasons": _reasons() if f["tab"] == "down" else [],
+        **({"people": list(Person.objects.order_by("name").values_list("name", flat=True)), "shiftNames": _shift_names()} if f["tab"] == "logs" else {}),
         "first": first + 1 if n else 0, "last": min(n, first + PER_PAGE),
         "prev": _query(f, page=f["page"] - 1) if f["page"] > 1 else None,
         "next": _query(f, page=f["page"] + 1) if first + PER_PAGE < n else None,
@@ -419,6 +420,11 @@ def log(request, pk):
 # ------------------------------------------------------------------ corrections
 def _local_input(dt):
     return local(dt).strftime("%Y-%m-%dT%H:%M") if dt else ""
+
+
+def _shift_names():
+    from .edit import shift_names
+    return shift_names()
 
 
 def _fields(kind, x):
@@ -704,7 +710,8 @@ def _reasons():
 
 @require_http_methods(["POST"])
 def down_batch(request):
-    """Supervisor › Downtime: the ticked stops get one reason (supervisor/edit.py down_batch)."""
+    """Supervisor › Downtime: the ticked stops get one reason (supervisor/edit.py down_batch). Shift logs: the ticked
+    logs get an operator and/or shift, or are deleted (log_batch)."""
     me, denied = _gate(request)
     if denied:
         return denied
@@ -712,7 +719,8 @@ def down_batch(request):
     if not back.startswith("tab="):
         back = "tab=down"
     from hmi import engine
-    name = "downBatchDelete" if request.POST.get("action") == "delete" else "downBatch"
-    r = engine.execute(name, {"ids": request.POST.getlist("ids"), "reason": request.POST.get("reason"),
-                              "why": request.POST.get("why")}, engine.Ctx(user=me))
+    logs = back.startswith("tab=logs")   # History › Shift logs uses the same bar: operator and shift, or delete
+    name = ("logBatch" if logs else "downBatch") + ("Delete" if request.POST.get("action") == "delete" else "")
+    r = engine.execute(name, {"ids": request.POST.getlist("ids"), "reason": request.POST.get("reason"), "operator": request.POST.get("operator"),
+                              "shift_name": request.POST.get("shift_name"), "why": request.POST.get("why")}, engine.Ctx(user=me))
     return HttpResponseRedirect("/supervisor/?" + back + "&" + urlencode({"msg": r.get("msg") if r["ok"] else r["error"]}))

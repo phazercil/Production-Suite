@@ -60,14 +60,21 @@
     </div></div>{% endif %}
   <div class="card"><div class="tblwrap">
   {% if f.tab == "logs" %}
-    <table class="st"><thead><tr><th>Line</th><th>Shift</th><th>Operator</th><th>Start</th><th>End</th><th class="n">Units</th><th class="n">Uptime</th><th class="n">Down</th><th class="n">QC</th><th></th></tr></thead><tbody>
+    {% if canEdit and rows %}<form method="post" action="/supervisor/down-batch" id="dbatch" class="sv-batch">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
+      <b><span id="dbn">0</span> ticked</b>
+      <label>Set the operator to<select name="operator"><option value="">Leave as is</option>{% for n in people %}<option>{{ n }}</option>{% endfor %}</select></label>
+      <label>Set the shift to<select name="shift_name"><option value="">Leave as is</option>{% for n in shiftNames %}<option>{{ n }}</option>{% endfor %}</select></label>
+      <label class="grow">Why (kept in each log's history)<input type="text" name="why" maxlength="300" placeholder="e.g. Machine 5 ran with no shift started; test data from setup"></label>
+      <button class="btn go" type="submit" id="dbgo" disabled>Change them</button>
+      <button class="btn bad" type="submit" name="action" value="delete" id="dbdel" disabled data-confirm="Delete the ticked shift logs? Each is removed from every report, and what it was stays in the history with why.">Delete them</button></form>{% endif %}
+    <table class="st"><thead><tr>{% if canEdit %}<th><input type="checkbox" id="dball" aria-label="Tick every shift log on this page" form="dbatch"></th>{% endif %}<th>Line</th><th>Shift</th><th>Operator</th><th>Start</th><th>End</th><th class="n">Units</th><th class="n">Uptime</th><th class="n">Down</th><th class="n">QC</th><th></th></tr></thead><tbody>
     {% for x in rows %}<tr class="go" data-href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">
-      <td>{{ x.line }}</td><td>{{ x.shift_name }}</td><td>{% if x.user_name %}{{ x.user_name }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}</td>
+      {% if canEdit %}<td>{% if not x.active %}<input type="checkbox" name="ids" value="{{ x.pk }}" form="dbatch" aria-label="Tick this shift log">{% endif %}</td>{% endif %}<td>{{ x.line }}</td><td>{{ x.shift_name }}</td><td>{% if x.user_name %}{{ x.user_name }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}</td>
       <td class="nw">{{ x.start|day }} {{ x.start|clock }}</td><td class="nw">{% if x.active %}<span class="pill ok">running</span>{% else %}{{ x.end|clock }}{% endif %}</td>
       <td class="n">{{ x.count|num }}</td><td class="n">{% if x.uptime is not None %}{{ x.uptime }}%{% else %}—{% endif %}</td><td class="n">{% if x.down_mins is not None %}{{ x.down_mins }} min{% else %}—{% endif %}</td>
       <td class="n">{{ x.qc_n }}{% if x.qc_fail %} <span class="bad">· {{ x.qc_fail }} fail</span>{% endif %}</td>
       <td><a href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">Open report</a>{% if canEdit %} · <a class="edit" href="/supervisor/edit/log/{{ x.pk }}/?back={{ backq }}">Edit</a>{% endif %}</td></tr>
-    {% empty %}<tr><td colspan="10" class="empty">No shift logs for these filters.</td></tr>{% endfor %}</tbody></table>
+    {% empty %}<tr><td colspan="11" class="empty">No shift logs for these filters.</td></tr>{% endfor %}</tbody></table>
   {% elif f.tab == "qc" %}
     <table class="st"><thead><tr><th>Time</th><th>Line</th><th>MO · item</th><th>By</th><th>Result</th><th>Values</th><th class="n">Scrap</th><th>Review</th><th></th></tr></thead><tbody>
     {% for q in rows %}<tr>
