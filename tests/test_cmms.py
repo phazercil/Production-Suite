@@ -137,3 +137,19 @@ class CMMS(TestCase):
             r = c.get(f"/maintenance/{tab}/")
             self.assertEqual(r.status_code, 200, tab)
         self.assertContains(c.get("/maintenance/calibration/"), "Caliper")
+
+    def test_meter_settings_can_be_changed(self):
+        """Maintenance › Assets › Meters: each meter has a Change form; saving keeps its reading."""
+        a = self.run_("assetSave", name="P7 Pleater", kind="machine", machine="Barbara")["data"]["id"]
+        mt = Meter.objects.create(machine="Barbara", name="Blade Cycles", value=1200)
+        c = Client()
+        c.get("/maintenance/")
+        import json
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        html = c.get("/maintenance/?tab=assets").content.decode()
+        self.assertIn("Change Blade Cycles", html)
+        self.assertIn(f'name="id" value="{mt.pk}"', html)
+        self.run_("meterSave", id=mt.pk, machine="Barbara", name="Knife cycles", unit="cuts", asset=a, source="field", field="knifeCycles", active="0")
+        mt.refresh_from_db()
+        self.assertEqual((mt.name, mt.unit, mt.asset_id, mt.source, mt.field, mt.active, mt.value), ("Knife cycles", "cuts", a, "field", "knifeCycles", False, 1200))
+        self.assertEqual(Meter.objects.count(), 1)

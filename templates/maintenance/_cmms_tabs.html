@@ -54,12 +54,9 @@
           <td class="n">{{ m.value|floatformat:"-1" }} {{ m.unit }}</td><td class="note">{% if m.read_at %}{{ m.read_at|day }} {{ m.read_at|clock }} · {{ m.read_by }}{% endif %}</td>
           <td>{% if canWork and m.source == "manual" and m.active %}<form method="post" action="/maintenance/do/meterRead" class="mt-inline">{% csrf_token %}<input type="hidden" name="id" value="{{ m.pk }}"><input type="hidden" name="back" value="{{ here }}">
             <input type="number" name="value" step="any" min="0" required class="qty" aria-label="New reading"><label class="chk"><input type="checkbox" name="reset" value="1"> reset</label><button class="btn">Read</button></form>{% endif %}</td></tr>
+          {% if canAssets %}<tr><td colspan="5"><details class="mt-hist"><summary>Change {{ m.name }}</summary>{% include "maintenance/_meter_form.html" with mt=m %}</details></td></tr>{% endif %}
         {% empty %}<tr><td colspan="5" class="empty">No meters.</td></tr>{% endfor %}</tbody></table></div>
-        {% if canAssets %}<details class="mt-hist"><summary>Add a meter</summary><form method="post" action="/maintenance/do/meterSave" class="mt-grid">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
-          <label>Machine<select name="machine" required>{% for m in machines %}<option>{{ m }}</option>{% endfor %}</select></label><label>Name<input name="name" required maxlength="80" placeholder="Knife cycles"></label>
-          <label>Unit<input name="unit" maxlength="20" value="cycles"></label><label>Asset<select name="asset"><option value="">—</option>{% for id, name, m in assetList %}<option value="{{ id }}">{{ m }} · {{ name }}</option>{% endfor %}</select></label>
-          <label>Read<select name="source">{% for k, l in sources %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label><label>Data field<input name="field" maxlength="80" placeholder="only when from the machine's data"></label>
-          <button class="btn go">Add meter</button></form></details>{% endif %}
+        {% if canAssets %}<details class="mt-hist"><summary>Add a meter</summary>{% include "maintenance/_meter_form.html" with mt=None %}</details>{% endif %}
       </div></div>
   </div>
 
