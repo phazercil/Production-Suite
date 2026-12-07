@@ -1,0 +1,20 @@
+context:
+  canWork: true
+  here: /maintenance/?tab=requests
+  statuses: [[Open, Open], [Reviewed, Reviewed], [In progress, In progress], [Waiting on parts, Waiting on parts], [Closed, Completed], [Cancelled, Cancelled (entered by mistake)]]
+  techs: [K. Patel, M. Lee]
+  failures: [Broken, Worn, Jammed]
+  causes: [Wear, Operator, Material]
+  remedies: [Replaced, Adjusted, Cleaned]
+  rows:
+    - age: "open 12 min"
+      t: {id: 41, machine: Salvatore, line: Salvatore, type: Knife broke, priority: High, status: Open, by: K. Patel, t: 2026-12-07T08:01:00-05:00, notes: "Pleater knife snapped at the left end. Line is down."}
+    - age: "open 3 h 10 min"
+      notes:
+        - {t: 2026-12-07T06:30:00-05:00, by: M. Lee, text: "Ordered two belts from Grainger, here Wednesday."}
+      used:
+        - {item: "Drive belt (BT-1240)", qty: 1, by: M. Lee}
+      t: {id: 38, machine: Barbara, line: Barbara, type: Pleater jam, priority: Medium, status: Waiting on parts, by: J. Ortiz, t: 2026-12-07T05:02:00-05:00, notes: "Media walking left at the score wheels after restart.", updated: 2026-12-07T06:30:00-05:00, updated_by: M. Lee}
+    - age: "open 1 day"
+      took: "took 1 h 20 min"
+      t: {id: 35, machine: William, line: William, type: Glue gun clogged, priority: Low, status: Closed, by: S. Lead, t: 2026-12-06T09:40:00-05:00, notes: "Left gun spitting.", updated: 2026-12-06T11:00:00-05:00, updated_by: K. Patel}

@@ -100,6 +100,15 @@ checklists or gives a quick critique. Use it before and after changing a screen'
 (`seed_demo`, then Playwright) and audit against the matching checklist. The last full review and what's still open
 are in `docs/design-review.md`.
 
+## Pattern library
+
+`/patterns/` (django-pattern-library, a development tool: `pip install -r requirements-dev.txt`; never on the plant
+servers, and off when it isn't installed or `PATTERN_LIBRARY=0`). Each pattern in `templates/patterns/<section>/<area>/`
+includes a real template part with sample data from the `.yaml` beside it and notes in the `.md`; each links the
+stylesheets its real page uses. When you change a part's context, update its `.yaml`. CI renders every pattern
+(`render_patterns --dry-run`, `tests.test_pattern_library`). Use it to look at a part in all its states, and for
+design reviews.
+
 ## How to work in this repository
 
 - Work in one app per session. State which files you will touch before editing.

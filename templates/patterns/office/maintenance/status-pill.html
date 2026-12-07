@@ -1,0 +1,2 @@
+{% load static %}<link rel="stylesheet" href="{% static 'suite/shell.css' %}"><link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">
+<div class="pl-row">{% for st in states %}{% include "maintenance/_status.html" %}{% endfor %}</div>

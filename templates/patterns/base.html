@@ -1,0 +1,9 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pattern · Production Suite</title>
+<link rel="stylesheet" href="{% static 'suite/fonts/plex.css' %}">
+{# Each pattern links the stylesheets its real page uses (office: suite/shell.css …; kiosk: hmi/kiosk.css). #}
+<link rel="stylesheet" href="{% static 'suite/patterns.css' %}">
+</head><body class="pl-body">
+{{ pattern_library_rendered_pattern }}
+</body></html>

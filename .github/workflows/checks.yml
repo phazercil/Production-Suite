@@ -41,3 +41,8 @@ jobs:
           for f in $(git ls-files 'static/**/*.js' 'labor/**/*.js'); do node --check "$f"; done
       - name: Test suite
         run: python manage.py test tests --verbosity 1
+      - name: Pattern library renders (a development tool, not on the servers)
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python manage.py render_patterns --dry-run
+          python manage.py test tests.test_pattern_library --verbosity 1
