@@ -5,6 +5,14 @@
 - **Also copy (ticked by default):** its meters (starting at 0), its PM tasks with their parts (counted from today, with the same shifts and who does them), and the spare parts that go on it.
 - **Not copied:** the tag, serial number, install date, calibrations and history. Those belong to the one piece of equipment, so add the tag and serial on the copy. Retired assets under it are left out.
 
+**Reports: today's availability is right.** A report for a period still under way (today, this week) counted the planned time for the whole period, hours still to come included, so at 11 am a line running well showed about 22% availability. It now counts the planned time up to now.
+
+**A line with no machine data stops getting empty shift logs.** A line with no machine feed (Admin › Connections: Not connected) and nobody logged in kept getting a new log every shift, at 0 made and 100% uptime. Now its log closes at the end of the shift and the next one starts only when readings come in or someone starts a shift. A log with no machine readings shows — for uptime and downtime instead of 100% and 0 min.
+
+**History › Edit: the shift is picked from a list.** The shift of a shift log or changeover is chosen from the plant's shifts (and No shift), so it can't be mistyped.
+
+**History: changing a date shows the list for it.** Picking a date, a line or the tick box updates the list at once. Typed words (operator, MO) still wait for Enter or **Show**.
+
 ## What's new in 1.9.22
 
 **Admin: Remove and the other "Are you sure?" buttons work again.** Confirming Remove on a machine (and every other Admin action that asks first) said **Unknown action.** and did nothing: the button sent the dialog without the action. It now removes the machine.

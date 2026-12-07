@@ -85,3 +85,15 @@
   });
   upd();
 })();
+(function () {   // History filters: a date, list or tick box changed shows the list for it (typed words wait for Enter or Show)
+  document.querySelectorAll('form.sv-filter[method="get"]').forEach(function (f) {
+    var t;
+    f.addEventListener('change', function (e) {
+      var el = e.target;
+      if (!el.matches('select, input[type=date], input[type=checkbox]')) return;
+      if (el.type === 'date' && !/^(19|20)\d\d-\d\d-\d\d$/.test(el.value)) return;   // a date still being typed
+      clearTimeout(t);
+      t = setTimeout(function () { f.requestSubmit ? f.requestSubmit() : f.submit(); }, 400);
+    });
+  });
+})();

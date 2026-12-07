@@ -53,6 +53,23 @@ class HistoryEditTests(TestCase):
         self.assertFalse(Downtime.objects.filter(pk=self.d.pk).exists())
         self.assertTrue(HistoryEdit.objects.filter(kind="downtime", obj_id=self.d.pk, field="Deleted", why="bogus").exists())
 
+    def test_shift_is_picked_from_the_list(self):
+        from plant.models import Shift
+        names = list(Shift.objects.values_list("name", flat=True))
+        base = {"kind": "log", "id": self.old.pk, "operator": self.old.user_name, "count": self.old.count,
+                "start": loc(self.old.start), "end": loc(self.old.end)}
+        r = engine.execute("histEdit", {**base, "shift_name": "1st Shfit"}, self.lead)   # mistyped
+        self.assertFalse(r["ok"])
+        self.assertIn("Pick the shift from the list", r["error"])
+        self.assertTrue(engine.execute("histEdit", {**base, "shift_name": names[-1]}, self.lead)["ok"])
+        self.old.refresh_from_db()
+        self.assertEqual(self.old.shift_name, names[-1])
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        h = c.get(f"/supervisor/edit/log/{self.old.pk}/").content.decode()
+        self.assertIn('<select name="shift_name"', h)
+        self.assertIn("No shift", h)
+
     def test_log_qc_co_and_morun(self):
         r = engine.execute("histEdit", {"kind": "log", "id": self.old.pk, "operator": "M. Lee", "shift_name": self.old.shift_name, "count": 1234,
                                         "start": loc(self.old.start), "end": loc(self.old.end)}, self.lead)

@@ -98,13 +98,27 @@ def edit_downtime(x, p, ch):
         setf(x, ch, "minutes", "Minutes", round((b - a).total_seconds() / 60))
 
 
+def shift_names(current=""):
+    """The shifts a record can be put on: the plant's shifts, No shift (between shifts), and the one it has now if
+    that is an older name, so a pick from the list can't be mistyped."""
+    from plant.models import Shift
+    return list(dict.fromkeys([*Shift.objects.order_by("sort", "start").values_list("name", flat=True), engine.NO_SHIFT,
+                               *([current] if current else [])]))
+
+
+def pick_shift(x, p):
+    v = str(p.get("shift_name") or "").strip()[:60]
+    need(v in shift_names(x.shift_name), "Pick the shift from the list.")
+    return v
+
+
 def edit_log(x, p, ch):
     who = str(p.get("operator") or "").strip()[:120]
     if who != (x.user_name or ""):
         person = Person.objects.filter(name=who).first() if who else None
         ch.append(("Operator", x.user_name, who))
         x.user_name, x.person = who, person
-    setf(x, ch, "shift_name", "Shift", str(p.get("shift_name") or "").strip()[:60])
+    setf(x, ch, "shift_name", "Shift", pick_shift(x, p))
     try:
         count = int(float(p.get("count") or 0))
     except ValueError:
@@ -159,7 +173,7 @@ def edit_qc(x, p, ch):
 
 def edit_co(x, p, ch):
     setf(x, ch, "by", "Who", str(p.get("by") or "").strip()[:120])
-    setf(x, ch, "shift_name", "Shift", str(p.get("shift_name") or "").strip()[:60])
+    setf(x, ch, "shift_name", "Shift", pick_shift(x, p))
     a, b = keep(p.get("start"), x.start, "start"), keep(p.get("end"), x.end, "end")
     need(b >= a, "The end is before the start.")
     moved = (a, b) != (x.start, x.end)

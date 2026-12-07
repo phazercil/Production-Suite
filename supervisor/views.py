@@ -424,6 +424,8 @@ def _local_input(dt):
 def _fields(kind, x):
     """The form for a record: [{name, label, type, value, options?, help?}]."""
     from hmi import engine
+
+    from .edit import shift_names
     if kind == "downtime":
         reasons = list(engine.config().get("reasons") or [])
         if x.reason and x.reason not in reasons:
@@ -440,7 +442,7 @@ def _fields(kind, x):
             names.append(x.user_name)
         out = [{"name": "operator", "label": "Operator", "type": "select", "value": x.user_name or "",
                 "options": [("", NOBODY)] + [(n, n) for n in names]},
-               {"name": "shift_name", "label": "Shift", "type": "text", "value": x.shift_name},
+               {"name": "shift_name", "label": "Shift", "type": "select", "value": x.shift_name, "options": [(n, n) for n in shift_names(x.shift_name)]},
                {"name": "count", "label": "Units made", "type": "number", "value": x.count},
                {"name": "start", "label": "Start", "type": "datetime-local", "value": _local_input(x.start)}]
         if not x.active:
@@ -469,7 +471,7 @@ def _fields(kind, x):
                       {"name": "late_reason", "label": "Late reason", "type": "textarea", "value": x.late_reason}]
     if kind == "co":
         return [{"name": "by", "label": "Who", "type": "text", "value": x.by, "help": "Blank: nobody logged in"},
-                {"name": "shift_name", "label": "Shift", "type": "text", "value": x.shift_name},
+                {"name": "shift_name", "label": "Shift", "type": "select", "value": x.shift_name, "options": [(n, n) for n in shift_names(x.shift_name)]},
                 {"name": "start", "label": "Start", "type": "datetime-local", "value": _local_input(x.start)},
                 {"name": "end", "label": "End", "type": "datetime-local", "value": _local_input(x.end)},
                 {"name": "ended", "label": "How it ended", "type": "select", "value": x.ended,
