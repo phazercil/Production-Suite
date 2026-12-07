@@ -46,6 +46,8 @@ def report(request):
     data["grafana"] = {"ready": grafana.ready(), "panels": g.get("report") or [], "lineVar": g.get("lineVar") or "line"}
     data["lead"] = _lead(request)
     data["ops"] = ops
+    t = timezone.localtime()   # when these figures were worked out (they change every minute while lines run)
+    data["asOf"] = f"{t:%a} {t.month}/{t.day}/{t:%Y} {t.hour % 12 or 12}:{t:%M} {'am' if t.hour < 12 else 'pm'}"
     return JsonResponse({"ok": True, **data})
 
 

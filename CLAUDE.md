@@ -93,6 +93,13 @@ Run only the test files for the app you touched while working; run the full suit
   tag or publish.
 - The plant network has no internet: nothing may load from a CDN. Third-party scripts go in `static/vendor/`.
 
+## Design reviews
+
+`.claude/skills/checklist-design` (Checklist Design's review skill, MIT) audits a screen against their published
+checklists or gives a quick critique. Use it before and after changing a screen's layout: screenshot the demo plant
+(`seed_demo`, then Playwright) and audit against the matching checklist. The last full review and what's still open
+are in `docs/design-review.md`.
+
 ## How to work in this repository
 
 - Work in one app per session. State which files you will touch before editing.

@@ -93,7 +93,25 @@
         '<td class="n num">' + n1(r.ph) + '</td><td class="n num">' + (r.sides ? n1(r.sb) : '<span class="muted">none</span>') + "</td>" +
         "<td>" + (r.features.length ? '<div class="fc-feats">' + r.features.map(function (f) { return '<span class="fc-tag">' + esc(f) + "</span>"; }).join("") + "</div>" : '<span class="muted">—</span>') + "</td>" +
         '<td class="n num">' + r.rev + "</td><td>" + statusBadge(r) + "</td></tr>";
-    }).join("") : '<tr><td colspan="' + COLS.length + '" class="empty">No filter matches. Clear the search or pick another filter above.</td></tr>';
+    }).join("") : '<tr><td colspan="' + COLS.length + '" class="empty">' + (ALL.length
+      ? "<b>No filter matches.</b><br>Clear the search or pick another filter above."   // a search or filter left nothing
+      : "<b>No filters in the library yet.</b><br>Filters are added in the 3D viewer: model one there, or import a batch from Excel, and it shows here with its sizes, features and revisions.") + "</td></tr>";
+    $("fc-csv").disabled = !L.length;
+  }
+
+  // Download CSV: exactly the rows showing (the search, filters and sort as they are), as on screen
+  function csv() {
+    var mm = function (v) { return v == null || isNaN(v) ? "" : Math.round(v * 10) / 10; };   // one decimal, as on screen
+    var L = list(), q = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var head = ["Part", "Customer part", "Media", "Pleats", "Length (mm)", "Width (mm)", "Height (mm)", "Pleat height (mm)", "Side band (mm)", "Features", "Rev", "Status", "Flag"];
+    var out = [head.join(",")].concat(L.map(function (r) {
+      return [r.part, r.oe || r.base || "", r.media || "", r.pleats == null ? "" : Math.round(r.pleats), mm(r.len), mm(r.wid), mm(r.hgt), mm(r.ph), r.sides ? mm(r.sb) : "",
+              r.features.join("; "), r.rev, r.status, r.flag ? (r.flagNote || "flagged") : ""].map(q).join(",");
+    }));
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([out.join("\r\n")], { type: "text/csv" }));
+    a.download = "filter-catalog.csv"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
 
   // ---- the panel: one filter
@@ -233,6 +251,7 @@
   })();
   $("fc-media").addEventListener("change", function (e) { st.media = e.target.value; rows(); });
   $("fc-feat").addEventListener("change", function (e) { st.feat = e.target.value; rows(); });
+  $("fc-csv").addEventListener("click", csv);
   $("fc-clear").addEventListener("click", function () { st.q = st.media = st.feat = ""; st.chip = "all"; $("fc-q").value = ""; $("fc-media").value = ""; $("fc-feat").value = ""; draw(); });
   $("fc-chips").addEventListener("click", function (e) { var b = e.target.closest("[data-chip]"); if (b) { st.chip = b.dataset.chip; chips(); rows(); } });
   $("fc-th").addEventListener("click", function (e) {

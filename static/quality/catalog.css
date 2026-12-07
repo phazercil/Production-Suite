@@ -72,3 +72,6 @@
 .fc-sug li[aria-selected=true],.fc-sug li[role=option]:hover{background:rgba(91,155,213,.18)}
 .fc-sug-note{padding:8px 10px;font-size:13px;color:var(--s-ink,#E7ECF1);border-bottom:1px solid var(--s-line,#2A323B);margin-bottom:2px}
 .fc-sug-note:last-child{border-bottom:0;margin:0}
+.fc-listbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-right:10px;border-bottom:1px solid var(--s-rule)}
+.fc-listbar .fc-count{flex:1;border-bottom:0}
+td.empty b{color:var(--s-ink,#E7ECF1);font-size:15px}

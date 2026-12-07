@@ -1,3 +1,15 @@
+## What's new in 1.9.21
+
+**Reports load in a second.** A month's report took about 16 seconds and a year's about 40 while it worked out the planned time again for every bar. It now works it out once per day, with identical figures, so a month comes up in about half a second.
+
+**Reports: clearer tiles, and when the figures are from.** The Availability and OEE tiles show their number full size again, in red / amber / green (they had shrunk to caption-size grey). A line above the tiles says **Figures as of** the time the report was worked out.
+
+**Filter Catalog: Download CSV, and a proper empty library.**
+- **Download CSV** above the list saves exactly the rows showing, as searched, filtered and sorted.
+- With no filters in the library yet, the list says so and where filters come from (the 3D viewer, one at a time or from Excel). Before, it said "No filter matches. Clear the search", with nothing searched.
+
+**Work instructions:** the floating Save bar no longer covers the last step's buttons.
+
 ## What's new in 1.9.20
 
 **Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.

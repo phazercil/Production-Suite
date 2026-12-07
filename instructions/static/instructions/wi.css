@@ -161,3 +161,4 @@ fieldset.wide label.chk input[type=checkbox]{flex:none;width:18px;height:18px;ma
 .wi-ask-btns{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
 .wi-ask-btns .btn{min-height:48px;padding:6px 18px;font-size:16px}
 .wi-ask-btns small{font-size:12px;opacity:.8;font-weight:400}
+form[data-wi-form]{padding-bottom:110px}   /* the floating Save bar never covers the last step's buttons */

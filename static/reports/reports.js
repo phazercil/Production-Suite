@@ -105,7 +105,8 @@
       <div id="gpicker"></div><div id="gpanels">${R.grafana.panels.length ? '<p class="muted">Loading Grafana data…</p>' : `<p class="muted">${R.lead ? 'No Grafana panels chosen for reports yet.' : 'A shift lead can add Grafana panels here.'}</p>`}</div></div>` : '';
     const opsBar = R.ops ? `<div class="rp-by" role="group" aria-label="Break down by"><span>Break down by</span><button type="button" class="btn ${byOp ? 'ghost' : ''}" data-by="" aria-pressed="${!byOp}">${W != null ? 'Their machines' : 'Machine · shift · MO'}</button>${W == null ? `<button type="button" class="btn ${byOp ? '' : 'ghost'}" data-by="operator" aria-pressed="${byOp}">Operator</button>` : ''}
       ${byOp ? '<span class="muted">Each person\'s minutes, filters, downtime, scrap and QC while they were on the machine. Click a person for their own report.</span>' : W != null ? '<span class="muted">Only the minutes, stops, checks and MO runs logged while they were on the machine. Availability against planned time is per machine, so uptime of observed minutes is shown.</span>' : ''}</div>` : '';
-    $('#rp-body').innerHTML = `<div class="kpis">${kpis}</div>${opsBar}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${gsec}`;
+    const asOf = R.asOf ? `<p class="rp-asof">Figures as of ${esc(R.asOf)}</p>` : '';
+    $('#rp-body').innerHTML = `${asOf}<div class="kpis">${kpis}</div>${opsBar}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${gsec}`;
     if (gp) drawGrafana();
   }
 
