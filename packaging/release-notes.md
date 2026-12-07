@@ -1,5 +1,12 @@
 ## What's new in 1.9.24
 
+**Maintenance › Error log.** Every error code the machines report, in one place.
+- **The list:** each code with how many times it showed, on which lines, when last, and for how long. A code showing right now is at the top. Filter by machine, period or a code or word.
+- **One code:** open it to see each time it showed.
+- **Replies:** say what you found and how you fixed it, for one of those times or the code in general.
+- **Suggested fix:** the latest reply shows at the top of the code whenever it comes up again, on any line, so the next person starts from what worked last time.
+- **Who can reply:** replying and removing a reply need the permission to work maintenance requests. Replies are kept in a new table, `hmi_error_fixes`.
+
 **Reports: availability counts only running time inside planned time.** Running between shifts (No shift) or through a break or lunch was counted as running against the planned hours, so a line could show more hours running than planned (61.6 h of 60.5 h) and 100% availability. Availability now counts only the running minutes inside planned time. The Availability tile shows any running outside it separately ("… more running outside it"). The Running column still shows all the time the line ran.
 
 ## What's new in 1.9.23

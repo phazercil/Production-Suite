@@ -1,0 +1,39 @@
+{# Maintenance › Error log (maintenance/errorlog.py). Codes on the left; one opened on the right with its fixes. #}
+<form class="sv-filter" method="get"><input type="hidden" name="tab" value="errors">{% if code %}<input type="hidden" name="code" value="{{ code }}">{% endif %}
+  <label>Machine<select name="machine"><option value="">All</option>{% for m in machines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+  <label>Period<select name="days">{% for d in dayChoices %}<option value="{{ d }}" {% if d == days %}selected{% endif %}>Last {{ d }} days</option>{% endfor %}</select></label>
+  <label>Code or text<input type="search" name="q" value="{{ fq }}" placeholder="e.g. E-204, jam"></label>
+  <button class="btn go" type="submit">Show</button></form>
+<p class="note">Every error code the machines reported. Open one to see each time it showed, and reply with what you found and how you fixed it: the latest reply shows as the suggestion whenever that code comes up again, on any line.</p>
+<div class="el-grid">
+  <div class="card el-list"><table class="st"><thead><tr><th>Code</th><th class="num">Times</th><th>Lines</th><th>Last seen</th><th class="num">Time showing</th><th class="num">Replies</th></tr></thead><tbody>
+    {% for r in codes %}<tr class="go{% if r.code == code %} sel{% endif %}" data-href="{{ r.href }}">
+      <td><a href="{{ r.href }}"><b class="mono">{{ r.code }}</b></a>{% if r.now %} <span class="pill bad" title="Showing now">NOW · {{ r.now|join:", " }}</span>{% endif %}{% if r.text and r.text != r.code %}<br><small class="muted">{{ r.text|truncatechars:70 }}</small>{% endif %}</td>
+      <td class="num">{{ r.n }}</td><td>{{ r.lines|join:", " }}</td><td>{{ r.last|date:"n/j g:i a" }}</td><td class="num">{{ r.mins }} min</td>
+      <td class="num">{% if r.fixes %}<span class="pill ok">{{ r.fixes }}</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="empty">No error codes reported{% if fmachine %} on {{ fmachine }}{% endif %} in the last {{ days }} days{% if fq %} matching “{{ fq }}”{% endif %}.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="el-detail">{% if E %}
+    <div class="card"><h2 class="mono">{{ E.code }}</h2>{% if E.text and E.text != E.code %}<p>{{ E.text }}</p>{% endif %}
+      <p class="note">{{ E.seen|length }} time{{ E.seen|length|pluralize }} in the last {{ days }} days{% if E.lines %} · {{ E.lines|join:", " }}{% endif %}</p>
+      {% with s=E.fixes.0 %}{% if s %}<div class="el-suggest" role="note"><h3>Suggested fix <small class="muted">· the latest reply, {{ s.by }}, {{ s.t|date:"n/j/Y" }}{% if s.line %} on {{ s.line }}{% endif %}</small></h3>
+        {% if s.found %}<p><b>Found:</b> {{ s.found|linebreaksbr }}</p>{% endif %}{% if s.fix %}<p><b>Fixed by:</b> {{ s.fix|linebreaksbr }}</p>{% endif %}</div>
+      {% else %}<p class="muted">No one has replied to this code yet. When you find the cause, add it below so the next person has it.</p>{% endif %}{% endwith %}
+    </div>
+    {% if canReply %}<form class="card sv-filter el-reply" method="post" action="/maintenance/do/errorFix" id="reply">{% csrf_token %}
+      <input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="code" value="{{ E.code }}">
+      <h3>Reply: what you found and how you fixed it</h3>
+      <label>Which time<select name="error"><option value="">Not one in particular</option>{% for x in E.seen %}<option value="{{ x.e.pk }}" {% if pickError == x.e.pk|stringformat:"s" %}selected{% endif %}>{{ x.e.line }} · {{ x.e.start|date:"n/j g:i a" }} ({{ x.mins }} min)</option>{% endfor %}</select></label>
+      <label>Line<select name="line"><option value="">Not one line</option>{% for m in machines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select><small class="muted">if no time is picked</small></label>
+      <label class="wide">What you found<textarea name="found" rows="2" maxlength="4000" placeholder="e.g. Glue pump pressure switch reading low: hose kinked behind the guard"></textarea></label>
+      <label class="wide">How you fixed it<textarea name="fix" rows="2" maxlength="4000" placeholder="e.g. Re-routed the hose and added a clip; pressure back to 40 psi"></textarea></label>
+      <button class="btn go">Save reply</button></form>{% endif %}
+    {% if E.fixes %}<div class="card"><h3>Replies ({{ E.fixes|length }})</h3>{% for f in E.fixes %}<div class="el-fix"><p class="note"><b>{{ f.by }}</b> · {{ f.t|date:"n/j/Y g:i a" }}{% if f.line %} · {{ f.line }}{% endif %}{% if f.error %} · about {{ f.error.start|date:"n/j g:i a" }}{% endif %}
+      {% if canReply %}<form method="post" action="/maintenance/do/errorFixDelete" class="inline" data-confirm="Remove this reply from the Error log?">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="id" value="{{ f.pk }}"><button class="btn ghost sm">Remove</button></form>{% endif %}</p>
+      {% if f.found %}<p><b>Found:</b> {{ f.found|linebreaksbr }}</p>{% endif %}{% if f.fix %}<p><b>Fixed by:</b> {{ f.fix|linebreaksbr }}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
+    <div class="card"><h3>Each time it showed</h3><table class="st"><thead><tr><th>Line</th><th>Started</th><th class="num">How long</th><th></th></tr></thead><tbody>
+      {% for x in E.seen %}<tr><td>{{ x.e.line }}</td><td>{{ x.e.start|date:"n/j/Y g:i a" }}{% if not x.e.end %} <span class="pill bad">showing now</span>{% endif %}</td><td class="num">{{ x.mins }} min</td>
+        <td>{% if x.fixes %}<span class="pill ok">replied</span>{% elif canReply %}<a href="{{ x.replyHref }}">Reply about this one</a>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="card"><p class="muted">Pick a code on the left to see each time it showed and the fixes on file.</p></div>{% endif %}</div>
+</div>

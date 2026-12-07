@@ -136,6 +136,7 @@
       <td>{{ m.machine|default:"—" }}</td><td>{% if m.ticket %}<a href="?tab={% if m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ m.ticket_id }}">#{{ m.ticket_id }}</a>{% else %}—{% endif %}</td><td>{{ m.by }}</td><td>{{ m.note }}</td></tr>
     {% empty %}<tr><td colspan="7" class="empty">Nothing yet.</td></tr>{% endfor %}</tbody></table></div></div>
 
+  {% elif tab == "errors" %}{% include "maintenance/_errors.html" %}
   {% elif tab == "reliability" %}
   <form class="sv-filter" method="get"><input type="hidden" name="tab" value="reliability">
     <label>Machine<select name="machine"><option value="">All</option>{% for m in machines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
