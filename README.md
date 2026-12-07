@@ -23,8 +23,10 @@ Nothing is synced between apps any more.
 
 All plant logic is Python:
 
-- `hmi/engine.py` — shifts, safety checklist, minute-by-minute counting, automatic downtime, changeovers,
-  QC, roll tags, maintenance tickets, notes, admin settings, Paycom / people / S2K imports
+- `hmi/engine.py` — the shift log, minute-by-minute counting, automatic downtime and the command dispatcher
+- `hmi/commands/` — every operator and admin action, one module per topic: shifts, changeovers and orders,
+  QC, roll tags, maintenance tickets and PM, parts, Paycom / people / S2K imports, machines, shifts and breaks,
+  admin settings, connections, data sources and alerts
 - `hmi/ticker.py` — the per-minute machine reading loop (demo replay, URL polling or pushed readings)
 - `scheduler/engine.py` — run lengths from the cost sheet, shift calendars with breaks, changeovers,
   downstream stages paced so they never outrun Stage 1, and the Stage 1 queue written onto the MOs

@@ -64,7 +64,7 @@ class ToolingQuerySaveTests(TestCase):
         from plant.models import Person
         ctx = engine.Ctx(user=Person.objects.get(role="admin"))
         with mock.patch("hmi.engine.integrations.run_saved", return_value={"columns": ["kind", "name"], "rows": []}), \
-                mock.patch("hmi.engine._which_db", return_value="assets"):
+                mock.patch("hmi.commands.connections._which_db", return_value="assets"):
             r = engine.execute("dbSave", {"name": "part_tooling", "sql": "SELECT a AS kind, b AS name FROM t WHERE p = :part"}, ctx)
         self.assertTrue(r["ok"], r)
         self.assertTrue(SavedQuery.objects.filter(name="part_tooling").exists())

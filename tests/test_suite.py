@@ -19,7 +19,7 @@ from scheduler.models import Job
 def specs_from_asset_db(test):
     """These checks are about reading Part specs from the asset database: Admin › Part data set to the asset
     database (the 3D filter library is the default)."""
-    p = mock.patch("hmi.engine.specs_from_library", return_value=False)
+    p = mock.patch("hmi.commands.parts.specs_from_library", return_value=False)
     p.start()
     test.addCleanup(p.stop)
 

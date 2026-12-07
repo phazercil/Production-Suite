@@ -11,20 +11,16 @@ import re
 import uuid
 from datetime import timedelta
 
-from django.conf import settings as dj_settings
 from django.db import IntegrityError, transaction
-from django.db.models import F, Max, Sum
-from django.db.models.functions import Greatest
+from django.db.models import F, Sum
 
-from plant import netsafety
 from plant import perms
-from plant.models import MO, PALETTE, STAGES, Machine, PartSpec, Person, PlantSettings, Shift, ShiftBreak, part_key, DEFAULT_CONFIG
-from plant.util import Catalog, default_ops, from_ms, ms, now, part_spec
+from plant.models import MO, STAGES, Machine, PlantSettings, part_key  # noqa: F401  (part_key: quality/viewer.py uses engine.part_key)
+from plant.util import from_ms, ms, now, part_spec
 
 from . import stagework
 from . import integrations
-from .models import (PlannedTime, AuditLog, ChangeoverCache, ChangeoverPiece, Downtime, Event, LineState, MoRun, Notice, PpmReading, QCCheck, RollTag,
-                     SavedQuery, ShiftNote, ShiftRun, Ticket, MachineError, ToolingCache)
+from .models import (PlannedTime, AuditLog, ChangeoverPiece, Downtime, Event, LineState, MoRun, Notice, PpmReading, ShiftRun)
 
 log = logging.getLogger("plant")
 
@@ -795,6 +791,7 @@ def rename_machine_records(old, new):
 
 
 # ------------------------------------------------------------------ commands
+# The handlers are in hmi/commands/ (one module per topic); the registry, and helpers several of them share, are here.
 CMD, ROLE = {}, {}
 
 
@@ -828,10 +825,6 @@ def add_rolls(mo, n):
         mo.rolls_used = (mo.rolls_used or 0) + n
 
 
-# ------------------------------------------------------------------ planned maintenance (Maintenance › PM schedule)
-
-
-# ---------------------------------------------------------- orders from S2K
 def valid_date(s):
     from datetime import date
     try:
@@ -840,10 +833,6 @@ def valid_date(s):
         return None
 
 
-# ---------------------------------------------------------- people
-
-
-# ---------------------------------------------------------- admin lists, machines, shifts, parts, rules
 LISTS = ["reasons", "safety", "pm", "coSteps", "endSteps", "inkjetSteps", "issueTypes", "equipment"]
 PER_MACHINE = ("coSteps", "endSteps", "inkjetSteps")   # each machine can have its own copy of these
 
@@ -874,27 +863,6 @@ def _date(v, what):
         return _date.fromisoformat(str(v or "").strip())
     except ValueError:
         raise Need(f"Pick the {what} date.")
-
-
-# ------------------------------------------------------------------ connections added after installation
-
-
-# ------------------------------------------------------------------ QC items per stage (Quality › QC checks)
-
-
-# ------------------------------------------------------------------ permissions (Admin > Permissions)
-
-
-# ------------------------------------------------------------------ updates (Admin > Updates)
-
-
-# ------------------------------------------------------------------ incoming data sources
-
-
-# ------------------------------------------------------------------ downtime alerts
-
-
-# ---------------------------------------------------------- connections & asset database
 
 
 # ------------------------------------------------------------------ dispatcher
@@ -934,21 +902,14 @@ def execute(name, p, ctx):
         _running.reset(token)
 
 
-# command modules: importing them registers their commands (they import what they use from here, so this stays last)
-from .commands import sources_alerts  # noqa: E402,F401
-from .commands import connections  # noqa: E402,F401
-from .commands.connections import _which_db  # noqa: E402,F401
-from .commands import calendar  # noqa: E402,F401
-from .commands import machines  # noqa: E402,F401
-from .commands.machines import machine_params, tag_param, tag_systems  # noqa: E402,F401
-from .commands import settings  # noqa: E402,F401
-from .commands import orders_people  # noqa: E402,F401
-from .commands.orders_people import apply_paycom, apply_people, import_mos, s2k_on, s2k_rows  # noqa: E402,F401
-from .commands import parts  # noqa: E402,F401
-from .commands.parts import _first_row, _spec_number, pull_drawing, refresh_part, specs_from_library  # noqa: E402,F401
-from .commands import floor  # noqa: E402,F401
-from .commands.floor import machine_choices, qc_review, split_machine, ticket_note  # noqa: E402,F401
-from .commands import changeover  # noqa: E402,F401
+# importing the command modules registers their commands. They import what they use from here, so this stays last.
+from .commands import (calendar, changeover, connections, floor, machines, orders_people, parts,  # noqa: E402,F401
+                       settings, shifts, sources_alerts)
+# names other code (kiosk, Scheduler, Quality, the ticker, tests) still reaches as engine.X
 from .commands.changeover import nothing_scheduled, run_scrap  # noqa: E402,F401
-from .commands import shifts  # noqa: E402,F401
+from .commands.connections import _which_db  # noqa: E402,F401
+from .commands.floor import machine_choices, qc_review, split_machine, ticket_note  # noqa: E402,F401
+from .commands.machines import machine_params, tag_param, tag_systems  # noqa: E402,F401
+from .commands.orders_people import apply_paycom, apply_people, import_mos, s2k_on, s2k_rows  # noqa: E402,F401
+from .commands.parts import _first_row, _spec_number, pull_drawing, refresh_part, specs_from_library  # noqa: E402,F401
 from .commands.shifts import handoffs  # noqa: E402,F401

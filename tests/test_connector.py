@@ -27,7 +27,7 @@ class Base(TestCase):
         for p in (mock.patch.object(connector, "ready_dbs", return_value=["machines", "s2k", "assets"]),
                   mock.patch.object(engine.integrations, "schema", return_value=SCHEMA),
                   mock.patch.object(engine.integrations, "run_saved", return_value={"columns": ["mo", "item", "qty"], "rows": [], "ms": 1, "truncated": False}),
-                  mock.patch("hmi.engine._which_db", side_effect=lambda p: p.get("db") or "assets")):
+                  mock.patch("hmi.commands.connections._which_db", side_effect=lambda p: p.get("db") or "assets")):
             p.start()
             self.addCleanup(p.stop)
 
