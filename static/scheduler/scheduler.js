@@ -578,7 +578,7 @@ async function openCloseDialog(id){
     <div class="foot"><button type="button" class="btn" id="cc">Keep it open</button><button class="btn danger" id="cgo">Close order</button></div></form></div>`;
   $("#cx").onclick=closeDialog;$("#cc").onclick=closeDialog;$("#cwhy").focus();
   $("#cform").onsubmit=async e=>{e.preventDefault();const why=$("#cwhy").value.trim();if(!why){toast("Say why it's being closed.");return}
-    const p={id,why};if(run){p.qty=$("#cqty").value;p.scrap=$("#cscrap").value;p.rolls=$("#crolls").value}
+    const p={id,why};if(run){p.line=run.line;p.qty=$("#cqty").value;p.scrap=$("#cscrap").value;p.rolls=$("#crolls").value}
     $("#cgo").disabled=true;const j=await guard(api("/api/scheduler/mo/close",p));
     if(j.ok){closeDialog();toast(j.msg||"Closed.");await load(true)}else if($("#cgo"))$("#cgo").disabled=false}}
 async function reopenMO(id){const j=await guard(api("/api/scheduler/mo/close",{id,reopen:1}));

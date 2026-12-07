@@ -8,7 +8,7 @@
   <label class="f">Why it's being reopened <span class="note">(optional)</span><input type="text" name="why" maxlength="200" autocomplete="off"></label>
   {% else %}
   <p class="sub">Closes the order for good: it and its stage MOs close{% if jobs %}, and its {{ jobs }} job{{ jobs|pluralize }} come{{ jobs|pluralize:"s," }} off the Scheduler board{% else %} and it comes off the schedule{% endif %}. Operators can't pick it again unless it's reopened.</p>
-  {% if run %}<h3 class="h2">Running on {{ run.line }} now{% if not run.attended %} <span class="note">(no shift started)</span>{% endif %}</h3>
+  {% if run %}<input type="hidden" name="line" value="{{ run.line }}"><h3 class="h2">Running on {{ run.line }} now{% if not run.attended %} <span class="note">(no shift started)</span>{% endif %}</h3>
   <p class="note">The run ends with these numbers and {{ run.line }} keeps recording with no MO; the next operator picks the next MO.</p>
   <div class="grid2"><label class="f">Made this run <span class="note">(the machine counted {{ run.count|num }})</span><input type="number" name="qty" value="{{ run.count }}" min="0" inputmode="numeric"></label>
     <label class="f">Scrap this run <span class="note">{% if run.scrap %}({{ run.scrap|num }} logged in QC checks){% else %}(0 if none){% endif %}</span><input type="number" name="scrap" value="{{ run.scrap }}" min="0" inputmode="numeric"></label>

@@ -963,7 +963,7 @@ def m_moclose(request, s):
 
 @action("moClose")
 def a_mo_close(request, s, p):
-    r = run(request, s, "moReopen" if p.get("reopen") else "moClose", {k: p.get(k, "") for k in ("id", "why", "qty", "scrap", "rolls")})
+    r = run(request, s, "moReopen" if p.get("reopen") else "moClose", {k: p.get(k, "") for k in ("id", "why", "qty", "scrap", "rolls", "line")})
     if not r["ok"]:
         if r.get("login") or r.get("admin"):
             return login_needed(request, s, r, "moclose", f"id={p.get('id', '')}")

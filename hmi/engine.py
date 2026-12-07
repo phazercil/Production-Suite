@@ -1153,25 +1153,34 @@ def mo_close(p, ctx):
     why = str(p.get("why") or "").strip()
     need(why, "Say why the order is being closed (e.g. cancelled by the customer, short-closed in S2K).")
     notes = []
-    for sh in ShiftRun.objects.select_for_update().filter(active=True):
+    active = list(ShiftRun.objects.select_for_update().filter(active=True))
+    running = [sh for sh in active if sh.mo_id in ids]
+    # the close window shows one run and posts its line: the numbers typed there are that run's only. Any other run of
+    # the order ends with its own count and logged scrap. (No line posted and one run: the numbers are its.)
+    shown = str(p.get("line") or "").strip() or (running[0].line if len(running) == 1 else None)
+
+    def typed(key, default, top, msg):
+        raw = str(p.get(key) if p.get(key) is not None else "").strip()
+        if raw == "":
+            return default
+        v = to_number(raw)
+        need(v is not None and float(v).is_integer() and 0 <= v <= top, msg)
+        return int(v)
+
+    for sh in active:
         co = sh.co or {}
         if sh.mo_id not in ids and co.get("oldMo") not in ids and co.get("newMo") not in ids:
             continue
         fields = set()
         if sh.mo_id in ids:   # it's running: end the run as End order would, with what the machine counted
             mo_run = next(m for m in fam if m.pk == sh.mo_id)
-            raw = str(p.get("qty") if p.get("qty") is not None else "").strip()
-            q = to_number(raw) if raw != "" else sh.mo_count
-            need(q is not None and float(q).is_integer() and 0 <= q <= 10_000_000, "Enter the final count for this run as a whole number.")
             logged = run_scrap(sh, mo_run)
-            raw = str(p.get("scrap") if p.get("scrap") is not None else "").strip()
-            sc = to_number(raw) if raw != "" else logged
-            need(sc is not None and float(sc).is_integer() and 0 <= sc <= 10_000_000, "Enter scrap as a whole number (0 if none).")
-            raw = str(p.get("rolls") if p.get("rolls") is not None else "").strip()
-            rolls = to_number(raw) if raw != "" else None
-            need(rolls is None or (float(rolls).is_integer() and 0 <= rolls <= 1000), "Enter the rolls used as a whole number (or leave it blank).")
-            q, sc = int(q), int(sc)
-            rolls = int(rolls) if rolls is not None else None
+            if sh.line == shown:
+                q = typed("qty", int(sh.mo_count or 0), 10_000_000, "Enter the final count for this run as a whole number.")
+                sc = typed("scrap", int(logged or 0), 10_000_000, "Enter scrap as a whole number (0 if none).")
+                rolls = typed("rolls", None, 1000, "Enter the rolls used as a whole number (or leave it blank).")
+            else:
+                q, sc, rolls = int(sh.mo_count or 0), int(logged or 0), None
             if stagework.is_stage(sh.machine):
                 stagework.add_made(sh.machine, mo_run.pk, q - sh.mo_count)   # its stage's progress (the jobs go below)
             else:

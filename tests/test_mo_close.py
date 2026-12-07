@@ -8,7 +8,7 @@ from django.utils import timezone
 from hmi import engine
 from hmi.models import AuditLog, MoRun, ShiftRun
 from plant.demo import seed_demo
-from plant.models import MO, Person
+from plant.models import MO, Machine, Person
 from scheduler.models import Job
 
 
@@ -39,6 +39,23 @@ class MoCloseTests(TestCase):
         self.assertFalse(Job.objects.filter(mo=mo).exists())
         self.assertIn("Cancelled by the customer", AuditLog.objects.latest("id").what)
         self.assertFalse(self.cmd("moClose", {"id": self.mo.pk, "why": "again"})["ok"])   # already closed
+
+    def test_two_runs_each_keep_their_own_count(self):
+        """The close window shows one run: its typed numbers are that run's, the other run ends with what it counted."""
+        other = ShiftRun.objects.get(pk=self.sh.pk)
+        other.pk, other.line, other.co = None, "William", None
+        other.machine = Machine.objects.get(name="William")
+        other.save()
+        ShiftRun.objects.filter(pk=self.sh.pk).update(mo_count=3200)
+        ShiftRun.objects.filter(pk=other.pk).update(mo_count=1450)
+        before = MO.objects.get(pk=self.mo.pk).produced
+        r = self.cmd("moClose", {"id": self.mo.pk, "why": "Cancelled", "line": other.line, "qty": "1500", "scrap": "3", "rolls": "1"})
+        self.assertTrue(r["ok"], r)
+        runs = {m.line: m for m in MoRun.objects.filter(mo=self.mo.number).order_by("id")}
+        self.assertEqual((runs[other.line].qty, runs[other.line].scrap, runs[other.line].rolls), (1500, 3, 1))
+        self.assertEqual((runs["Barbara"].qty, runs["Barbara"].rolls), (3200, None))
+        mo = MO.objects.get(pk=self.mo.pk)
+        self.assertEqual((mo.produced, mo.rolls_used), (before, 1))   # Barbara kept its 3,200 (William is Stage 2: its stage gets the 1,500)
 
     def test_reopen(self):
         self.assertTrue(self.cmd("moClose", {"id": self.mo.pk, "why": "test"})["ok"])

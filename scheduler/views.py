@@ -395,7 +395,7 @@ def close_mo(request):
         return JsonResponse({"ok": False, "login": True, "error": note or "Log in as someone allowed to close orders."}, status=403)
     p = body(request)
     r = engine.execute("moClose" if not p.get("reopen") else "moReopen",
-                       {k: p.get(k) for k in ("id", "why", "qty", "scrap", "rolls")}, engine.Ctx(user=me))
+                       {k: p.get(k) for k in ("id", "why", "qty", "scrap", "rolls", "line")}, engine.Ctx(user=me))
     touch(request)
     return JsonResponse(r, status=200 if r.get("ok") else 400)
 
