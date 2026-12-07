@@ -65,8 +65,9 @@
     <td class="nw" title="{{ r.why }}">{% stat r.badge r.words %}</td>
     <td>{% if canWork and r.m.source == "manual" and r.m.active %}<form method="post" action="/maintenance/do/meterRead" class="mt-inline mt-read">{% csrf_token %}<input type="hidden" name="id" value="{{ r.m.pk }}"><input type="hidden" name="back" value="{{ here }}">
       <input type="number" name="value" step="any" min="0" required class="qty" aria-label="New reading for {{ r.m.name }}"><label class="chk" title="Tick when the new reading is lower because the meter was reset or replaced"><input type="checkbox" name="reset" value="1"> reset</label><button class="btn">Read</button></form>{% endif %}</td></tr>
+    {% if canAssets %}<tr><td colspan="9"><details class="mt-hist"><summary>Change {{ r.m.name }}</summary>{% include "maintenance/_meter_form.html" with mt=r.m %}</details></td></tr>{% endif %}
   {% empty %}<tr><td colspan="9" class="empty">{% if fq or fmachine %}No meter matches.{% else %}No meters yet.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
-    {% if canAssets %}<details class="mt-hist"><summary>Add a meter</summary>{% include "maintenance/_meter_form.html" with m=None %}</details>{% endif %}
+    {% if canAssets %}<details class="mt-hist"><summary>Add a meter</summary>{% include "maintenance/_meter_form.html" with mt=None %}</details>{% endif %}
   </div>
   {% if M %}<div class="card" id="meter"><div class="mt-xtop"><h2>{{ M.m.machine }} · {{ M.m.name }}</h2>{% stat M.badge M.words %}</div>
     <p class="note">{{ M.why }}</p>
@@ -89,7 +90,6 @@
       <td class="n">{% if x.r.reset %}<span class="pill warn">RESET</span>{% elif x.delta is None %}—{% else %}{% if x.delta >= 0 %}+{% endif %}{{ x.delta|floatformat:"-1" }}{% endif %}</td><td>{% if x.auto %}Automatic{% else %}Manual{% endif %}</td><td class="note">{{ x.r.by }}</td></tr>
     {% empty %}<tr><td colspan="5" class="empty">No readings kept yet.</td></tr>{% endfor %}</tbody></table></div>
     {% if M.m.source == "field" %}<p class="note">An automatic meter updates each minute; one reading an hour is kept here, and every reset.</p>{% endif %}
-    {% if canAssets %}<details class="mt-hist"><summary>Change this meter</summary>{% include "maintenance/_meter_form.html" with m=M.m %}</details>{% endif %}
   </div>{% endif %}
 
 {% elif tab == "calibration" %}
