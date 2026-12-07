@@ -63,7 +63,7 @@
       kpi('Filters made', n0(T.units)),
       isMo ? kpi('Run time', hrs(T.obs)) : T.avail != null
         ? kpi('Availability', `<span class="${T.avail >= 85 ? 'ok' : T.avail >= 70 ? 'warn' : 'bad'}">${pct(T.avail)}</span>`,
-              `${hrs(T.run)} running of ${hrs(T.planned)} planned` + (T.lowCoverage ? ` · <span class="bad" title="Minutes with no readings from the line: the figures may be off">readings for only ${pct(T.coverage)} of it</span>` : ''))
+              `${hrs(T.runPlan)} running of ${hrs(T.planned)} planned` + (T.runOut ? ` · ${hrs(T.runOut)} more running outside it (between shifts, breaks)` : '') + (T.lowCoverage ? ` · <span class="bad" title="Minutes with no readings from the line: the figures may be off">readings for only ${pct(T.coverage)} of it</span>` : ''))
         : kpi('Uptime', `<span class="${T.uptime == null ? '' : T.uptime >= 85 ? 'ok' : T.uptime >= 70 ? 'warn' : 'bad'}">${pct(T.uptime)}</span>`, `${hrs(T.run)} running of ${hrs(T.obs)} observed`),
       kpi('Downtime', hrs(T.down), T.reasons[0] ? `Top: ${esc(T.reasons[0].reason)}` : ''),
       isMo ? '' : kpi('OEE', `<span class="${T.oee == null ? '' : T.oee >= 75 ? 'ok' : T.oee >= 55 ? 'warn' : 'bad'}">${pct(T.oee)}</span>`, `${T.availBasis === 'planned' ? 'availability ' + pct(T.avail) : 'uptime (observed) ' + pct(T.uptime)} × speed ${pct(T.perf)} × good ${pct(T.quality)}` + (T.lowCoverage ? ' · incomplete readings' : '')),

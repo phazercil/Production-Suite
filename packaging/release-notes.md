@@ -1,3 +1,7 @@
+## What's new in 1.9.24
+
+**Reports: availability counts only running time inside planned time.** Running between shifts (No shift) or through a break or lunch was counted as running against the planned hours, so a line could show more hours running than planned (61.6 h of 60.5 h) and 100% availability. Availability now counts only the running minutes inside planned time. The Availability tile shows any running outside it separately ("… more running outside it"). The Running column still shows all the time the line ran.
+
 ## What's new in 1.9.23
 
 **Maintenance › Assets: Copy to….** Copy a machine, assembly or component, with everything under it, to another line or under an asset there, instead of adding it all again by hand.
