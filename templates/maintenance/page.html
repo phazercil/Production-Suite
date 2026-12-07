@@ -181,4 +181,4 @@
   </div>
   {% endif %}
 </div>{% endblock %}
-{% block scripts %}<script src="{% static 'supervisor/supervisor.js' %}"></script><script src="{% static 'maintenance/bulk.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'supervisor/supervisor.js' %}"></script><script src="{% static 'maintenance/bulk.js' %}" defer></script>{% if tab == "assets" %}<script src="{% static 'vendor/htmx/htmx.min.js' %}"></script><script src="{% static 'maintenance/assets.js' %}" defer></script>{% endif %}{% endblock %}

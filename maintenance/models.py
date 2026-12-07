@@ -83,7 +83,8 @@ class Asset(models.Model):
     PMs, parts used and replacements can name the asset, so each one has its own history."""
     KINDS = [("machine", "Machine / equipment"), ("assembly", "Assembly"), ("component", "Component"), ("instrument", "Instrument / gauge")]
     name = models.CharField(max_length=120)
-    parent = models.ForeignKey("self", null=True, blank=True, related_name="children", on_delete=models.CASCADE)
+    # PROTECT: deleting an asset never takes what's under it, its events or its calibrations with it (cmms.asset_delete)
+    parent = models.ForeignKey("self", null=True, blank=True, related_name="children", on_delete=models.PROTECT)
     machine = models.CharField(max_length=60, db_index=True, help_text="The machine or equipment (as on requests) it belongs to")
     kind = models.CharField(max_length=12, choices=KINDS, default="component")
     tag = models.CharField(max_length=40, blank=True, help_text="Asset tag or number")
@@ -92,12 +93,16 @@ class Asset(models.Model):
     serial = models.CharField(max_length=80, blank=True)
     installed = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True)
-    active = models.BooleanField(default=True)
+    active = models.BooleanField(default=True)                 # False: taken out of service by someone (or retired)
+    retired = models.DateField(null=True, blank=True)          # set: retired for good that day (kept for its history)
     # calibration (instruments)
     cal_every = models.PositiveIntegerField(null=True, blank=True, help_text="Calibrate every so many days (blank: not calibrated)")
     cal_spec = models.CharField(max_length=160, blank=True, help_text="Range and tolerance, e.g. 0–300 mm ± 0.05")
     cal_last = models.DateField(null=True, blank=True)
     cal_status = models.CharField(max_length=10, blank=True, help_text="pass | adjusted | fail: the last calibration's result")
+    # failed its last calibration: not to be used until it passes again. Separate from active, so passing lifts the
+    # hold without putting back in service an asset someone took out of service or retired for another reason.
+    cal_hold = models.BooleanField(default=False)
     updated = models.DateTimeField(null=True, blank=True)
     updated_by = models.CharField(max_length=120, blank=True)
 
@@ -114,6 +119,17 @@ class Asset(models.Model):
             return None
         return (self.cal_last + timedelta(days=self.cal_every)) if self.cal_last else None
 
+    STATES = {"in": "In service", "hold": "On calibration hold", "out": "Out of service", "retired": "Retired"}
+
+    @property
+    def state(self):
+        """retired | out (taken out of service) | hold (failed calibration) | in."""
+        return "retired" if self.retired else "out" if not self.active else "hold" if self.cal_hold else "in"
+
+    @property
+    def state_label(self):
+        return self.STATES[self.state]
+
     def path(self):
         out, a, seen = [], self, set()
         while a and a.pk not in seen:
@@ -126,7 +142,7 @@ class Asset(models.Model):
 class AssetEvent(models.Model):
     """Something that happened to an asset beyond its requests: installed, replaced, removed, rebuilt, or a note."""
     KINDS = [("installed", "Installed"), ("replaced", "Replaced"), ("removed", "Removed"), ("rebuilt", "Rebuilt"), ("note", "Note")]
-    asset = models.ForeignKey(Asset, related_name="events", on_delete=models.CASCADE)
+    asset = models.ForeignKey(Asset, related_name="events", on_delete=models.PROTECT)
     kind = models.CharField(max_length=10, choices=KINDS, default="note")
     text = models.TextField(blank=True)
     ticket = models.ForeignKey("hmi.Ticket", null=True, blank=True, related_name="asset_events", on_delete=models.SET_NULL)
@@ -140,7 +156,7 @@ class AssetEvent(models.Model):
 class Calibration(models.Model):
     """One calibration of an instrument: what it read before (as found) and after (as left), and the result."""
     RESULTS = [("pass", "Pass"), ("adjusted", "Adjusted"), ("fail", "Fail · taken out of use")]
-    asset = models.ForeignKey(Asset, related_name="calibrations", on_delete=models.CASCADE)
+    asset = models.ForeignKey(Asset, related_name="calibrations", on_delete=models.PROTECT)
     day = models.DateField()
     result = models.CharField(max_length=10, choices=RESULTS)
     as_found = models.CharField(max_length=200, blank=True)
@@ -168,6 +184,10 @@ class Meter(models.Model):
     value = models.FloatField(default=0)
     read_at = models.DateTimeField(null=True, blank=True)
     read_by = models.CharField(max_length=120, blank=True)
+    # from the machine's data: when its field last held a number (read_at only moves when the number changes), and
+    # what was wrong the last time it didn't ("missing": the field wasn't in the data; "invalid": it wasn't a number)
+    checked_at = models.DateTimeField(null=True, blank=True)
+    fault = models.CharField(max_length=8, blank=True)
     active = models.BooleanField(default=True)
 
     class Meta:
@@ -182,6 +202,7 @@ class MeterReading(models.Model):
     value = models.FloatField()
     t = models.DateTimeField(db_index=True)
     by = models.CharField(max_length=120, blank=True)
+    reset = models.BooleanField(default=False)   # read lower than the one before: the meter was reset or replaced
 
     class Meta:
         ordering = ["-t", "-id"]

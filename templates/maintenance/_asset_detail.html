@@ -1,0 +1,102 @@
+{% load suite %}{# Maintenance › Assets: one asset's workspace (maintenance/assets.py detail). Swapped by itself when an asset or a tab is picked. #}
+{% if not D %}<div class="mt-dempty"><p class="muted">Pick an asset on the left for its details: requests, planned maintenance, parts used, events and calibration.</p></div>
+{% else %}{% with a=D.a %}<div data-asset="{{ a.pk }}">
+<header class="mt-dhead">
+  <div class="mt-dtitle"><span class="mt-kind k-{{ a.kind }}" aria-hidden="true">{{ a.kind|first|upper }}</span>
+    <div><h2>{{ a.name }}</h2>
+      <p class="note">{{ a.get_kind_display }}{% if a.tag %} · tag <b class="num">{{ a.tag }}</b>{% endif %} · on <b>{{ a.machine }}</b>{% if a.parent %} · under <a href="?tab=assets&amp;a={{ a.parent_id }}{{ keep }}" hx-get="?tab=assets&amp;a={{ a.parent_id }}{{ keep }}">{{ a.parent.name }}</a>{% endif %}{% if a.make or a.model %} · {{ a.make }} {{ a.model }}{% endif %}{% if D.kids %} · {{ D.kids }} under it{% endif %}</p></div></div>
+  <div class="mt-dstate">{% stat D.badge a.state_label %}{% if D.calBadge %}{% stat D.calBadge.0 "Calibration: "|add:D.calBadge.1 %}{% endif %}</div>
+  <div class="mt-dacts">
+    {% if canAssets %}<button type="button" class="btn" hx-get="/maintenance/asset-form?id={{ a.pk }}{{ keep }}" hx-target="#mt-dialog-body" hx-push-url="false">Edit asset</button>
+      <button type="button" class="btn ghost" hx-get="/maintenance/asset-form?parent={{ a.pk }}{{ keep }}" hx-target="#mt-dialog-body" hx-push-url="false">Add under it</button>{% endif %}
+    <details class="inl mt-newreq"><summary class="btn go">New maintenance request</summary>
+      <form method="post" action="/maintenance/do/ticketAdd" class="mt-pop mt-grid">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="machine" value="{{ D.newMachine }}">
+        <p class="note wide">A request on <b>{{ a.machine }} › {{ a.name }}</b>, the same as one sent from the Operator Kiosk.</p>
+        <label>Issue<select name="type">{% for x in issues %}<option>{{ x }}</option>{% empty %}<option>Other</option>{% endfor %}</select></label>
+        <label>Priority<select name="priority"><option>Low</option><option selected>Medium</option><option value="High">High · line down</option></select></label>
+        <label class="wide">What's wrong<textarea name="notes" rows="3" maxlength="4000"></textarea></label><button class="btn go">Add the request</button></form></details>
+  </div>
+</header>
+{% if D.problem %}<p class="flash bad" role="alert">{% stat "warning" "Check its place" %} {{ D.problem }}</p>{% endif %}
+{% if a.state == "hold" %}<p class="flash bad" role="alert">{% stat "failed" "Calibration hold" %} It failed its last calibration{% if a.cal_last %} ({{ a.cal_last|date:"M j, Y" }}){% endif %} and must not be used until it passes again. <a href="?tab=calibration">Record a calibration</a></p>{% endif %}
+<div class="sv-kpis mt-dkpis">
+  <a class="kpi" href="?tab=assets&amp;a={{ a.pk }}&amp;dt=work{{ keep }}" hx-get="?tab=assets&amp;a={{ a.pk }}&amp;dt=work{{ keep }}"><span>Open requests</span><b class="num {% if D.nOpen %}warn{% endif %}">{{ D.nOpen }}</b></a>
+  <a class="kpi" href="?tab=assets&amp;a={{ a.pk }}&amp;dt=pm{{ keep }}" hx-get="?tab=assets&amp;a={{ a.pk }}&amp;dt=pm{{ keep }}"><span>PM due · due soon</span><b class="num"><span class="{% if D.pmDue %}bad{% endif %}">{{ D.pmDue }}</span> · {{ D.pmSoon }}</b></a>
+  <a class="kpi" href="?tab=assets&amp;a={{ a.pk }}&amp;dt=work{{ keep }}" hx-get="?tab=assets&amp;a={{ a.pk }}&amp;dt=work{{ keep }}"><span>Repairs · last 12 months</span><b class="num">{{ D.repairs }}</b></a>
+</div>
+{% if D.kids %}<p class="note">The figures and lists here are for {{ a.name }} and the {{ D.kids }} asset{{ D.kids|pluralize }} under it.</p>{% endif %}
+<nav class="sv-tabs mt-dtabs" aria-label="{{ a.name }}">{% for k, l in "overview:Overview,work:Work history,pm:Preventive maintenance,parts:Parts,events:Events,cal:Calibration"|pairs %}{% if k != "cal" or D.showCal %}<a href="?tab=assets&amp;a={{ a.pk }}&amp;dt={{ k }}{{ keep }}" hx-get="?tab=assets&amp;a={{ a.pk }}&amp;dt={{ k }}{{ keep }}" {% if dt == k %}aria-current="page"{% endif %}>{{ l }}{% if k == "work" and D.work %} ({{ D.work|length }}){% elif k == "pm" and D.pms %} ({{ D.pms|length }}){% endif %}</a>{% endif %}{% endfor %}</nav>
+
+{% if dt == "work" %}
+  <div class="tblwrap"><table class="st"><thead><tr><th>Request</th><th>Description</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Opened</th><th>Completed</th><th class="n">Cost</th></tr></thead><tbody>
+  {% for w in D.work %}<tr><td class="nw"><a href="?tab={{ w.tab }}#r{{ w.t.id }}">#{{ w.t.id }}</a></td>
+    <td><b>{{ w.t.type }}</b>{% if w.t.pm_id %} <span class="pill idle">PM</span>{% endif %}{% if w.on %} <span class="note">on {{ w.on }}</span>{% endif %}{% if w.t.notes %}<div class="note">{{ w.t.notes|truncatechars:140 }}</div>{% endif %}</td>
+    <td class="nw">{% include "maintenance/_status.html" with st=w.t.status %}</td><td>{{ w.t.priority }}</td><td>{{ w.t.assigned|default:"—" }}</td>
+    <td class="nw">{{ w.t.t|day }}</td><td class="nw">{% if w.t.closed_at %}{{ w.t.closed_at|day }}{% else %}—{% endif %}</td><td class="n">{% if w.cost %}${{ w.cost|floatformat:2 }}{% else %}—{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="8" class="empty">No maintenance requests name this asset yet.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="note">Cost: parts at their cost when used, hours at the maintenance labor rate and outside costs. — means nothing has been recorded on the request.</p>
+
+{% elif dt == "pm" %}
+  <div class="tblwrap"><table class="st"><thead><tr><th>Task</th><th>Comes due</th><th>Last done</th><th>Next due</th><th>Status</th><th>Checklist</th></tr></thead><tbody>
+  {% for r in D.pms %}<tr><td><b>{{ r.task.title }}</b>{% if r.task.asset_id != a.pk %} <span class="note">on {{ r.task.asset.name }}</span>{% endif %}</td>
+    <td class="nw">every {{ r.everyTxt }}{% if r.task.meter %}<div class="note"><a href="?tab=meters&amp;m={{ r.task.meter_id }}">{{ r.task.meter.name }}</a></div>{% endif %}</td>
+    <td class="nw">{% if r.task.last_done %}{{ r.task.last_done|day }}{% else %}<span class="muted">not yet</span>{% endif %}</td>
+    <td class="nw">{% if r.state == "due" or r.state == "open" %}now{% elif r.eta %}about {{ r.eta|day }}{% elif r.state == "off" %}—{% else %}<span class="muted">no estimate yet</span>{% endif %}<div class="note">{{ r.leftTxt }}</div></td>
+    <td class="nw"><span class="pill {{ r.pill.0 }}">{{ r.pill.1 }}</span>{% if r.ticket %}<div class="note"><a href="?tab=requests#r{{ r.ticket.id }}">#{{ r.ticket.id }}</a></div>{% endif %}</td>
+    <td class="note">{% if r.task.steps %}{{ r.task.steps.splitlines|length }} step{{ r.task.steps.splitlines|length|pluralize }}{% else %}—{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="empty">No PM task names this asset. PM tasks are added in PM schedule (pick this asset on the task).</td></tr>{% endfor %}</tbody></table></div>
+  <p><a class="btn" href="?tab=pm&amp;machine={{ a.machine|urlencode }}">Open the PM schedule for {{ a.machine }}</a></p>
+
+{% elif dt == "parts" %}
+  <div class="tblwrap"><table class="st"><thead><tr><th>Part</th><th class="n">Quantity</th><th>Request</th><th>Used</th><th class="n">Cost</th><th>By</th></tr></thead><tbody>
+  {% for p in D.parts %}<tr><td><b>{{ p.m.item.name }}</b>{% if p.m.item.part_no %} <span class="note num">#{{ p.m.item.part_no }}</span>{% endif %}</td><td class="n">{{ p.m.qty|floatformat:"-3" }} {{ p.m.item.unit }}</td>
+    <td class="nw">{% if p.m.ticket %}<a href="?tab={% if p.m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ p.m.ticket_id }}">#{{ p.m.ticket_id }}</a> <span class="note">{{ p.m.ticket.type }}</span>{% else %}—{% endif %}</td>
+    <td class="nw">{{ p.m.t|day }}</td><td class="n">{% if p.cost is not None %}${{ p.cost|floatformat:2 }}{% else %}<span class="muted" title="The part has no cost on file">—</span>{% endif %}</td><td>{{ p.m.by }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="empty">No parts recorded on this asset yet. Parts used on a request that names it show here.</td></tr>{% endfor %}</tbody></table></div>
+  {% if a.spares.all %}<p class="note">Spare parts that go on it: {% for i in a.spares.all %}<a class="chip" href="?tab=inventory&amp;q={{ i.name|urlencode }}">{{ i }}</a>{% endfor %}</p>{% endif %}
+
+{% elif dt == "events" %}
+  {% if canWork %}<form method="post" action="/maintenance/do/assetEvent" class="mt-inline">{% csrf_token %}<input type="hidden" name="asset" value="{{ a.pk }}"><input type="hidden" name="back" value="{{ here }}">
+    <select name="kind" aria-label="What happened">{% for k, l in events %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <input type="text" name="text" maxlength="2000" placeholder="What (e.g. new bearing, serial 1234)" aria-label="What"><button class="btn">Record</button></form>{% endif %}
+  <div class="tblwrap"><table class="st"><thead><tr><th>Date</th><th>Event</th><th>Details</th><th>By</th></tr></thead><tbody>
+  {% for e in D.events %}<tr><td class="nw">{{ e.t|day }}</td><td class="nw"><span class="pill idle">{{ e.get_kind_display|upper }}</span></td>
+    <td>{% if e.asset_id != a.pk %}<b>{{ e.asset.name }}:</b> {% endif %}{{ e.text|default:"—" }}{% if e.ticket %} <a class="note" href="?tab={% if e.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ e.ticket_id }}">#{{ e.ticket_id }}</a>{% endif %}</td><td class="note">{{ e.by }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="empty">No events yet: installed, replaced, removed, rebuilt or a note.</td></tr>{% endfor %}</tbody></table></div>
+
+{% elif dt == "cal" and D.showCal %}
+  <dl class="mt-facts">
+    <div><dt>Status</dt><dd>{% if D.calBadge %}{% stat D.calBadge.0 D.calBadge.1 %}{% else %}<span class="muted">No interval set</span>{% endif %}</dd></div>
+    <div><dt>Interval</dt><dd class="num">{% if a.cal_every %}every {{ a.cal_every }} days{% else %}—{% endif %}</dd></div>
+    <div><dt>Last calibrated</dt><dd class="num">{% if a.cal_last %}{{ a.cal_last|date:"M j, Y" }}{% else %}never{% endif %}</dd></div>
+    <div><dt>Next due</dt><dd class="num">{% if a.cal_due %}{{ a.cal_due|date:"M j, Y" }}{% else %}—{% endif %}</dd></div>
+    <div><dt>Last result</dt><dd>{% if D.calLast %}{{ D.calLast.get_result_display }}{% else %}—{% endif %}</dd></div>
+    <div><dt>Certificate</dt><dd class="num">{{ D.calLast.cert|default:"—" }}</dd></div>
+    <div><dt>As found</dt><dd class="num">{{ D.calLast.as_found|default:"—" }}</dd></div>
+    <div><dt>As left</dt><dd class="num">{{ D.calLast.as_left|default:"—" }}</dd></div>
+    <div><dt>Range and tolerance</dt><dd class="num">{{ a.cal_spec|default:"—" }}</dd></div>
+  </dl>
+  <p><a class="btn" href="?tab=calibration">{% if canAssets %}Record a calibration{% else %}Open Calibration{% endif %}</a></p>
+  <div class="tblwrap"><table class="st"><thead><tr><th>Date</th><th>Result</th><th>As found</th><th>As left</th><th>Standard</th><th>Certificate</th><th>By</th></tr></thead><tbody>
+  {% for c in D.cals %}<tr><td class="nw">{{ c.day|date:"M j, Y" }}</td><td class="nw">{% if c.result == "fail" %}{% stat "failed" "Fail" %}{% else %}{% stat "ok" c.get_result_display %}{% endif %}</td><td>{{ c.as_found|default:"—" }}</td><td>{{ c.as_left|default:"—" }}</td><td class="note">{{ c.standard|default:"—" }}</td><td class="note">{{ c.cert|default:"—" }}</td><td class="note">{{ c.by }}{% if c.notes %}<div>{{ c.notes }}</div>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7" class="empty">No calibration recorded yet.</td></tr>{% endfor %}</tbody></table></div>
+
+{% else %}
+  <dl class="mt-facts">
+    <div><dt>Name</dt><dd>{{ a.name }}</dd></div><div><dt>Asset tag</dt><dd class="num">{{ a.tag|default:"—" }}</dd></div>
+    <div><dt>Type</dt><dd>{{ a.get_kind_display }}</dd></div><div><dt>Machine</dt><dd>{{ a.machine }}</dd></div>
+    <div><dt>Under</dt><dd>{% if a.parent %}{{ a.parent.path }}{% else %}— (top of {{ a.machine }}){% endif %}</dd></div>
+    <div><dt>Status</dt><dd>{{ a.state_label }}{% if a.retired %} <span class="note num">{{ a.retired|date:"M j, Y" }}</span>{% endif %}</dd></div>
+    <div><dt>Manufacturer</dt><dd>{{ a.make|default:"—" }}</dd></div><div><dt>Model</dt><dd>{{ a.model|default:"—" }}</dd></div>
+    <div><dt>Serial number</dt><dd class="num">{{ a.serial|default:"—" }}</dd></div>
+    <div><dt>Installed</dt><dd class="num">{% if a.installed %}{{ a.installed|date:"M j, Y" }}{% else %}—{% endif %}</dd></div>
+    {% if a.updated %}<div><dt>Last changed</dt><dd class="num">{{ a.updated|day }} <span class="note">{{ a.updated_by }}</span></dd></div>{% endif %}
+  </dl>
+  {% if a.notes %}<h3 class="eyebrow">Notes</h3><p class="mt-text">{{ a.notes|linebreaksbr }}</p>{% endif %}
+  {% if D.meters %}<h3 class="eyebrow">Meters</h3>{% for r in D.meters %}<div class="mt-urow"><span><a href="?tab=meters&amp;m={{ r.m.pk }}"><b>{{ r.m.name }}</b></a> <span class="num">{% if r.has %}{{ r.m.value|floatformat:"-1" }} {{ r.m.unit }}{% else %}no reading{% endif %}</span></span>{% stat r.badge r.words %}</div>{% endfor %}{% endif %}
+  <h3 class="eyebrow">Recent maintenance activity</h3>
+  <div class="tblwrap"><table class="st"><tbody>
+  {% for h in D.recent %}<tr><td class="nw">{{ h.t|day }}</td><td class="nw"><span class="pill idle">{{ h.kind|upper }}</span></td><td>{{ h.text }}{% if h.ticket %} <a class="note" href="?tab={% if h.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ h.ticket.id }}">#{{ h.ticket.id }}</a>{% endif %}</td><td class="note">{{ h.by }}</td></tr>
+  {% empty %}<tr><td class="empty">Nothing recorded on it yet. Requests, parts and events that name this asset show here.</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+</div>{% endwith %}{% endif %}

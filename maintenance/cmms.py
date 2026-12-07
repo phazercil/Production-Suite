@@ -10,7 +10,7 @@ from datetime import datetime, time as dtime, timedelta
 from django.db.models import Q
 from django.utils import timezone
 
-from hmi.engine import audit, cmd, event, need, notify, rules
+from hmi.engine import Need, audit, cmd, event, need, notify, rules
 from hmi.models import Downtime, Ticket, TicketNote
 from plant.models import Machine
 from plant.util import local
@@ -206,29 +206,75 @@ def completion_problem(t):
 
 
 # ------------------------------------------------------------------ assets, meters, calibration
+def below(pk):
+    """An asset's id and the ids of everything under it."""
+    ids, todo = set(), [pk]
+    while todo:
+        x = todo.pop()
+        if x in ids:
+            continue
+        ids.add(x)
+        todo += list(Asset.objects.filter(parent_id=x).values_list("pk", flat=True))
+    return ids
+
+
+def asset_problems(p, a=None):
+    """What's wrong with an asset's form, by field ({} when it can be saved), with the asset it goes under and its
+    machine. The rules are here, on the server: the form itself decides nothing."""
+    e = {}
+    if not str(p.get("name") or "").strip():
+        e["name"] = "Name the asset."
+    pid = str(p.get("parent") or "")
+    par = Asset.objects.filter(pk=pid).first() if pid.isdigit() else None
+    machine = str(p.get("machine") or "").strip()[:60]
+    if pid and not par:
+        e["parent"] = "That asset is no longer on file. Pick another one to put this under."
+    elif par and a and a.pk and par.pk == a.pk:
+        e["parent"] = "An asset can't be under itself."
+    elif par and a and a.pk and par.pk in below(a.pk):
+        e["parent"] = f"{par.name} is under {a.name}, so {a.name} can't go under it. An asset can't be under itself."
+    if par and "parent" not in e:   # under another asset: on that asset's machine, always
+        if machine and machine != par.machine:
+            e["machine"] = (f"{par.name} is on {par.machine}, and an asset under it has to be on {par.machine} too. "
+                            f"Leave the machine as \"same as the asset it's under\", or pick another asset to put this under.")
+        machine = par.machine
+    elif not machine:
+        e["machine"] = "Pick the machine or equipment it belongs to."
+    elif machine not in machines() and not (a and machine == a.machine):
+        e["machine"] = "Pick the machine or equipment from the list."
+    tag = str(p.get("tag") or "").strip()[:40]
+    if tag and not (a and a.pk and tag.lower() == a.tag.lower()):   # a tag it already had is left alone
+        dup = Asset.objects.filter(tag__iexact=tag).exclude(pk=a.pk if a else None).first()
+        if dup:
+            e["tag"] = f"Tag {tag} is already on {dup.path()} ({dup.machine}). A tag belongs to one asset."
+    for f, what in (("installed", "Installed"), ("retired", "Retired")):
+        try:
+            d = _date(p.get(f), what)
+            if d and f == "retired" and d > timezone.localdate():
+                e[f] = "The retirement date can't be in the future."
+        except Need as x:
+            e[f] = str(x)
+    ce = str(p.get("cal_every") or "").strip()
+    if ce:
+        try:
+            if int(_num(ce, "calibration interval (days)")) < 1:
+                raise Need("Calibrate every: a whole number of days, 1 or more.")
+        except Need as x:
+            e["cal_every"] = str(x)
+    return e, par, machine
+
+
 @cmd("assetSave", "assets.edit")
 def asset_save(p, ctx):
     pk = str(p.get("id") or "")
     a = Asset.objects.filter(pk=pk).first() if pk.isdigit() else None
     need(a or not pk, "That asset is no longer on file.")
-    name = str(p.get("name") or "").strip()[:120]
-    need(name, "Name the asset.")
+    errors, parent, machine = asset_problems(p, a)
+    need(not errors, next(iter(errors.values()), ""))
     new = a is None
     a = a or Asset()
-    parent = str(p.get("parent") or "")
-    a.parent = Asset.objects.filter(pk=parent).first() if parent.isdigit() else None
-    if a.parent:
-        x, seen = a.parent, set()
-        while x:   # not under itself
-            need(not a.pk or x.pk != a.pk, "An asset can't be under itself.")
-            if x.pk in seen:
-                break
-            seen.add(x.pk)
-            x = x.parent
-    machine = str(p.get("machine") or (a.parent.machine if a.parent else "")).strip()[:60]
-    need(machine, "Pick the machine or equipment it belongs to.")
-    need(machine in machines() or machine == a.machine, "Pick the machine or equipment from the list.")
-    a.name, a.machine = name, machine
+    was, was_machine = (None if new else a.state), a.machine
+    a.parent, a.machine, a.name = parent, machine, str(p.get("name")).strip()[:120]
     a.kind = p.get("kind") if p.get("kind") in dict(Asset.KINDS) else "component"
     for f, n in (("tag", 40), ("make", 80), ("model", 80), ("serial", 80), ("cal_spec", 160)):
         setattr(a, f, str(p.get(f) or "").strip()[:n])
@@ -236,14 +282,58 @@ def asset_save(p, ctx):
     a.installed = _date(p.get("installed"), "Installed")
     ce = str(p.get("cal_every") or "").strip()
     a.cal_every = int(_num(ce, "calibration interval (days)")) if ce else None
-    if "active" in p:
+    if p.get("status") in ("in", "out", "retired"):   # the form's Status: in service, out of service or retired
+        a.active = p.get("status") == "in"
+        a.retired = (_date(p.get("retired"), "Retired") or a.retired or local(ctx.now).date()) if p.get("status") == "retired" else None
+    elif "active" in p:
         a.active = str(p.get("active")) in ("1", "true", "on")
+        a.retired = None if a.active else a.retired
     a.updated, a.updated_by = ctx.now, ctx.by
     a.save()
+    moved = 0
+    if not new and machine != was_machine:   # moved to another machine: what's under it goes with it
+        moved = Asset.objects.filter(pk__in=below(a.pk) - {a.pk}).update(machine=machine)
     if new and a.installed:
-        AssetEvent.objects.create(asset=a, kind="installed", text="Added to the asset list", t=ctx.now, by=ctx.by)
-    audit(ctx, f"Assets: {'added' if new else 'changed'} {a.path()} ({a.machine})")
-    return {"msg": f"{a.name} {'added' if new else 'saved'}.", "data": {"id": a.pk}}
+        AssetEvent.objects.create(asset=a, kind="installed", text=ADDED, t=ctx.now, by=ctx.by)
+    if not new and a.state != was and {a.state, was} != {"in", "hold"}:   # in / out of service or retired: on its history
+        AssetEvent.objects.create(asset=a, kind="note", t=ctx.now, by=ctx.by,
+                                  text={"retired": f"Retired {a.retired:%b %-d, %Y}" if a.retired else "", "out": "Taken out of service"}
+                                  .get(a.state, "Put back in service"))
+    audit(ctx, f"Assets: {'added' if new else 'changed'} {a.path()} ({a.machine})" + (f" · {a.state_label.lower()}" if a.state != was else ""))
+    return {"msg": f"{a.name} {'added' if new else 'saved'}." + (f" The {moved} under it moved to {machine} with it." if moved else ""),
+            "data": {"id": a.pk}}
+
+
+ADDED = "Added to the asset list"   # the event an asset gets by itself when it's added with an install date
+
+
+def delete_blockers(a):
+    """Why an asset can't be deleted: what it has that deleting it would lose or leave pointing at nothing."""
+    counts = [(Asset.objects.filter(parent=a).count(), "asset under it", "assets under it"),
+              (Ticket.all_objects.filter(asset=a).count(), "maintenance request", "maintenance requests"),
+              (a.pm_tasks.count(), "PM task", "PM tasks"),
+              (InventoryMove.objects.filter(asset=a).count(), "part used on it", "parts used on it"),
+              (a.calibrations.count(), "calibration", "calibrations"),
+              (a.events.exclude(kind="installed", text=ADDED).count(), "history entry", "history entries"),
+              (a.meters.count(), "meter", "meters"),
+              (a.spares.count(), "spare part that goes on it", "spare parts that go on it")]
+    return [f"{n} {one if n == 1 else many}" for n, one, many in counts if n]
+
+
+@cmd("assetDelete", "assets.edit")
+def asset_delete(p, ctx):
+    """Only for an asset added by mistake: one with nothing under it and no history. Anything else is retired or
+    taken out of service instead, so its requests, parts, calibrations and events stay on file."""
+    a = Asset.objects.select_for_update().filter(pk=p.get("id") or 0).first()
+    need(a, "That asset is no longer on file.")
+    why = delete_blockers(a)
+    need(not why, f"{a.name} can't be deleted: it has {', '.join(why)}. Nothing was removed. To stop using it and keep its "
+                  f"history, set its status to Out of service or Retired (Edit asset).")
+    name = f"{a.path()} ({a.machine})"
+    a.events.all().delete()   # only the automatic "Added to the asset list" can be left
+    a.delete()
+    audit(ctx, f"Assets: deleted {name} (it had no history)")
+    return {"msg": f"{a.name} deleted."}
 
 
 @cmd("assetEvent", "tickets.work")
@@ -275,18 +365,18 @@ def cal_record(p, ctx):
                                    **{f: str(p.get(f) or "").strip()[:200] for f in ("as_found", "as_left", "standard", "cert")},
                                    notes=str(p.get("notes") or "").strip()[:2000])
     if not a.cal_last or day >= a.cal_last:
-        a.cal_last, a.cal_status = day, res
-        if res == "fail":
-            a.active = False   # out of use until it's repaired or replaced and passes again
-        elif not a.active:
-            a.active = True
-        a.save(update_fields=["cal_last", "cal_status", "active"])
+        # a fail puts it on calibration hold until it passes again. The hold is its own switch: passing lifts it, and
+        # never puts back in service an asset that was taken out of service or retired for another reason.
+        a.cal_last, a.cal_status, a.cal_hold = day, res, res == "fail"
+        a.save(update_fields=["cal_last", "cal_status", "cal_hold"])
     AssetEvent.objects.create(asset=a, kind="note", t=ctx.now, by=ctx.by, text=f"Calibrated {day:%b %-d, %Y}: {dict(Calibration.RESULTS)[res]}"
                               + (f" · as found {c.as_found}" if c.as_found else "") + (f" · as left {c.as_left}" if c.as_left else ""))
     if res == "fail":
-        notify(f"{a.name} ({a.machine}) failed calibration: it's out of use until it passes again", "maint", go="maintenance")
+        notify(f"{a.name} ({a.machine}) failed calibration: it's on calibration hold until it passes again", "maint", go="maintenance")
     audit(ctx, f"Calibration: {a.path()} {res} on {day}")
-    return {"msg": f"{a.name}: calibration recorded ({dict(Calibration.RESULTS)[res]})."}
+    still = "" if res == "fail" or a.state == "in" else \
+        f" It stays {a.state_label.lower()}: that was set on the asset itself, not by calibration (Assets › Edit asset to change it)."
+    return {"msg": f"{a.name}: calibration recorded ({dict(Calibration.RESULTS)[res]})." + still}
 
 
 @cmd("meterSave", "assets.edit")
@@ -326,32 +416,55 @@ def meter_read(p, ctx):
         for task in PMTask.objects.filter(meter=m):
             used = max(0.0, m.value - (task.meter_at if task.meter_at is not None else m.value))
             PMTask.objects.filter(pk=task.pk).update(meter_at=v - used)
+    reset = v < m.value
     m.value, m.read_at, m.read_by = v, ctx.now, ctx.by
     m.save(update_fields=["value", "read_at", "read_by"])
-    MeterReading.objects.create(meter=m, value=v, t=ctx.now, by=ctx.by)
+    MeterReading.objects.create(meter=m, value=v, t=ctx.now, by=ctx.by, reset=reset)
     return {"msg": f"{m.name}: {v:g} {m.unit}."}
 
 
 def meters_from_sample(machine, sample, t):
-    """The ticker: meters read from a machine's data, each minute."""
+    """The ticker: meters read from a machine's data, each minute. A field that's missing or isn't a number is never
+    taken as zero: the meter keeps its last reading and says what was wrong (Meters & readings)."""
     for m in Meter.objects.filter(machine=machine.name, source="field", active=True).exclude(field=""):
+        raw = (sample or {}).get(m.field)
         try:
-            v = float((sample or {}).get(m.field))
+            v = float(raw)
+            if v != v or v in (float("inf"), float("-inf")):
+                raise ValueError
         except (TypeError, ValueError):
+            fault = "missing" if raw is None else "invalid"
+            if m.fault != fault:
+                Meter.objects.filter(pk=m.pk).update(fault=fault)
             continue
+        if m.fault or not m.checked_at or (t - m.checked_at) >= timedelta(minutes=5):   # seen, at most one write per 5 minutes
+            Meter.objects.filter(pk=m.pk).update(fault="", checked_at=t)
         if v != m.value:
             Meter.objects.filter(pk=m.pk).update(value=v, read_at=t, read_by="machine data")
-            if not m.read_at or (t - m.read_at) >= timedelta(hours=1):   # an hourly reading is kept, for the rate
-                MeterReading.objects.create(meter=m, value=v, t=t, by="machine data")
+            # an hourly reading is kept, for the rate; and every time the count went down (the counter was reset)
+            if v < m.value or not m.read_at or (t - m.read_at) >= timedelta(hours=1):
+                MeterReading.objects.create(meter=m, value=v, t=t, by="machine data", reset=v < m.value and m.read_at is not None)
+
+
+CAL = {"fail": ("failed", "Failed · on calibration hold"), "due": ("offline", "Overdue"), "never": ("warning", "Not calibrated yet"),
+       "soon": ("warning", "Due soon"), "ok": ("ok", "Current")}   # state: (badge, words)
+
+
+def cal_state(a, today):
+    """Where an instrument's calibration stands: fail (on hold) | due (overdue) | never | soon (14 days) | ok; None
+    when it isn't calibrated. A failed one says so whatever else is true of the asset."""
+    if not a.cal_every:
+        return "fail" if a.cal_hold else None
+    due = a.cal_due
+    return "fail" if a.cal_hold or a.cal_status == "fail" else "never" if not a.cal_last else "due" if due and due <= today else \
+        "soon" if due and (due - today).days <= 14 else "ok"
 
 
 def calibration_rows(today):
     out = []
     for a in Asset.objects.filter(cal_every__isnull=False).order_by("machine", "name"):
-        due = a.cal_due
-        st = "never" if not a.cal_last else "fail" if a.cal_status == "fail" else "due" if due and due <= today else \
-            "soon" if due and (due - today).days <= 14 else "ok"
-        out.append({"a": a, "due": due, "state": st, "last": a.calibrations.first()})
+        st = cal_state(a, today)
+        out.append({"a": a, "due": a.cal_due, "state": st, "badge": CAL[st], "last": a.calibrations.first()})
     order = {"fail": 0, "due": 1, "never": 2, "soon": 3, "ok": 4}
     return sorted(out, key=lambda r: (order[r["state"]], r["due"] or today))
 
@@ -545,39 +658,42 @@ def by_asset(now, days, machine=""):
 
 
 def asset_tree(machine=""):
-    """The assets as a list in tree order, each with its depth."""
-    qs = Asset.objects.all()
-    if machine:
-        qs = qs.filter(machine=machine)
+    """The assets as a list in tree order, each with its depth. One whose place in the tree is wrong (records from
+    before the rules were checked) is never dropped or quietly moved: it's listed at the top with what's wrong."""
+    qs = list(Asset.objects.filter(machine=machine) if machine else Asset.objects.all())
+    by_id = {a.pk: a for a in Asset.objects.all()} if machine else {a.pk: a for a in qs}
     kids = {}
     for a in qs:
-        kids.setdefault(a.parent_id, []).append(a)
-    ids = {a.pk for a in qs}
-    out = []
+        par = by_id.get(a.parent_id)
+        ok = par is not None and par.machine == a.machine
+        kids.setdefault(a.parent_id if ok else None, []).append(a)
+    out, done = [], set()
 
-    def walk(pid, depth, seen):
-        for a in sorted(kids.get(pid, []), key=lambda x: (x.machine, x.name)):
-            if a.pk in seen:
+    def problem(a):
+        par = by_id.get(a.parent_id)
+        if par and par.machine != a.machine:
+            return f"It's listed under {par.name}, which is on {par.machine}. Pick the asset it goes under again (Edit asset)."
+        return ""
+
+    def walk(pid, depth):
+        for a in sorted(kids.get(pid, []), key=lambda x: (x.machine, x.name.lower(), x.pk)):
+            if a.pk in done:
                 continue
-            out.append({"a": a, "depth": depth})
-            walk(a.pk, depth + 1, seen | {a.pk})
-    walk(None, 0, set())
-    for a in qs:   # under a parent on another machine (filtered out): shown at the top
-        if a.parent_id and a.parent_id not in ids:
-            out.append({"a": a, "depth": 0})
-            walk(a.pk, 1, {a.pk})
+            done.add(a.pk)
+            out.append({"a": a, "depth": depth, "problem": problem(a) if depth == 0 else ""})
+            walk(a.pk, depth + 1)
+    walk(None, 0)
+    for a in qs:   # never reached from the top: assets that are under each other in a circle
+        if a.pk not in done:
+            done.add(a.pk)
+            out.append({"a": a, "depth": 0, "problem": "It's under an asset that is under it, in a circle. Pick the asset it goes under again (Edit asset)."})
+            walk(a.pk, 1)
     return out
 
 
 def history(asset):
     """Everything that happened to an asset (and what's under it): requests, parts used, events, calibrations."""
-    ids, todo = set(), [asset.pk]
-    while todo:
-        x = todo.pop()
-        if x in ids:
-            continue
-        ids.add(x)
-        todo += list(Asset.objects.filter(parent_id=x).values_list("pk", flat=True))
+    ids = below(asset.pk)
     rows = []
     for t in Ticket.objects.filter(asset_id__in=ids):
         rows.append({"t": t.t, "kind": "request", "text": f"#{t.id} {t.type}" + (f" · {t.failure}" if t.failure else "")

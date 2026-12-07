@@ -108,10 +108,10 @@ class CMMS(TestCase):
         self.assertEqual(cmms.calibration_rows(timezone.localdate())[0]["state"], "never")
         self.run_("calRecord", asset=g.pk, result="fail", as_found="+0.12 mm")
         g.refresh_from_db()
-        self.assertFalse(g.active)
+        self.assertEqual((g.active, g.cal_hold, g.state), (True, True, "hold"))   # on hold, not switched off
         self.run_("calRecord", asset=g.pk, result="adjusted", as_found="+0.12", as_left="0.00", cert="C-55")
         g.refresh_from_db()
-        self.assertTrue(g.active)
+        self.assertEqual((g.active, g.cal_hold, g.state), (True, False, "in"))
         self.assertEqual(g.cal_due, timezone.localdate() + timedelta(days=180))
         self.assertEqual(Calibration.objects.filter(asset=g).count(), 2)
 
@@ -133,7 +133,7 @@ class CMMS(TestCase):
         import json
         c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
         Asset.objects.create(name="Caliper", machine="Barbara", kind="instrument", cal_every=30)
-        for tab in ("requests", "workload", "windows", "assets", "calibration", "reliability", "pm", "inventory"):
+        for tab in ("requests", "workload", "windows", "assets", "meters", "calibration", "reliability", "pm", "inventory"):
             r = c.get(f"/maintenance/{tab}/")
             self.assertEqual(r.status_code, 200, tab)
         self.assertContains(c.get("/maintenance/calibration/"), "Caliper")
