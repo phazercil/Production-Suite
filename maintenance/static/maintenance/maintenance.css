@@ -93,7 +93,7 @@
 
 /* Assets: the equipment workspace (explorer on the left, the asset picked on the right; each scrolls by itself) */
 .mt-akpis .kpi span i{font-style:normal;display:inline-block;width:1.1em}
-.kpi b.warn{color:var(--s-warn)}.kpi b.bad,.kpi b .bad{color:var(--s-bad)}
+.kpi b.warn{color:var(--s-warn)}.kpi b.bad,.kpi b .bad{color:var(--s-bad)}.kpi b em{font-style:normal}
 a.kpi{text-decoration:none;color:inherit}a.kpi:hover,a.kpi:focus-visible{border-color:var(--s-accent)}
 .mt-ws{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:12px;height:max(540px,calc(100dvh - 96px))}
 .mt-explorer{display:flex;flex-direction:column;gap:10px;min-height:0;padding:12px}
@@ -148,7 +148,7 @@ a.kpi{text-decoration:none;color:inherit}a.kpi:hover,a.kpi:focus-visible{border-
 .flash .sbadge{margin-right:6px}
 .mt-read{margin-top:0;flex-wrap:nowrap}
 table.st tr[aria-current] td{background:var(--s-sel)}
-.mt-chart{margin:0}
+.mt-chart{margin:12px 0 0}
 .mt-chart svg{display:block;width:100%;height:150px;background:var(--s-ground);border:1px solid var(--s-rule);border-radius:8px}
 .mt-chart polyline{fill:none;stroke:var(--s-accent);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .mt-chart .rs{stroke:var(--s-warn);stroke-width:1;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}

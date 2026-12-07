@@ -16,7 +16,7 @@ from .models import AssetEvent, InventoryMove, Meter
 
 FILTERS = [("", "All equipment"), ("in", "In service"), ("out", "Out of service"), ("retired", "Retired"), ("pm", "PM due"),
            ("cal", "Calibration due")]
-STATE_BADGE = {"in": "ok", "hold": "failed", "out": "disabled", "retired": "na"}   # {% stat %} kinds: icon and words, not colour alone
+STATE_BADGE = {"in": "ok", "hold": "failed", "out": "offline", "retired": "disabled"}   # {% stat %} kinds: icon and words, not colour alone
 KIND_MARK = {"machine": "M", "assembly": "A", "component": "C", "instrument": "I"}
 SEARCHED = ("name", "tag", "serial", "make", "model")
 STALE_DAYS = 30      # a meter read by hand and not read in this long is stale
@@ -55,14 +55,16 @@ def explorer(now, sched, q="", flt="", sel=None):
 
     open_path = below_up(sel) if sel else set()
     roots, stack = [], []
-    for r in asset_tree():
+    rows = asset_tree()
+    small = len(rows) <= 60   # a short list opens fully; a long one opens to each machine's top level and the asset picked
+    for r in rows:
         a = r["a"]
         cal = cal_state(a, today)
         node = {"a": a, "kids": [], "match": hit(a), "n": 0, "open": open_[a.pk], "pm": due[a.pk], "cal": cal,
                 "calBadge": (CAL[cal][0], "Cal: " + CAL[cal][1].lower()) if cal in ("fail", "due", "never") else None,
                 "openTxt": f"{open_[a.pk]} request{'s' if open_[a.pk] != 1 else ''} open", "problem": r["problem"],
                 "badge": STATE_BADGE[a.state], "mark": KIND_MARK.get(a.kind, "C"), "depth": r["depth"],
-                "expand": bool(q or flt) or r["depth"] == 0 or a.pk in open_path}
+                "expand": small or bool(q or flt) or r["depth"] == 0 or a.pk in open_path}
         node["attention"] = bool(node["open"] or node["pm"] or node["calBadge"] or node["problem"])
         del stack[r["depth"]:]
         (stack[-1]["kids"] if stack else roots).append(node)

@@ -155,7 +155,7 @@ class AssetEvent(models.Model):
 
 class Calibration(models.Model):
     """One calibration of an instrument: what it read before (as found) and after (as left), and the result."""
-    RESULTS = [("pass", "Pass"), ("adjusted", "Adjusted"), ("fail", "Fail · taken out of use")]
+    RESULTS = [("pass", "Pass"), ("adjusted", "Adjusted"), ("fail", "Fail · on calibration hold")]
     asset = models.ForeignKey(Asset, related_name="calibrations", on_delete=models.PROTECT)
     day = models.DateField()
     result = models.CharField(max_length=10, choices=RESULTS)

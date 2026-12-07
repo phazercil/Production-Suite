@@ -21,7 +21,7 @@
 {% if a.state == "hold" %}<p class="flash bad" role="alert">{% stat "failed" "Calibration hold" %} It failed its last calibration{% if a.cal_last %} ({{ a.cal_last|date:"M j, Y" }}){% endif %} and must not be used until it passes again. <a href="?tab=calibration">Record a calibration</a></p>{% endif %}
 <div class="sv-kpis mt-dkpis">
   <a class="kpi" href="?tab=assets&amp;a={{ a.pk }}&amp;dt=work{{ keep }}" hx-get="?tab=assets&amp;a={{ a.pk }}&amp;dt=work{{ keep }}"><span>Open requests</span><b class="num {% if D.nOpen %}warn{% endif %}">{{ D.nOpen }}</b></a>
-  <a class="kpi" href="?tab=assets&amp;a={{ a.pk }}&amp;dt=pm{{ keep }}" hx-get="?tab=assets&amp;a={{ a.pk }}&amp;dt=pm{{ keep }}"><span>PM due · due soon</span><b class="num"><span class="{% if D.pmDue %}bad{% endif %}">{{ D.pmDue }}</span> · {{ D.pmSoon }}</b></a>
+  <a class="kpi" href="?tab=assets&amp;a={{ a.pk }}&amp;dt=pm{{ keep }}" hx-get="?tab=assets&amp;a={{ a.pk }}&amp;dt=pm{{ keep }}"><span>PM due · due soon</span><b class="num"><em class="{% if D.pmDue %}bad{% endif %}">{{ D.pmDue }}</em> · {{ D.pmSoon }}</b></a>
   <a class="kpi" href="?tab=assets&amp;a={{ a.pk }}&amp;dt=work{{ keep }}" hx-get="?tab=assets&amp;a={{ a.pk }}&amp;dt=work{{ keep }}"><span>Repairs · last 12 months</span><b class="num">{{ D.repairs }}</b></a>
 </div>
 {% if D.kids %}<p class="note">The figures and lists here are for {{ a.name }} and the {{ D.kids }} asset{{ D.kids|pluralize }} under it.</p>{% endif %}
@@ -69,7 +69,7 @@
     <div><dt>Status</dt><dd>{% if D.calBadge %}{% stat D.calBadge.0 D.calBadge.1 %}{% else %}<span class="muted">No interval set</span>{% endif %}</dd></div>
     <div><dt>Interval</dt><dd class="num">{% if a.cal_every %}every {{ a.cal_every }} days{% else %}—{% endif %}</dd></div>
     <div><dt>Last calibrated</dt><dd class="num">{% if a.cal_last %}{{ a.cal_last|date:"M j, Y" }}{% else %}never{% endif %}</dd></div>
-    <div><dt>Next due</dt><dd class="num">{% if a.cal_due %}{{ a.cal_due|date:"M j, Y" }}{% else %}—{% endif %}</dd></div>
+    <div><dt>Next due</dt><dd class="num">{% if D.cal == "fail" %}now: it has to pass first{% elif a.cal_due %}{{ a.cal_due|date:"M j, Y" }}{% else %}—{% endif %}</dd></div>
     <div><dt>Last result</dt><dd>{% if D.calLast %}{{ D.calLast.get_result_display }}{% else %}—{% endif %}</dd></div>
     <div><dt>Certificate</dt><dd class="num">{{ D.calLast.cert|default:"—" }}</dd></div>
     <div><dt>As found</dt><dd class="num">{{ D.calLast.as_found|default:"—" }}</dd></div>

@@ -79,5 +79,13 @@ class Migration(migrations.Migration):
                 to="maintenance.asset",
             ),
         ),
+        migrations.AlterField(
+            model_name="calibration",
+            name="result",
+            field=models.CharField(
+                choices=[("pass", "Pass"), ("adjusted", "Adjusted"), ("fail", "Fail · on calibration hold")],
+                max_length=10,
+            ),
+        ),
         migrations.RunPython(carry_over, back),
     ]
