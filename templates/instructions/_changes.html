@@ -1,0 +1,11 @@
+{% if changes %}<details class="card wi-chg" {% if draft and not edit or open %}open{% endif %}>
+  <summary><h2 style="display:inline">What changed · rev {{ changes.from }} → rev {{ changes.to }}</h2>
+    <span class="note">{% if changes.n %}{% if changes.counts.changed %}{{ changes.counts.changed }} step{{ changes.counts.changed|pluralize }} changed · {% endif %}{% if changes.counts.added %}{{ changes.counts.added }} added · {% endif %}{% if changes.counts.removed %}{{ changes.counts.removed }} removed · {% endif %}{% if changes.counts.moved %}{{ changes.counts.moved }} moved · {% endif %}{% if changes.params %}{{ changes.params|length }} parameter{{ changes.params|length|pluralize }}{% endif %}{% else %}no differences in the steps or parameters{% endif %}</span></summary>
+  {% if changes.n %}<ol class="wi-chg-list">{% for c in changes.steps %}{% if c.kind != "same" %}
+    <li class="wi-chg-{{ c.kind }}"><span class="wi-chg-tag">{% if c.kind == "added" %}Added · step {{ c.n }}{% elif c.kind == "removed" %}Removed · was step {{ c.was }}{% elif c.kind == "moved" %}Moved · step {{ c.was }} → {{ c.n }}{% else %}Changed · step {{ c.n }}{% if c.was != c.n %} (was {{ c.was }}){% endif %}{% endif %}</span>
+      <div class="wi-chg-t">{% for w in c.text %}{% if w.op == "+" %}<ins>{{ w.t }}</ins>{% elif w.op == "-" %}<del>{{ w.t }}</del>{% else %}{{ w.t }}{% endif %}{% endfor %}</div>
+      {% if c.caution %}<div class="wi-chg-t note">Caution: {% for w in c.caution %}{% if w.op == "+" %}<ins>{{ w.t }}</ins>{% elif w.op == "-" %}<del>{{ w.t }}</del>{% else %}{{ w.t }}{% endif %}{% endfor %}</div>{% endif %}
+      {% if c.also %}<div class="note">Also changed: {{ c.also|join:", " }}</div>{% endif %}</li>
+  {% endif %}{% endfor %}</ol>
+  {% if changes.params %}<h3 class="wi-chg-h">Parameters</h3><table class="st"><tbody>{% for p in changes.params %}<tr class="wi-chg-{{ p.kind }}"><td><b>{{ p.name }}</b></td><td class="note">{{ p.kind|capfirst }}</td><td>{% if p.was %}<del>{{ p.was }}</del>{% endif %}{% if p.was and p.now %} → {% endif %}{% if p.now %}<ins>{{ p.now }}</ins>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}{% endif %}
+</details>{% endif %}

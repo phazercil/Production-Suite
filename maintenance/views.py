@@ -201,6 +201,8 @@ def page(request):
         rows = _tickets(qs.order_by("-closed_at" if tab == "done" else "t")[:300], now)
         if tab == "requests":
             rows.sort(key=lambda r: (PRIORITY.get(r["t"].priority, 1), r["t"].t))
+            down = [r for r in rows if r["t"].priority == "High"]   # line down first, under their own heading
+            ctx["groups"] = [("Line down · high priority", down), ("Other requests", [r for r in rows if r["t"].priority != "High"])] if down else [("", rows)]
             from .cmms import suggestions
             ctx["suggest"] = suggestions(now, mach)
             from .actions import config
@@ -291,7 +293,9 @@ def do(request, name):
     back = request.POST.get("back") or "/maintenance/"
     if not back.startswith("/maintenance/"):
         back = "/maintenance/"
-    if name not in POSTS:
+    if name == "ticketBulk":   # Pending requests: several ticked, one status (and note) for all of them
+        r = _bulk_status(request, me)
+    elif name not in POSTS:
         r = {"ok": False, "error": "Unknown action."}
     else:
         p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "back", "fit_machine", "fit_asset")}
@@ -309,6 +313,26 @@ def do(request, name):
         q.append(("edit", str(request.POST.get("id"))))
     anchor = request.POST.get("anchor") or ""
     return HttpResponseRedirect(urlunsplit(("", "", u.path, urlencode(q), anchor)))
+
+
+def _bulk_status(request, me):
+    """Each ticked request set to the status picked, one at a time through ticketSet (each with its own checks, so
+    one that can't be completed yet doesn't stop the others). What happened, in one message."""
+    ids = [int(x) for x in request.POST.getlist("id") if str(x).isdigit()][:200]
+    st = str(request.POST.get("status") or "")
+    if not ids:
+        return {"ok": False, "error": "Tick the requests to change first."}
+    if st not in dict(Ticket.STATUSES):
+        return {"ok": False, "error": "Pick the status to set."}
+    done, refused = [], []
+    for i in ids:
+        r = engine.execute("ticketSet", {"id": i, "status": st, "note": str(request.POST.get("note") or "")}, engine.Ctx(user=me))
+        (done if r.get("ok") else refused).append((i, r.get("error", "")))
+    label = dict(Ticket.STATUSES)[st].split(" (")[0]
+    msg = f"{len(done)} request{'s' if len(done) != 1 else ''} set to {label}." if done else ""
+    if refused:
+        msg += (" " if msg else "") + "Not changed: " + "; ".join(f"#{i}: {e}" for i, e in refused[:5]) + (f" and {len(refused) - 5} more" if len(refused) > 5 else "")
+    return {"ok": bool(done), "msg": msg, "error": msg}
 
 
 def _request_photos(request, r, me):

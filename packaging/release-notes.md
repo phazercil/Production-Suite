@@ -1,3 +1,32 @@
+## What's new in 1.9.21
+
+**Reports load in a second.** A month's report took about 16 seconds and a year's about 40 while it worked out the planned time again for every bar. It now works it out once per day, with identical figures, so a month comes up in about half a second.
+
+**Reports: clearer tiles, and when the figures are from.** The Availability and OEE tiles show their number full size again, in red / amber / green (they had shrunk to caption-size grey). A line above the tiles says **Figures as of** the time the report was worked out.
+
+**Filter Catalog: Download CSV, and a proper empty library.**
+- **Download CSV** above the list saves exactly the rows showing, as searched, filtered and sorted.
+- With no filters in the library yet, the list says so and where filters come from (the 3D viewer, one at a time or from Excel). Before, it said "No filter matches. Clear the search", with nothing searched.
+
+**Admin › Audit log.** Every change made in the suite, in one place: who, when and what.
+- **Filter it:** by date range, person, kind (Settings, People & permissions, Orders & schedule, Maintenance, Work instructions…) and words.
+- **Page through it:** 100 entries a page.
+- **Download CSV:** every entry for those filters.
+- New entries record their kind; older ones show as Other. Admin › Overview's "Recent changes" has a **See all** link to it.
+
+**Work instructions: what changed between revisions.**
+- **What changed · rev 1 → rev 2** shows the steps added, removed and moved, the wording changed word by word, and the parameters changed.
+- **When it's open:** an approver looking at a draft sees it open, comparing the draft with the approved one. For an old revision, it compares with the one before.
+- **Start a draft from rev N:** on each revision, a button starts a new draft from that one's steps, photos and parameters. The approved one stays in effect until the draft is approved.
+
+**Scheduler: due dates on the board.** Each scheduled MO has a dashed **Due** marker on its line at its due date. It's red when the run finishes after it.
+
+**Pending requests: line down first, and several at once.**
+- **Line down first:** high-priority requests sit at the top under **Line down · high priority**, above the others.
+- **Several at once:** tick requests, and a bar sets one status (and note) for all of them, such as Completed or Cancelled (entered by mistake). Each is still checked on its own; any that can't change are listed.
+
+**Work instructions:** the floating Save bar no longer covers the last step's buttons.
+
 ## What's new in 1.9.20
 
 **Speed charts show the reading under the mouse.** Hover over a speed chart (the Operator Kiosk's run screen and the Data Kiosk) to see the time and pleats per minute at that point. On a touch screen, tap the chart. Nothing shows over gaps where no readings came in.

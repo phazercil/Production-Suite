@@ -108,14 +108,18 @@ def wi_meta(p, ctx):
 
 @cmd("wiDraft", "wi.edit")
 def wi_draft(p, ctx):
-    """Start a new revision from the approved one (its steps, photos and parameters), to change."""
+    """Start a new revision from the approved one (its steps, photos and parameters), to change; or from an earlier
+    revision (from_rev), to go back to how it was."""
     x = _instruction(p, lock=True)
     need(not x.draft(), f"{x.doc_no} already has a draft (rev {x.draft().rev if x.draft() else ''}): change that one.")
     cur = x.current()
+    if str(p.get("from_rev") or "").isdigit():
+        cur = x.revisions.filter(rev=int(p["from_rev"])).exclude(status="draft").first()
+        need(cur, "That revision isn't there.")
     rev = (x.revisions.aggregate(n=Max("rev"))["n"] or 0) + 1
     Revision.objects.create(instruction=x, rev=rev, author=ctx.by, created=ctx.now, updated=ctx.now,
                             steps=list(cur.steps) if cur else [], params=list(cur.params) if cur else [])
-    audit(ctx, f"Work instructions: {x.doc_no} draft rev {rev} started")
+    audit(ctx, f"Work instructions: {x.doc_no} draft rev {rev} started" + (f" from rev {cur.rev}" if cur else ""))
     return {"msg": f"Draft rev {rev} started from rev {cur.rev if cur else '—'}."}
 
 

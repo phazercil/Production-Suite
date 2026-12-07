@@ -242,6 +242,26 @@ def view_data(s, page, request):
 
 
 @require_GET
+def admin_audit_csv(request):
+    """Admin › Audit log as CSV: every entry for the filters on screen (not only the page showing)."""
+    import csv
+    s = screen(request)
+    if not s.can("permissions.manage"):
+        return HttpResponse("Only an Admin can download the audit log.", status=403, content_type="text/plain")
+    from . import kadmin
+    from plant.util import local
+    qs, _ = kadmin.audit_query(request.GET)
+    resp = HttpResponse(content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = 'attachment; filename="audit-log.csv"'
+    resp.write("\ufeff")   # Excel reads the names with accents right
+    w = csv.writer(resp)
+    w.writerow(["When", "Who", "Kind", "What", "Action"])
+    for a in qs.iterator():
+        w.writerow([local(a.t).strftime("%Y-%m-%d %H:%M:%S"), a.by, a.kind or "Other", a.what, a.action])
+    return resp
+
+
+@require_GET
 def part(request, name):
     s = screen(request)
     page = request.GET.get("page", "controls")

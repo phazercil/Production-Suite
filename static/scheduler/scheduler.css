@@ -310,3 +310,9 @@ td input[type=text]{width:140px}
 /* Day view: the day being looked at, plainly */
 .toolbar .range.day{padding:2px 12px;border-radius:8px;border:1px solid var(--line,#3a4252)}
 .toolbar .range.day.is-today{border-color:var(--accent,#5fa8ff);color:var(--accent,#5fa8ff)}
+/* due dates on the board: a marker on the line where the MO is due */
+.duemark{position:absolute;top:2px;bottom:2px;width:0;border-left:2px dashed var(--muted,#9aa3b2);z-index:4;pointer-events:auto}
+.duemark span{position:absolute;top:-1px;left:3px;font:600 10px var(--mono,ui-monospace,monospace);color:var(--muted,#9aa3b2);background:var(--bg,#14181d);padding:0 3px;border-radius:3px;white-space:nowrap}
+.duemark.late{border-left-color:var(--bad)}
+.duemark.late span{color:#fff;background:var(--bad)}
+.duemark span::before{content:"Due ";font-weight:400}

@@ -1,0 +1,24 @@
+{% load suite %}{% with L=C %}
+<div class="panel">
+  <div class="row"><h2 class="h2 grow">Audit log</h2>
+    <a class="btn ghost" href="/admin/audit.csv{% if L.q %}?{{ L.q }}{% endif %}" download title="Every entry for these filters, not only this page">Download CSV</a></div>
+  <p class="sub" style="margin-top:4px">Every change made in the suite, newest first: settings, people and permissions, orders, records edited, maintenance and more. Entries are never changed or deleted.</p>
+  <form class="aud-f" hx-get="/kiosk/v/admin" hx-target="#view">
+    <input type="hidden" name="tab" value="audit">
+    <label>From<input type="date" name="from" value="{{ L.f.from|date:'Y-m-d' }}"></label>
+    <label>To<input type="date" name="to" value="{{ L.f.to|date:'Y-m-d' }}"></label>
+    <label>Who<select name="by"><option value="">Everyone</option>{% for p in L.people %}<option {% if p == L.f.by %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+    <label>Kind<select name="kind"><option value="">Every kind</option>{% for k in L.kinds %}<option {% if k == L.f.kind %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></label>
+    <label class="grow">Words<input type="search" name="q" value="{{ L.f.q }}" placeholder="MO 306785, Barbara, rated speed…"></label>
+    <button class="btn primary">Show</button>{% if L.filtered %}<button type="button" class="btn ghost" hx-get="/kiosk/v/admin?tab=audit" hx-target="#view">Clear</button>{% endif %}
+  </form>
+  {% if L.filtered %}<div class="aud-chips">{% if L.f.from or L.f.to %}<span class="chip">{{ L.f.from|default:"the start" }} – {{ L.f.to|default:"now" }}</span>{% endif %}{% if L.f.by %}<span class="chip">{{ L.f.by }}</span>{% endif %}{% if L.f.kind %}<span class="chip">{{ L.f.kind }}</span>{% endif %}{% if L.f.q %}<span class="chip">“{{ L.f.q }}”</span>{% endif %}</div>{% endif %}
+  <div class="aud-count sub">{% if L.n %}{{ L.first }}–{{ L.last }} of {{ L.n }} entr{{ L.n|pluralize:"y,ies" }}{% endif %}</div>
+  <div class="tblwrap"><table class="xl aud"><thead><tr><th class="l">When</th><th class="l">Who</th><th class="l">Kind</th><th class="l">What</th></tr></thead><tbody>
+    {% for r in L.rows %}<tr><td class="nw">{{ r.a.t|day }} {{ r.a.t|clock }}</td><td class="nw">{{ r.a.by|default:"(the server)" }}</td><td class="nw"><span class="pill idle">{{ r.kind }}</span></td><td>{{ r.a.what }}{% if r.a.action %} <span class="sub">· {{ r.a.action }}</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="empty">{% if L.filtered %}Nothing matches these filters. <button type="button" class="btn ghost sm" hx-get="/kiosk/v/admin?tab=audit" hx-target="#view">Clear them</button>{% else %}No changes recorded yet. They show here as soon as anyone changes a setting, a record or an order.{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if L.pages > 1 %}<div class="row aud-pages"><button class="btn ghost" {% if L.page <= 1 %}disabled{% endif %} hx-get="/kiosk/v/admin?tab=audit&{{ L.prev }}" hx-target="#view">← Newer</button>
+    <span class="sub">Page {{ L.page }} of {{ L.pages }}</span>
+    <button class="btn ghost" {% if L.page >= L.pages %}disabled{% endif %} hx-get="/kiosk/v/admin?tab=audit&{{ L.next }}" hx-target="#view">Older →</button></div>{% endif %}
+</div>{% endwith %}

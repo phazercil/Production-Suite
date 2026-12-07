@@ -161,3 +161,15 @@ fieldset.wide label.chk input[type=checkbox]{flex:none;width:18px;height:18px;ma
 .wi-ask-btns{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
 .wi-ask-btns .btn{min-height:48px;padding:6px 18px;font-size:16px}
 .wi-ask-btns small{font-size:12px;opacity:.8;font-weight:400}
+form[data-wi-form]{padding-bottom:110px}   /* the floating Save bar never covers the last step's buttons */
+/* What changed between two revisions */
+.wi-chg>summary{cursor:pointer;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.wi-chg-list{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.wi-chg-list li{border-left:3px solid var(--s-rule,#3a4252);padding:4px 10px}
+.wi-chg-list li.wi-chg-added{border-color:var(--s-ok,#4caf7a)}.wi-chg-list li.wi-chg-removed{border-color:var(--s-bad,#e5534b)}
+.wi-chg-list li.wi-chg-changed{border-color:var(--s-warn,#d9a441)}.wi-chg-list li.wi-chg-moved{border-color:var(--s-accent,#5B9BD5)}
+.wi-chg-tag{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--s-ink-2,#9aa3b2)}
+.wi-chg-t{margin-top:2px;white-space:pre-line}
+.wi-chg ins{background:rgba(76,175,122,.22);color:inherit;text-decoration:none;border-radius:3px;padding:0 2px}
+.wi-chg del{background:rgba(229,83,75,.2);color:inherit;border-radius:3px;padding:0 2px}
+.wi-chg-h{margin:14px 0 6px;font-size:14px}

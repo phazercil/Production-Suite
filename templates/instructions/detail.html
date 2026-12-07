@@ -18,7 +18,7 @@
       <div class="flash warn">You're changing the draft (rev {{ draft.rev }}). The kiosks keep showing {% if cur %}rev {{ cur.rev }}{% else %}nothing{% endif %} until it's approved. <a href="?view=1">See {% if cur %}rev {{ cur.rev }}{% else %}it as it reads{% endif %}</a></div>
       <div class="wi-split"><aside class="wi-side">{% include "instructions/_ins.html" with side=True %}</aside><div class="wi-main">
       <form method="post" action="/instructions/do/wiSaveAll" enctype="multipart/form-data" data-wi-form{% if unsaved %} data-wi-unsaved{% endif %}>{% csrf_token %}<input type="hidden" name="id" value="{{ x.pk }}">
-        <details class="wi-details" {% if not x.revisions.count or x.revisions.count == 1 and not cur %}open{% endif %}><summary><b>Details</b>: title, kind, machines, parts and when it shows</summary>
+        <details class="wi-details" {% if not x.revisions.count or x.revisions.count == 1 and not cur %}open{% endif %}><summary><b>Details</b> <span class="note">title, kind, machines, parts and when it shows</span></summary>
           <div class="wi-grid">{% include "instructions/_details_fields.html" %}</div></details>
         <h3>Steps</h3>
         <div class="wi-vars">
@@ -48,7 +48,7 @@
         {% if revs|length > 1 %}<form method="post" action="/instructions/do/wiDiscard">{% csrf_token %}<input type="hidden" name="id" value="{{ x.pk }}"><button class="btn bad po" data-confirm="Discard draft rev {{ draft.rev }}?">Discard the draft</button></form>{% endif %}
       </div>
     {% elif r %}
-      {% if canEdit %}<details class="wi-details"><summary><b>Details</b>: title, kind, machines, parts and when it shows</summary>
+      {% if canEdit %}<details class="wi-details"><summary><b>Details</b> <span class="note">title, kind, machines, parts and when it shows</span></summary>
         <form method="post" action="/instructions/do/wiMeta" class="wi-grid">{% csrf_token %}<input type="hidden" name="id" value="{{ x.pk }}">{% include "instructions/_details_fields.html" %}
           <div class="wi-actions wide" style="position:relative">{% include "instructions/_ins.html" %}<button class="btn go">Save details</button></div></form></details>{% endif %}
       {% include "instructions/_steps.html" with steps=steps params=params %}
@@ -58,8 +58,9 @@
     {% endif %}
   </div>
   <div class="wi-modal" data-wi-modal hidden role="dialog" aria-modal="true" aria-label="Preview"></div>
+  {% include "instructions/_changes.html" %}
   <div class="grid2">
-    <div class="card"><h2>Revisions</h2><table class="st"><tbody>{% for v in revs %}<tr><td><a href="/instructions/{{ x.pk }}/rev/{{ v.rev }}/">Rev {{ v.rev }}</a></td><td>{{ v.get_status_display }}</td><td class="note">{{ v.author }}{% if v.approved_by %} · approved {{ v.approved_by }} {{ v.approved_at|day }}{% endif %}</td><td class="note">{{ v.change_note|truncatechars:90 }}</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card"><h2>Revisions</h2><table class="st"><tbody>{% for v in revs %}<tr><td><a href="/instructions/{{ x.pk }}/rev/{{ v.rev }}/">Rev {{ v.rev }}</a></td><td>{{ v.get_status_display }}</td><td class="note">{{ v.author }}{% if v.approved_by %} · approved {{ v.approved_by }} {{ v.approved_at|day }}{% endif %}</td><td class="note">{{ v.change_note|truncatechars:90 }}</td><td>{% if canEdit and not draft and v.status != "draft" %}<form method="post" action="/instructions/do/wiDraft">{% csrf_token %}<input type="hidden" name="id" value="{{ x.pk }}"><input type="hidden" name="from_rev" value="{{ v.rev }}"><button class="btn ghost sm" title="A new draft with this revision's steps, photos and parameters; the approved one stays in effect until the draft is approved">Start a draft from rev {{ v.rev }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     <div class="card"><h2>Read by {% if cur %}(rev {{ cur.rev }}){% endif %}</h2>{% for a in acks %}<div class="mt-urow"><span>{{ a.who }}</span><span class="note">{{ a.machine }} · {{ a.t|day }} {{ a.t|clock }}</span></div>{% empty %}<p class="note">Nobody yet.</p>{% endfor %}
       <a class="btn ghost po" href="/instructions/{{ x.pk }}/read-by.csv">Download who read each revision</a></div>
   </div>

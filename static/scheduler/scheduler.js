@@ -296,6 +296,10 @@ function renderSchedule(){
         const canSplit=!S.editLocked&&!r.unplanned&&(r.parts<2||r.part===1);
         const dim=pick&&!pick(mo);
         return `<div class="bar ${r.op} ${r.late?"late":""} ${r.waiting?"waiting":""} ${r.running?"running":""} ${r.rest?"rest":""} ${r.parts>1?"split":""} ${dim?"dim":""} ${w<44?"narrow":""} ${HL&&String(mo.mo)===HL?"hl":""}" draggable="${S.editLocked?"false":"true"}" data-job="${esc(r.id)}" style="left:${l}px;width:${w}px" data-tip="${esc(tip)}">${cw>0?`<div class="co" style="width:${cw}px">${cw>=34?`<span><i>CO ${Math.round(r.coMin)}m</i></span>`:""}</div>`:""}<div class="run"><b>${esc(mo.mo)}${pl}</b><span>${r.rest?"rest · when part 1 ends":`${esc(mo.part)} · ${fmtK(r.qty)}`}</span></div>${r.pace&&w>=170?paceBadge(r.pace.savedMin):""}${(r.late||r.waiting||r.unplanned||r.warn.length)?`<span class="flag">!</span>`:""}${canSplit&&w>=40?`<button type="button" class="splitbtn" data-split="${esc(jobKey(r.moId,r.op))}" title="${r.parts>1?"Change or undo the split":"Split this run: stop at a time, when the operator ends it, or after a quantity"}" aria-label="Split ${esc(mo.mo)}">${r.parts>1?"⇄":"✂"}</button>`:""}</div>`}).join("");
+      /* due dates: a marker on the line at each scheduled MO's due date (red when the run finishes after it) */
+      const seenDue=new Set();
+      const dues=rs.filter(r=>{const mo=S.mos[r.moId];return mo&&mo.due&&mo.due>=a&&mo.due<b&&(r.parts<2||r.part===r.parts)&&!seenDue.has(r.moId)&&seenDue.add(r.moId)})
+        .map(r=>{const mo=S.mos[r.moId];return `<div class="duemark ${r.late?"late":""}" style="left:${X(mo.due,a,px)}px" title="${esc(`${mo.mo} · ${mo.part} due ${fmtD(mo.due)}${r.late?`\n⚠ This run finishes ${fmtDT(r.end)}, after the due date`:""}`)}" aria-label="${esc(mo.mo)} due ${esc(fmtD(mo.due))}"><span>${esc(mo.mo)}</span></div>`}).join("");
       /* what already ran on this line (from the kiosks), behind the plan */
       const hbars=(S.hist||[]).filter(h=>h.machineId===m.id&&h.end>a&&h.start<b).map(h=>{
         const l=X(Math.max(h.start,a),a,px),w=Math.max(3,X(Math.min(h.end,b),a,px)-l);
@@ -309,7 +313,7 @@ function renderSchedule(){
       const lab=(S.labor.lines||{})[m.id];
       const crewTxt=lab?Object.values(lab.shifts).sort((x,y)=>x.n-y.n).map(c=>c.staffed?`${ordinal(c.n)} ${c.crew}`:`${ordinal(c.n)} no crew`).join(" · "):"";
       const labTip=`${m.name}\n${sp} · ${m.scrap}% scrap · ${m.downtime}% down${lab?"\nCrew: "+crewTxt:""}\n${fmtN(Math.round(tot))} pcs in view`;
-      rows+=`<div class="g-row ${rs.some(r=>r.end>a&&r.start<b)?"":"idle"}"><div class="g-lab" title="${esc(labTip)}"><span class="nm">${esc(m.name)}${m.stage==="s1"&&!S.editLocked&&rs.length>2?`<button type="button" class="sugg" data-sugg="${esc(m.id)}" title="Suggest a run order that saves changeovers (nothing changes until you apply it)">⇅</button>`:""}</span><span class="ds"><span class="ltot" data-mid="${esc(m.id)}">${tot?`<b>${fmtK(Math.round(tot))}</b> pcs · `:""}</span>${esc(sp)}</span></div><div class="g-track" data-m="${esc(m.id)}" style="width:${W}px">${bands}${off}${grid}${hbars}${bars}${cells}</div></div>`;
+      rows+=`<div class="g-row ${rs.some(r=>r.end>a&&r.start<b)?"":"idle"}"><div class="g-lab" title="${esc(labTip)}"><span class="nm">${esc(m.name)}${m.stage==="s1"&&!S.editLocked&&rs.length>2?`<button type="button" class="sugg" data-sugg="${esc(m.id)}" title="Suggest a run order that saves changeovers (nothing changes until you apply it)">⇅</button>`:""}</span><span class="ds"><span class="ltot" data-mid="${esc(m.id)}">${tot?`<b>${fmtK(Math.round(tot))}</b> pcs · `:""}</span>${esc(sp)}</span></div><div class="g-track" data-m="${esc(m.id)}" style="width:${W}px">${bands}${off}${grid}${hbars}${bars}${dues}${cells}</div></div>`;
     }
   }
   /* Orders by stage: an MO with several stages is listed once in each stage it still needs, so each section is the

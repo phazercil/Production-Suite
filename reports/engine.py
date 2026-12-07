@@ -141,17 +141,36 @@ def _rated():
 COVERAGE_MIN = 90   # % of planned production time with minute readings, below which availability is flagged
 
 
+_windows_cache = {}
+_machines = {}   # (line, first day, last day) → that line's not-planned windows; emptied at the start of each report
+
+
+def _off_windows(m, a, b):
+    """A line's not-planned windows over whole local days covering [a, b): worked out once per report for each day
+    span and clipped by every bucket inside it (a month report asks for thousands of buckets)."""
+    from types import SimpleNamespace
+
+    from hmi.engine import planned_windows
+    from plant.util import local
+    d0, d1 = local(a).date(), local(b - timedelta(microseconds=1)).date()
+    key = (m.pk, d0, d1)
+    if key not in _windows_cache:
+        lo = timezone.make_aware(datetime.combine(d0, datetime.min.time()), timezone.get_current_timezone())
+        hi = timezone.make_aware(datetime.combine(d1 + timedelta(days=1), datetime.min.time()), timezone.get_current_timezone())
+        if len(_windows_cache) > 2000:
+            _windows_cache.clear()
+        _windows_cache[key] = sorted(planned_windows(SimpleNamespace(machine=m, machine_id=m.pk, start=min(a, lo), end=max(b, hi))))
+    return _windows_cache[key]
+
+
 def planned_minutes(line, a, b):
     """Planned production time of a line between a and b, in minutes: its shifts on the plant calendar (Schedule),
     less breaks, lunch, the start-up allowance and breaks added for the day. Availability is measured against this,
     so minutes with no readings (a feed that went quiet during a stop) can't make a line look better."""
-    from types import SimpleNamespace
-
-    from hmi.engine import planned_windows
-    m = Machine.objects.filter(name=line).first()
+    m = _machines.get(line) if line in _machines else _machines.setdefault(line, Machine.objects.filter(name=line).first())
     if not m or b <= a:
         return 0.0
-    off = sorted(planned_windows(SimpleNamespace(machine=m, machine_id=m.pk, start=a, end=b)))
+    off = _off_windows(m, a, b)
     gone, cur = 0.0, a
     for s0, e0 in off:   # union of the windows, clipped to [a, b)
         s0, e0 = max(s0, cur, a), min(e0, b)
@@ -380,6 +399,8 @@ def _labor(sc, a, b, f, total, rows, grp, labor):
 def report(scope, period, lead=False, by=None, who=None):
     """The report for a scope and period. by="operator": its rows are the people who ran it; who: only that
     person's records (both need the "See operators' numbers" permission, checked by the view)."""
+    _windows_cache.clear()   # planned time read fresh for each report (the schedule may have changed)
+    _machines.clear()
     sc, per = parse_scope(scope), parse_period(period)
     if by == "operator":
         sc["by"] = "operator"
