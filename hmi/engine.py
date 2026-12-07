@@ -772,23 +772,30 @@ def shift_stats(sh):
     return {"mins": n, "run": r, "down": n - r, "uptime": round(r / n * 100) if n else 100}
 
 
+# every record that names a machine or line as text (tests/test_rename_machine.py checks no model is missing)
+RENAMED = (("hmi.ShiftRun", "line"), ("hmi.PpmReading", "line"), ("hmi.Downtime", "line"), ("hmi.QCCheck", "line"),
+           ("hmi.RollTag", "line"), ("hmi.ShiftNote", "line"), ("hmi.MoRun", "line"), ("hmi.MachineError", "line"),
+           ("hmi.Ticket", "machine"), ("hmi.Ticket", "line"), ("hmi.PMTask", "machine"), ("hmi.RollTagPhoto", "line"),
+           ("hmi.DataSource", "line"), ("hmi.AutoQC", "line"), ("hmi.InboundRecord", "line"), ("hmi.AlertLog", "line"),
+           ("hmi.PlannedTime", "line"), ("hmi.ChangeoverPiece", "line"), ("supervisor.HistoryEdit", "line"),
+           ("maintenance.InventoryMove", "machine"), ("maintenance.Asset", "machine"), ("maintenance.Meter", "machine"),
+           ("instructions.Ack", "machine"), ("packkiosk.PalletTag", "line"), ("sensors.Sensor", "machine"),
+           ("sensors.SensorAlarm", "machine"), ("sensors.SensorValue", "machine"))
+# kept once per machine: a copy the new name already has wins (caches and read marks)
+RENAMED_ONCE = (("hmi.ChangeoverCache", "machine", "part"), ("hmi.ToolingCache", "machine", "part"),
+                ("hmi.NoticeRead", "line", "notice"))
+# lists of machine names: the Goes on ticks, alert contacts' lines, notices' lines
+RENAMED_LISTS = (("maintenance.InventoryItem", "fit_machines"), ("hmi.AlertContact", "lines"), ("hmi.Notice", "lines"))
+
+
 def rename_machine_records(old, new):
     """Carry a machine's records over to its new name. Used by the kiosk Admin page and the Scheduler."""
     if not old or old == new:
         return
     from django.apps import apps
-    # every record that names the machine (its readings, shifts, QC, tickets, PM, sensors, pallet tags, parts used…)
-    for label, field in (("hmi.ShiftRun", "line"), ("hmi.PpmReading", "line"), ("hmi.Downtime", "line"), ("hmi.QCCheck", "line"),
-                         ("hmi.RollTag", "line"), ("hmi.ShiftNote", "line"), ("hmi.MoRun", "line"), ("hmi.MachineError", "line"),
-                         ("hmi.Ticket", "machine"), ("hmi.Ticket", "line"), ("hmi.PMTask", "machine"), ("hmi.RollTagPhoto", "line"),
-                         ("hmi.DataSource", "line"), ("hmi.AutoQC", "line"), ("hmi.InboundRecord", "line"), ("hmi.AlertLog", "line"),
-                         ("hmi.PlannedTime", "line"), ("hmi.ChangeoverPiece", "line"), ("supervisor.HistoryEdit", "line"),
-                         ("maintenance.InventoryMove", "machine"), ("packkiosk.PalletTag", "line"), ("sensors.Sensor", "machine"),
-                         ("sensors.SensorAlarm", "machine"), ("sensors.SensorValue", "machine")):
+    for label, field in RENAMED:
         apps.get_model(label).objects.filter(**{field: old}).update(**{field: new})
-    # kept once per machine: a copy the new name already has wins (caches and read marks)
-    for label, field, key in (("hmi.ChangeoverCache", "machine", "part"), ("hmi.ToolingCache", "machine", "part"),
-                              ("hmi.NoticeRead", "line", "notice")):
+    for label, field, key in RENAMED_ONCE:
         model = apps.get_model(label)
         for c in model.objects.filter(**{field: old}):
             if model.objects.filter(**{key: getattr(c, key), field: new}).exists():
@@ -796,6 +803,12 @@ def rename_machine_records(old, new):
             else:
                 setattr(c, field, new)
                 c.save(update_fields=[field])
+    for label, field in RENAMED_LISTS:
+        for r in apps.get_model(label).objects.all():
+            names = getattr(r, field) or []
+            if isinstance(names, list) and old in names:
+                setattr(r, field, list(dict.fromkeys(new if n == old else n for n in names)))
+                r.save(update_fields=[field])
     from labor.sync import rename_machine
     rename_machine(old, new)   # the Labor Budget's line keeps its crew
 
