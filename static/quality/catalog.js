@@ -275,11 +275,11 @@
     if (e.target.closest("[data-flag]")) {
       var note = ($("fc-fnote") || {}).value || "";
       j = await post("/api/quality/fv/parts/flag", { id: r.id, on: 1, note: note });
-      if (j.ok) { r.flag = true; r.flagNote = j.meta.flagNote; r.flagBy = j.meta.flagBy; r.flagAt = j.meta.flagAt; draw(); panel(); toast(r.part + " flagged."); }
+      if (j.ok) { r.flag = true; r.flagNote = j.meta.flagNote; r.flagBy = j.meta.flagBy; r.flagAt = j.meta.flagAt; if (j.status) r.status = j.status; draw(); panel(); toast(r.part + " flagged."); }
       else toast(j.error || "Not flagged.", true);
     } else if (e.target.closest("[data-unflag]")) {
       j = await post("/api/quality/fv/parts/flag", { id: r.id, on: 0 });
-      if (j.ok) { r.flag = false; r.flagNote = ""; draw(); panel(); toast("Flag cleared."); } else toast(j.error || "Not cleared.", true);
+      if (j.ok) { r.flag = false; r.flagNote = ""; if (j.status) r.status = j.status; draw(); panel(); toast("Flag cleared."); } else toast(j.error || "Not cleared.", true);
     } else if ((b = e.target.closest("[data-note]"))) {
       var inp = document.querySelector('[data-rid="' + b.dataset.note + '"]');
       j = await post("/api/quality/fv/revisions/note", { id: +b.dataset.note, note: inp ? inp.value : "" });

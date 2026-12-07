@@ -43,8 +43,12 @@ class CatalogAndRevisions(TestCase):
         self.assertFalse(self.post("/api/quality/fv/parts/flag", {"id": "AQ2", "on": 1, "note": ""}).json()["ok"])
         r = self.post("/api/quality/fv/parts/flag", {"id": "AQ2", "on": 1, "note": "Pleat height should be 21"}).json()
         self.assertTrue(r["meta"]["flag"])
+        self.assertEqual(r["status"], "review")   # flagged: needs review until the flag is cleared
+        self.assertEqual([x for x in qviews.catalog()["cat"] if x["id"] == "AQ2"][0]["status"], "review")
         self.assertEqual(FilterModel3D.objects.get(pid="AQ2").flag_note, "Pleat height should be 21")
-        self.assertTrue(self.post("/api/quality/fv/parts/flag", {"id": "AQ2", "on": 0}).json()["ok"])
+        r = self.post("/api/quality/fv/parts/flag", {"id": "AQ2", "on": 0}).json()
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["status"], "complete")
         self.assertFalse(FilterModel3D.objects.get(pid="AQ2").flag)
         anon = Client()
         anon.get("/quality/")

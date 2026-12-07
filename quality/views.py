@@ -224,6 +224,12 @@ def _info_labels():
     return INFO_LABELS
 
 
+def catalog_status(x, needs=(), empty=False):
+    """A filter's review status in the catalog: incomplete (no sizes), needs review (values the viewer still has
+    flagged as needing review, or someone flagged it to change), else complete."""
+    return "incomplete" if empty else "review" if needs or x.flag else "complete"
+
+
 def catalog(q=""):
     """Quality › Filter catalog: every filter in the 3D viewer's part library, with its size worked out as the viewer
     does (mm), its features, its information sheet, its review status, flag and design revision. The page sorts,
@@ -249,7 +255,7 @@ def catalog(q=""):
             "info": [[lbl, info.get(k)] for k, lbl in _info_labels() if str(info.get(k) or "").strip() and not k.startswith("tol_")]
                     + [[str(r.get("label") or ""), r.get("value")] for r in (data.get("extra") or []) if isinstance(r, dict) and str(r.get("value") or "").strip()],
             "features": features(x), "needs": needs,
-            "status": "incomplete" if empty else "review" if needs else "complete",
+            "status": catalog_status(x, needs, empty),
             "rev": x.rev, "flag": x.flag, "flagNote": x.flag_note, "flagBy": x.flag_by,
             "flagAt": int(x.flag_at.timestamp() * 1000) if x.flag_at else None,
             "updated": int(x.updated.timestamp() * 1000) if x.updated else None, "by": x.by})
