@@ -8,7 +8,8 @@
   <div class="mt-dstate">{% stat D.badge a.state_label %}{% if D.calBadge %}{% stat D.calBadge.0 "Calibration: "|add:D.calBadge.1 %}{% endif %}</div>
   <div class="mt-dacts">
     {% if canAssets %}<button type="button" class="btn" hx-get="/maintenance/asset-form?id={{ a.pk }}{{ keep }}" hx-target="#mt-dialog-body" hx-push-url="false">Edit asset</button>
-      <button type="button" class="btn ghost" hx-get="/maintenance/asset-form?parent={{ a.pk }}{{ keep }}" hx-target="#mt-dialog-body" hx-push-url="false">Add under it</button>{% endif %}
+      <button type="button" class="btn ghost" hx-get="/maintenance/asset-form?parent={{ a.pk }}{{ keep }}" hx-target="#mt-dialog-body" hx-push-url="false">Add under it</button>
+      <button type="button" class="btn ghost" hx-get="/maintenance/asset-copy?id={{ a.pk }}" hx-target="#mt-dialog-body" hx-push-url="false">Copy to…</button>{% endif %}
     <details class="inl mt-newreq"><summary class="btn go">New maintenance request</summary>
       <form method="post" action="/maintenance/do/ticketAdd" class="mt-pop mt-grid">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="machine" value="{{ D.newMachine }}">
         <p class="note wide">A request on <b>{{ a.machine }} › {{ a.name }}</b>, the same as one sent from the Operator Kiosk.</p>

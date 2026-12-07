@@ -304,6 +304,83 @@ def asset_save(p, ctx):
             "data": {"id": a.pk}}
 
 
+# what a copy takes: the description of the equipment, not what belongs to the one physical piece (tag, serial, install
+# date, calibrations, history), nor its readings
+COPY_SKIP = {"id", "parent", "machine", "tag", "serial", "installed", "active", "retired", "cal_last", "cal_status", "cal_hold",
+             "updated", "updated_by"}
+PM_SKIP = {"id", "machine", "asset", "meter", "meter_at", "created", "last_done", "last_by", "updated_by"}
+METER_SKIP = {"id", "machine", "asset", "value", "read_at", "read_by", "checked_at", "fault"}
+
+
+def copy_plan(a):
+    """What copying an asset takes: it and everything under it that isn't retired, in tree order (parents first)."""
+    out, todo = [], [a]
+    while todo:
+        x = todo.pop(0)
+        out.append(x)
+        todo += list(Asset.objects.filter(parent=x, retired__isnull=True).order_by("name", "pk"))
+    return out
+
+
+def _fields(obj, skip):
+    return {f.attname: getattr(obj, f.attname) for f in obj._meta.concrete_fields if f.name not in skip and f.attname not in skip}
+
+
+@cmd("assetCopy", "assets.edit")
+def asset_copy(p, ctx):
+    """Copy a machine, assembly or component, with everything under it, to another line (or under an asset there):
+    names, types, make and model, notes and calibration interval, and (ticked) their meters, PM tasks with their
+    parts, and the spare parts that go on them. Not the tag, serial, install date, calibrations or history: those
+    belong to the one piece of equipment."""
+    from hmi.models import PMTask
+    from .models import PMPart
+    a = Asset.objects.filter(pk=p.get("id") or 0).first()
+    need(a, "That asset is no longer on file.")
+    where = str(p.get("to") or "")
+    parent = None
+    if where.startswith("a:"):
+        parent = Asset.objects.filter(pk=int(where[2:]) if where[2:].isdigit() else 0, retired__isnull=True).first()
+        need(parent, "Pick where to copy it to.")
+        need(parent.pk not in below(a.pk), "It can't go under itself or something under it. Pick another place.")
+        machine = parent.machine
+    else:
+        machine = where[2:] if where.startswith("m:") else ""
+        need(machine in machines(), "Pick the line or equipment to copy it to.")
+    plan = copy_plan(a)
+    new_id, meter_id = {}, {}
+    for x in plan:
+        c = Asset(**_fields(x, COPY_SKIP), machine=machine, updated=ctx.now, updated_by=ctx.by)
+        c.parent_id = parent.pk if x is a and parent else new_id.get(x.parent_id) if x is not a else None
+        c.save()
+        new_id[x.pk] = c.pk
+    olds = list(new_id)
+    n_meters = n_pm = n_spares = 0
+    if p.get("meters"):
+        for m in Meter.objects.filter(asset_id__in=olds, active=True):
+            c = Meter.objects.create(**_fields(m, METER_SKIP), machine=machine, asset_id=new_id[m.asset_id])
+            meter_id[m.pk] = c.pk
+            n_meters += 1
+    if p.get("pm"):
+        for t in PMTask.objects.filter(asset_id__in=olds, active=True).prefetch_related("parts"):
+            if t.meter_id and t.meter_id not in meter_id:
+                continue   # on a meter that wasn't copied: it would have nothing to count by
+            c = PMTask.objects.create(**_fields(t, PM_SKIP), machine=machine, asset_id=new_id[t.asset_id], created=ctx.now,
+                                      meter_id=meter_id.get(t.meter_id), meter_at=0 if t.meter_id else None, updated_by=ctx.by)
+            PMPart.objects.bulk_create([PMPart(task=c, item_id=x.item_id, qty=x.qty) for x in t.parts.all()])
+            n_pm += 1
+    if p.get("spares"):
+        for item in InventoryItem.objects.filter(fit_assets__in=olds).distinct():
+            item.fit_assets.add(*[new_id[i] for i in item.fit_assets.filter(pk__in=olds).values_list("pk", flat=True)])
+            n_spares += 1
+    top = Asset.objects.get(pk=new_id[a.pk])
+    extra = [f"{n} {one if n == 1 else many}" for n, one, many in (
+        (len(plan) - 1, "asset under it", "assets under it"), (n_meters, "meter", "meters"), (n_pm, "PM task", "PM tasks"),
+        (n_spares, "spare part that goes on it", "spare parts that go on it")) if n]
+    audit(ctx, f"Assets: copied {a.path()} ({a.machine}) to {top.path()} ({machine})" + (f" with {', '.join(extra)}" if extra else ""))
+    return {"msg": f"{a.name} copied to {machine}" + (f", with {', '.join(extra)}" if extra else "") + ". Add its tag and serial number there.",
+            "data": {"id": top.pk}}
+
+
 ADDED = "Added to the asset list"   # the event an asset gets by itself when it's added with an install date
 
 

@@ -383,6 +383,47 @@ def asset_form(request):
                    "q": src.get("q", ""), "f": src.get("f", ""), "blockers": cmms.delete_blockers(a) if a else []})
 
 
+@require_http_methods(["GET", "POST"])
+def asset_copy(request):
+    """Maintenance › Assets › Copy to…, in the side panel: copy an asset and everything under it to another line, or
+    under an asset there, with its meters, PM tasks and spare parts if ticked."""
+    from hmi.models import PMTask
+    from . import cmms
+    from .models import Asset, InventoryItem, Meter
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    if not perms.can(me, "assets.edit"):
+        return HttpResponse("Copying assets needs the Assets, meters and calibration permission (Admin › Permissions).", status=403)
+    src = request.POST if request.method == "POST" else request.GET
+    a = Asset.objects.filter(pk=_int(src.get("id")) or 0).first()
+    if not a:
+        return HttpResponse("That asset is no longer on file. Reload the page.", status=404)
+    err = ""
+    if request.method == "POST":
+        r = engine.execute("assetCopy", {"id": a.pk, "to": request.POST.get("to", ""),
+                                         **{k: request.POST.get(k) == "1" for k in ("meters", "pm", "spares")}}, engine.Ctx(user=me))
+        if r.get("ok"):
+            resp = HttpResponse(status=204)   # copied: the page opens the copy, with what was copied
+            resp["HX-Redirect"] = "/maintenance/?" + urlencode({"tab": "assets", "a": r["data"]["id"], "msg": r.get("msg") or "Copied."})
+            return resp
+        err = r.get("error") or "That wasn't copied."
+    plan = cmms.copy_plan(a)
+    ids = [x.pk for x in plan]
+    skip = cmms.below(a.pk)
+    places = {}
+    for r in cmms.asset_tree():   # under an asset on another line (or this one), never under itself or what's under it
+        x = r["a"]
+        if x.pk not in skip and not x.retired:
+            places.setdefault(x.machine, []).append((f"a:{x.pk}", "· " * (r["depth"] + 1) + x.name))
+    counts = {"kids": len(plan) - 1, "meters": Meter.objects.filter(asset_id__in=ids, active=True).count(),
+              "pm": PMTask.objects.filter(asset_id__in=ids, active=True).count(),
+              "spares": InventoryItem.objects.filter(fit_assets__in=ids).distinct().count()}
+    return render(request, "maintenance/_asset_copy.html",
+                  {"a": a, "plan": plan, "counts": counts, "machines": [m for m in machines()], "places": places,
+                   "to": src.get("to", ""), "err": err, "posted": request.method == "POST", "p": request.POST})
+
+
 def _bulk_status(request, me):
     """Each ticked request set to the status picked, one at a time through ticketSet (each with its own checks, so
     one that can't be completed yet doesn't stop the others). What happened, in one message."""
