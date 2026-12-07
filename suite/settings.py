@@ -111,6 +111,23 @@ except ImportError:
 
 ROOT_URLCONF = "suite.urls"
 
+# The pattern library (/patterns/): ProdSuite's template parts, each in its states, from sample data
+# (templates/patterns/). A development tool: on when django-pattern-library is installed (requirements-dev.txt),
+# unless PATTERN_LIBRARY=0. Never in the plant installer, which doesn't ship it.
+try:
+    import pattern_library  # noqa: F401
+    PATTERN_LIBRARY_ON = env("PATTERN_LIBRARY", "1") == "1"
+except ImportError:
+    PATTERN_LIBRARY_ON = False
+if PATTERN_LIBRARY_ON:
+    INSTALLED_APPS.append("pattern_library")
+    PATTERN_LIBRARY = {
+        "SECTIONS": (("foundations", ["patterns/foundations"]), ("office", ["patterns/office"]), ("kiosk", ["patterns/kiosk"])),
+        "TEMPLATE_SUFFIX": ".html",
+        "PATTERN_BASE_TEMPLATE_NAME": "patterns/base.html",
+        "BASE_TEMPLATE_NAMES": [],
+    }
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -123,7 +140,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "plant.context.suite",
             ],
-            "builtins": ["suite.templatetags.suite"],
+            "builtins": ["suite.templatetags.suite"] + (["pattern_library.loader_tags"] if PATTERN_LIBRARY_ON else []),
         },
     },
 ]

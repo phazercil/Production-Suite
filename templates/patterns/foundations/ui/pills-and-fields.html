@@ -1,0 +1,10 @@
+{% load static %}<link rel="stylesheet" href="{% static 'suite/shell.css' %}"><link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">
+<p class="pl-cap">Pills and chips</p>
+<div class="pl-row"><span class="pill ok">Completed</span><span class="pill warn">In progress</span><span class="pill bad">Open</span><span class="pill idle">Reviewed</span><span class="chip">Barbara</span><span class="chip">this month</span></div>
+<p class="pl-cap">Form fields</p>
+<form class="sv-form mt-grid" style="max-width:760px">
+  <label class="fld"><span>Machine</span><select><option>Barbara</option><option>&nbsp;&nbsp;Barbara › P7 Pleater</option></select></label>
+  <label class="fld"><span>Hours</span><input type="number" value="1.5"></label>
+  <label class="fld" style="grid-column:1/-1"><span>Notes</span><textarea rows="2" placeholder="What was found, what's next"></textarea></label>
+  <label class="chk"><input type="checkbox" checked> Active</label>
+</form>

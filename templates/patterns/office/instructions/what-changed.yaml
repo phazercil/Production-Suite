@@ -1,0 +1,26 @@
+context:
+  changes:
+    from: 1
+    to: 2
+    n: 5
+    counts: {added: 1, removed: 1, changed: 2, moved: 0}
+    steps:
+      - kind: changed
+        n: 1
+        was: 1
+        text: [{op: "=", t: "Lock out the pleater"}]
+        caution: [{op: "=", t: "Stored energy in "}, {op: "-", t: "the"}, {op: "+", t: "both"}, {op: "=", t: " "}, {op: "-", t: "knife"}, {op: "+", t: "knives"}]
+        also: []
+      - kind: added
+        n: 2
+        text: [{op: "+", t: "Clean the knife with the brush"}]
+      - kind: changed
+        n: 3
+        was: 2
+        text: [{op: "=", t: "Set the helix to {Helix #}"}, {op: "+", t: " and check it with the gauge"}]
+        also: ["photos / videos"]
+      - kind: removed
+        was: 3
+        text: [{op: "-", t: "Run a test piece"}]
+    params:
+      - {kind: changed, name: "Helix #", was: "24", now: "26 · 25–27"}

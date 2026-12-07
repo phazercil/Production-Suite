@@ -1,0 +1,6 @@
+/* The pattern library's frame around each part (templates/patterns/base.html): the plant's dark ground, some room. */
+.pl-body{margin:0;padding:24px;background:#14181d;color:#E7ECF1;font-family:'IBM Plex Sans',system-ui,sans-serif;min-height:100vh;box-sizing:border-box}
+.pl-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 16px}
+.pl-stack{display:flex;flex-direction:column;gap:16px;max-width:760px}
+.pl-cap{font:600 11px 'IBM Plex Sans',sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#9aa3b2;margin:18px 0 8px}
+.pl-cap:first-child{margin-top:0}

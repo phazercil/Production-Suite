@@ -1,0 +1,15 @@
+context:
+  steps:
+    - {i: 0, text: "Lock out the pleater and hang your tag", caution: "Stored energy in both knives"}
+    - {i: 1, text: "Set the helix to 26", done: true, whoDone: "J. Ortiz · 7:42 am", detail: "Helix # is the same, so it reads this way"}
+    - {i: 2, ask: true, text: "Is the old helix worn or chipped?", yesSays: "go to step 6", noSays: "carry on"}
+    - {i: 3, ask: true, text: "Are the guides set for the new width?", ans: "yes", whoDone: "J. Ortiz · 7:45 am", yesSays: "carry on", noSays: "skip the rest of this instruction", done: true}
+    - {i: 4, text: "Clean the knife with the brush", when: "No to “Is the old helix worn or chipped?”", tag: "Inkjet"}
+    - i: 5
+      note:
+        title: "Carbon media: gloves on"
+        doc: "WI-014"
+        id: 14
+        unchecked: []
+        lines:
+          - {text: "Carbon sheds on the pleater: wear the nitrile gloves from the blue box.", caution: "Don't touch your eyes"}

@@ -1,0 +1,16 @@
+context:
+  C:
+    n: 3
+    first: 1
+    last: 3
+    page: 1
+    pages: 1
+    filtered: true
+    q: "kind=Settings"
+    f: {by: "", kind: "Settings", q: ""}
+    people: [J. Ortiz, Plant Admin, S. Lead]
+    kinds: [People & permissions, Settings, Connections, System, Orders & schedule, Shifts & changeovers, Downtime, Quality, Maintenance, Work instructions, Records edited, Other]
+    rows:
+      - {kind: Settings, a: {t: 2026-12-07T08:12:00, by: Plant Admin, what: "Rule stopPpm set to 6", action: ruleSet}}
+      - {kind: Settings, a: {t: 2026-12-07T08:10:00, by: Plant Admin, what: "Barbara: rated speed 180 → 190 P/m", action: machineSet}}
+      - {kind: Settings, a: {t: 2026-12-06T15:31:00, by: S. Lead, what: "Shift 2nd shift: lunch 19:00–19:30", action: shiftSet}}

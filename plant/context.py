@@ -108,7 +108,7 @@ def suite(request):
     current = next((k for k, href, _ in MODES if path.startswith(href)), "")
     return {"suite_groups": groups_for(modes, current), "suite_warn": _health_warning(me),
             "suite_now": int(timezone.now().timestamp() * 1000), "suite_tz": settings.TIME_ZONE,
-            "suite_pin_lens": _pin_lens(), "suite_sse": sse, "kiosk_lock": request.session.get("kiosk_lock", False), "suite_modes": modes,
+            "suite_pin_lens": _pin_lens(), "suite_sse": sse, "kiosk_lock": getattr(request, "session", {}).get("kiosk_lock", False), "suite_modes": modes,
             "suite_main": [m for m in modes if m[0] not in MORE], "suite_more": [m for m in modes if m[0] in MORE],
             "suite_me": me, "suite_role": role,
             "suite_rev": f"v{settings.SUITE['VERSION']} · rev {settings.SUITE['REVISION']}", "suite_revision": settings.SUITE["REVISION"], "suite_version": settings.SUITE["VERSION"]}

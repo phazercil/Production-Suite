@@ -1,5 +1,6 @@
 from django.contrib import admin
-from django.urls import path
+from django.conf import settings
+from django.urls import include, path
 from django.views.generic import RedirectView
 
 from datakiosk import views as dk
@@ -176,3 +177,6 @@ urlpatterns += [
     path("maintenance/<slug:tab>/", tabbed(maintenance.page, _mt_tabs, "/maintenance/")),
     path("sensors/<slug:tab>/", tabbed(sensors.page, _sn_tabs, "/sensors/")),
 ]
+
+if settings.PATTERN_LIBRARY_ON:   # development only: ProdSuite's template parts with sample data (templates/patterns/)
+    urlpatterns += [path("patterns/", include("pattern_library.urls"))]

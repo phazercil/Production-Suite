@@ -100,6 +100,27 @@ checklists or gives a quick critique. Use it before and after changing a screen'
 (`seed_demo`, then Playwright) and audit against the matching checklist. The last full review and what's still open
 are in `docs/design-review.md`.
 
+## Pattern library
+
+`/patterns/` (django-pattern-library, a development tool: `pip install -r requirements-dev.txt`; never on the plant
+servers, and off when it isn't installed or `PATTERN_LIBRARY=0`). Each pattern in `templates/patterns/<section>/<area>/`
+includes a real template part with sample data from the `.yaml` beside it and notes in the `.md`; each links the
+stylesheets its real page uses. When you change a part's context, update its `.yaml`. CI renders every pattern
+(`render_patterns --dry-run`, `tests.test_pattern_library`). Use it to look at a part in all its states, and for
+design reviews.
+
+## Ponytail (write less code)
+
+`.claude/skills/ponytail` (MIT, from DietrichGebert/ponytail) is on for coding work: the smallest change that fully
+solves the task, reusing what's already here, no options or abstractions nobody asked for, and a last line saying what
+was skipped or not checked. Also `ponytail-review` (a change), `ponytail-audit` (the whole repo, report only) and
+`ponytail-debt` (every `shortcut:` comment). **This file wins where they differ.** Ponytail never makes these smaller:
+- a migration with every model change, and release notes plus the version on both files for a release;
+- the logic in Python, not JavaScript or templates (thin client), even when a few lines of script would be shorter;
+- a test for each behaviour a change adds, in `tests/`, and the CI checks before saying a change is done;
+- operator-facing wording (`Need` messages, labels, release notes) written out in full, plain words;
+- the plant network rules (no CDN, nothing loaded from the internet) and the never-open list.
+
 ## How to work in this repository
 
 - Work in one app per session. State which files you will touch before editing.

@@ -1,0 +1,15 @@
+context:
+  tree:
+    - machine: Barbara
+      "on": false
+      assets:
+        - {id: 1, name: P7 Pleater, kind: Machine / equipment, depth: 0, "on": false}
+        - {id: 2, name: Pleater head, kind: Assembly, depth: 1, "on": true}
+        - {id: 3, name: Knife holder, kind: Component, depth: 2, "on": false}
+        - {id: 4, name: Bander, kind: Machine / equipment, depth: 0, "on": false}
+    - machine: Salvatore
+      "on": true
+      assets: []
+    - machine: Compressor
+      "on": false
+      assets: []

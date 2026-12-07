@@ -1,0 +1,2 @@
+{% load static %}<link rel="stylesheet" href="{% static 'hmi/kiosk.css' %}">
+<div class="pl-stack">{% for st in steps %}<div class="costep">{% include "hmi/k/_co_step.html" %}</div>{% endfor %}</div>
