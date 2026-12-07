@@ -177,6 +177,17 @@ class Reporting(TestCase):
         self.assertTrue(tot["lowCoverage"])
         self.assertEqual(tot["availBasis"], "planned")
 
+    def test_a_period_under_way_counts_planned_time_only_so_far(self):
+        """Today's report at 11 am: availability is against the planned time up to now, not the rest of the day."""
+        from reports import engine as rep
+        now = timezone.now()
+        a, b = now - timedelta(hours=1), now + timedelta(hours=10)
+        PpmReading.objects.all().delete()
+        PpmReading.objects.create(line="Barbara", t=now - timedelta(minutes=5), ppm=180, units=3, run=True)
+        with mock.patch.object(rep, "planned_minutes", side_effect=lambda ln, x, y: (y - x).total_seconds() / 60) as pm:
+            rep.summarize({"level": "line", "line": "Barbara"}, a, b, 10, with_rows=False)
+        self.assertLessEqual(pm.call_args.args[2], timezone.now())
+
     def test_planned_minutes_subtracts_breaks(self):
         from reports import engine as rep
         a = timezone.now()
