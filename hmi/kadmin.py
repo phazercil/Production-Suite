@@ -212,7 +212,6 @@ def tab_data(s, tab, request):
         return overview(s)
     if tab == "rules":
         r = s.rules
-        from plant.models import Machine
         from .targets import MODES, average_fpm, setting
         targets = [{"m": m.name, **setting(s.cfg, m.name), "avg": average_fpm(m.name, s.t), "rated": m.ppm, "unit": m.speed_unit}
                    for m in Machine.objects.filter(active=True, stage="s1").order_by("sort", "id")]
