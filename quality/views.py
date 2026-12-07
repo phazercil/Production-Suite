@@ -354,7 +354,7 @@ def page(request):
         if q:
             parts = parts.filter(key__icontains=q)
         n = parts.count()
-        from hmi.engine import specs_from_library
+        from hmi.commands.parts import specs_from_library
         lib = specs_from_library()
         fields = PART_FIELDS + [(x["key"], x["label"], ".001") for x in qc.features(cfg)]   # measurements added in Tolerances
         from hmi.qc import fmt_tol

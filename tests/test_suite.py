@@ -19,7 +19,7 @@ from scheduler.models import Job
 def specs_from_asset_db(test):
     """These checks are about reading Part specs from the asset database: Admin › Part data set to the asset
     database (the 3D filter library is the default)."""
-    p = mock.patch("hmi.engine.specs_from_library", return_value=False)
+    p = mock.patch("hmi.commands.parts.specs_from_library", return_value=False)
     p.start()
     test.addCleanup(p.stop)
 
@@ -330,6 +330,18 @@ class RegressionTests(TestCase):
         r = self.login("9999")  # right PIN, but still locked out for a minute
         self.assertFalse(r["ok"])
         self.assertIn("Too many", r["error"])
+
+    def test_list_edit_from_a_stale_screen_is_refused(self):
+        self.login("9999")
+        L = list(engine.config()["reasons"])
+        r = self.cmd("listDel", {"k": "reasons", "i": 1, "was": L[2]})   # the screen showed another item there
+        self.assertFalse(r["ok"])
+        self.assertIn("another screen", r["error"])
+        self.assertEqual(engine.config()["reasons"], L)
+        self.assertTrue(self.cmd("listMove", {"k": "reasons", "i": 0, "d": 1, "was": L[0]})["ok"])
+        self.assertEqual(engine.config()["reasons"][:2], [L[1], L[0]])
+        self.assertTrue(self.cmd("listDel", {"k": "reasons", "i": 0, "was": L[1]})["ok"])
+        self.assertNotIn(L[1], engine.config()["reasons"])
 
     def test_people_list_never_creates_duplicate_pins(self):
         engine.apply_people(engine.Ctx(), [{"id": "x1", "name": "New Person", "pin": "9999"}])

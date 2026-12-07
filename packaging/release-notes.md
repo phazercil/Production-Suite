@@ -1,4 +1,18 @@
-## What's new in 1.9.21
+## What's new in 1.9.22
+
+**Admin: Remove and the other "Are you sure?" buttons work again.** Confirming Remove on a machine (and every other Admin action that asks first) said **Unknown action.** and did nothing: the button sent the dialog without the action. It now removes the machine.
+
+**Closing an order that's running on two machines keeps each machine's count.** The Close order window shows one running machine. The numbers typed there (made, scrap, rolls) are now that machine's only. Any other machine running the same order ends its run with what it counted and the scrap logged. Before, both runs got the typed numbers, so one stage's total could lose parts.
+
+**Renaming a machine carries everything over.** Its maintenance assets and meters, work-instruction read marks, inventory **Goes on** ticks, alert contacts' lines and notices' lines now follow the new name. Before, those stayed under the old name and the alerts for that line stopped.
+
+**Admin lists: an edit from a screen that wasn't refreshed is refused.** If two screens have Checklists or Downtime reasons open and one removes or moves an item, the other's ✕, ↑ ↓ or rename says **The list changed on another screen. Refresh and try again.** Before, it changed whichever item had moved into that place.
+
+**PM tasks: which shift does it, and when.** In Maintenance › PM schedule, **Who does it** replaces the "Operator does it at shift start" box:
+- **Maintenance (a request):** a request opens when it's due, as before.
+- **Operator, at shift start:** it's on the line's Start shift checklist when due (tasks that had the box ticked are set to this).
+- **Operator, at shift end:** it's on the End shift window when due. Ticking it there logs it done, like at the start.
+- **Which shifts:** tick the shifts it's for, such as only 2nd shift. None ticked means any shift.
 
 **Maintenance › Assets is an equipment workspace.**
 - **Equipment on the left, the asset on the right.** The equipment is listed by machine, with what is under each asset; open and close each level. Pick an asset and its details load beside the list, without leaving the page. Each side scrolls by itself.
@@ -18,6 +32,10 @@
 - **Delete** (Edit asset) is only for an asset added by mistake: one with nothing under it and no history. Otherwise it says what the asset has, and nothing is removed.
 
 **Maintenance › Meters & readings: change a meter.** Each meter has **Change** under it: its machine, name, unit, asset, how it's read (by hand or from a machine data field) and **In use**. Its reading and the PMs on it stay as they are. Before, a meter could only be added.
+
+**Behind the scenes:** the server's command code is split into one file per topic (shifts, changeovers, QC and maintenance, parts, people, machines, shifts and breaks, settings, connections, alerts). Nothing changes on the screens.
+
+## What's new in 1.9.21
 
 **Reports load in a second.** A month's report took about 16 seconds and a year's about 40 while it worked out the planned time again for every bar. It now works it out once per day, with identical figures, so a month comes up in about half a second.
 

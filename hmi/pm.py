@@ -118,7 +118,7 @@ def check(now):
     Returns the requests opened."""
     opened = []
     busy = set(Ticket.objects.filter(pm__isnull=False).exclude(status="Closed").values_list("pm_id", flat=True))
-    for task in PMTask.objects.filter(active=True, at_start=False).exclude(pk__in=busy):   # the operator's ones: Start shift
+    for task in PMTask.objects.filter(active=True, operator_at="").exclude(pk__in=busy):   # the operator's: Start / End shift
         if used(task, now) >= task.every:
             try:
                 with transaction.atomic():     # the open_pm key: another process opened it a moment ago
@@ -137,19 +137,38 @@ def completed(ticket, now, by):
             PMTask.objects.filter(pk=task.pk).update(meter_at=task.meter.value)
 
 
+def shift_name(machine, now):
+    """The shift starting or running on the machine now; a little before it starts, that next one."""
+    from plant.models import Machine
+    from .engine import machine_window
+    m = Machine.objects.filter(name=machine).first()
+    if not m:
+        return None
+    w = machine_window(m, now)
+    return machine_window(m, w["e"])["name"] if w["noShift"] else w["name"]
+
+
+def due_on(machine, now, when="start", shift=None):
+    """The operator's PM tasks due on this machine at shift start (or end): on that checklist until one is ticked. A task
+    set to certain shifts waits for one of them."""
+    return [t for t in PMTask.objects.filter(active=True, operator_at=when, machine=machine).select_related("asset", "meter")
+            if used(t, now) >= t.every and (not t.shifts or shift in t.shifts)]
+
+
 def due_at_start(machine, now):
-    """The operator's PM tasks due on this machine: on its Start shift checklist until one is ticked."""
-    return [t for t in PMTask.objects.filter(active=True, at_start=True, machine=machine).select_related("asset", "meter")
-            if used(t, now) >= t.every]
+    return due_on(machine, now, "start", shift_name(machine, now))
 
 
-def log_at_start(machine, ids, now, by):
-    """The PM tasks ticked on Start shift: each logged done (as a completed request, with its history). Their titles."""
+def log_ticked(machine, ids, now, by, when="start", shift=None):
+    """The PM tasks ticked on Start shift (or End shift): each logged done (as a completed request, with its history).
+    Their titles."""
     ids = {str(i) for i in ids or []}
+    due = due_at_start(machine, now) if when == "start" else due_on(machine, now, when, shift)
+    note = "Done by the operator at the start of the shift" if when == "start" else "Done by the operator at the end of the shift"
     out = []
-    for t in due_at_start(machine, now):
+    for t in due:
         if str(t.pk) in ids:
-            log_done(t, now, by, "Done by the operator at the start of the shift")
+            log_done(t, now, by, note)
             out.append(t.title)
     return out
 

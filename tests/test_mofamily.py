@@ -172,7 +172,7 @@ class PullIntervalTests(TestCase):
     def test_drawing_reread_interval(self):
         from unittest import mock
         lead = engine.Ctx(user=Person.objects.get(pin="9999"))
-        with mock.patch.object(engine, "pull_drawing") as pull:
+        with mock.patch("hmi.commands.parts.pull_drawing") as pull:
             engine.refresh_part("MG4062")
             engine.refresh_part("MG4062")
             self.assertEqual(pull.call_count, 1)                           # once a minute by default

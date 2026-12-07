@@ -65,10 +65,13 @@ Run only the test files for the app you touched while working; run the full suit
 
 ### Inside `hmi/`
 
-- `engine.py` (4,460 lines): every operator and admin action, plus the per-minute machine tick.
-  Never read it whole. Find the function with `grep -n "^def \|^# ---" hmi/engine.py` and read that range.
-  - Lines 1-760: shift log, lookups, `tick()`.
-  - After that: about 127 command handlers, grouped under `# ---` section comments.
+- `engine.py` (about 950 lines): the shift log, lookups, `tick()`, the `cmd` registry, a few helpers the commands
+  share, and `execute()`. Find a function with `grep -n "^def \|^# ---" hmi/engine.py` and read that range.
+- `commands/`: the command handlers, one module per topic (`shifts`, `changeover`, `floor`, `parts`, `orders_people`,
+  `machines`, `calendar`, `settings`, `connections`, `sources_alerts`). Find a command with
+  `grep -rn '@cmd("coEnd"' hmi/`. A module imports the engine's names directly; it calls a name tests patch
+  (`rules`, `roll_over`, `integrations`, …) as `engine.X`, and another module's names as `parts.X`. A new module is
+  added to the import at the bottom of `engine.py`; names other code reaches as `engine.X` are re-exported there.
 - `kviews.py`: kiosk URLs (`/kiosk/v|r|m|do/...`). `kscreen.py`: what each kiosk screen shows.
   `kadmin.py`: the Admin tabs.
 - `views.py`: JSON API (`/api/hmi/...`). `ticker.py`: minute loop. `integrations.py`: S2K, Paycom,
@@ -85,7 +88,8 @@ Run only the test files for the app you touched while working; run the full suit
 - **Thin client.** No business decisions in JavaScript or templates. Work the value out in Python
   (`kscreen.py`, `kadmin.py`, a view) and have the template display it.
 - **Tests patch the engine by name**, for example `mock.patch.object(engine, "roll_over")` and
-  `mock.patch("hmi.engine.tick")`. If you move or rename an engine function, grep `tests/` for it.
+  `mock.patch("hmi.engine.tick")`. A handler in `hmi/commands/` is patched where it lives
+  (`mock.patch("hmi.commands.parts.pull_drawing")`). If you move or rename a function, grep `tests/` for it.
 - **Model changes** need a migration in the same change (`makemigrations --check` runs in CI).
 - **Releases.** Raise `REVISION` (and `VERSION` for a release) in `suite/version.py`, keep
   `packaging/installer/common.ps1` on the same numbers (`packaging/build.py` refuses a mismatch),
