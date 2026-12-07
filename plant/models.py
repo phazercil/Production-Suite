@@ -446,7 +446,7 @@ DEFAULT_CONFIG = {
     "remedyCodes": ["Replaced part", "Repaired", "Adjusted", "Cleaned", "Lubricated", "Reset / restarted", "Retrained operator", "Other"],
     "qualityIssues": ["Out of dimension", "Glue skip / poor bond", "Torn or damaged media", "Bad cut", "Side band defect", "Wrong pleat count",
                       "Pleats uneven or collapsed", "Contamination / dirt", "Wrong media or material", "Other"],
-    "rules": {"stopPpm": 5, "minDown": 2, "coMins": 45, "coRunMin": 3, "rollPhotos": 2, "rollsLog": 1, "maintRate": 0, "caCount": 3, "caDays": 90, "failRequired": 0, "eff": 85, "adminTimeout": 10, "reasonAfter": 10, "startGrace": 15,
+    "rules": {"stopPpm": 5, "minDown": 2, "coMins": 45, "coRunMin": 3, "rollPhotos": 2, "rollsLog": 1, "maintRate": 0, "caCount": 3, "caDays": 90, "failRequired": 0, "eff": 85, "coCounter": 2, "adminTimeout": 10, "reasonAfter": 10, "startGrace": 15,
               "photoDays": 365, "qcLate": 10},
 }
 DEFAULT_SETTINGS = {

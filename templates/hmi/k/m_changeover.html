@@ -42,6 +42,9 @@
   {% if history %}<div><h3 class="h2">Worked on so far{% if coTotal %} · {{ coTotal }} in all{% endif %}</h3><div class="tblwrap"><table class="xl"><thead><tr><th>Who</th><th>Shift</th><th>Time</th><th>Min</th><th>Steps done</th><th>How it ended</th></tr></thead><tbody>
     {% for x in history %}<tr><td>{{ x.who }}</td><td>{{ x.shift }}</td><td class="num">{{ x.from }} – {{ x.to }}</td><td class="num">{{ x.mins }}</td><td>{{ x.stepsTxt }}</td><td>{{ x.ended }}{% if x.note %}<br><span class="note">“{{ x.note }}”</span>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div></div>{% endif %}
+  {% if step == 3 and counterRemind %}<div class="panel co-counter {% if counter and not counter.cleared %}warn{% elif counter %}ok{% endif %}" role="status">
+    <h3 class="h2">{% if counter.cleared %}✓ {% endif %}Clear the parts counter on {{ S.shift.line }}</h3>
+    <p class="note">{% if not counter %}Reset the machine's parts counter to 0 before running the new MO.{% elif counter.cleared %}Cleared: the machine's counter was reset during this changeover.{% else %}The machine's counter still reads <b class="num">{{ counter.reads|num }}</b>. Reset it to 0 on the machine: Finish changeover waits until the screen sees it cleared (within a minute).{% endif %}</p></div>{% endif %}
 {% endblock %}
 {% block foot %}
   {% if step == 1 %}<button type="button" class="btn ghost" hx-post="/kiosk/do/coCancel">Cancel</button><button class="btn go" hx-post="/kiosk/do/coEnd" hx-include="closest form">{% if mo %}End order{% else %}Start changeover{% endif %}</button>

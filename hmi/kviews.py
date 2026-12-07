@@ -415,7 +415,8 @@ def changeover_modal(request, s):
                  oldMo=s.mo(co.get("oldMo")) if co.get("oldMo") else None,
                  settingsRows=co.get("settings") or [], src=co.get("src"), cacheT=co.get("cacheT"),
                  wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [],
-                 override=" · ".join(f"{k} {v}" for k, v in (sh.override or {}).items()))
+                 override=" · ".join(f"{k} {v}" for k, v in (sh.override or {}).items()),
+                 counterRemind=int(engine.rules().get("coCounter", 2) or 0) > 0, counter=engine.counter_check(sh))
     return modal_response(request, "hmi/k/m_changeover.html", **ctx_for(s, **c))
 
 

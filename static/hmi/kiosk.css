@@ -787,3 +787,5 @@ tr.hl td{background:rgba(242,182,109,.22)!important;outline:2px solid var(--warn
 table.aud td{vertical-align:top}
 .aud-pages{justify-content:center;gap:14px;margin-top:10px}
 table.aud th,table.aud td{text-align:left}
+.co-counter{margin-top:12px;border-left:4px solid var(--rule)}.co-counter h3{margin:0 0 4px}.co-counter .note{margin:0}
+.co-counter.warn{border-left-color:var(--warn)}.co-counter.ok{border-left-color:var(--ok)}

@@ -11,6 +11,11 @@
 
 **History › Edit: the shift is picked from a list.** The shift of a shift log or changeover is chosen from the plant's shifts (and No shift), so it can't be mistyped.
 
+**Changeover: clear the parts counter.** When the next MO is picked, the changeover screen reminds the operator to reset the machine's parts counter to 0.
+- **Checked:** on a machine whose counter the suite reads, **Finish changeover** waits until it sees the counter cleared (within a minute of the reset). It says what the counter still reads.
+- **Never stuck:** with no machine data coming in, it can't be checked and doesn't hold up Finish.
+- **Admin › Rules › Clear the parts counter at a changeover:** Check it's cleared (the default), Remind only, or Off.
+
 **Line status: choose how each line's "target so far" is worked out.** In Admin › Rules › **Target so far**, each line picks one:
 - **Rated speed × efficiency:** as before. **Expected efficiency** is now on the Rules tab too, under Line status targets (85% unless changed).
 - **Its average (last 30 days):** what the line made per scheduled minute over the last 30 days, stops included. The Rules tab shows each line's average.

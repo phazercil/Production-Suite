@@ -394,6 +394,19 @@ def has_counter(machine, sample=None):
     return bool(machine.feed_count_field) or (sample or {}).get("count") not in (None, "")
 
 
+def counter_check(sh):
+    """Changeover: has the machine's parts counter been cleared? None when it isn't checked: the rule is off or only
+    reminds, the machine's counter isn't a running total the suite reads, or there's no machine data right now.
+    Otherwise {"cleared": True/False, "reads": what it read last}."""
+    m = sh.machine if sh else None
+    if int(rules().get("coCounter", 2) or 0) < 2 or not m or not sh.co or not m.feed_count_field or m.count_kind != "total":
+        return None
+    ls = LineState.objects.filter(machine=m).first()
+    if not ls or ls.gap or not ls.last_tick or (now() - ls.last_tick).total_seconds() > 180:
+        return None   # no readings coming in: it can't be checked, so it doesn't hold up Finish
+    return {"cleared": bool(sh.co.get("cleared")) or sh.last_count == 0, "reads": sh.last_count}
+
+
 def pleats_for(sh):
     """Speed-minutes one part takes on this run's machine (pleats per part on a pleater; see plant/units.py), so
     speed readings add up to parts when the machine has no counter. 0 when it can't be told."""
@@ -597,6 +610,8 @@ def tick(machine, sample, t):
         sh.acc -= units
     elif cnt is not None and cnt >= 0:
         c = int(cnt)
+        if sh.co and not sh.co.get("cleared") and (c == 0 or (sh.last_count is not None and c < sh.last_count)):
+            sh.co = {**sh.co, "cleared": ms(t)}   # the counter was cleared during the changeover (Finish checks it)
         if sh.last_count is not None and c >= sh.last_count:
             units = c - sh.last_count
         sh.last_count = c
