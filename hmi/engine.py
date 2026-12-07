@@ -2663,11 +2663,21 @@ def list_add(p, ctx):
     audit(ctx, f'Added "{v}" to {_lname(p)}')
 
 
+def _item(L, p):
+    """The item a list screen acted on: its position, checked against the text the screen showed ("was") so a screen
+    that wasn't refreshed can't change the item that moved into that place."""
+    i = to_number(p.get("i"))
+    ok = i is not None and float(i).is_integer() and 0 <= i < len(L)
+    need(ok and (p.get("was") is None or L[int(i)] == str(p.get("was"))), "The list changed on another screen. Refresh and try again.")
+    return int(i)
+
+
 @cmd("listDel", "lists.edit")
 def list_del(p, ctx):
     st, L = _list(p.get("k"), str(p.get("m") or ""))
+    i = _item(L, p)
     need(len(L) > 1, "Keep at least one item on this list.")
-    v = L.pop(int(p.get("i")))
+    v = L.pop(i)
     st.save(update_fields=["config"])
     audit(ctx, f'Removed "{v}" from {_lname(p)}')
     return {"msg": f'Removed "{v}"'}
@@ -2676,8 +2686,8 @@ def list_del(p, ctx):
 @cmd("listMove", "lists.edit")
 def list_move(p, ctx):
     st, L = _list(p.get("k"), str(p.get("m") or ""))
-    i = int(p.get("i"))
-    j = i + int(p.get("d"))
+    i = _item(L, p)
+    j = i + (1 if to_number(p.get("d")) == 1 else -1)
     need(0 <= j < len(L), "Cannot move further.")
     L[i], L[j] = L[j], L[i]
     st.save(update_fields=["config"])
@@ -2687,7 +2697,7 @@ def list_move(p, ctx):
 @cmd("listSet", "lists.edit")
 def list_set(p, ctx):
     st, L = _list(p.get("k"), str(p.get("m") or ""))
-    i, v = int(p.get("i")), str(p.get("v") or "").strip()
+    i, v = _item(L, p), str(p.get("v") or "").strip()
     need(v, "An item cannot be blank. Use ✕ to remove it.")
     if L[i] != v:
         old, L[i] = L[i], v
