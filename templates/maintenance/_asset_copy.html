@@ -1,0 +1,18 @@
+{# Maintenance › Assets › Copy to…, in the page's side panel (maintenance/views.py asset_copy). #}
+<div class="mt-fhead"><h2>Copy {{ a.name }}</h2><button type="button" class="btn ghost" data-mt-close aria-label="Close without copying">Close</button></div>
+<form hx-post="/maintenance/asset-copy" hx-target="#mt-dialog-body" class="mt-form">{% csrf_token %}<input type="hidden" name="id" value="{{ a.pk }}">
+  {% if err %}<p class="flash bad" role="alert">{{ err }}</p>{% endif %}
+  <p class="note">Makes a new copy of <b>{{ a.machine }} › {{ a.path }}</b>{% if counts.kids %} and the {{ counts.kids }} asset{{ counts.kids|pluralize }} under it{% endif %} where you pick: names, types, make and model, notes and calibration interval. The tag, serial number, install date, calibrations and history aren't copied: they belong to this piece of equipment. Retired assets under it are left out.</p>
+  <fieldset><legend>Copy it to</legend>
+    <label class="wide">Where<select name="to" required><option value="">Pick…</option>
+      <optgroup label="At the top of a line or equipment">{% for m in machines %}<option value="m:{{ m }}" {% if to == "m:"|add:m %}selected{% endif %}>{{ m }}</option>{% endfor %}</optgroup>
+      {% for m, xs in places.items %}<optgroup label="Under an asset on {{ m }}">{% for v, name in xs %}<option value="{{ v }}" {% if to == v %}selected{% endif %}>{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+  </fieldset>
+  <fieldset><legend>Also copy</legend>
+    <label class="chk"><input type="checkbox" name="meters" value="1" {% if counts.meters and not posted or p.meters %}checked{% endif %} {% if not counts.meters %}disabled{% endif %}> Meters ({{ counts.meters }}), starting at 0</label>
+    <label class="chk"><input type="checkbox" name="pm" value="1" {% if counts.pm and not posted or p.pm %}checked{% endif %} {% if not counts.pm %}disabled{% endif %}> PM tasks ({{ counts.pm }}) and their parts, counted from today</label>
+    <label class="chk"><input type="checkbox" name="spares" value="1" {% if counts.spares and not posted or p.spares %}checked{% endif %} {% if not counts.spares %}disabled{% endif %}> Spare parts that go on it ({{ counts.spares }})</label>
+  </fieldset>
+  {% if plan|length > 1 %}<details><summary>What's copied ({{ plan|length }} asset{{ plan|length|pluralize }})</summary><ul class="note">{% for x in plan %}<li>{{ x.path }}</li>{% endfor %}</ul></details>{% endif %}
+  <div class="mt-factions"><button class="btn go">Copy</button><button type="button" class="btn ghost" data-mt-close>Cancel</button></div>
+</form>

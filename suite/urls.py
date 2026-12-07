@@ -153,6 +153,7 @@ urlpatterns = [
     path("schedule/do/<str:name>", calview.do),
     path("maintenance/reorder.csv", maintenance.reorder_csv),
     path("maintenance/asset-form", maintenance.asset_form),   # Assets › Add / Edit asset (the side panel)
+    path("maintenance/asset-copy", maintenance.asset_copy),   # Assets › Copy to… another line (the side panel)
     path("stations/do/<str:name>", stations.do),
     path("packaging/suggest", packkiosk.suggest),
     path("packaging/do/<str:name>", packkiosk.do, name="packaging-do"),

@@ -299,7 +299,7 @@ def close_log(sh, end, why="window", note=""):
     co_piece(sh, end, CO_ENDED.get(why, why), note)   # (a stop during a changeover is Changeover downtime)
     st = shift_stats(sh)
     sh.active, sh.end, sh.state = False, end, "idle"
-    sh.uptime, sh.down_mins = st["uptime"], st["down"]
+    sh.uptime, sh.down_mins = uptime_down(st)
     sh.save()
     event("shift_end", {"line": sh.line, "count": sh.count, "uptime": st["uptime"], "down": st["down"], "auto": why})
 
@@ -392,6 +392,19 @@ def spec_for(item):
 def has_counter(machine, sample=None):
     """True when the machine reports a parts counter: its feed has a count field, or the reading carries a count."""
     return bool(machine.feed_count_field) or (sample or {}).get("count") not in (None, "")
+
+
+def counter_check(sh):
+    """Changeover: has the machine's parts counter been cleared? None when it isn't checked: the rule is off or only
+    reminds, the machine's counter isn't a running total the suite reads, or there's no machine data right now.
+    Otherwise {"cleared": True/False, "reads": what it read last}."""
+    m = sh.machine if sh else None
+    if int(rules().get("coCounter", 2) or 0) < 2 or not m or not sh.co or not m.feed_count_field or m.count_kind != "total":
+        return None
+    ls = LineState.objects.filter(machine=m).first()
+    if not ls or ls.gap or not ls.last_tick or (now() - ls.last_tick).total_seconds() > 180:
+        return None   # no readings coming in: it can't be checked, so it doesn't hold up Finish
+    return {"cleared": bool(sh.co.get("cleared")) or sh.last_count == 0, "reads": sh.last_count}
 
 
 def pleats_for(sh):
@@ -538,6 +551,12 @@ def tick(machine, sample, t):
     ls, _ = LineState.objects.get_or_create(machine=machine)
     ls.last_tick = t
     sh = ShiftRun.objects.select_for_update().filter(machine=machine, active=True).select_related("mo").first()
+    if sh and sample is None and not (sh.person_id or sh.mo_id or sh.co) and rules().get("autoRuns", True) is not False \
+            and sh.machine_id and t > log_window(sh, t)["e"]:
+        # its window is over with no machine data and nobody on it (a line with no feed): close it, and don't start
+        # the next window's log until readings come (or someone starts a shift)
+        close_log(sh, log_window(sh, t)["e"])
+        sh = None
     if sh:
         sh = roll_over(sh, t)   # its window (shift, or the time between shifts) is over: the next window's log
     if not sh and sample is not None:   # data with no log open: the log always runs
@@ -591,6 +610,8 @@ def tick(machine, sample, t):
         sh.acc -= units
     elif cnt is not None and cnt >= 0:
         c = int(cnt)
+        if sh.co and not sh.co.get("cleared") and (c == 0 or (sh.last_count is not None and c < sh.last_count)):
+            sh.co = {**sh.co, "cleared": ms(t)}   # the counter was cleared during the changeover (Finish checks it)
         if sh.last_count is not None and c >= sh.last_count:
             units = c - sh.last_count
         sh.last_count = c
@@ -747,6 +768,12 @@ def shift_stats(sh):
         n += 1
         r += bool(running)
     return {"mins": n, "run": r, "down": n - r, "uptime": round(r / n * 100) if n else 100}
+
+
+def uptime_down(st):
+    """A log's uptime % and downtime minutes as kept and listed: none (shown as —) when it has no machine readings
+    at all (a line with no feed), rather than 100% up."""
+    return (st["uptime"], st["down"]) if st["mins"] else (None, None)
 
 
 # every record that names a machine or line as text (tests/test_rename_machine.py checks no model is missing)

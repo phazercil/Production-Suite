@@ -53,6 +53,59 @@ class HistoryEditTests(TestCase):
         self.assertFalse(Downtime.objects.filter(pk=self.d.pk).exists())
         self.assertTrue(HistoryEdit.objects.filter(kind="downtime", obj_id=self.d.pk, field="Deleted", why="bogus").exists())
 
+    def test_batch_operator_shift_and_delete(self):
+        from plant.models import Shift
+        shift = Shift.objects.first().name
+        logs = list(ShiftRun.objects.filter(active=False).exclude(user_name="M. Lee").order_by("pk")[:3])
+        running = ShiftRun.objects.filter(active=True).first()
+        was = running.user_name if running else None
+        ids = [x.pk for x in logs] + ([running.pk] if running else [])
+        self.assertFalse(engine.execute("logBatch", {"ids": ids}, self.lead)["ok"])   # nothing picked
+        self.assertFalse(engine.execute("logBatch", {"ids": ids, "operator": "Nobody Here"}, self.lead)["ok"])
+        r = engine.execute("logBatch", {"ids": ids, "operator": "M. Lee", "shift_name": shift, "why": "ran without logging in"}, self.lead)
+        self.assertTrue(r["ok"], r)
+        for x in logs:
+            x.refresh_from_db()
+            self.assertEqual((x.user_name, x.person.name, x.shift_name), ("M. Lee", "M. Lee", shift))
+        self.assertTrue(HistoryEdit.objects.filter(kind="log", obj_id=logs[0].pk, field="Operator", why="ran without logging in").exists())
+        if running:
+            running.refresh_from_db()
+            self.assertEqual(running.user_name, was)   # still running: left alone
+        self.assertFalse(engine.execute("logBatchDelete", {"ids": ids}, self.lead)["ok"])   # needs why
+        r = engine.execute("logBatchDelete", {"ids": ids, "why": "test data"}, self.lead)
+        self.assertTrue(r["ok"], r)
+        self.assertFalse(ShiftRun.objects.filter(pk__in=[x.pk for x in logs]).exists())
+        if running:
+            self.assertTrue(ShiftRun.objects.filter(pk=running.pk).exists())   # still running: left alone
+        # the page: a box on each finished log and the bar
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        h = c.get("/supervisor/?tab=logs&empty=1&from=2000-01-01").content.decode()
+        self.assertIn('id="dbatch"', h)
+        self.assertIn("Set the operator to", h)
+        keep = ShiftRun.objects.filter(active=False).first()
+        r = c.post("/supervisor/down-batch", {"back": "tab=logs", "ids": [keep.pk], "operator": "J. Ortiz"})
+        self.assertEqual(r.status_code, 302)
+        keep.refresh_from_db()
+        self.assertEqual(keep.user_name, "J. Ortiz")
+
+    def test_shift_is_picked_from_the_list(self):
+        from plant.models import Shift
+        names = list(Shift.objects.values_list("name", flat=True))
+        base = {"kind": "log", "id": self.old.pk, "operator": self.old.user_name, "count": self.old.count,
+                "start": loc(self.old.start), "end": loc(self.old.end)}
+        r = engine.execute("histEdit", {**base, "shift_name": "1st Shfit"}, self.lead)   # mistyped
+        self.assertFalse(r["ok"])
+        self.assertIn("Pick the shift from the list", r["error"])
+        self.assertTrue(engine.execute("histEdit", {**base, "shift_name": names[-1]}, self.lead)["ok"])
+        self.old.refresh_from_db()
+        self.assertEqual(self.old.shift_name, names[-1])
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        h = c.get(f"/supervisor/edit/log/{self.old.pk}/").content.decode()
+        self.assertIn('<select name="shift_name"', h)
+        self.assertIn("No shift", h)
+
     def test_log_qc_co_and_morun(self):
         r = engine.execute("histEdit", {"kind": "log", "id": self.old.pk, "operator": "M. Lee", "shift_name": self.old.shift_name, "count": 1234,
                                         "start": loc(self.old.start), "end": loc(self.old.end)}, self.lead)

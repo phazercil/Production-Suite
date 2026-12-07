@@ -16,7 +16,7 @@ from cameras.models import Camera
 from hmi.models import ChangeoverPiece, Downtime, QCCheck, ShiftRun, Ticket
 from hmi.views import current_person, touch
 from plant import perms
-from plant.models import MO, Machine, PlantSettings
+from plant.models import MO, Machine, Person, PlantSettings
 from plant.util import local
 
 PERM = "section.supervisor"
@@ -204,9 +204,8 @@ def csv_rows(tab, qs):
         yield ["Line", "Shift", "Operator", "Start", "End", "Units", "Uptime %", "Downtime min", "QC checks", "QC failed", "Start issue", "End issue"]
         for x in qs:
             if x.active or x.uptime is None or x.down_mins is None:
-                from hmi.engine import shift_stats
-                st = shift_stats(x)
-                x.uptime, x.down_mins = st["uptime"], st["down"]
+                from hmi.engine import shift_stats, uptime_down
+                x.uptime, x.down_mins = uptime_down(shift_stats(x))
             yield [x.line, x.shift_name, _who(x.user_name), fmt(x.start), fmt(x.end) if not x.active else "running", x.count,
                    x.uptime, x.down_mins, x.qc_n, x.qc_fail, x.issues, x.end_issues]
     elif tab == "qc":
@@ -265,12 +264,11 @@ def line_status():
         stats = shift_stats(sh) if sh else None
         made = max(0, mo.produced - mo.scrap) if mo else 0
         target = None
-        if sh and sh.machine_id and m.ppm:
-            from hmi.engine import pleats_for, rules
-            per = pleats_for(sh)
+        if sh and sh.machine_id:
+            from hmi.engine import config, pleats_for, rules
+            from hmi.targets import target_so_far
             sched = PpmReading.objects.filter(shift=sh, planned=False).count()   # scheduled minutes so far (breaks left out)
-            if per > 0 and sched:
-                target = round(sched * m.ppm / per * float(rules().get("eff", 85) or 85) / 100)
+            target = target_so_far(sh, m, sched, config(), now, pleats_for(sh) if m.ppm else 0, float(rules().get("eff", 85) or 85))
         cards.append({"m": m, "sh": sh, "pill": pill, "mo": mo, "next": nxt, "made": made, "qty": mo.qty if mo else 0,
                       "pct": min(100, round(100 * made / mo.qty)) if mo and mo.qty else None,
                       "ppm": last["ppm"] if fresh else None, "since": last["t"] if last else None, "stale": bool(last) and not fresh,
@@ -369,11 +367,10 @@ def page(request):
     rows = list(qs[first:first + PER_PAGE])
     totals = {k: (n if v is None else v) for k, v in totals.items()}
     if f["tab"] == "logs":   # logs closed before their figures were kept: work them out
-        from hmi.engine import shift_stats
+        from hmi.engine import shift_stats, uptime_down
         for x in rows:
             if x.active or x.uptime is None or x.down_mins is None:
-                st = shift_stats(x)
-                x.uptime, x.down_mins = st["uptime"], st["down"]
+                x.uptime, x.down_mins = uptime_down(shift_stats(x))
     if f["tab"] == "qc":
         labels = _qc_labels()
         for q in rows:
@@ -388,6 +385,7 @@ def page(request):
         "floor": floor, "canAssign": perms.can(me, "runs.nomo"),
         "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "rows": rows, "n": n, "totals": totals, "lines": lines, "openCo": open_changeovers(),
         "coRep": co_rep, "reasons": _reasons() if f["tab"] == "down" else [],
+        **({"people": list(Person.objects.order_by("name").values_list("name", flat=True)), "shiftNames": _shift_names()} if f["tab"] == "logs" else {}),
         "first": first + 1 if n else 0, "last": min(n, first + PER_PAGE),
         "prev": _query(f, page=f["page"] - 1) if f["page"] > 1 else None,
         "next": _query(f, page=f["page"] + 1) if first + PER_PAGE < n else None,
@@ -423,9 +421,16 @@ def _local_input(dt):
     return local(dt).strftime("%Y-%m-%dT%H:%M") if dt else ""
 
 
+def _shift_names():
+    from .edit import shift_names
+    return shift_names()
+
+
 def _fields(kind, x):
     """The form for a record: [{name, label, type, value, options?, help?}]."""
     from hmi import engine
+
+    from .edit import shift_names
     if kind == "downtime":
         reasons = list(engine.config().get("reasons") or [])
         if x.reason and x.reason not in reasons:
@@ -442,7 +447,7 @@ def _fields(kind, x):
             names.append(x.user_name)
         out = [{"name": "operator", "label": "Operator", "type": "select", "value": x.user_name or "",
                 "options": [("", NOBODY)] + [(n, n) for n in names]},
-               {"name": "shift_name", "label": "Shift", "type": "text", "value": x.shift_name},
+               {"name": "shift_name", "label": "Shift", "type": "select", "value": x.shift_name, "options": [(n, n) for n in shift_names(x.shift_name)]},
                {"name": "count", "label": "Units made", "type": "number", "value": x.count},
                {"name": "start", "label": "Start", "type": "datetime-local", "value": _local_input(x.start)}]
         if not x.active:
@@ -471,7 +476,7 @@ def _fields(kind, x):
                       {"name": "late_reason", "label": "Late reason", "type": "textarea", "value": x.late_reason}]
     if kind == "co":
         return [{"name": "by", "label": "Who", "type": "text", "value": x.by, "help": "Blank: nobody logged in"},
-                {"name": "shift_name", "label": "Shift", "type": "text", "value": x.shift_name},
+                {"name": "shift_name", "label": "Shift", "type": "select", "value": x.shift_name, "options": [(n, n) for n in shift_names(x.shift_name)]},
                 {"name": "start", "label": "Start", "type": "datetime-local", "value": _local_input(x.start)},
                 {"name": "end", "label": "End", "type": "datetime-local", "value": _local_input(x.end)},
                 {"name": "ended", "label": "How it ended", "type": "select", "value": x.ended,
@@ -704,7 +709,8 @@ def _reasons():
 
 @require_http_methods(["POST"])
 def down_batch(request):
-    """Supervisor › Downtime: the ticked stops get one reason (supervisor/edit.py down_batch)."""
+    """Supervisor › Downtime: the ticked stops get one reason (supervisor/edit.py down_batch). Shift logs: the ticked
+    logs get an operator and/or shift, or are deleted (log_batch)."""
     me, denied = _gate(request)
     if denied:
         return denied
@@ -712,7 +718,8 @@ def down_batch(request):
     if not back.startswith("tab="):
         back = "tab=down"
     from hmi import engine
-    name = "downBatchDelete" if request.POST.get("action") == "delete" else "downBatch"
-    r = engine.execute(name, {"ids": request.POST.getlist("ids"), "reason": request.POST.get("reason"),
-                              "why": request.POST.get("why")}, engine.Ctx(user=me))
+    logs = back.startswith("tab=logs")   # History › Shift logs uses the same bar: operator and shift, or delete
+    name = ("logBatch" if logs else "downBatch") + ("Delete" if request.POST.get("action") == "delete" else "")
+    r = engine.execute(name, {"ids": request.POST.getlist("ids"), "reason": request.POST.get("reason"), "operator": request.POST.get("operator"),
+                              "shift_name": request.POST.get("shift_name"), "why": request.POST.get("why")}, engine.Ctx(user=me))
     return HttpResponseRedirect("/supervisor/?" + back + "&" + urlencode({"msg": r.get("msg") if r["ok"] else r["error"]}))

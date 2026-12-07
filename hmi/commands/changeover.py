@@ -511,6 +511,9 @@ def co_finish(p, ctx):
     need(co and co.get("step") == 3, "Pick the next MO first.")
     n, d = co_counts(co, sh.line)
     need(d >= n, f"Finish all {n} steps first ({d} done).")
+    chk = engine.counter_check(sh)
+    need(not chk or chk["cleared"], f"Clear the parts counter on {sh.line} first: it still reads {chk['reads'] if chk else 0:,}. "
+                                    "Once it reads 0, tap Finish again (the screen sees it within a minute).")
     m = MO.objects.select_for_update().filter(pk=co["newMo"]).first()
     m = m if m and (stagework.can_run(sh.machine, m) if stagework.is_stage(sh.machine) else m.status == "OPEN") else None
     need(m, "That MO was closed or removed while you were setting up. Pick the next MO again.")

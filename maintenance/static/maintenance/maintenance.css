@@ -102,7 +102,7 @@ a.kpi{text-decoration:none;color:inherit}a.kpi:hover,a.kpi:focus-visible{border-
 .mt-xsearch input[type=search]{grid-column:1/-1}
 .mt-xsearch input,.mt-xsearch select{font:500 14px var(--s-body);color:var(--s-ink);background:var(--s-ground);border:1px solid var(--s-rule);border-radius:8px;padding:8px 10px;min-height:var(--s-touch);min-width:0;width:100%}
 .mt-xsearch .btn{min-height:var(--s-touch)}
-.mt-xscroll{flex:1;min-height:0;overflow:auto;margin:0 -6px;padding:0 6px;overscroll-behavior:contain}
+.mt-xscroll{flex:1;min-height:0;overflow:auto;margin:0 -6px;padding:0 6px}
 .mt-xcount{margin:0 0 6px}
 .mt-xgroup{border-top:1px solid var(--s-rule)}
 .mt-xgroup>summary{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:var(--s-touch);padding:10px 4px;cursor:pointer;font:600 14px var(--s-disp);letter-spacing:.05em;text-transform:uppercase}
@@ -128,7 +128,7 @@ a.kpi{text-decoration:none;color:inherit}a.kpi:hover,a.kpi:focus-visible{border-
 .mt-kind.k-assembly{border-radius:6px 6px 2px 2px}
 .mt-kind.k-component{border-style:dashed}
 .mt-kind.k-instrument{border-radius:50%}
-.mt-detail{min-height:0;overflow:auto;overscroll-behavior:contain;display:block}
+.mt-detail{min-height:0;overflow:auto;display:block}
 .mt-detail>div{display:flex;flex-direction:column;gap:12px}
 .mt-dempty{display:flex;align-items:center;justify-content:center;min-height:200px;text-align:center}
 .mt-dhead{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-start}

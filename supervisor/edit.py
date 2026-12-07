@@ -98,13 +98,27 @@ def edit_downtime(x, p, ch):
         setf(x, ch, "minutes", "Minutes", round((b - a).total_seconds() / 60))
 
 
+def shift_names(current=""):
+    """The shifts a record can be put on: the plant's shifts, No shift (between shifts), and the one it has now if
+    that is an older name, so a pick from the list can't be mistyped."""
+    from plant.models import Shift
+    return list(dict.fromkeys([*Shift.objects.order_by("sort", "start").values_list("name", flat=True), engine.NO_SHIFT,
+                               *([current] if current else [])]))
+
+
+def pick_shift(x, p):
+    v = str(p.get("shift_name") or "").strip()[:60]
+    need(v in shift_names(x.shift_name), "Pick the shift from the list.")
+    return v
+
+
 def edit_log(x, p, ch):
     who = str(p.get("operator") or "").strip()[:120]
     if who != (x.user_name or ""):
         person = Person.objects.filter(name=who).first() if who else None
         ch.append(("Operator", x.user_name, who))
         x.user_name, x.person = who, person
-    setf(x, ch, "shift_name", "Shift", str(p.get("shift_name") or "").strip()[:60])
+    setf(x, ch, "shift_name", "Shift", pick_shift(x, p))
     try:
         count = int(float(p.get("count") or 0))
     except ValueError:
@@ -159,7 +173,7 @@ def edit_qc(x, p, ch):
 
 def edit_co(x, p, ch):
     setf(x, ch, "by", "Who", str(p.get("by") or "").strip()[:120])
-    setf(x, ch, "shift_name", "Shift", str(p.get("shift_name") or "").strip()[:60])
+    setf(x, ch, "shift_name", "Shift", pick_shift(x, p))
     a, b = keep(p.get("start"), x.start, "start"), keep(p.get("end"), x.end, "end")
     need(b >= a, "The end is before the start.")
     moved = (a, b) != (x.start, x.end)
@@ -252,6 +266,59 @@ def down_batch_delete(p, ctx):
     for sh in ShiftRun.objects.filter(pk__in=[i for i in logs if i]):
         restat(sh)
     return {"msg": f"{n} stop{'s' if n != 1 else ''} deleted."}
+
+
+@cmd("logBatch", PERM)
+def log_batch(p, ctx):
+    """History › Shift logs: give every ticked log the operator and/or shift picked. Each change is kept in that log's
+    history (who, when, old and new, why), the same as editing them one by one. A log still running is left alone:
+    its operator is whoever starts the shift at the kiosk."""
+    ids = [int(x) for x in (p.get("ids") or []) if str(x).isdigit()][:BATCH_MAX]
+    need(ids, "Tick the shift logs to change first.")
+    who = str(p.get("operator") or "").strip()[:120]
+    shift = str(p.get("shift_name") or "").strip()[:60]
+    need(who or shift, "Pick the operator or the shift to give them.")
+    person = Person.objects.filter(name=who).first() if who else None
+    need(not who or person, "Pick the operator from the list.")
+    need(not shift or shift in shift_names(), "Pick the shift from the list.")
+    why = str(p.get("why") or "").strip()
+    changed = running = 0
+    for x in ShiftRun.objects.select_for_update().filter(pk__in=ids):
+        if x.active:
+            running += 1
+            continue
+        ch = []
+        if who and who != (x.user_name or ""):
+            ch.append(("Operator", x.user_name, who))
+            x.user_name, x.person = who, person
+        if shift:
+            setf(x, ch, "shift_name", "Shift", shift)
+        if ch:
+            x.save(update_fields=["user_name", "person", "shift_name"])
+            note(ctx, "log", x, ch, why)
+            changed += 1
+    what = " and ".join([f"operator {who}"] * bool(who) + [f"shift {shift}"] * bool(shift))
+    return {"msg": f"{changed} shift log{'s' if changed != 1 else ''} given {what}."
+            + (f" {len(ids) - changed - running} already had it." if len(ids) - changed - running > 0 else "")
+            + (f" {running} still running left alone: its operator is whoever starts the shift." if running else "")}
+
+
+@cmd("logBatchDelete", PERM)
+def log_batch_delete(p, ctx):
+    """Delete the ticked shift logs (old or bad data), each kept in the history with why, the same as deleting them
+    one by one. A log still running is left alone."""
+    ids = [int(x) for x in (p.get("ids") or []) if str(x).isdigit()][:BATCH_MAX]
+    need(ids, "Tick the shift logs to delete first.")
+    why = str(p.get("why") or "").strip()
+    need(why, "Say why they're being deleted (kept in the history).")
+    n = running = 0
+    for x in ShiftRun.objects.select_for_update().filter(pk__in=ids):
+        if x.active:
+            running += 1
+            continue
+        hist_delete({"kind": "log", "id": x.pk, "why": why}, ctx)
+        n += 1
+    return {"msg": f"{n} shift log{'s' if n != 1 else ''} deleted." + (f" {running} still running left alone." if running else "")}
 
 
 @cmd("histDelete", PERM)

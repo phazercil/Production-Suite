@@ -42,6 +42,21 @@ class Engine(TestCase):
         self.assertIsNone(engine.add_down(sh, t, t - timedelta(seconds=37), "Changeover"))
         self.assertFalse(Downtime.objects.filter(shift=sh, end_time__lt=t - timedelta(seconds=30), start_time__gte=t).exists())
 
+    def test_no_feed_and_nobody_no_new_log(self):
+        """A line with no machine data: its log closes at the end of its window, with no uptime figure, and the next
+        window's log isn't started until readings come."""
+        m = Machine.objects.get(name="Barbara")
+        ShiftRun.objects.filter(machine=m).delete()
+        t = timezone.now()
+        sh = ShiftRun.objects.create(machine=m, line="Barbara", shift_name="", start=t - timedelta(days=2), active=True, qc_last=t)
+        engine.tick(m, None, t)
+        sh.refresh_from_db()
+        self.assertFalse(sh.active)
+        self.assertIsNone(sh.uptime)   # shown as —, not 100%
+        self.assertFalse(ShiftRun.objects.filter(machine=m, active=True).exists())
+        engine.tick(m, {"ppm": 180, "count": 10}, t + timedelta(minutes=1))   # readings again: the log runs
+        self.assertTrue(ShiftRun.objects.filter(machine=m, active=True).exists())
+
     def test_co_end_needs_a_whole_count(self):
         op = engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara")
         engine.execute("coOpen", {}, op)
@@ -176,6 +191,17 @@ class Reporting(TestCase):
         self.assertEqual(tot["avail"], 25.0)        # of the planned time
         self.assertTrue(tot["lowCoverage"])
         self.assertEqual(tot["availBasis"], "planned")
+
+    def test_a_period_under_way_counts_planned_time_only_so_far(self):
+        """Today's report at 11 am: availability is against the planned time up to now, not the rest of the day."""
+        from reports import engine as rep
+        now = timezone.now()
+        a, b = now - timedelta(hours=1), now + timedelta(hours=10)
+        PpmReading.objects.all().delete()
+        PpmReading.objects.create(line="Barbara", t=now - timedelta(minutes=5), ppm=180, units=3, run=True)
+        with mock.patch.object(rep, "planned_minutes", side_effect=lambda ln, x, y: (y - x).total_seconds() / 60) as pm:
+            rep.summarize({"level": "line", "line": "Barbara"}, a, b, 10, with_rows=False)
+        self.assertLessEqual(pm.call_args.args[2], timezone.now())
 
     def test_planned_minutes_subtracts_breaks(self):
         from reports import engine as rep

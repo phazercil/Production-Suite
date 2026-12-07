@@ -1,3 +1,37 @@
+## What's new in 1.9.23
+
+**Maintenance › Assets: Copy to….** Copy a machine, assembly or component, with everything under it, to another line or under an asset there, instead of adding it all again by hand.
+- **What's copied:** names, types, make and model, notes and the calibration interval, in the same tree.
+- **Also copy (ticked by default):** its meters (starting at 0), its PM tasks with their parts (counted from today, with the same shifts and who does them), and the spare parts that go on it.
+- **Not copied:** the tag, serial number, install date, calibrations and history. Those belong to the one piece of equipment, so add the tag and serial on the copy. Retired assets under it are left out.
+
+**Reports: today's availability is right.** A report for a period still under way (today, this week) counted the planned time for the whole period, hours still to come included, so at 11 am a line running well showed about 22% availability. It now counts the planned time up to now.
+
+**A line with no machine data stops getting empty shift logs.** A line with no machine feed (Admin › Connections: Not connected) and nobody logged in kept getting a new log every shift, at 0 made and 100% uptime. Now its log closes at the end of the shift and the next one starts only when readings come in or someone starts a shift. A log with no machine readings shows — for uptime and downtime instead of 100% and 0 min.
+
+**History › Edit: the shift is picked from a list.** The shift of a shift log or changeover is chosen from the plant's shifts (and No shift), so it can't be mistyped.
+
+**Changeover: clear the parts counter.** When the next MO is picked, the changeover screen reminds the operator to reset the machine's parts counter to 0.
+- **Checked:** on a machine whose counter the suite reads, **Finish changeover** waits until it sees the counter cleared (within a minute of the reset). It says what the counter still reads.
+- **Never stuck:** with no machine data coming in, it can't be checked and doesn't hold up Finish.
+- **Admin › Rules › Clear the parts counter at a changeover:** Check it's cleared (the default), Remind only, or Off.
+
+**Line status: choose how each line's "target so far" is worked out.** In Admin › Rules › **Target so far**, each line picks one:
+- **Rated speed × efficiency:** as before. **Expected efficiency** is now on the Rules tab too, under Line status targets (85% unless changed).
+- **Its average (last 30 days):** what the line made per scheduled minute over the last 30 days, stops included. The Rules tab shows each line's average.
+- **A rate I set:** the filters per minute you type.
+
+**Filter Catalog: a flagged filter shows Needs review** in its status until the flag is cleared.
+
+**History › Shift logs: change or delete many at once.** Tick shift logs (the box at the top ticks the whole page, Shift-click ticks a range), then:
+- **Change them:** set the operator and/or the shift on every ticked log, such as the operator who ran without logging in.
+- **Delete them:** remove old or bad data from every report.
+- **Why:** each change and deletion is kept in that log's history with the reason you give. A log that's still running is left alone.
+
+**Maintenance › Assets: the mouse wheel scrolls the page** when the pointer is over the equipment list or the asset panel and that panel has nothing more to scroll.
+
+**History: changing a date shows the list for it.** Picking a date, a line or the tick box updates the list at once. Typed words (operator, MO) still wait for Enter or **Show**.
+
 ## What's new in 1.9.22
 
 **Admin: Remove and the other "Are you sure?" buttons work again.** Confirming Remove on a machine (and every other Admin action that asks first) said **Unknown action.** and did nothing: the button sent the dialog without the action. It now removes the machine.

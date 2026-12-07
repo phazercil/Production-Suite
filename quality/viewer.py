@@ -196,7 +196,11 @@ def part_flag(request):
         audit(Ctx(user=me), f"3D filter {x.part} flag cleared (was: {x.flag_note})")
         x.flag, x.flag_note, x.flag_by, x.flag_at = False, "", "", None
     FilterModel3D.objects.filter(pk=x.pk).update(flag=x.flag, flag_note=x.flag_note, flag_by=x.flag_by, flag_at=x.flag_at)
-    return JsonResponse({"ok": True, "v": _version(), "meta": meta(x)})
+    from quality.views import catalog_status
+    d = dims(x)
+    empty = all(d[k] is None for k in ("pleats", "ph", "olen", "wid"))
+    return JsonResponse({"ok": True, "v": _version(), "meta": meta(x),
+                         "status": catalog_status(x, (x.data or {}).get("needs") or [], empty)})   # the catalog's status now
 
 
 @json_api

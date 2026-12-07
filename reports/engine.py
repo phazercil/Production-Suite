@@ -282,7 +282,8 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
     # planned production time (plant and line scopes): availability against it, and how much of it had readings
     if sc["level"] in ("plant", "line") and sc.get("who") is None:   # (a person's share of a line's planned time isn't known)
         lines = [sc["line"]] if sc["level"] == "line" else list(PpmReading.objects.filter(t__gte=a, t__lt=b).values_list("line", flat=True).distinct())
-        planned = {ln: planned_minutes(ln, a, b) for ln in lines}
+        upto = min(b, timezone.now())   # a period still under way: only its planned time so far (not the hours to come)
+        planned = {ln: planned_minutes(ln, a, upto) for ln in lines}
         total["planned"] = round(sum(planned.values()), 1)
         if grp == "line":
             for ln, pm in planned.items():
