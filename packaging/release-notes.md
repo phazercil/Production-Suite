@@ -1,5 +1,7 @@
 ## What's new in 1.9.21
 
+**Maintenance › Assets: change a meter.** Each meter has **Change** under it: its machine, name, unit, asset, how it's read (by hand or from a machine data field) and **In use**. Its reading and the PMs on it stay as they are. Before, a meter could only be added.
+
 **Reports load in a second.** A month's report took about 16 seconds and a year's about 40 while it worked out the planned time again for every bar. It now works it out once per day, with identical figures, so a month comes up in about half a second.
 
 **Reports: clearer tiles, and when the figures are from.** The Availability and OEE tiles show their number full size again, in red / amber / green (they had shrunk to caption-size grey). A line above the tiles says **Figures as of** the time the report was worked out.
