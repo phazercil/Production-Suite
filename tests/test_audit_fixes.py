@@ -192,6 +192,27 @@ class Reporting(TestCase):
         self.assertTrue(tot["lowCoverage"])
         self.assertEqual(tot["availBasis"], "planned")
 
+    def test_availability_counts_running_inside_planned_time_only(self):
+        """Running between shifts (No shift) or through a break isn't counted against planned time, so availability
+        can't pass 100% because the line ran longer than planned; that time is shown apart."""
+        from reports import engine as rep
+        a = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=5)
+        b = a + timedelta(hours=4)
+        m = Machine.objects.get(name="Barbara")
+        PpmReading.objects.all().delete()
+        shift = ShiftRun.objects.create(machine=m, line="Barbara", shift_name="1st shift", start=a, end=b, active=False, qc_last=a)
+        night = ShiftRun.objects.create(machine=m, line="Barbara", shift_name=engine.NO_SHIFT, start=a, end=b, active=False, qc_last=a)
+        for i in range(30):   # 30 running minutes on the shift
+            PpmReading.objects.create(line="Barbara", shift=shift, t=a + timedelta(minutes=i), ppm=180, units=3, run=True)
+        for i in range(20):   # 20 running between shifts, 10 through a break
+            PpmReading.objects.create(line="Barbara", shift=night, t=a + timedelta(minutes=60 + i), ppm=180, units=3, run=True)
+        for i in range(10):
+            PpmReading.objects.create(line="Barbara", shift=shift, t=a + timedelta(minutes=90 + i), ppm=180, units=3, run=True, planned=True)
+        with mock.patch.object(rep, "planned_minutes", return_value=60.0):
+            tot, _ = rep.summarize({"level": "line", "line": "Barbara"}, a, b, 10, with_rows=False)
+        self.assertEqual((tot["run"], tot["runPlan"], tot["runOut"]), (60, 30, 30))
+        self.assertEqual(tot["avail"], 50.0)   # 30 of the 60 planned, not 60 of 60
+
     def test_a_period_under_way_counts_planned_time_only_so_far(self):
         """Today's report at 11 am: availability is against the planned time up to now, not the rest of the day."""
         from reports import engine as rep

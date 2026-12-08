@@ -332,3 +332,32 @@ def item_use_undo(p, ctx):
     InventoryMove.objects.create(item=it, kind="back", qty=mv.qty, machine=mv.machine, ticket=mv.ticket,
                                  note=f"Taken back (used {mv.t:%m/%d %H:%M} by {mv.by})"[:200], t=ctx.now, by=ctx.by)
     return {"msg": f"Taken back: {_qty(mv.qty, it)} ({_fmt(it.qty)} on hand)."}
+
+
+@cmd("errorFix", "tickets.work")
+def error_fix(p, ctx):
+    """Maintenance › Error log: reply to an error code with what was found and how it was fixed. Shown with the code
+    whenever it comes up again."""
+    from hmi.models import ErrorFix, MachineError
+    code = str(p.get("code") or "").strip()[:80]
+    need(code, "That error code is missing. Reload the page.")
+    found, fix = str(p.get("found") or "").strip()[:4000], str(p.get("fix") or "").strip()[:4000]
+    need(found or fix, "Write what you found, how you fixed it, or both.")
+    err = MachineError.objects.filter(pk=int(p["error"])).first() if str(p.get("error") or "").isdigit() else None
+    line = err.line if err else str(p.get("line") or "").strip()[:60]
+    need(not line or line in machines(), "Pick the line from the list.")
+    x = ErrorFix.objects.create(code=code, line=line, error=err, found=found, fix=fix, by=ctx.by, t=ctx.now)
+    audit(ctx, f"Error log: reply to {code}" + (f" on {line}" if line else ""))
+    return {"msg": f"Reply saved. It shows with {code} whenever it comes up again.", "data": {"id": x.pk}}
+
+
+@cmd("errorFixDelete", "tickets.work")
+def error_fix_delete(p, ctx):
+    """Remove a reply from the Error log (written by mistake, or wrong)."""
+    from hmi.models import ErrorFix
+    x = ErrorFix.objects.filter(pk=p.get("id") or 0).first()
+    need(x, "That reply is no longer on file.")
+    audit(ctx, f"Error log: removed the reply to {x.code} by {x.by}")
+    x.delete()
+    return {"msg": "Reply removed."}
+

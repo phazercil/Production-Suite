@@ -30,13 +30,13 @@ from .models import InventoryItem, InventoryMove
 PERM = "section.maintenance"
 TABS = [("requests", "Pending requests"), ("workload", "Workload"), ("done", "Completed"), ("pm", "PM schedule"), ("history", "PM history"),
         ("windows", "Windows"), ("assets", "Assets"), ("meters", "Meters & readings"), ("calibration", "Calibration"), ("inventory", "Inventory"),
-        ("machines", "Parts by machine"), ("reliability", "Reliability")]
+        ("machines", "Parts by machine"), ("reliability", "Reliability"), ("errors", "Error log")]
 PM_ACTIONS = {"pmSave", "pmDelete", "pmDone", "pmOpenNow"}   # posted to the page itself, so a refused PM task form keeps what was typed
 STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn", "DUE SOON"), "ok": ("ok", "OK"), "off": ("idle", "PAUSED")}
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd"}
+         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -278,6 +278,19 @@ def page(request):
         from .models import Calibration
         ctx.update(cal=calibration_rows(timezone.localdate()), results=Calibration.RESULTS,
                    recent=list(Calibration.objects.select_related("asset")[:50]))
+    elif tab == "errors":   # Error log: the codes, and one opened with every time it showed and the replies on file
+        from . import errorlog
+        days = _int(q.get("days")) if _int(q.get("days")) in errorlog.DAYS else 30
+        code = str(q.get("code") or "")[:80]
+        fq = str(q.get("q") or "")[:80]
+        keep = {k: v for k, v in (("machine", mach), ("days", days), ("q", fq)) if v}
+        link = lambda **kw: "?" + urlencode({"tab": "errors", **keep, **kw})   # noqa: E731
+        rows = [{**r, "href": link(code=r["code"])} for r in errorlog.codes(now, days, mach, fq)]
+        E = errorlog.detail(code, now, days, mach) if code else None
+        for x in (E or {}).get("seen", []):
+            x["replyHref"] = link(code=code, error=x["e"].pk) + "#reply"
+        ctx.update(days=days, dayChoices=errorlog.DAYS, fq=fq, code=code, codes=rows, E=E, canReply=perms.can(me, "tickets.work"),
+                   pickError=str(q.get("error") or ""))
     elif tab == "windows":
         from .models import MaintWindow
         ctx.update(wins=list(MaintWindow.objects.filter(end__gte=now - timedelta(days=7)).select_related("machine", "ticket").order_by("start")),

@@ -394,6 +394,23 @@ class MachineError(models.Model):
         ordering = ["start", "id"]
 
 
+class ErrorFix(models.Model):
+    """Maintenance › Error log: a reply to an error code, saying what was found and how it was fixed. Shown with that
+    code whenever it comes up again, on any line, as the suggestion for fixing it."""
+    code = models.CharField(max_length=80, db_index=True)
+    line = models.CharField(max_length=60, blank=True, help_text="The line it was found on (blank: not one line)")
+    error = models.ForeignKey(MachineError, null=True, blank=True, on_delete=models.SET_NULL, related_name="fixes",
+                              help_text="The time it happened that this reply is about, if one was picked")
+    found = models.TextField(blank=True, help_text="What was found: the cause or the issue")
+    fix = models.TextField(blank=True, help_text="How it was fixed")
+    by = models.CharField(max_length=120)
+    t = models.DateTimeField()
+
+    class Meta:
+        db_table = "hmi_error_fixes"
+        ordering = ["-t", "-id"]
+
+
 class ShiftNote(models.Model):
     shift = models.ForeignKey(ShiftRun, null=True, blank=True, on_delete=models.SET_NULL)
     t = models.DateTimeField()
