@@ -28,15 +28,15 @@ from .actions import machines
 from .models import InventoryItem, InventoryMove
 
 PERM = "section.maintenance"
-TABS = [("requests", "Pending requests"), ("workload", "Workload"), ("done", "Completed"), ("pm", "PM schedule"), ("history", "PM history"),
+TABS = [("requests", "Work orders"), ("board", "Board"), ("workload", "Workload"), ("done", "Completed"), ("pm", "PM schedule"), ("history", "PM history"),
         ("windows", "Windows"), ("assets", "Assets"), ("meters", "Meters & readings"), ("calibration", "Calibration"), ("inventory", "Inventory"),
-        ("machines", "Parts by machine"), ("reliability", "Reliability"), ("errors", "Error log")]
+        ("machines", "Parts by machine"), ("procedures", "Procedures"), ("reliability", "Reliability"), ("errors", "Error log")]
 PM_ACTIONS = {"pmSave", "pmDelete", "pmDone", "pmOpenNow"}   # posted to the page itself, so a refused PM task form keeps what was typed
 STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn", "DUE SOON"), "ok": ("ok", "OK"), "off": ("idle", "PAUSED")}
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink", "assetNumbers"}
+         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink", "assetNumbers", "procDelete", "woProcedure"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -210,6 +210,42 @@ def page(request):
             ctx["issues"] = [str(x) for x in config().get("issueTypes") or []]
         ctx["rows"], ctx["fwho"] = rows, who
         ctx["reqMachines"] = sorted(set(Ticket.objects.values_list("machine", flat=True)) | set(ctx["machines"]))
+        # the work order open in the panel beside the list: the one picked (even if the filters hide it), else the first
+        wid = _int(q.get("wo"))
+        sel = next((r for r in rows if r["t"].id == wid), None) or (_tickets(Ticket.all_objects.filter(pk=wid), now) or [None])[0] if wid else None
+        sel = sel or (ctx.get("groups", [("", rows)])[0][1] or rows or [None])[0]
+        ctx["sel"], ctx["woq"] = sel, urlencode([(k, v) for k, v in q.items() if k not in ("wo", "msg", "err")])
+        if sel:
+            from .models import Procedure
+            from .procedures import for_ticket
+            from .readiness import for_ticket as ready_for
+            ctx["guides"] = for_ticket(sel["t"])
+            ctx["procs"] = list(Procedure.objects.filter(active=True).exclude(pk__in=[g["p"].pk for g in ctx["guides"]]))
+            sel["ready"] = ready_for(sel["t"])
+        if request.headers.get("HX-Target") == "mt-wo":   # a work order picked in the list: just the panel
+            return render(request, "maintenance/_wo_panel.html", ctx)
+    elif tab == "board":   # the status board: a column per status, a card per work order (drag one to change its status)
+        from .readiness import for_ticket as ready_for
+        cards = _tickets(Ticket.objects.exclude(status="Closed").filter(**({"machine": mach} if mach else {})).order_by("t")[:400], now)
+        cards += _tickets(Ticket.objects.filter(status="Closed", closed_at__gte=now - timedelta(days=7), **({"machine": mach} if mach else {}))
+                          .order_by("-closed_at")[:60], now)
+        for x in cards:
+            x["ready"] = ready_for(x["t"])
+        cols = [(k, label, [x for x in cards if x["t"].status == k]) for k, label in Ticket.STATUSES if k != "Cancelled"]
+        for _, _, xs in cols:
+            xs.sort(key=lambda x: (PRIORITY.get(x["t"].priority, 1), x["t"].due or now.date() + timedelta(days=3650), x["t"].t))
+        ctx.update(cols=cols)
+    elif tab == "procedures":
+        from .actions import config
+        from .cmms import asset_tree
+        from .models import Procedure
+        pid = _int(q.get("p"))
+        P = Procedure.objects.filter(pk=pid).first() if pid else None
+        ctx.update(procs=list(Procedure.objects.prefetch_related("assets")), P=P, Passet=set(P.assets.values_list("pk", flat=True)) if P else set(),
+                   pnew=q.get("p") == "new", kinds=Procedure.KINDS, stepKinds=Procedure.STEP_KINDS, canProc=perms.can(me, "pm.edit"),
+                   assetOpts=[(r["a"].pk, ("· " * r["depth"]) + r["a"].name + (f" ({r['a'].tag})" if r["a"].tag else ""), r["a"].machine)
+                              for r in asset_tree() if not r["a"].retired],
+                   issueOpts=[str(x) for x in config().get("issueTypes") or []])
     elif tab == "inventory":
         month = now - timedelta(days=30)
         show_all = q.get("all") == "1"
@@ -235,8 +271,15 @@ def page(request):
                    edit=edit,
                    moves=list(InventoryMove.objects.select_related("item", "ticket")[:60]),
                    pending=list(Ticket.objects.exclude(status="Closed").order_by("machine", "t")))
+        if _int(q.get("part")):   # one part opened: the list beside it, its Details and Usage history
+            from . import parts
+            ctx.update(PT=parts.detail(_int(q.get("part")), now), ptab="usage" if q.get("pt") == "usage" else "details")
     elif tab == "pm":
         rows = schedule(now, mach)
+        from .readiness import for_tasks
+        ready = for_tasks([r["task"] for r in rows])
+        for r in rows:
+            r["ready"] = ready.get(r["task"].pk)
         from plant.models import Shift
         from .models import Meter
         ctx.update(rows=rows, edit=_int(q.get("edit")), canEdit=perms.can(me, "pm.edit"), units=PMTask.UNITS, meterList=list(Meter.objects.filter(active=True)),
@@ -313,6 +356,25 @@ def page(request):
     if tab in ("pm", "history"):
         ctx["pmq"] = {k: urlencode({"tab": k, **({"machine": mach} if mach else {})}) for k in ("pm", "history")}
     return render(request, "maintenance/page.html", ctx)
+
+
+@require_POST
+def procedure(request):
+    """Maintenance › Procedures: save the procedure form (its steps come as lists)."""
+    from .procedures import read_steps
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    P = request.POST
+    p = {"id": P.get("id"), "name": P.get("name"), "kind": P.get("kind"), "description": P.get("description"), "active": P.get("active") or "0",
+         "steps": read_steps(P), "issues": "\n".join(P.getlist("issues")), "codes": P.get("codes"), "assets": P.getlist("assets")}
+    r = engine.execute("procSave", p, engine.Ctx(user=me))
+    q = {"tab": "procedures"}
+    if r.get("ok"):
+        q.update(p=r["data"]["id"], msg=r.get("msg") or "Saved.")
+    else:
+        q.update(p=P.get("id") or "new", err=r.get("error") or "That didn't save.")
+    return HttpResponseRedirect("/maintenance/?" + urlencode(q))
 
 
 @require_POST

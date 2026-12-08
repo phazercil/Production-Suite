@@ -103,11 +103,26 @@ def wo_check(p, ctx):
         i = -1
     cl = list(t.checklist or [])
     need(0 <= i < len(cl), "That step is no longer on the checklist.")
-    done = str(p.get("done") or "") in ("1", "true", "on")
-    cl[i] = {**cl[i], "done": done, "by": ctx.by if done else "", "t": ctx.now.isoformat() if done else ""}
+    kind, extra = cl[i].get("kind", "check"), {}
+    if kind == "passfail":   # a procedure's pass / fail step: the result is the tick
+        res = str(p.get("result") or "")
+        need(res in ("pass", "fail", ""), "Pick Pass or Fail.")
+        done, extra = bool(res), {"result": res}
+    elif kind == "reading":   # a reading typed in (blank clears it)
+        raw = str(p.get("value") or "").strip()
+        done = bool(raw)
+        if done:
+            v = _num(raw, "reading", allow_zero=True) if not raw.startswith("-") else -_num(raw[1:], "reading", allow_zero=True)
+            extra = {"value": round(v, 4)}
+        else:
+            extra = {"value": None}
+    else:
+        done = str(p.get("done") or "") in ("1", "true", "on")
+    cl[i] = {**cl[i], **extra, "done": done, "by": ctx.by if done else "", "t": ctx.now.isoformat() if done else ""}
     t.checklist = cl
     t.save(update_fields=["checklist"])
-    return {"msg": ("Done: " if done else "Not done: ") + cl[i]["text"]}
+    what = {"pass": "Passed: ", "fail": "Failed: "}.get(extra.get("result"), "Done: " if done else "Not done: ")
+    return {"msg": what + cl[i]["text"] + (f" ({extra['value']:g} {cl[i].get('unit', '')})".replace(" )", ")") if extra.get("value") is not None else "")}
 
 
 @cmd("laborAdd", "tickets.work")

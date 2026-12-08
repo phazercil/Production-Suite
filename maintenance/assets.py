@@ -12,7 +12,7 @@ from hmi.models import PMTask, Ticket
 
 from .actions import machines
 from .cmms import CAL, below, cal_state, history, ticket_cost
-from .models import AssetEvent, InventoryMove, Meter
+from .models import AssetEvent, InventoryItem, InventoryMove, Meter
 
 FILTERS = [("", "All equipment"), ("in", "In service"), ("out", "Out of service"), ("retired", "Retired"), ("pm", "PM due"),
            ("cal", "Calibration due")]
@@ -133,7 +133,7 @@ def detail(a, now, sched):
     return {"a": a, "badge": STATE_BADGE[a.state], "kids": len(ids) - 1,
             "problem": (f"It's listed under {par.name}, which is on {par.machine}, not {a.machine}. Pick the asset it goes under again."
                         if par and par.machine != a.machine else ""),
-            "work": work, "pms": pms, "parts": parts,
+            "work": work, "pms": pms, "parts": parts, "bom": list(InventoryItem.objects.filter(fit_assets__in=ids, active=True).distinct().order_by("name")),
             "events": list(AssetEvent.objects.filter(asset_id__in=ids).select_related("asset", "ticket")[:200]),
             "recent": history(a)[:8],
             "nOpen": sum(1 for t in tickets if t.status != "Closed"),

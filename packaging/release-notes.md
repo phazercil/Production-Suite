@@ -1,5 +1,18 @@
 ## What's new in 1.9.25
 
+**Maintenance, redesigned along the lines of MaintainX.**
+- **Work orders** (was Pending requests): a compact list on the left (status, assigned, due, how long it's been open, line-down first) and the work order picked open on the right, with everything you do to it. Completed works the same way.
+- **Board:** a column per status (Open, Reviewed, In progress, Waiting on parts, Completed in the last 7 days), a card per work order. Drag a card to another column to change its status. A work order that can't be completed yet, such as one with checklist steps left, says why. Cards show who it's assigned to, when it's due, and parts readiness.
+- **Procedures:** reusable step lists.
+  - **Fix guides:** step-by-step instructions for fixing a problem. A work order shows the fix guides for its issue, its equipment (or the equipment type it follows) or an error code in its notes.
+  - **Checklists:** for a PM or an inspection.
+  - **Adding one:** **Add its steps to the checklist** puts the steps on the work order. A step can be a tick, **Pass / Fail**, a **reading** (e.g. psi) or a note to read.
+- **Parts readiness:** a PM that needs parts shows **parts 2/3 ready** on the PM schedule, on its work order (part by part: Available, Short or Out of stock) and on the board. It counts what's on hand less what other work orders have reserved, so a missing part shows before the downtime is scheduled.
+- **A part, opened:** click a part's name in Inventory for its page beside the list.
+  - **Details:** number, maker's part number, location, cost, value on hand, what it goes on (its bill of materials), the PM tasks that use it, and the work orders it's reserved for.
+  - **Usage history:** every use, receipt and count, with use over 30 days, 90 days and 12 months, the monthly average, and about how many days the stock will last.
+- **An asset's spare parts:** its Parts tab lists the spare parts that go on it (its bill of materials) with their stock.
+
 **Maintenance › Assets: equipment types.** Set up a kind of equipment once, such as a Mec-Vil Bander, and keep every one like it the same.
 - **Make a type:** on an asset, open **Equipment type** › **Make a type from this**. It copies the asset and everything under it, with their PM tasks, meters, calibration settings and spare parts, as the type. The asset then follows it.
 - **Put it on a line:** open the type (listed under **Equipment types** at the bottom of the equipment list) and use **Copy to…**. The copy follows the type.

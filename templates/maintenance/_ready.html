@@ -1,0 +1,5 @@
+{# Parts readiness for a PM (maintenance/readiness.py): each part needed, and how many are ready. #}
+<section class="card mt-ready" aria-label="Parts readiness"><div class="mt-rdhead"><h3>Parts readiness</h3><span class="pill {% if R.all %}ok{% elif R.ready %}warn{% else %}bad{% endif %}">{{ R.ready }} of {{ R.total }} ready</span></div>
+  <ul>{% for r in R.rows %}<li><span>{% if r.item.code %}<span class="mono note">{{ r.item.code }}</span> {% endif %}{{ r.item.name }} × {{ r.need|floatformat:"-2" }}</span><span class="note">{{ r.have|floatformat:"-2" }} {{ r.item.unit }} free</span><span class="pill {{ r.pill }}">{{ r.label }}</span></li>{% endfor %}</ul>
+  <div class="mt-bar" role="progressbar" aria-valuenow="{{ R.pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ R.ready }} of {{ R.total }} parts ready"><i style="width:{{ R.pct }}%" class="{% if R.all %}ok{% elif R.ready %}warn{% else %}bad{% endif %}"></i></div>
+  {% if not R.all %}<p class="note">Order or find what's missing before scheduling the downtime.</p>{% endif %}</section>

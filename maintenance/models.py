@@ -262,3 +262,29 @@ class MaintWindow(models.Model):
 
     class Meta:
         ordering = ["start", "id"]
+
+
+class Procedure(models.Model):
+    """Maintenance › Procedures: a reusable list of steps. A fix guide says step by step how to fix a problem, and is
+    suggested on a work order for its issue, its equipment (or the equipment type that follows) or an error code in
+    it. A checklist (a PM, an inspection) is added to a work order or a PM task. Added to a work order, its steps
+    become the work order's checklist: ticked, passed or failed, or a reading typed in."""
+    KINDS = [("fix", "Fix guide"), ("check", "Checklist")]
+    STEP_KINDS = [("check", "Tick when done"), ("passfail", "Pass / fail"), ("reading", "Reading (a number)"), ("note", "Note to read")]
+    name = models.CharField(max_length=160)
+    kind = models.CharField(max_length=6, choices=KINDS, default="fix")
+    description = models.TextField(blank=True, help_text="When to use it, safety, tools needed")
+    steps = models.JSONField(default=list, blank=True, help_text="[{text, kind, unit}]")
+    issues = models.JSONField(default=list, blank=True, help_text="Issue types it's for (a work order with one of them suggests it)")
+    codes = models.JSONField(default=list, blank=True, help_text="Error codes it's for")
+    assets = models.ManyToManyField(Asset, blank=True, related_name="procedures",
+                                    help_text="Equipment it's for (and what's under it; an equipment type: everything that follows it)")
+    active = models.BooleanField(default=True)
+    updated = models.DateTimeField(null=True, blank=True)
+    updated_by = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self):
+        return self.name

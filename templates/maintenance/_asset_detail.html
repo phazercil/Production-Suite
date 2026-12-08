@@ -63,6 +63,12 @@
   <p><a class="btn" href="?tab=pm&amp;machine={{ a.machine|urlencode }}">Open the PM schedule for {{ a.machine }}</a></p>
 
 {% elif dt == "parts" %}
+  <h3 class="eyebrow">Spare parts for it (bill of materials)</h3>
+  {% if D.bom %}<div class="tblwrap"><table class="st"><thead><tr><th>Part</th><th>Location</th><th class="num">On hand</th><th class="num">Reorder at</th></tr></thead><tbody>
+  {% for i in D.bom %}<tr><td><a href="?tab=inventory&amp;part={{ i.pk }}">{% if i.code %}<span class="mono note">{{ i.code }}</span> {% endif %}<b>{{ i.name }}</b></a>{% if i.part_no %} <span class="note">#{{ i.part_no }}</span>{% endif %}</td><td>{{ i.location|default:"—" }}</td>
+    <td class="num">{% if i.qty <= 0 %}<span class="pill bad">{{ i.qty|floatformat:"-3" }}</span>{% elif i.low %}<span class="pill warn">{{ i.qty|floatformat:"-3" }}</span>{% else %}{{ i.qty|floatformat:"-3" }}{% endif %}</td><td class="num">{% if i.min_qty is not None %}{{ i.min_qty|floatformat:"-3" }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">No spare parts set to go on it. In Inventory, edit a part and tick this asset under Goes on.</p>{% endif %}
+  <h3 class="eyebrow">Parts used on it</h3>
   <div class="tblwrap"><table class="st"><thead><tr><th>Part</th><th class="n">Quantity</th><th>Request</th><th>Used</th><th class="n">Cost</th><th>By</th></tr></thead><tbody>
   {% for p in D.parts %}<tr><td>{% if p.m.item.code %}<span class="mono note">{{ p.m.item.code }}</span> {% endif %}<b>{{ p.m.item.name }}</b>{% if p.m.item.part_no %} <span class="note num">#{{ p.m.item.part_no }}</span>{% endif %}</td><td class="n">{{ p.m.qty|floatformat:"-3" }} {{ p.m.item.unit }}</td>
     <td class="nw">{% if p.m.ticket %}<a href="?tab={% if p.m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ p.m.ticket_id }}">#{{ p.m.ticket_id }}</a> <span class="note">{{ p.m.ticket.type }}</span>{% else %}—{% endif %}</td>
