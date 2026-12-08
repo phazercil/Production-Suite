@@ -237,6 +237,19 @@ class Screen:
         since = (sh.stop_start - timedelta(minutes=2)) if sh and sh.stop_start else self.t - timedelta(minutes=10)
         return list(MachineError.objects.filter(line=line).filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
 
+    def inkjet(self):
+        """This line's inkjet (if it's set up): its reading, and what doesn't match the running MO's filter yet."""
+        if not hasattr(self, "_ink"):
+            from . import inkjet
+            cfg = self.cfg
+            if not inkjet.configured(cfg, self.station):
+                self._ink = None
+            else:
+                mo = self.shift.mo if self.shift else None
+                self._ink = {"r": inkjet.read(self.station, cfg), "problems": inkjet.needs_check(self.station, cfg, mo) if self.shift else [],
+                             "want": inkjet.expected(mo), "fields": dict(inkjet.FIELDS), "orient": inkjet.ORIENT}
+        return self._ink
+
     def alarms(self):
         """Everything that needs someone's attention on this screen, most serious first."""
         from .snapshot import server_info
@@ -248,6 +261,14 @@ class Screen:
             a.append({"sev": "bad", "text": f"No machine data from {self.station}: {self.feed.get('err') or 'feed offline'}", "go": "status"})
         if self.shift_on and self.feed.get("error"):
             a.append({"sev": "warn", "text": f"{self.station} reports: {self.feed['error']}", "go": "downtime"})
+        ink = self.inkjet()
+        if ink and ink["problems"]:
+            a.append({"sev": "bad", "go": "status", "text": "Inkjet doesn't match the filter: "
+                      + "; ".join(f"{x['what']} is {x['printed']}, the filter says {x['wanted']}" for x in ink["problems"]) + ". Check it and tap Verified."})
+        if ink and ink["r"].get("fault"):
+            a.append({"sev": "warn", "go": "status", "text": f"Inkjet fault: {ink['r']['fault']}"})
+        if ink and (ink["r"].get("lowInk") or ink["r"].get("lowMakeup")):
+            a.append({"sev": "warn", "go": "status", "text": "Inkjet " + " and ".join(w for w, on in (("ink", ink["r"].get("lowInk")), ("makeup", ink["r"].get("lowMakeup"))) if on) + " low"})
         if self.reason_due():
             n = len(self.need_reason())
             a.append({"sev": "bad", "text": f"{n} downtime {'entries need' if n > 1 else 'entry needs'} a reason", "go": "downtime"})
@@ -496,7 +517,8 @@ class Screen:
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
                "chartDay": self.is_lead,
-               "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due()}
+               "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),
+               "ink": self.inkjet()}
         if sh:
             out["pill"] = STATE_PILL.get(sh.state, ("idle", sh.state.title()))
             co = sh.co or {}  # the changeover start is kept as milliseconds

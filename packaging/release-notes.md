@@ -37,6 +37,12 @@
 
 **Call maintenance (kiosk and Maintenance): pick exactly what's broken.** The machine list now shows everything in service on the line, not only its machines. That includes assemblies, components and gauges, as their path (Barbara › Bander › Glue Head RH). The request is filed against that asset and shows in its history.
 
+**Inkjet on the line screen, with an automatic check against the filter.** Set up each line's inkjet in **Admin › Machines › Inkjet**: the database its data goes into, the table, the column that marks the newest row, and which column holds each value.
+- **What operators see:** the printed message, job name, print orientation, print count, ink and makeup levels (with a low warning), status and faults.
+- **The check:** the job name and orientation the printer reports are compared with the running MO's filter in the 3D viewer (Inkjet: **Print job name**, a new field, and Orientation).
+- **When they don't match:** the line screen says what's different and asks the operator to check the printer and the parts. **Verified** is logged with their name and clears it until the job, the orientation or the MO changes.
+- **Faults and low ink or makeup** show as warnings on the line screen.
+
 ## What's new in 1.9.24
 
 **Maintenance › Error log.** Every error code the machines report, in one place.

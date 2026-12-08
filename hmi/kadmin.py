@@ -106,7 +106,7 @@ TABLE_DBS = [("machines", "Machine data database"), ("assets", "Asset database")
 S2K_ROLES = [("mo", "MO number", True), ("item", "Item / part number", True), ("qty", "Quantity open", True), ("due", "Due date", False)]
 # (which line runs an MO is set in the Scheduler, not taken from S2K)
 # Commands a field or button can run as they are (the engine checks the person and every value)
-PASSTHROUGH = {"listAdd", "listDel", "listMove", "listSet", "lineAdd", "lineSet", "lineDel", "shiftAdd", "shiftSet", "shiftDel", "breakAdd",
+PASSTHROUGH = {"inkjetSet", "listAdd", "listDel", "listMove", "listSet", "lineAdd", "lineSet", "lineDel", "shiftAdd", "shiftSet", "shiftDel", "breakAdd",
                "breakSet", "breakDel", "listReset", "tagSysAdd", "tagSysDel", "varAdd", "varSet", "varBreak", "varDel", "partAdd", "partSet", "partDel", "ruleSet", "targetSet", "settingSet", "configReset", "dataReset", "testAll",
                "s2kPull", "peoplePull", "paycomImport", "networkFirewallSync", "srcDelete", "alertContactDelete", "updCancel", "updGoBack",
                "updFolder", "updWhen", "permRole", "permPerson", "permReset", "qcItemAdd", "qcItemDel", "qcItemMove"}
@@ -180,7 +180,8 @@ def tab_data(s, tab, request):
             r["tags"] = [{"sys": x["name"], "v": (r["m"].tags or {}).get(x["name"], "")} for x in systems]
         later = list(Machine.objects.exclude(stage="s1").order_by("stage", "sort", "id"))
         from plant.models import STAGES
-        return {"rows": rows, "systems": systems, "later": [{"m": m, "stage": dict(STAGES).get(m.stage, m.stage)} for m in later]}
+        return {"rows": rows, "systems": systems, "later": [{"m": m, "stage": dict(STAGES).get(m.stage, m.stage)} for m in later],
+                "ink": inkjet_rows(s, [m.name for m in s.lines] + [m.name for m in later if m.operated])}
     if tab == "shifts":
         out = []
         from plant.util import hm
@@ -1557,6 +1558,29 @@ RULE_GROUPS = [
         ("adminTimeout", "Log out a shift lead after idle", "0 keeps admin mode on until someone logs out.", 0, "min", None),
         ("set:dimsMm", "Show filter sizes in mm", "On the operator screens: the run screen, Part info, the drawing and QC checks (operators type measurements in mm). Part data stays in inches; only what's shown and typed changes.", 0, "", "bool")]),
 ]
+
+
+def inkjet_rows(s, lines):
+    """Admin › Machines › Inkjet: each line's set-up, the tables of its database and the columns of its table (to pick
+    from), and what it reads now."""
+    from . import inkjet, machinedata
+    tables, out = {}, []
+    for line in lines:
+        st = inkjet.setting(s.cfg, line)
+        db = st["db"]
+        if db not in tables:
+            try:
+                tables[db] = machinedata.tables(db)
+            except Exception:  # noqa: BLE001 - a database that can't be reached just gives no list to pick from
+                tables[db] = []
+        try:
+            cols = machinedata.columns(db, st["table"]) if st.get("table") else []
+        except Exception:  # noqa: BLE001
+            cols = []
+        on = inkjet.configured(s.cfg, line)
+        out.append({"line": line, "s": st, "on": on, "tables": tables[db], "cols": cols, "read": inkjet.read(line, s.cfg) if on else None,
+                    "fields": [(k, label, st["cols"].get(k, "")) for k, label in inkjet.FIELDS]})
+    return out
 
 
 def rule_groups(rules, settings):

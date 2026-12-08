@@ -789,3 +789,6 @@ table.aud td{vertical-align:top}
 table.aud th,table.aud td{text-align:left}
 .co-counter{margin-top:12px;border-left:4px solid var(--rule)}.co-counter h3{margin:0 0 4px}.co-counter .note{margin:0}
 .co-counter.warn{border-left-color:var(--warn)}.co-counter.ok{border-left-color:var(--ok)}
+.ink-check{border-color:var(--bad)}.ink-check ul{margin:6px 0 8px 18px}.ink-card .ink-msg{font-size:18px;margin:6px 0 8px;white-space:normal}
+.ink-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px 14px;margin:0}.ink-facts dt{font-size:12px;color:var(--muted,#9aa4b2)}.ink-facts dd{margin:0;font-weight:600}.ink-facts .bad{color:var(--bad)}
+.ink-line{border-top:1px solid var(--rule);padding:8px 0}.ink-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px;margin-top:8px}.ink-form label{display:flex;flex-direction:column;gap:3px;font-size:13px}.ink-form .row{grid-column:1/-1}

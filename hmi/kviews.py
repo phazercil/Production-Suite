@@ -1409,6 +1409,13 @@ def a_change_op(request, s, p):
     return thin.done(toast=r["msg"], close=True, changed=True)
 
 
+@action("inkjetVerify")
+def a_inkjet_verify(request, s, p):
+    """The operator checked the inkjet against the filter (automatic inkjet check)."""
+    r = run(request, s, "inkjetVerify", {"line": s.station})
+    return thin.done(toast=r.get("msg") if r["ok"] else r["error"], changed=True)
+
+
 @action("carryOn")
 def a_carry_on(request, s, p):
     r = engine.execute("carryOn", {"id": p.get("id"), "yes": p.get("yes") == "1"}, engine.Ctx(line=s.station))
