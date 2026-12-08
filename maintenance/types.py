@@ -12,7 +12,7 @@ from .models import Asset, InventoryItem, Meter, PMPart
 
 TYPES = "Equipment types"   # the "machine" a type's template assets are filed under
 SYNC = {"name": "Name", "kind": "Kind", "make": "Make", "model": "Model", "notes": "Notes", "cal_every": "Calibrate every",
-        "cal_spec": "Calibration range"}
+        "cal_spec": "Calibration range", "specs": "Information", "issues": "Issue list"}
 
 
 def top(a):

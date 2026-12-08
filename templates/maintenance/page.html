@@ -78,7 +78,7 @@
   <div class="sv-kpis"><div class="kpi"><span>Items</span><b>{{ items|length }}</b></div><div class="kpi"><span>Low or out</span><b class="{% if low %}bad{% endif %}">{{ low }}</b></div>
     <a class="btn ghost" href="/maintenance/reorder.csv" style="align-self:center">Download reorder list</a></div>
   <form class="sv-filter" method="get"><input type="hidden" name="tab" value="inventory">
-    <label>Find<input type="search" name="q" value="{{ q }}" placeholder="Name, part #, location, machine or assembly"></label>
+    <label>Find<input type="search" name="q" value="{{ q }}" placeholder="SP number, name, part #, location, machine or assembly"></label>
     <label class="chk"><input type="checkbox" name="all" value="1" {% if showAll %}checked{% endif %}> Include items taken off the list</label>
     <button class="btn go" type="submit">Show</button></form>
   {% if canStock %}<form method="post" action="/maintenance/do/itemPolicy" class="sv-form mt-policy">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
@@ -99,7 +99,7 @@
       <div class="row"><button class="btn go">Add the item</button></div></form></details>{% endif %}
   <div class="card"><div class="tblwrap mt-invwrap"><table class="st mt-inv"><thead><tr><th>Item</th><th>Location</th><th class="n">On hand</th><th class="n">Reorder at</th><th class="n">Used (30 days)</th><th>Used on</th><th></th></tr></thead><tbody>
   {% for r in inv %}{% with i=r.i %}<tr id="i{{ i.pk }}" class="{% if not i.active %}muted{% endif %}">
-    <td><b>{{ i.name }}</b>{% if i.part_no %}<div class="note">#{{ i.part_no }}</div>{% endif %}{% if i.notes %}<div class="note">{{ i.notes|truncatechars:90 }}</div>{% endif %}{% if r.fits %}<div class="mt-fitson"><span class="note">Goes on</span> {% for f in r.fits|slice:":6" %}<span class="chip">{{ f }}</span>{% endfor %}{% if r.fits|length > 6 %}<span class="note">+{{ r.fits|length|add:"-6" }} more</span>{% endif %}</div>{% endif %}{% if not i.active %}<div class="note">Off the list</div>{% endif %}</td>
+    <td>{% if i.code %}<span class="mono note">{{ i.code }}</span> {% endif %}<b>{{ i.name }}</b>{% if i.part_no %}<div class="note">Maker's part # {{ i.part_no }}</div>{% endif %}{% if i.notes %}<div class="note">{{ i.notes|truncatechars:90 }}</div>{% endif %}{% if r.fits %}<div class="mt-fitson"><span class="note">Goes on</span> {% for f in r.fits|slice:":6" %}<span class="chip">{{ f }}</span>{% endfor %}{% if r.fits|length > 6 %}<span class="note">+{{ r.fits|length|add:"-6" }} more</span>{% endif %}</div>{% endif %}{% if not i.active %}<div class="note">Off the list</div>{% endif %}</td>
     <td>{{ i.location|default:"—" }}</td>
     <td class="n">{% if i.qty < 0 %}<span class="pill bad" title="More was used than was counted: count it">{{ i.qty|floatformat:"-3" }}</span>{% elif i.low %}<span class="pill warn">{{ i.qty|floatformat:"-3" }}</span>{% else %}<b>{{ i.qty|floatformat:"-3" }}</b>{% endif %} <span class="note">{{ i.unit }}</span></td>
     <td class="n">{% if i.min_qty is not None %}{{ i.min_qty|floatformat:"-3" }}{% else %}—{% endif %}{% if i.reserved %}<div class="note">{{ i.reserved|floatformat:"-3" }} reserved · {{ i.free|floatformat:"-3" }} free</div>{% endif %}{% if i.unit_cost is not None %}<div class="note">${{ i.unit_cost|floatformat:2 }} each</div>{% endif %}</td>

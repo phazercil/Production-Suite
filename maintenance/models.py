@@ -5,6 +5,7 @@ from django.db import models
 
 class InventoryItem(models.Model):
     name = models.CharField(max_length=120)
+    code = models.CharField(max_length=20, blank=True, db_index=True, help_text="In-house part number (SP-00042), given by itself")
     part_no = models.CharField(max_length=60, blank=True)
     location = models.CharField(max_length=80, blank=True)            # shelf, bin, cabinet
     unit = models.CharField(max_length=20, default="each")
@@ -111,6 +112,10 @@ class Asset(models.Model):
     follows = models.ForeignKey("self", null=True, blank=True, related_name="followers", on_delete=models.SET_NULL,
                                 help_text="The equipment type's piece this asset follows")
     own = models.JSONField(default=list, blank=True, help_text="Fields this asset keeps its own value for (not pushed from its type)")
+    # Information: ratings and details kept on hand ({"Air pressure (psi)": "80", "Power supply": "480 V 3-phase", …})
+    specs = models.JSONField(default=dict, blank=True)
+    # the issues a maintenance request can pick for this asset (and what's under it); empty: the plant's list
+    issues = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["machine", "name", "id"]

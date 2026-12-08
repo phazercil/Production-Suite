@@ -90,6 +90,9 @@ def item_save(p, ctx):
     mn = str(p.get("min_qty") or "").strip()
     new = it is None
     it = it or InventoryItem()
+    if not it.code:
+        from .numbers import next_part_code
+        it.code = next_part_code()   # its in-house number (SP-00042)
     it.name, it.part_no = name, part_no
     it.location = str(p.get("location") or "").strip()[:80]
     it.unit = str(p.get("unit") or "").strip()[:20] or "each"

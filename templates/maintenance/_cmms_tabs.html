@@ -37,10 +37,11 @@
   <p class="note">Each count is of assets, from the records as they are now. A warning belongs to the asset it's on: a machine isn't marked failed because something under it needs attention.</p>
   <div class="mt-ws" hx-target="#mt-detail" hx-push-url="true">
     <section class="card mt-explorer" aria-label="Equipment explorer">
-      <div class="mt-xtop"><h2>Equipment</h2>{% if canAssets %}<button type="button" class="btn po" hx-get="/maintenance/asset-form?{{ keep|slice:"1:" }}" hx-target="#mt-dialog-body" hx-push-url="false">+ Add asset</button>{% endif %}</div>
+      <div class="mt-xtop"><h2>Equipment</h2>{% if canAssets %}<button type="button" class="btn po" hx-get="/maintenance/asset-form?{{ keep|slice:"1:" }}" hx-target="#mt-dialog-body" hx-push-url="false">+ Add asset</button>
+        <form method="post" action="/maintenance/do/assetNumbers" class="inline" data-confirm="Give every asset that has no tag its in-house number (BAR-M01, BAR-A07, BAR-C112)? Tags already set are left as they are.">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn ghost" title="Every asset without a tag gets its in-house number">Assign numbers</button></form>{% endif %}</div>
       <form class="mt-xsearch" method="get" role="search">
         <input type="hidden" name="tab" value="assets"><input type="hidden" name="a" value="{{ sel.pk|default:'' }}" data-mt-sel>
-        <input type="search" name="q" value="{{ fq }}" maxlength="60" placeholder="Search name, tag, serial, make, model" aria-label="Search equipment" hx-get="/maintenance/" hx-include="closest form" hx-target="#mt-explorer" hx-trigger="input changed delay:300ms, search">
+        <input type="search" name="q" value="{{ fq }}" maxlength="60" placeholder="Search number (BAR-M01), name, serial, make, model" aria-label="Search equipment" hx-get="/maintenance/" hx-include="closest form" hx-target="#mt-explorer" hx-trigger="input changed delay:300ms, search">
         <select name="f" aria-label="Show" hx-get="/maintenance/" hx-include="closest form" hx-target="#mt-explorer" hx-trigger="change">{% for k, l in filters %}<option value="{{ k }}" {% if ff == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
         <button class="btn po">Search</button></form>
       <div id="mt-explorer" class="mt-xscroll">{% include "maintenance/_asset_explorer.html" %}</div>

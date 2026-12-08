@@ -64,7 +64,7 @@
 
 {% elif dt == "parts" %}
   <div class="tblwrap"><table class="st"><thead><tr><th>Part</th><th class="n">Quantity</th><th>Request</th><th>Used</th><th class="n">Cost</th><th>By</th></tr></thead><tbody>
-  {% for p in D.parts %}<tr><td><b>{{ p.m.item.name }}</b>{% if p.m.item.part_no %} <span class="note num">#{{ p.m.item.part_no }}</span>{% endif %}</td><td class="n">{{ p.m.qty|floatformat:"-3" }} {{ p.m.item.unit }}</td>
+  {% for p in D.parts %}<tr><td>{% if p.m.item.code %}<span class="mono note">{{ p.m.item.code }}</span> {% endif %}<b>{{ p.m.item.name }}</b>{% if p.m.item.part_no %} <span class="note num">#{{ p.m.item.part_no }}</span>{% endif %}</td><td class="n">{{ p.m.qty|floatformat:"-3" }} {{ p.m.item.unit }}</td>
     <td class="nw">{% if p.m.ticket %}<a href="?tab={% if p.m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ p.m.ticket_id }}">#{{ p.m.ticket_id }}</a> <span class="note">{{ p.m.ticket.type }}</span>{% else %}—{% endif %}</td>
     <td class="nw">{{ p.m.t|day }}</td><td class="n">{% if p.cost is not None %}${{ p.cost|floatformat:2 }}{% else %}<span class="muted" title="The part has no cost on file">—</span>{% endif %}</td><td>{{ p.m.by }}</td></tr>
   {% empty %}<tr><td colspan="6" class="empty">No parts recorded on this asset yet. Parts used on a request that names it show here.</td></tr>{% endfor %}</tbody></table></div>
@@ -98,7 +98,7 @@
 
 {% else %}
   <dl class="mt-facts">
-    <div><dt>Name</dt><dd>{{ a.name }}</dd></div><div><dt>Asset tag</dt><dd class="num">{{ a.tag|default:"—" }}</dd></div>
+    <div><dt>Name</dt><dd>{{ a.name }}</dd></div><div><dt>Number / tag</dt><dd class="num">{{ a.tag|default:"—" }}</dd></div>
     <div><dt>Type</dt><dd>{{ a.get_kind_display }}</dd></div><div><dt>Machine</dt><dd>{{ a.machine }}</dd></div>
     <div><dt>Under</dt><dd>{% if a.parent %}{{ a.parent.path }}{% else %}— (top of {{ a.machine }}){% endif %}</dd></div>
     <div><dt>Status</dt><dd>{{ a.state_label }}{% if a.retired %} <span class="note num">{{ a.retired|date:"M j, Y" }}</span>{% endif %}</dd></div>
@@ -107,6 +107,8 @@
     <div><dt>Installed</dt><dd class="num">{% if a.installed %}{{ a.installed|date:"M j, Y" }}{% else %}—{% endif %}</dd></div>
     {% if a.updated %}<div><dt>Last changed</dt><dd class="num">{{ a.updated|day }} <span class="note">{{ a.updated_by }}</span></dd></div>{% endif %}
   </dl>
+  {% if a.specs %}<h3 class="eyebrow">Information</h3><dl class="mt-facts">{% for k, v in a.specs.items %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>{% endif %}
+  {% if a.issues %}<h3 class="eyebrow">Issues a request can pick</h3><p class="mt-text">{{ a.issues|join:" · " }}</p>{% endif %}
   {% if a.notes %}<h3 class="eyebrow">Notes</h3><p class="mt-text">{{ a.notes|linebreaksbr }}</p>{% endif %}
   {% if D.meters %}<h3 class="eyebrow">Meters</h3>{% for r in D.meters %}<div class="mt-urow"><span><a href="?tab=meters&amp;m={{ r.m.pk }}"><b>{{ r.m.name }}</b></a> <span class="num">{% if r.has %}{{ r.m.value|floatformat:"-1" }} {{ r.m.unit }}{% else %}no reading{% endif %}</span></span>{% stat r.badge r.words %}</div>{% endfor %}{% endif %}
   <h3 class="eyebrow">Recent maintenance activity</h3>

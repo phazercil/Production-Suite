@@ -264,6 +264,48 @@ def asset_problems(p, a=None):
     return e, par, machine
 
 
+# Assets › Information: the ratings and details kept on hand for a piece of equipment (and any others typed in)
+SPECS = ["Air flow (CFM)", "Air pressure (psi)", "Power (watts)", "Current (amps)", "Voltage (volts)", "Phase", "Frequency (Hz)",
+         "Power supply", "Motor (HP)", "Breaker / fuse", "Air fitting / line size", "Lubricant", "Weight", "Dimensions", "Manual / documents"]
+EXTRA_ROWS = 3
+
+
+def spec_rows(specs):
+    """The Information rows for the form: the standard ones, the asset's own others, and a few blank ones to add."""
+    specs = specs or {}
+    std = [{"i": i, "label": l, "value": specs.get(l, "")} for i, l in enumerate(SPECS)]
+    extra = [{"label": k, "value": v} for k, v in specs.items() if k not in SPECS]
+    return std, extra + [{"label": "", "value": ""}] * EXTRA_ROWS
+
+
+def read_specs(post):
+    """The Information typed on the form, as {label: value}; blank ones left out."""
+    out = {}
+    for i, label in enumerate(SPECS):
+        v = str(post.get(f"spec_{i}") or "").strip()[:200]
+        if v:
+            out[label] = v
+    for k, v in zip(post.getlist("xlabel"), post.getlist("xvalue")):
+        k, v = str(k or "").strip()[:60], str(v or "").strip()[:200]
+        if k and v:
+            out[k] = v
+    return out
+
+
+def read_issues(text):
+    """An asset's issue list, one per line (no repeats, at most 40)."""
+    return list(dict.fromkeys(x.strip()[:80] for x in str(text or "").splitlines() if x.strip()))[:40]
+
+
+def issues_for(a, fallback):
+    """The issues a request for this asset can pick: its own list, else the nearest one above it, else the plant's."""
+    while a:
+        if a.issues:
+            return list(a.issues) + ([] if "Other" in a.issues else ["Other"])
+        a = a.parent
+    return list(fallback)
+
+
 @cmd("assetSave", "assets.edit")
 def asset_save(p, ctx):
     pk = str(p.get("id") or "")
@@ -279,6 +321,10 @@ def asset_save(p, ctx):
     for f, n in (("tag", 40), ("make", 80), ("model", 80), ("serial", 80), ("cal_spec", 160)):
         setattr(a, f, str(p.get(f) or "").strip()[:n])
     a.notes = str(p.get("notes") or "").strip()[:4000]
+    if isinstance(p.get("specs"), dict):   # Information (the form sends it whole)
+        a.specs = {str(k)[:60]: str(v)[:200] for k, v in p["specs"].items() if str(k).strip() and str(v).strip()}
+    if isinstance(p.get("issues"), list):   # its own issue list
+        a.issues = read_issues("\n".join(str(x) for x in p["issues"]))
     a.installed = _date(p.get("installed"), "Installed")
     ce = str(p.get("cal_every") or "").strip()
     a.cal_every = int(_num(ce, "calibration interval (days)")) if ce else None
@@ -291,6 +337,9 @@ def asset_save(p, ctx):
     a.updated, a.updated_by = ctx.now, ctx.by
     if new and parent and parent.template:   # added under an equipment type: part of the type (pushed to what follows it)
         a.template = True
+    if new:
+        from .numbers import number
+        number(a)   # no tag given: its in-house number (BAR-M01)
     a.save()
     from .types import note_own
     note_own(a)   # follows a type: what was changed by hand here is now its own
@@ -345,6 +394,8 @@ def copy_tree(a, machine, parent, ctx, meters=True, pm=True, spares=True, as_tem
         c.parent_id = parent.pk if x is a and parent else new_id.get(x.parent_id) if x is not a else None
         if not as_template:
             c.follows_id = x.pk if x.template else x.follows_id
+            from .numbers import number
+            number(c)   # a copy is another piece of equipment: its own in-house number
         c.save()
         new_id[x.pk] = c.pk
     olds = list(new_id)
@@ -369,6 +420,19 @@ def copy_tree(a, machine, parent, ctx, meters=True, pm=True, spares=True, as_tem
             item.fit_assets.add(*[new_id[i] for i in item.fit_assets.filter(pk__in=olds).values_list("pk", flat=True)])
             n_spares += 1
     return plan, new_id, n_meters, n_pm, n_spares
+
+
+@cmd("assetNumbers", "assets.edit")
+def asset_numbers(p, ctx):
+    """Assets › Assign numbers: every asset without a tag gets its in-house number (BAR-M01, BAR-A07, BAR-C112)."""
+    from .numbers import line_codes, number
+    codes, n = line_codes(), 0
+    for a in Asset.objects.filter(template=False, tag="").order_by("machine", "parent_id", "name", "pk"):
+        if number(a, codes):
+            a.save(update_fields=["tag"])
+            n += 1
+    audit(ctx, f"Assets: in-house numbers given to {n} asset{'s' if n != 1 else ''}")
+    return {"msg": f"{n} asset{'s' if n != 1 else ''} given a number." if n else "Every asset already has a tag."}
 
 
 @cmd("assetCopy", "assets.edit")

@@ -277,7 +277,15 @@ def part(request, name):
         return render(request, "hmi/k/_co_pick.html", ctx_for(s, **co_pick(request.GET.get("line"), request.GET.get("mo"))))
     if name == "notibar":
         return render(request, "hmi/k/_notibar.html", ctx_for(s, N=s.notibar(), page=page))
+    if name == "ticketIssues":   # Call maintenance: the issues for what was picked (its own list, or the plant's)
+        return render(request, "hmi/k/_ticket_issues.html", {"issues": ticket_issues(request.GET.get("machine"), s.cfg)})
     raise Http404("No such part")
+
+
+def ticket_issues(machine, cfg):
+    from maintenance.cmms import issues_for
+    _, a = engine.split_machine(machine)
+    return issues_for(a, cfg.get("issueTypes", []))
 
 
 # ------------------------------------------------------------------ dialogs
@@ -539,8 +547,9 @@ def _rolltag_assets():
 @modal("ticket", login=True)
 def m_ticket(request, s):
     machines = [m.name for m in s.lines] + list(s.cfg.get("equipment", []))
-    return modal_response(request, "hmi/k/m_ticket.html", **ctx_for(s, machines=machines, choices=engine.machine_choices(machines), issues=s.cfg.get("issueTypes", []),
-                                                                    sel=s.shift.line if s.shift else s.station, limit=kscreen.PHOTO_LIMIT))
+    sel = s.shift.line if s.shift else s.station
+    return modal_response(request, "hmi/k/m_ticket.html", **ctx_for(s, machines=machines, choices=engine.machine_choices(machines),
+                                                                    issues=ticket_issues(sel, s.cfg), sel=sel, limit=kscreen.PHOTO_LIMIT))
 
 
 @modal("photo")

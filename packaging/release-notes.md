@@ -9,6 +9,19 @@
 - **Never pushed:** what belongs to the one physical piece: tag, serial, install date, calibration results, history and meter readings.
 - **Kept off the lines:** a type's own PM tasks and meters never come due, and it isn't counted with the equipment or shown in the machine pickers.
 
+**In-house numbers.** Look up equipment and spare parts by your own number instead of the exact name or model.
+- **Assets** get a number in their Tag: line, kind and count, such as BAR-M01 (Barbara's first machine), BAR-A07 (an assembly), BAR-C112 (a component) or BAR-G03 (a gauge). New assets and copies get one by themselves. **Assets › Assign numbers** gives one to every asset that has no tag yet; tags already set are kept. The number stays with the piece if it moves to another line.
+- **Spare parts** get an SP number (SP-00042), shown before the name. Parts already on file are numbered when this update installs.
+- **Searching:** type the number in the Assets or Inventory search. The kiosk's machine list shows asset numbers too.
+
+**Assets › Information.** Each asset keeps its ratings and details on hand: air flow, air pressure, watts, amps, volts, phase, frequency, power supply, motor HP, breaker or fuse, air fitting, lubricant, weight, dimensions, and manuals. You can also add your own rows (e.g. belt size). Fill them in on **Edit asset**; they show on the asset's Overview.
+
+**Each asset's own issue list.** On **Edit asset**, list the issues a request can pick for it, e.g. a bander: Air / pneumatics, Band not sealing (no Pleater jam).
+- **What's under it:** pieces under an asset use its list unless they have their own.
+- **Without a list:** an asset with no list anywhere above it uses the plant's list.
+- **On the kiosk:** **Call maintenance** switches the Issue list to the picked equipment's.
+- **Equipment types:** they push Information and the issue list to everything that follows them.
+
 **Call maintenance (kiosk and Maintenance): pick exactly what's broken.** The machine list now shows everything in service on the line, not only its machines. That includes assemblies, components and gauges, as their path (Barbara › Bander › Glue Head RH). The request is filed against that asset and shows in its history.
 
 ## What's new in 1.9.24

@@ -36,7 +36,7 @@ STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink"}
+         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink", "assetNumbers"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -218,7 +218,7 @@ def page(request):
         items = list(qs.prefetch_related("fit_assets").annotate(used30=Sum("moves__qty", filter=Q(moves__kind="used", moves__t__gte=month))))
         if s:   # name, part #, location, or a machine or assembly it goes on
             low_s = s.lower()
-            items = [i for i in items if any(low_s in str(v).lower() for v in (i.name, i.part_no, i.location, *i.fits()))]
+            items = [i for i in items if any(low_s in str(v).lower() for v in (i.code, i.name, i.part_no, i.location, *i.fits()))]
         on = {}
         for r in InventoryMove.objects.filter(kind="used", item__in=items).values("item_id", "machine").annotate(n=Sum("qty")).order_by("-n"):
             on.setdefault(r["item_id"], []).append((r["machine"], r["n"]))
@@ -255,6 +255,7 @@ def page(request):
     elif tab == "assets":
         from . import assets, types
         from .actions import config
+        from .cmms import issues_for as cmms_issues
         from .models import Asset, AssetEvent
         sel = Asset.objects.select_related("parent").filter(pk=_int(q.get("a")) or 0).first()
         fq, ff = str(q.get("q") or "").strip()[:60], q.get("f") if q.get("f") in dict(assets.FILTERS) else ""
@@ -263,7 +264,7 @@ def page(request):
                    D=assets.detail(sel, now, sched) if sel else None, events=AssetEvent.KINDS, T=types.info(sel) if sel else None,
                    dt=q.get("dt") if q.get("dt") in ("work", "pm", "parts", "events", "cal") else "overview",
                    keep="".join(f"&{k}={quote(v)}" for k, v in (("q", fq), ("f", ff)) if v),
-                   issues=[str(x) for x in config().get("issueTypes") or []])
+                   issues=cmms_issues(sel, [str(x) for x in config().get("issueTypes") or []]))
         part = {"mt-detail": "_asset_detail.html", "mt-explorer": "_asset_explorer.html"}.get(request.headers.get("HX-Target"))
         if part:   # picking an asset or searching swaps just that panel (the page stays where it is)
             return render(request, "maintenance/" + part, ctx)
@@ -370,6 +371,7 @@ def asset_form(request):
         if ask and request.POST.get("confirm") != "1":
             errors["status"] = ("Tick the box below to confirm. " + ("Retiring it" if v["status"] == "retired" else "Taking it out of service")
                                 + " keeps all of its history; it stops being offered for new requests and parts.")
+        v["specs"], v["issues"] = cmms.read_specs(request.POST), cmms.read_issues(request.POST.get("issues"))
         if not errors:
             r = engine.execute("assetSave", {**v, **({"id": a.pk} if a else {})}, engine.Ctx(user=me))
             if r.get("ok"):
@@ -381,7 +383,7 @@ def asset_form(request):
     elif a:
         v = {**{f: getattr(a, f, "") or "" for f in ASSET_FIELDS}, "parent": a.parent_id or "", "machine": "" if a.parent_id else a.machine,
              "installed": a.installed.isoformat() if a.installed else "", "retired": a.retired.isoformat() if a.retired else "",
-             "status": "in" if a.state == "hold" else a.state, "cal_every": a.cal_every or ""}
+             "status": "in" if a.state == "hold" else a.state, "cal_every": a.cal_every or "", "specs": a.specs, "issues": a.issues}
     else:   # a new one: under the asset it was added from, or on the machine picked
         par = Asset.objects.filter(pk=_int(request.GET.get("parent")) or 0).first()
         v = {**{f: "" for f in ASSET_FIELDS}, "parent": par.pk if par else "", "machine": "" if par else str(request.GET.get("machine") or ""),
@@ -394,6 +396,8 @@ def asset_form(request):
             parents.setdefault(x.machine, []).append((x.pk, "· " * r["depth"] + x.name + (f" ({x.tag})" if x.tag else "")))
     return render(request, "maintenance/_asset_form.html",
                   {"a": a, "v": v, "errors": errors, "ask": ask, "kinds": Asset.KINDS, "parents": parents, "machines": machines(),
+                   "specRows": cmms.spec_rows(v.get("specs")), "issuesText": "\n".join(v.get("issues") or []),
+                   "inherited": cmms.issues_for(a.parent if a else Asset.objects.filter(pk=_int(v.get("parent")) or 0).first(), []),
                    "q": src.get("q", ""), "f": src.get("f", ""), "blockers": cmms.delete_blockers(a) if a else []})
 
 

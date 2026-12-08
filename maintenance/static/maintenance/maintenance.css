@@ -191,3 +191,5 @@ table.st tr[aria-current] td{background:var(--s-sel)}
 @media (max-width:1000px){.el-grid{grid-template-columns:1fr}}
 .mt-type{margin:10px 0;padding:10px 12px;border:1px solid var(--s-line,#2a323c);border-radius:8px}.mt-type p{margin:0 0 8px}
 .mt-type .mt-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0}.mt-type form{margin:0}
+.mt-specs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px}.mt-specs legend{grid-column:1/-1}
+.mt-xspec{display:grid;grid-template-columns:1fr 1fr;gap:6px;grid-column:span 2}
