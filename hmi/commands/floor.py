@@ -189,17 +189,32 @@ def roll_off(p, ctx):
 
 
 def machine_choices(names):
-    """A machine picker's choices: each line or piece of equipment, then the machines on it (Maintenance › Assets,
-    kind Machine / equipment) as "Barbara › P7 Pleater". [{v, label, machine, sub}]; v is "Barbara" or "Barbara|<asset id>"."""
+    """A machine picker's choices: each line or piece of equipment, then everything on it in Maintenance › Assets that's
+    in service (machines, their assemblies and components, gauges) as its path, "Barbara › Bander › Glue Head RH", so a
+    request names exactly what's broken. [{v, label, machine, sub}]; v is "Barbara" or "Barbara|<asset id>"."""
     from maintenance.models import Asset
-    on = {}
-    for a in Asset.objects.filter(active=True, kind="machine").select_related("parent"):
-        on.setdefault(a.machine, []).append(a)
+    on, by_id = {}, {}
+    for a in Asset.objects.filter(template=False).only("id", "name", "machine", "parent_id", "active", "retired"):
+        by_id[a.pk] = a
+    for a in by_id.values():
+        up, ok = a, True
+        while up and ok:   # in service, and so is everything it's under
+            ok = up.active and not up.retired
+            up = by_id.get(up.parent_id)
+        if ok:
+            on.setdefault(a.machine, []).append(a)
+
+    def path(a):
+        names = []
+        while a:
+            names.append(a.name)
+            a = by_id.get(a.parent_id)
+        return " › ".join(reversed(names))
     out = []
     for m in names:
         out.append({"v": m, "label": m, "machine": m, "sub": False})
-        out += [{"v": f"{m}|{a.pk}", "label": f"{m} › {a.path()}", "machine": m, "sub": True}
-                for a in sorted(on.get(m, []), key=lambda a: a.path().lower())]
+        out += [{"v": f"{m}|{a.pk}", "label": f"{m} › {p}", "machine": m, "sub": True}
+                for p, a in sorted(((path(a), a) for a in on.get(m, [])), key=lambda x: x[0].lower())]
     return out
 
 

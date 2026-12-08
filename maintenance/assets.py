@@ -84,14 +84,15 @@ def explorer(now, sched, q="", flt="", sel=None):
         for n in nodes:
             yield n
             yield from flat(n["kids"])
-    everything = list(flat(roots))
+    everything = [n for n in flat(roots) if not n["a"].template]   # an equipment type's pieces aren't equipment
     counts = {"total": len(everything), "in": sum(1 for n in everything if n["a"].state == "in"),
               "out": sum(1 for n in everything if n["a"].state in ("out", "hold")),
               "retired": sum(1 for n in everything if n["a"].state == "retired"),
               "open": sum(1 for n in everything if n["open"]), "pm": sum(1 for n in everything if n["pm"]),
               "cal": sum(1 for n in everything if n["cal"] in ("fail", "due"))}
     roots = prune(roots) if (q or flt) else roots
-    names = list(dict.fromkeys(machines() + sorted({n["a"].machine for n in roots})))
+    from .types import TYPES
+    names = list(dict.fromkeys(machines() + sorted({n["a"].machine for n in roots} - {TYPES}) + [TYPES]))   # the types last
     groups = []
     for m in names:
         nodes = [n for n in roots if n["a"].machine == m]
@@ -175,7 +176,7 @@ def meter_row(m, now):
 
 
 def meter_list(now, q="", machine=""):
-    qs = Meter.objects.select_related("asset")
+    qs = Meter.objects.select_related("asset").exclude(asset__template=True)   # an equipment type's meters aren't read
     if machine:
         qs = qs.filter(machine=machine)
     q = q.strip().lower()

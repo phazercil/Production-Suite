@@ -36,7 +36,7 @@ STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete"}
+         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -100,8 +100,9 @@ def _list(key):
 
 
 def schedule(t, machine=""):
-    """Every PM task with where it stands, the ones that need doing first."""
-    tasks = PMTask.objects.all()
+    """Every PM task with where it stands, the ones that need doing first (not an equipment type's own: they come due
+    on the assets that follow the type)."""
+    tasks = PMTask.objects.exclude(asset__template=True)
     if machine:
         tasks = tasks.filter(machine=machine)
     opened = {}
@@ -252,14 +253,14 @@ def page(request):
         from .cmms import workload
         ctx["load"] = workload(now)
     elif tab == "assets":
-        from . import assets
+        from . import assets, types
         from .actions import config
         from .models import Asset, AssetEvent
         sel = Asset.objects.select_related("parent").filter(pk=_int(q.get("a")) or 0).first()
         fq, ff = str(q.get("q") or "").strip()[:60], q.get("f") if q.get("f") in dict(assets.FILTERS) else ""
         sched = schedule(now)
         ctx.update(X=assets.explorer(now, sched, fq, ff, sel), filters=assets.FILTERS, fq=fq, ff=ff, sel=sel,
-                   D=assets.detail(sel, now, sched) if sel else None, events=AssetEvent.KINDS,
+                   D=assets.detail(sel, now, sched) if sel else None, events=AssetEvent.KINDS, T=types.info(sel) if sel else None,
                    dt=q.get("dt") if q.get("dt") in ("work", "pm", "parts", "events", "cal") else "overview",
                    keep="".join(f"&{k}={quote(v)}" for k, v in (("q", fq), ("f", ff)) if v),
                    issues=[str(x) for x in config().get("issueTypes") or []])
@@ -427,7 +428,7 @@ def asset_copy(request):
     places = {}
     for r in cmms.asset_tree():   # under an asset on another line (or this one), never under itself or what's under it
         x = r["a"]
-        if x.pk not in skip and not x.retired:
+        if x.pk not in skip and not x.retired and not x.template:
             places.setdefault(x.machine, []).append((f"a:{x.pk}", "· " * (r["depth"] + 1) + x.name))
     counts = {"kids": len(plan) - 1, "meters": Meter.objects.filter(asset_id__in=ids, active=True).count(),
               "pm": PMTask.objects.filter(asset_id__in=ids, active=True).count(),

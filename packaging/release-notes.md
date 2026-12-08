@@ -1,3 +1,16 @@
+## What's new in 1.9.25
+
+**Maintenance › Assets: equipment types.** Set up a kind of equipment once, such as a Mec-Vil Bander, and keep every one like it the same.
+- **Make a type:** on an asset, open **Equipment type** › **Make a type from this**. It copies the asset and everything under it, with their PM tasks, meters, calibration settings and spare parts, as the type. The asset then follows it.
+- **Put it on a line:** open the type (listed under **Equipment types** at the bottom of the equipment list) and use **Copy to…**. The copy follows the type.
+- **Link existing ones:** for one already on a line, **Link it to a type**. Pieces under it are matched by name. Nothing on it changes.
+- **Change the type, then push:** edit the type, then **Push to everything that follows it**. This covers its calibration interval and range, make and model, notes, PM tasks and their parts, meters, spare parts, and new pieces added under it. Every asset that follows it gets the change.
+- **An asset's own values:** a field changed by hand on one asset is kept as its own and isn't pushed. The asset shows what it keeps; **Follow the type again** drops those. **Stop following** unlinks it.
+- **Never pushed:** what belongs to the one physical piece: tag, serial, install date, calibration results, history and meter readings.
+- **Kept off the lines:** a type's own PM tasks and meters never come due, and it isn't counted with the equipment or shown in the machine pickers.
+
+**Call maintenance (kiosk and Maintenance): pick exactly what's broken.** The machine list now shows everything in service on the line, not only its machines. That includes assemblies, components and gauges, as their path (Barbara › Bander › Glue Head RH). The request is filed against that asset and shows in its history.
+
 ## What's new in 1.9.24
 
 **Maintenance › Error log.** Every error code the machines report, in one place.

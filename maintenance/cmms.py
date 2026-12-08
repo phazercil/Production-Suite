@@ -289,7 +289,11 @@ def asset_save(p, ctx):
         a.active = str(p.get("active")) in ("1", "true", "on")
         a.retired = None if a.active else a.retired
     a.updated, a.updated_by = ctx.now, ctx.by
+    if new and parent and parent.template:   # added under an equipment type: part of the type (pushed to what follows it)
+        a.template = True
     a.save()
+    from .types import note_own
+    note_own(a)   # follows a type: what was changed by hand here is now its own
     moved = 0
     if not new and machine != was_machine:   # moved to another machine: what's under it goes with it
         moved = Asset.objects.filter(pk__in=below(a.pk) - {a.pk}).update(machine=machine)
@@ -307,9 +311,9 @@ def asset_save(p, ctx):
 # what a copy takes: the description of the equipment, not what belongs to the one physical piece (tag, serial, install
 # date, calibrations, history), nor its readings
 COPY_SKIP = {"id", "parent", "machine", "tag", "serial", "installed", "active", "retired", "cal_last", "cal_status", "cal_hold",
-             "updated", "updated_by"}
-PM_SKIP = {"id", "machine", "asset", "meter", "meter_at", "created", "last_done", "last_by", "updated_by"}
-METER_SKIP = {"id", "machine", "asset", "value", "read_at", "read_by", "checked_at", "fault"}
+             "updated", "updated_by", "template", "follows", "own"}
+PM_SKIP = {"id", "machine", "asset", "meter", "meter_at", "created", "last_done", "last_by", "updated_by", "active"}
+METER_SKIP = {"id", "machine", "asset", "value", "read_at", "read_by", "checked_at", "fault", "active"}
 
 
 def copy_plan(a):
@@ -326,52 +330,66 @@ def _fields(obj, skip):
     return {f.attname: getattr(obj, f.attname) for f in obj._meta.concrete_fields if f.name not in skip and f.attname not in skip}
 
 
+def copy_tree(a, machine, parent, ctx, meters=True, pm=True, spares=True, as_template=False):
+    """Copy a and everything under it (not retired) to machine, under parent (or at the top). With meters, PM tasks
+    (and their parts) and spare-part links if asked. A copy of an equipment type's piece (or of an asset that follows
+    one) follows that piece; as_template makes the copy part of an equipment type itself (kept off the lines: its PM
+    tasks and meters are off, they only come due on the assets that follow it).
+    Returns (the assets copied, {old id: new id}, meters, PM tasks, spare parts)."""
+    from hmi.models import PMTask
+    from .models import PMPart
+    plan = copy_plan(a)
+    new_id, meter_id = {}, {}
+    for x in plan:
+        c = Asset(**_fields(x, COPY_SKIP), machine=machine, updated=ctx.now, updated_by=ctx.by, template=as_template)
+        c.parent_id = parent.pk if x is a and parent else new_id.get(x.parent_id) if x is not a else None
+        if not as_template:
+            c.follows_id = x.pk if x.template else x.follows_id
+        c.save()
+        new_id[x.pk] = c.pk
+    olds = list(new_id)
+    live = {} if a.template else {"active": True}   # a type's own PM tasks and meters are off by design
+    n_meters = n_pm = n_spares = 0
+    if meters:
+        for m in Meter.objects.filter(asset_id__in=olds, **live):
+            c = Meter.objects.create(**_fields(m, METER_SKIP), machine=machine, asset_id=new_id[m.asset_id], active=not as_template)
+            meter_id[m.pk] = c.pk
+            n_meters += 1
+    if pm:
+        for t in PMTask.objects.filter(asset_id__in=olds, **live).prefetch_related("parts"):
+            if t.meter_id and t.meter_id not in meter_id:
+                continue   # on a meter that wasn't copied: it would have nothing to count by
+            c = PMTask.objects.create(**_fields(t, PM_SKIP), machine=machine, asset_id=new_id[t.asset_id], created=ctx.now,
+                                      meter_id=meter_id.get(t.meter_id), meter_at=0 if t.meter_id else None, updated_by=ctx.by,
+                                      active=not as_template)
+            PMPart.objects.bulk_create([PMPart(task=c, item_id=x.item_id, qty=x.qty) for x in t.parts.all()])
+            n_pm += 1
+    if spares:
+        for item in InventoryItem.objects.filter(fit_assets__in=olds).distinct():
+            item.fit_assets.add(*[new_id[i] for i in item.fit_assets.filter(pk__in=olds).values_list("pk", flat=True)])
+            n_spares += 1
+    return plan, new_id, n_meters, n_pm, n_spares
+
+
 @cmd("assetCopy", "assets.edit")
 def asset_copy(p, ctx):
     """Copy a machine, assembly or component, with everything under it, to another line (or under an asset there):
     names, types, make and model, notes and calibration interval, and (ticked) their meters, PM tasks with their
     parts, and the spare parts that go on them. Not the tag, serial, install date, calibrations or history: those
     belong to the one piece of equipment."""
-    from hmi.models import PMTask
-    from .models import PMPart
     a = Asset.objects.filter(pk=p.get("id") or 0).first()
     need(a, "That asset is no longer on file.")
     where = str(p.get("to") or "")
     parent = None
     if where.startswith("a:"):
-        parent = Asset.objects.filter(pk=int(where[2:]) if where[2:].isdigit() else 0, retired__isnull=True).first()
+        parent = Asset.objects.filter(pk=int(where[2:]) if where[2:].isdigit() else 0, retired__isnull=True, template=False).first()
         need(parent, "Pick where to copy it to.")
         need(parent.pk not in below(a.pk), "It can't go under itself or something under it. Pick another place.")
         machine = parent.machine
     else:
         machine = where[2:] if where.startswith("m:") else ""
         need(machine in machines(), "Pick the line or equipment to copy it to.")
-    plan = copy_plan(a)
-    new_id, meter_id = {}, {}
-    for x in plan:
-        c = Asset(**_fields(x, COPY_SKIP), machine=machine, updated=ctx.now, updated_by=ctx.by)
-        c.parent_id = parent.pk if x is a and parent else new_id.get(x.parent_id) if x is not a else None
-        c.save()
-        new_id[x.pk] = c.pk
-    olds = list(new_id)
-    n_meters = n_pm = n_spares = 0
-    if p.get("meters"):
-        for m in Meter.objects.filter(asset_id__in=olds, active=True):
-            c = Meter.objects.create(**_fields(m, METER_SKIP), machine=machine, asset_id=new_id[m.asset_id])
-            meter_id[m.pk] = c.pk
-            n_meters += 1
-    if p.get("pm"):
-        for t in PMTask.objects.filter(asset_id__in=olds, active=True).prefetch_related("parts"):
-            if t.meter_id and t.meter_id not in meter_id:
-                continue   # on a meter that wasn't copied: it would have nothing to count by
-            c = PMTask.objects.create(**_fields(t, PM_SKIP), machine=machine, asset_id=new_id[t.asset_id], created=ctx.now,
-                                      meter_id=meter_id.get(t.meter_id), meter_at=0 if t.meter_id else None, updated_by=ctx.by)
-            PMPart.objects.bulk_create([PMPart(task=c, item_id=x.item_id, qty=x.qty) for x in t.parts.all()])
-            n_pm += 1
-    if p.get("spares"):
-        for item in InventoryItem.objects.filter(fit_assets__in=olds).distinct():
-            item.fit_assets.add(*[new_id[i] for i in item.fit_assets.filter(pk__in=olds).values_list("pk", flat=True)])
-            n_spares += 1
+    plan, new_id, n_meters, n_pm, n_spares = copy_tree(a, machine, parent, ctx, p.get("meters"), p.get("pm"), p.get("spares"))
     top = Asset.objects.get(pk=new_id[a.pk])
     extra = [f"{n} {one if n == 1 else many}" for n, one, many in (
         (len(plan) - 1, "asset under it", "assets under it"), (n_meters, "meter", "meters"), (n_pm, "PM task", "PM tasks"),
@@ -539,7 +557,7 @@ def cal_state(a, today):
 
 def calibration_rows(today):
     out = []
-    for a in Asset.objects.filter(cal_every__isnull=False).order_by("machine", "name"):
+    for a in Asset.objects.filter(cal_every__isnull=False, template=False).order_by("machine", "name"):
         st = cal_state(a, today)
         out.append({"a": a, "due": a.cal_due, "state": st, "badge": CAL[st], "last": a.calibrations.first()})
     order = {"fail": 0, "due": 1, "never": 2, "soon": 3, "ok": 4}

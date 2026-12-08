@@ -10,14 +10,28 @@
     {% if canAssets %}<button type="button" class="btn" hx-get="/maintenance/asset-form?id={{ a.pk }}{{ keep }}" hx-target="#mt-dialog-body" hx-push-url="false">Edit asset</button>
       <button type="button" class="btn ghost" hx-get="/maintenance/asset-form?parent={{ a.pk }}{{ keep }}" hx-target="#mt-dialog-body" hx-push-url="false">Add under it</button>
       <button type="button" class="btn ghost" hx-get="/maintenance/asset-copy?id={{ a.pk }}" hx-target="#mt-dialog-body" hx-push-url="false">Copy to…</button>{% endif %}
-    <details class="inl mt-newreq"><summary class="btn go">New maintenance request</summary>
+{% if not a.template %}    <details class="inl mt-newreq"><summary class="btn go">New maintenance request</summary>
       <form method="post" action="/maintenance/do/ticketAdd" class="mt-pop mt-grid">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="machine" value="{{ D.newMachine }}">
         <p class="note wide">A request on <b>{{ a.machine }} › {{ a.name }}</b>, the same as one sent from the Operator Kiosk.</p>
         <label>Issue<select name="type">{% for x in issues %}<option>{{ x }}</option>{% empty %}<option>Other</option>{% endfor %}</select></label>
         <label>Priority<select name="priority"><option>Low</option><option selected>Medium</option><option value="High">High · line down</option></select></label>
-        <label class="wide">What's wrong<textarea name="notes" rows="3" maxlength="4000"></textarea></label><button class="btn go">Add the request</button></form></details>
+        <label class="wide">What's wrong<textarea name="notes" rows="3" maxlength="4000"></textarea></label><button class="btn go">Add the request</button></form></details>{% endif %}
   </div>
 </header>
+{% if T %}<section class="mt-type" aria-label="Equipment type">
+  {% if T.template %}<p><span class="pill info">EQUIPMENT TYPE</span> <b>{{ T.type.name }}</b>: {% if T.lines %}followed on {{ T.lines }} line{{ T.lines|pluralize }}{% else %}nothing follows it yet{% endif %}{% if a.parent %} · {{ T.followers }} follow{{ T.followers|pluralize:"s," }} this piece{% endif %}.
+    Change it here (Edit asset, Add under it, its PM tasks, meters and spare parts), then push it to everything that follows it. Use <b>Copy to…</b> to put it on a line.</p>
+    {% if canAssets %}<form method="post" action="/maintenance/do/typePush" class="mt-inline" data-confirm="Push {{ T.type.name }} to everything that follows it? Fields an asset keeps as its own are left alone.">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="id" value="{{ a.pk }}"><button class="btn go">Push to everything that follows it</button></form>{% endif %}
+  {% elif T.follows %}<p><span class="pill ok">FOLLOWS</span> <a href="?tab=assets&amp;a={{ T.follows.pk }}{{ keep }}"><b>{{ T.type.name }}</b>{% if T.follows.pk != T.type.pk %} › {{ T.follows.name }}{% endif %}</a>{% if T.own %} · keeps its own: {{ T.own|join:", " }}{% else %} · nothing kept as its own{% endif %}</p>
+    {% if canAssets %}<div class="mt-inline">{% if T.own %}<form method="post" action="/maintenance/do/typeFollow">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="id" value="{{ a.pk }}"><button class="btn ghost">Follow the type again</button></form>{% endif %}
+      <form method="post" action="/maintenance/do/typeUnlink" data-confirm="Stop {{ a.name }} (and what's under it) following {{ T.type.name }}? Nothing on it changes.">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="id" value="{{ a.pk }}"><button class="btn ghost">Stop following</button></form></div>{% endif %}
+  {% elif canAssets %}<details><summary>Equipment type: set this up once for all the ones like it</summary>
+    <form method="post" action="/maintenance/do/typeFrom" class="mt-inline">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="id" value="{{ a.pk }}">
+      <label>Make a type from this<input name="name" maxlength="120" placeholder="{{ a.make }} {{ a.model }} {{ a.name }}"></label><button class="btn">Make type</button></form>
+    {% if T.types %}<form method="post" action="/maintenance/do/typeLink" class="mt-inline">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="id" value="{{ a.pk }}">
+      <label>Or link it to a type<select name="type">{% for t in T.types %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></label><button class="btn">Link</button></form>{% endif %}
+    <p class="note">A type is set up once (pieces under it, PM tasks, meters, calibration, spare parts) and pushed to every asset that follows it. A field changed by hand on one asset is kept as its own.</p></details>{% endif %}
+</section>{% endif %}
 {% if D.problem %}<p class="flash bad" role="alert">{% stat "warning" "Check its place" %} {{ D.problem }}</p>{% endif %}
 {% if a.state == "hold" %}<p class="flash bad" role="alert">{% stat "failed" "Calibration hold" %} It failed its last calibration{% if a.cal_last %} ({{ a.cal_last|date:"M j, Y" }}){% endif %} and must not be used until it passes again. <a href="?tab=calibration">Record a calibration</a></p>{% endif %}
 <div class="sv-kpis mt-dkpis">

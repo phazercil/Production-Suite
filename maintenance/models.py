@@ -105,6 +105,12 @@ class Asset(models.Model):
     cal_hold = models.BooleanField(default=False)
     updated = models.DateTimeField(null=True, blank=True)
     updated_by = models.CharField(max_length=120, blank=True)
+    # equipment types (maintenance/types.py): a type is a tree of template assets, kept off the lines. Each real asset
+    # made from it follows its piece of the type; a change to the type is pushed to them, except fields kept as own.
+    template = models.BooleanField(default=False, help_text="Part of an equipment type (not equipment on a line)")
+    follows = models.ForeignKey("self", null=True, blank=True, related_name="followers", on_delete=models.SET_NULL,
+                                help_text="The equipment type's piece this asset follows")
+    own = models.JSONField(default=list, blank=True, help_text="Fields this asset keeps its own value for (not pushed from its type)")
 
     class Meta:
         ordering = ["machine", "name", "id"]
