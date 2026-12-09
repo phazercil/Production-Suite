@@ -119,3 +119,37 @@ class LunchPerShiftTests(TestCase):
         kinds = [(timezone.localtime(s).strftime("%H:%M"), k) for s, e, k in engine.planned_windows(sh, kinds=True) if k == "Lunch"]
         self.assertIn(("18:00", "Lunch"), kinds)        # 2nd shift: the line stops for lunch
         self.assertNotIn(("10:00", "Lunch"), kinds)     # 1st shift: it runs through
+
+
+class LunchDowntimeSplitTests(TestCase):
+    """A stop on a line that runs through lunch is split where lunch starts and ends, so the part during lunch is
+    its own downtime with its own reason (down 11:45–1:00, lunch 11:45–12:15 → 11:45–12:15 and 12:15–1:00)."""
+    def test_split_at_lunch(self):
+        from hmi.models import Downtime, ShiftRun
+        from plant.models import ShiftBreak
+        seed_demo(reset=True)
+        ShiftVersion.objects.all().delete()
+        s1 = Shift.objects.get(name="1st shift")
+        Shift.objects.filter(pk=s1.pk).update(days=[0, 1, 2, 3, 4, 5, 6])
+        ShiftBreak.objects.filter(shift=s1).delete()
+        ShiftBreak.objects.create(shift=s1, label="Lunch", start="11:45", end="12:15")
+        ShiftVersion.objects.all().delete()
+        bar = Machine.objects.get(name="Barbara")
+        bar.lunch_shifts = []   # (the demo plant runs Barbara through lunch)
+        bar.save(update_fields=["lunch_shifts"])
+        y = timezone.localdate() - timedelta(days=1)
+        at = lambda h, m: timezone.make_aware(datetime(y.year, y.month, y.day, h, m))
+        sh = ShiftRun.objects.create(machine=bar, line=bar.name, shift_name="1st shift", start=at(7, 0), end=at(15, 0), active=False)
+        Downtime.objects.all().delete()
+
+        def logged():
+            return [(timezone.localtime(d.start_time).strftime("%H:%M"), timezone.localtime(d.end_time).strftime("%H:%M"), d.notes)
+                    for d in Downtime.objects.filter(shift=sh).order_by("start_time")]
+        engine.add_down(sh, at(11, 45), at(13, 0))   # stops for lunch: only the time after lunch is downtime
+        self.assertEqual(logged(), [("12:15", "13:00", "")])
+        Downtime.objects.all().delete()
+        bar.lunch_shifts = [s1.pk]
+        bar.save(update_fields=["lunch_shifts"])
+        sh.machine.refresh_from_db()
+        engine.add_down(sh, at(11, 45), at(13, 0))   # runs through lunch: two downtimes, each with its own reason
+        self.assertEqual(logged(), [("11:45", "12:15", "During lunch (run through)"), ("12:15", "13:00", "")])

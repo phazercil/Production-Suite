@@ -1,5 +1,7 @@
 ## What's new in 1.9.26
 
+**Downtime during a lunch the line runs through is kept apart.** On a line set to run through lunch, a stop is split where lunch starts and ends. A stop from 11:45 to 1:00 with lunch at 11:45–12:15 becomes two downtimes, 11:45–12:15 (marked *During lunch (run through)*) and 12:15–1:00, each with its own reason. Lines that stop for lunch are unchanged: lunch isn't downtime.
+
 **Machine data from the Mec-Vil PLC loggers.**
 - **Lifetime counters:** Admin › Machines › *The counter value is* has a new choice, **A lifetime total (operators can't clear it)**. It counts like a running total, but the changeover has no *Clear the parts counter* step for that machine and Finish doesn't wait for it. Barbara's counter is one.
 - **Counter resets:** when a running total goes down (reset or rolled over), what it reads now is counted as made since the reset. Before, those filters were lost.
