@@ -333,3 +333,23 @@ class KioskTests(TestCase):
         q.refresh_from_db()
         self.assertTrue(q.passed)
         self.assertEqual(q.edited_by, "S. Lead")
+
+
+class LineTicketsTests(TestCase):
+    """A line's kiosk shows only that line's maintenance requests (list, counts, menu badge)."""
+    def test_other_lines_requests_hidden(self):
+        from django.core.cache import cache
+        from django.test import Client
+        from django.utils import timezone
+        from hmi.models import Ticket
+        from plant.demo import seed_demo
+        cache.clear()
+        seed_demo(reset=True)
+        Ticket.objects.all().delete()
+        Ticket.objects.create(t=timezone.now(), machine="Barbara", line="Barbara", by="op", type="Air / pneumatics")
+        Ticket.objects.create(t=timezone.now(), machine="Salvatore", line="Salvatore", by="op", type="Jam")
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/kiosk/do/station", {"line": "Salvatore"})
+        h = c.get("/kiosk/v/maintenance").content.decode()
+        self.assertIn("Jam", h)
+        self.assertNotIn("Air / pneumatics", h)

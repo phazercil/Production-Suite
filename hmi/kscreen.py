@@ -233,8 +233,12 @@ class Screen:
         self._notices = [n for n in qs if not n.lines or self.station in n.lines][:30]
         return self._notices
 
+    def line_tickets(self):
+        """Maintenance requests for this screen's line only (requests from before tickets kept their line: by machine)."""
+        return Ticket.objects.filter(Q(line=self.station) | Q(line="", machine=self.station))
+
     def open_tickets(self):
-        return list(Ticket.objects.exclude(status="Closed").order_by("t"))
+        return list(self.line_tickets().exclude(status="Closed").order_by("t"))
 
     def current_errors(self, line=None):
         """Errors still showing on a machine, plus alarm-log entries since its current stop began (or the last 10 min)."""
@@ -839,7 +843,7 @@ def maintenance_page(s, show="open"):
 
     from .models import TicketNote, TicketPhoto
     month = s.t - timedelta(days=30)
-    qs = Ticket.objects.all()
+    qs = s.line_tickets()   # only this line's requests: other lines don't see them
     if show == "open":
         qs = qs.exclude(status="Closed")
     elif show == "done":
@@ -862,8 +866,9 @@ def maintenance_page(s, show="open"):
         order = {"High": 0, "Medium": 1, "Low": 2}
         rows.sort(key=lambda r: (order.get(r["t"].priority, 1), r["t"].t))
     return {"tickets": rows, "limit": PHOTO_LIMIT, "show": show,
-            "counts": {"open": Ticket.objects.filter(status="Open").count(), "work": Ticket.objects.filter(status__in=("Reviewed", "In progress", "Waiting on parts")).count(),
-                       "done": Ticket.objects.filter(status="Closed", closed_at__gte=week).count()},
+            "counts": {"open": s.line_tickets().filter(status="Open").count(),
+                       "work": s.line_tickets().filter(status__in=("Reviewed", "In progress", "Waiting on parts")).count(),
+                       "done": s.line_tickets().filter(status="Closed", closed_at__gte=week).count()},
             "canWork": s.can("tickets.work")}
 
 
