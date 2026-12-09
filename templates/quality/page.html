@@ -243,6 +243,12 @@
       <td class="nw">{% if canOut and r.processOut %}<a class="btn go po" href="{{ r.processOut }}?back={{ '/quality/?'|add:here|urlencode }}">{% if r.issue %}Change process out{% else %}Process out{% endif %}</a> {% endif %}{% if canSup and r.shift %}<a href="/supervisor/log/{{ r.shift }}/">Shift</a>{% endif %}{% if canEdit and r.edit %}{% if canSup and r.shift %} · {% endif %}<a class="edit" href="{{ r.edit }}?back={{ '/quality/?'|add:here|urlencode }}">Edit</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="9" class="empty">No quality problems for these filters.</td></tr>{% endfor %}</tbody></table>
   </div>{% if R.more %}<p class="muted">Showing the newest 500. Narrow the dates or line to see the rest, or download the CSV.</p>{% endif %}</div>
+  <form class="card sv-form sv-narrow" method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="action" value="flagLimitsSet">
+    <h2>Red flag limits</h2>
+    <p class="muted">What Supervisor › Red flags points out. Leave one blank to turn that flag off.</p>
+    {% for k, label, unit, top in flagDefs %}<label class="fld"><span>{{ label }} ({{ unit }})</span><input type="number" step="any" min="0" max="{{ top }}" name="{{ k }}" value="{% with v=flagLimits|get:k %}{% if v is not None %}{{ v|floatformat:"-1" }}{% endif %}{% endwith %}" {% if not canTol %}disabled{% endif %}></label>{% endfor %}
+    {% if canTol %}<div class="row"><button class="btn go" type="submit">Save limits</button></div>{% endif %}
+  </form>
 {% endif %}
 </div>{% endblock %}
 {% block scripts %}<script src="{% static 'supervisor/supervisor.js' %}"></script>{% endblock %}

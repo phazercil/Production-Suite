@@ -24,7 +24,7 @@ PERM = "section.quality"
 TOL_PERM = "quality.tolerances"
 TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"), ("checks", "QC checks"), ("parts", "Filter catalog"), ("tol", "Tolerances"),
         ("viewer", "3D viewer"), ("wi", "Work instructions")]
-ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks",
+ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "flagLimitsSet": "report",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
 PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
@@ -330,6 +330,8 @@ def page(request):
     ctx = {"mode": "quality", "me": me, "f": f, "tabs": TABS, "kinds": KINDS, "canTol": can_tol, "err": err,
            "msg": request.GET.get("msg", "")[:200], "here": _query(f), "tabq": {k: _query(f, tab=k) for k, _ in TABS},
            "canEdit": perms.can(me, "history.edit"), "canSup": perms.can(me, "section.supervisor"), "canOut": perms.can(me, "qc.approve")}
+    from supervisor import review
+    ctx.update(flagLimits=review.limits(), flagDefs=review.LIMITS)
     if f["tab"] == "viewer":
         from plant.models import FilterModel3D
 

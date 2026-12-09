@@ -621,6 +621,7 @@ def _rolls_ctx(sh):
 
 @modal("end")
 def m_end(request, s):
+    from .commands.shifts import needs_counter
     if not s.shift_on:
         return go("end-of-shift", s=s)
     if not s.me:
@@ -630,7 +631,7 @@ def m_end(request, s):
     return modal_response(request, "hmi/k/m_end.html", **ctx_for(s, stats=shift_stats(s.shift), mo=s.cur_mo, need=len(s.need_reason()),
                                                                  pmDue=due_on(s.shift.line, s.t, "end", s.shift.shift_name),
                                                                  rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS,
-                                                                 **_rolls_ctx(s.shift)))
+                                                                 askCounter=needs_counter(s.shift), **_rolls_ctx(s.shift)))
 
 
 @modal("errlog")
@@ -1326,7 +1327,7 @@ def a_end(request, s, p):
     except photos.PhotoError as e:
         return err_in_modal(str(e))
     sh = s.shift
-    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", ""), "pmTasks": request.POST.getlist("pmtask")})
+    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", ""), "counter": p.get("counter"), "pmTasks": request.POST.getlist("pmtask")})
     if not r["ok"]:
         return err_in_modal(r["error"])
     if pics and sh:

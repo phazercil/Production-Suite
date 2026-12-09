@@ -1,5 +1,12 @@
 ## What's new in 1.9.27
 
+**Operator counts beside the machine's, and a supervisor's approval.**
+- **End order:** the operator's final count for the run is kept beside what the machine data counted.
+- **End shift:** on a machine whose counter the suite reads, the operator types what the machine's counter reads. It's kept beside what the machine data last read, as a backup if the logger misses data.
+- **Supervisor › Review & approve:** the day's closed shift logs with the operator's numbers beside the machine's. A difference shows in red. Correct a log with **Edit**, then tick it and **Approve them**. Who approved and when is kept on the log. Approved logs leave the *Waiting for approval* list, and an approval can be taken back.
+
+**Supervisor › Red flags.** Shift logs with high downtime, long changeovers, and stops close together, listed by line and one by one, with a link to each shift. Set the limits in **Quality › Quality report › Red flag limits**: downtime % of a shift log, changeover minutes, and minutes between stops. A limit left blank turns that flag off.
+
 **Data stream viewer.** Admin › Connections › Machine data has a **Data stream** section on each machine read from a database table. Open it to see that machine's newest rows as they come in, newest first, with every column of the table. Each row is marked with the input that reads it (speed, filters cut, run signal…). It refreshes every 10 seconds while open and stays open when the page refreshes.
 
 **Maintenance on the kiosk shows only the line's own requests.** Each line's Maintenance page, its counts, the menu badge and the alarm list now show only the requests for that line. The Maintenance section (Maintenance › Work orders) still shows every line.

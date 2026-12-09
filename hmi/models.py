@@ -65,6 +65,10 @@ class ShiftRun(models.Model):
     safety = models.JSONField(default=list)
     pm = models.JSONField(default=list)
     last_count = models.BigIntegerField(null=True, blank=True)
+    op_counter = models.BigIntegerField(null=True, blank=True, help_text="End of shift: what the machine's counter read, as the operator saw it")
+    log_counter = models.BigIntegerField(null=True, blank=True, help_text="End of shift: what the machine data last read from the counter then")
+    approved_by = models.CharField(max_length=120, blank=True, help_text="Supervisor › Review & approve: who approved this log")
+    approved_at = models.DateTimeField(null=True, blank=True)
     draw_checked = models.DateTimeField(null=True, blank=True)
     qc_last = models.DateTimeField(null=True, blank=True)
     rx = models.JSONField(null=True, blank=True, help_text="The recipe the MO runs with, from the machine's telemetry, and a "
@@ -435,6 +439,7 @@ class MoRun(models.Model):
     qty = models.IntegerField(default=0)
     scrap = models.IntegerField(default=0)
     rolls = models.IntegerField(null=True, blank=True, help_text="Media rolls the operator logged using in this run")
+    machine_qty = models.IntegerField(null=True, blank=True, help_text="What the machine data counted for this run, beside the operator's final count (qty)")
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
 

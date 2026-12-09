@@ -22,7 +22,7 @@ from plant.util import local
 PERM = "section.supervisor"
 EDIT_PERM = "history.edit"   # Correct history: change, split or delete past records (supervisor/edit.py)
 PER_PAGE = 100
-TABS = [("status", "Line status"), ("logs", "Shift logs"), ("qc", "QC checks"), ("down", "Downtime"), ("co", "Changeovers"), ("morun", "MO runs"),
+TABS = [("status", "Line status"), ("review", "Review & approve"), ("flags", "Red flags"), ("logs", "Shift logs"), ("qc", "QC checks"), ("down", "Downtime"), ("co", "Changeovers"), ("morun", "MO runs"),
         ("events", "Timeline")]
 NOBODY = "Nobody logged in"
 
@@ -354,6 +354,15 @@ def page(request):
             "next": _query(f, page=f["page"] + 1) if first + PER_PAGE < n else None,
             "csv": _query(f, csv="1"), "here": _query(f), "tabq": {k: _query(f, tab=k, result="", page="") for k, _ in TABS},
             "nobody": NOBODY, "canEdit": perms.can(me, EDIT_PERM), "msg": request.GET.get("msg", "")[:200]})
+    if f["tab"] in ("review", "flags"):
+        from . import review
+        lines = sorted({m.name for m in Machine.objects.all()} | ({f["line"]} if f["line"] else set()))
+        data, totals = review.review(f) if f["tab"] == "review" else review.flags(f)
+        return render(request, "supervisor/page.html", {
+            "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "lines": lines, "totals": totals, "openCo": open_changeovers(),
+            "R": data if f["tab"] == "flags" else None, "rows": data if f["tab"] == "review" else [], "n": 0,
+            "here": _query(f), "backq": quote("/supervisor/?" + _query(f), safe=""), "tabq": {k: _query(f, tab=k, result="", page="") for k, _ in TABS},
+            "nobody": NOBODY, "canEdit": perms.can(me, EDIT_PERM), "msg": request.GET.get("msg", "")[:200], "err": request.GET.get("err", "")[:200]})
     qs, totals = LISTS[f["tab"]](f)
     if request.GET.get("csv") == "1":
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
@@ -720,6 +729,9 @@ def down_batch(request):
     from hmi import engine
     logs = back.startswith("tab=logs")   # History › Shift logs uses the same bar: operator and shift, or delete
     name = ("logBatch" if logs else "downBatch") + ("Delete" if request.POST.get("action") == "delete" else "")
+    if back.startswith("tab=review"):   # Review & approve: approve the ticked logs (or take it back)
+        name = "logsApprove"
     r = engine.execute(name, {"ids": request.POST.getlist("ids"), "reason": request.POST.get("reason"), "operator": request.POST.get("operator"),
-                              "shift_name": request.POST.get("shift_name"), "why": request.POST.get("why")}, engine.Ctx(user=me))
+                              "shift_name": request.POST.get("shift_name"), "why": request.POST.get("why"),
+                              "undo": request.POST.get("undo")}, engine.Ctx(user=me))
     return HttpResponseRedirect("/supervisor/?" + back + "&" + urlencode({"msg": r.get("msg") if r["ok"] else r["error"]}))
