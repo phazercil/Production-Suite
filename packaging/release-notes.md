@@ -1,3 +1,48 @@
+## What's new in 1.9.25
+
+**Maintenance, redesigned along the lines of MaintainX.**
+- **Work orders** (was Pending requests): a compact list on the left (status, assigned, due, how long it's been open, line-down first) and the work order picked open on the right, with everything you do to it. Completed works the same way.
+- **Board:** a column per status (Open, Reviewed, In progress, Waiting on parts, Completed in the last 7 days), a card per work order. Drag a card to another column to change its status. A work order that can't be completed yet, such as one with checklist steps left, says why. Cards show who it's assigned to, when it's due, and parts readiness.
+- **Procedures:** reusable step lists.
+  - **Fix guides:** step-by-step instructions for fixing a problem. A work order shows the fix guides for its issue, its equipment (or the equipment type it follows) or an error code in its notes.
+  - **Checklists:** for a PM or an inspection.
+  - **Adding one:** **Add its steps to the checklist** puts the steps on the work order. A step can be a tick, **Pass / Fail**, a **reading** (e.g. psi) or a note to read.
+- **Parts readiness:** a PM that needs parts shows **parts 2/3 ready** on the PM schedule, on its work order (part by part: Available, Short or Out of stock) and on the board. It counts what's on hand less what other work orders have reserved, so a missing part shows before the downtime is scheduled.
+- **A part, opened:** click a part's name in Inventory for its page beside the list.
+  - **Details:** number, maker's part number, location, cost, value on hand, what it goes on (its bill of materials), the PM tasks that use it, and the work orders it's reserved for.
+  - **Usage history:** every use, receipt and count, with use over 30 days, 90 days and 12 months, the monthly average, and about how many days the stock will last.
+- **An asset's spare parts:** its Parts tab lists the spare parts that go on it (its bill of materials) with their stock.
+
+**Maintenance › Assets: equipment types.** Set up a kind of equipment once, such as a Mec-Vil Bander, and keep every one like it the same.
+- **Make a type:** on an asset, open **Equipment type** › **Make a type from this**. It copies the asset and everything under it, with their PM tasks, meters, calibration settings and spare parts, as the type. The asset then follows it.
+- **Put it on a line:** open the type (listed under **Equipment types** at the bottom of the equipment list) and use **Copy to…**. The copy follows the type.
+- **Link existing ones:** for one already on a line, **Link it to a type**. Pieces under it are matched by name. Nothing on it changes.
+- **Change the type, then push:** edit the type, then **Push to everything that follows it**. This covers its calibration interval and range, make and model, notes, PM tasks and their parts, meters, spare parts, and new pieces added under it. Every asset that follows it gets the change.
+- **An asset's own values:** a field changed by hand on one asset is kept as its own and isn't pushed. The asset shows what it keeps; **Follow the type again** drops those. **Stop following** unlinks it.
+- **Never pushed:** what belongs to the one physical piece: tag, serial, install date, calibration results, history and meter readings.
+- **Kept off the lines:** a type's own PM tasks and meters never come due, and it isn't counted with the equipment or shown in the machine pickers.
+
+**In-house numbers.** Look up equipment and spare parts by your own number instead of the exact name or model.
+- **Assets** get a number in their Tag: line, kind and count, such as BAR-M01 (Barbara's first machine), BAR-A07 (an assembly), BAR-C112 (a component) or BAR-G03 (a gauge). New assets and copies get one by themselves. **Assets › Assign numbers** gives one to every asset that has no tag yet; tags already set are kept. The number stays with the piece if it moves to another line.
+- **Spare parts** get an SP number (SP-00042), shown before the name. Parts already on file are numbered when this update installs.
+- **Searching:** type the number in the Assets or Inventory search. The kiosk's machine list shows asset numbers too.
+
+**Assets › Information.** Each asset keeps its ratings and details on hand: air flow, air pressure, watts, amps, volts, phase, frequency, power supply, motor HP, breaker or fuse, air fitting, lubricant, weight, dimensions, and manuals. You can also add your own rows (e.g. belt size). Fill them in on **Edit asset**; they show on the asset's Overview.
+
+**Each asset's own issue list.** On **Edit asset**, list the issues a request can pick for it, e.g. a bander: Air / pneumatics, Band not sealing (no Pleater jam).
+- **What's under it:** pieces under an asset use its list unless they have their own.
+- **Without a list:** an asset with no list anywhere above it uses the plant's list.
+- **On the kiosk:** **Call maintenance** switches the Issue list to the picked equipment's.
+- **Equipment types:** they push Information and the issue list to everything that follows them.
+
+**Call maintenance (kiosk and Maintenance): pick exactly what's broken.** The machine list now shows everything in service on the line, not only its machines. That includes assemblies, components and gauges, as their path (Barbara › Bander › Glue Head RH). The request is filed against that asset and shows in its history.
+
+**Inkjet on the line screen, with an automatic check against the filter.** Set up each line's inkjet in **Admin › Machines › Inkjet**: the database its data goes into, the table, the column that marks the newest row, and which column holds each value.
+- **What operators see:** the printed message, job name, print orientation, print count, ink and makeup levels (with a low warning), status and faults.
+- **The check:** the job name and orientation the printer reports are compared with the running MO's filter in the 3D viewer (Inkjet: **Print job name**, a new field, and Orientation).
+- **When they don't match:** the line screen says what's different and asks the operator to check the printer and the parts. **Verified** is logged with their name and clears it until the job, the orientation or the MO changes.
+- **Faults and low ink or makeup** show as warnings on the line screen.
+
 ## What's new in 1.9.24
 
 **Maintenance › Error log.** Every error code the machines report, in one place.

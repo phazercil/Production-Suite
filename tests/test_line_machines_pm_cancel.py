@@ -29,7 +29,13 @@ class Base(TestCase):
 class LineMachines(Base):
     def test_pickers_and_what_is_saved(self):
         ch = engine.machine_choices(["Barbara", "Salvatore"])
-        self.assertEqual([c["label"] for c in ch], ["Barbara", "Barbara › Bander", "Barbara › P7 Pleater", "Salvatore"])   # not assemblies
+        self.assertEqual([c["label"] for c in ch], ["Barbara", "Barbara › Bander", "Barbara › P7 Pleater", "Barbara › P7 Pleater › Pleater head",
+                                                    "Salvatore"])   # everything on the line, as its path
+        self.p7.active = False
+        self.p7.save()
+        self.assertEqual([c["label"] for c in engine.machine_choices(["Barbara"])], ["Barbara", "Barbara › Bander"])   # out of service: it and what's under it
+        self.p7.active = True
+        self.p7.save()
         self.assertEqual(engine.split_machine(f"Barbara|{self.p7.pk}"), ("Barbara", self.p7))
         self.assertEqual(engine.split_machine(f"Salvatore|{self.p7.pk}"), ("Salvatore", None))   # not that line's
         h = self.c.get("/maintenance/?tab=requests").content.decode()

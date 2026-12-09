@@ -256,6 +256,7 @@
     <div class="field"><label>Printed on</label>
       <select id="s_inkon" style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit"><option value="side0">Side A (front)</option><option value="side1">Side B (back)</option><option value="end0">End A (right)</option><option value="end1">End B (left)</option></select></div>
     <div class="field"><label>Part number</label><input type="text" id="i_part" value="1136C" style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit"></div>
+    <div class="field"><label>Print job name <span>the job loaded in the inkjet for this part (checked against the inkjet)</span></label><input type="text" id="i_job" placeholder="e.g. AQ1042" style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit"></div>
     <div class="field"><label>Date code</label><input type="text" id="i_date" style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit"></div>
     <div class="field"><label>Country of origin</label><input type="text" id="i_coo" value="Made In U.S.A." style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit"></div>
     <div class="field"><label>EPA registration <span>printed before the part number</span></label><textarea id="i_epa" rows="2" placeholder="EPA Est. No.&#10;100559-VA-1" style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit;resize:vertical"></textarea></div>
@@ -1445,6 +1446,7 @@ const ATTRS = [
   { k:'foamno',l:'Foam material #',    t:'text', al:['foamno'],             g:v=>v.info?.foam },
   { k:'notes', l:'Notes',              t:'text', al:['notes','note'],       g:v=>v.info?.notes },
   { k:'epa',   l:'Inkjet EPA registration', t:'text', al:['epa'],           g:v=>v.config?.ui?.i_epa },
+  { k:'ijob',  l:'Inkjet print job name', t:'text', al:['job','inkjob'],     g:v=>v.config?.ui?.i_job },
   { k:'iword', l:'Inkjet extra word',  t:'text', al:['word','inkword'],     g:v=>v.config?.ui?.i_word },
   // numbers
   { k:'pc',  l:'Pleat count',          t:'num', al:['pleats','pc','count'],      g:(v,d)=>d.P.pc },
@@ -1616,7 +1618,7 @@ $('lib_find').addEventListener('keydown', e => {
 let loadedId = null, loadedBatch = null;   // the library part / batch row currently in the viewer
 window.__fvLoaded = () => loadedId;          // for the suite's revision / flag bar (fv-host.js)
 // ---------- customer part numbers: own inkjet, every other spec locked to the base part ----------
-const INK_UI = ['c_ink', 's_inkon', 'i_part', 'i_date', 'i_coo', 'i_epa', 'i_word', 's_arrow', 's_inklabel', 's_orient'];
+const INK_UI = ['c_ink', 's_inkon', 'i_part', 'i_job', 'i_date', 'i_coo', 'i_epa', 'i_word', 's_arrow', 's_inklabel', 's_orient'];
 const INK_P = ['kh', 'kx', 'ky'];
 let custMode = null;                         // { base: library id, cust: customer part number }
 const custsOf = v => [...new Set(String(v.info?.cust || '').split(/[,;\n]+/).map(t => t.trim()).filter(Boolean))];
@@ -1731,7 +1733,7 @@ const COPY_GROUPS = [
   { k:'foam', l:'Foam', items:[['foams','all','All foam strips (incl. gaps & links)']] },
   { k:'tab', l:'Pull tab', items:[['ui','c_tab','Pull tab on/off'],['ui','s_tabon','On band'],['ui','s_tabdir','Free end points'],['P','tg','Glue-on length'],['P','tf','Free length'],['P','tw','Strip width'],['P','tp','Position from band end'],['P','tv','Height offset'],['P','ta','Free end angle']] },
   { k:'glue', l:'Glue beads', items:[['ui','c_glue','Glue beads on/off'],['ui','s_glue','Applied to'],['P','gn','Bead count'],['P','gs','Bead spacing'],['P','gd','Bead diameter'],['P','gg','Bead dip']] },
-  { k:'ink', l:'Inkjet', items:[['ui','c_ink','Inkjet on/off'],['ui','s_inkon','Printed on'],['ui','i_part','Part number',true],['ui','i_date','Date code'],['ui','i_coo','Country of origin'],['ui','i_epa','EPA registration'],['ui','i_word','Extra word'],['ui','s_arrow','Arrow direction'],['ui','s_inklabel','Arrow text'],['ui','s_orient','Orientation'],['P','kh','Text height'],['P','kx','Horizontal position'],['P','ky','Vertical position']] },
+  { k:'ink', l:'Inkjet', items:[['ui','c_ink','Inkjet on/off'],['ui','s_inkon','Printed on'],['ui','i_part','Part number',true],['ui','i_job','Print job name'],['ui','i_date','Date code'],['ui','i_coo','Country of origin'],['ui','i_epa','EPA registration'],['ui','i_word','Extra word'],['ui','s_arrow','Arrow direction'],['ui','s_inklabel','Arrow text'],['ui','s_orient','Orientation'],['P','kh','Text height'],['P','kx','Horizontal position'],['P','ky','Vertical position']] },
   { k:'info', l:'Info sheet', items: SHEET_ROWS.filter(([k]) => k !== 'part').map(([k, l]) => ['info', k, l, true]) },
 ].map(g => ({ ...g, items: g.items.map(([kind, key, l, off]) => ({ id: g.k + ':' + kind + ':' + key, kind, key, l, off })) }));
 const ALL_ITEMS = COPY_GROUPS.flatMap(g => g.items.map(it => ({ ...it, g })));
@@ -2065,6 +2067,7 @@ col('Inkjet band', 'enum', ...ui('s_inkon'), { opts: optsOf('s_inkon'), group: '
 col('Inkjet part number', 'text', ...ui('i_part'), { group: 'Inkjet', help: 'Blank = Part number' });
 col('Inkjet date code', 'text', ...ui('i_date'), { group: 'Inkjet' });
 col('Inkjet country of origin', 'text', ...ui('i_coo'), { group: 'Inkjet' });
+col('Inkjet print job name', 'text', ...ui('i_job'), { group: 'Inkjet', help: 'The job loaded in the inkjet for this part' });
 col('Inkjet EPA registration', 'text', ...ui('i_epa'), { group: 'Inkjet', help: 'Several lines: put each on its own line in the cell (Alt+Enter) or separate with |' });
 col('Inkjet extra word', 'text', ...ui('i_word'), { group: 'Inkjet', help: 'e.g. HEPA' });
 col('Inkjet arrow', 'enum', ...ui('s_arrow'), { opts: optsOf('s_arrow'), group: 'Inkjet' });

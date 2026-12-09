@@ -23,3 +23,23 @@
   {% for r in A.later %}<tr><td><b>{{ r.m.name }}</b></td><td>{{ r.stage }}</td><td>{% if r.m.active %}Yes{% else %}No{% endif %}</td>
     <td><label class="chk"><input type="checkbox" name="v:b" value="1" {% if r.m.operated %}checked{% endif %} {% if not S.perms.machines_edit %}disabled{% endif %} style="width:22px;height:22px" hx-post="/kiosk/do/run" hx-trigger="change" hx-vals='{"c": "lineOperated", "id": "{{ r.m.name|escapejs }}"}' hx-params="c,id,v:b"> {% if r.m.operated %}Operator Kiosk{% else %}Station{% endif %}</label></td></tr>{% endfor %}
   </tbody></table></div></div>{% endif %}
+{% if A.ink %}<div class="panel ink-admin"><h2 class="h2">Inkjet</h2>
+  <p class="note">Where each line's inkjet data goes (a table in the machine data or asset database). Its screen shows the printed message, job, orientation, count, ink and makeup levels and faults, and checks the job and orientation against the running MO's filter in the 3D viewer (Inkjet: Print job name, Orientation): when they don't match, the operator is asked to check and tap Verified.</p>
+  {% for r in A.ink %}<details class="ink-line" {% if r.on %}open{% endif %}><summary><b>{{ r.line }}</b> {% if r.on %}{% if r.read.ok %}<span class="pill ok">READING</span>{% else %}<span class="pill bad">CAN'T READ</span>{% endif %}{% else %}<span class="pill idle">NOT SET UP</span>{% endif %}</summary>
+    <form class="ink-form" hx-post="/kiosk/do/run" hx-vals='{"c": "inkjetSet", "m": "{{ r.line|escapejs }}"}'>
+      <label>Database<select name="db"><option value="machines" {% if r.s.db == "machines" %}selected{% endif %}>Machine data database</option><option value="assets" {% if r.s.db == "assets" %}selected{% endif %}>Asset database</option></select></label>
+      <label>Table<input name="table" list="ink-t-{{ forloop.counter }}" value="{{ r.s.table|default:'' }}" placeholder="e.g. inkjet_log"></label>
+      <datalist id="ink-t-{{ forloop.counter }}">{% for t in r.tables %}<option value="{{ t }}">{% endfor %}</datalist>
+      <datalist id="ink-c-{{ forloop.counter }}">{% for c in r.cols %}<option value="{{ c }}">{% endfor %}</datalist>
+      <label>Newest row by<input name="order" list="ink-c-{{ forloop.counter }}" value="{{ r.s.order|default:'' }}" placeholder="time or id column"></label>
+      <label>Printer column <small>(if several share the table)</small><input name="key" list="ink-c-{{ forloop.counter }}" value="{{ r.s.key|default:'' }}"></label>
+      <label>This printer's value<input name="keyVal" value="{{ r.s.keyVal|default:'' }}"></label>
+      {% for k, label, v in r.fields %}<label>{{ label }} column<input name="col_{{ k }}" list="ink-c-{{ forloop.parentloop.counter }}" value="{{ v }}"></label>{% endfor %}
+      <label>Right side up when it reads<input name="up" value="{{ r.s.up|default:'' }}" placeholder="e.g. 0, Normal"></label>
+      <label>Upside down when it reads<input name="down" value="{{ r.s.down|default:'' }}" placeholder="e.g. 1, Inverted"></label>
+      <label>Low ink / makeup warning at (%)<input name="low" type="number" min="0" max="100" value="{{ r.s.low }}"></label>
+      <div class="row"><button class="btn go" {% if not S.perms.machines_edit %}disabled{% endif %}>Save and read</button>
+        {% if r.on %}<button class="btn ghost" name="off" value="1" {% if not S.perms.machines_edit %}disabled{% endif %}>Stop reading it</button>{% endif %}</div>
+    </form>
+    {% if r.read %}<p class="note">{% if r.read.ok %}Newest row ({{ r.read.newest }}): {% for k, v in r.read.v.items %}{{ k }} = <b>{{ v|default_if_none:"—" }}</b>{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}{{ r.read.err }}{% endif %}</p>{% endif %}
+  </details>{% endfor %}</div>{% endif %}

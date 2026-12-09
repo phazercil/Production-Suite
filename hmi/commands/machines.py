@@ -286,3 +286,55 @@ def line_del(p, ctx):
     m.delete()
     audit(ctx, f"Removed machine {name}")
     refresh_schedule("removing a machine")
+
+
+@cmd("inkjetSet", "machines.edit")
+def inkjet_set(p, ctx):
+    """Admin › Machines › Inkjet: where a line's inkjet data is (database, table, newest-row column, the printer's
+    row if the table has several), which column holds what, and which values mean right side up / upside down."""
+    from hmi import inkjet
+    from hmi.machinedata import TABLE_DBS
+    line = str(p.get("m") or "")
+    need(Machine.objects.filter(name=line).exists(), "That machine is no longer on file. Reload the page.")
+    st = settings_obj()
+    all_ = st.config.setdefault("inkjet", {})
+    if str(p.get("off") or "") == "1":
+        all_.pop(line, None)
+        st.save(update_fields=["config"])
+        audit(ctx, f"Inkjet on {line}: not read any more")
+        return {"msg": f"{line}: the inkjet isn't read any more."}
+    db = p.get("db") if p.get("db") in TABLE_DBS else "machines"
+    clip = lambda k, n=80: str(p.get(k) or "").strip()[:n]   # noqa: E731
+    s = {"db": db, "table": clip("table", 120), "order": clip("order"), "key": clip("key"), "keyVal": clip("keyVal"),
+         "cols": {k: clip(f"col_{k}") for k, _ in inkjet.FIELDS if clip(f"col_{k}")},
+         "up": clip("up", 200), "down": clip("down", 200)}
+    need(s["table"], "Pick the table the inkjet's data is in.")
+    need(s["order"], "Pick the column that tells which row is newest (a time or an id).")
+    need(s["cols"], "Pick at least one column to show (message, job, count…).")
+    need(not s["key"] or s["keyVal"], "Say which printer's rows to read (the value in the printer column).")
+    need("orient" not in s["cols"] or s["up"] or s["down"], "Say which values mean right side up and upside down.")
+    try:
+        s["low"] = max(0.0, min(100.0, float(p.get("low") or 15)))
+    except ValueError:
+        raise Need("Low level warning: a number (percent).")
+    all_[line] = s
+    st.save(update_fields=["config"])
+    r = inkjet.read(line, st.config, fresh=True)
+    audit(ctx, f"Inkjet on {line}: read from {s['table']}")
+    return {"msg": f"{line}: inkjet saved." + ("" if r.get("ok") else f" Reading it failed: {r.get('err')}")}
+
+
+@cmd("inkjetVerify")
+def inkjet_verify(p, ctx):
+    """The operator checked the inkjet against the filter and it's right (or was fixed): the check is cleared until
+    the MO or what's printed changes. Logged with who."""
+    from hmi import inkjet
+    from hmi.engine import shift_of
+    sh = shift_of(p, ctx)
+    problems = inkjet.check(sh.line, config(), sh.mo)
+    need(problems, "The inkjet matches the filter now: nothing to verify.")
+    inkjet.verified(sh.line, sh.mo, problems)
+    what = "; ".join(f"{x['what']} {x['printed']} (filter: {x['wanted']})" for x in problems)
+    engine.event("inkjet_verified", {"line": sh.line, "mo": sh.mo.number if sh.mo else "", "what": what, "by": ctx.by})
+    audit(ctx, f"Inkjet check on {sh.line} verified: {what}")
+    return {"msg": "Verified. Thanks for checking."}

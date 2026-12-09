@@ -1,0 +1,29 @@
+{# Maintenance › Procedures (maintenance/procedures.py): fix guides and checklists, on the left; one open on the right. #}
+<p class="note">A <b>fix guide</b> says step by step how to fix a problem. It's suggested on a work order for its issue, its equipment (or the equipment type it follows) or an error code in it. A <b>checklist</b> (a PM, an inspection) is added to a work order by hand. Either way its steps become the work order's checklist: ticked, passed or failed, or a reading typed in.</p>
+<div class="el-grid">
+  <div class="card el-list">{% if canProc %}<p style="margin:10px"><a class="btn po" href="?tab=procedures&amp;p=new">+ New procedure</a></p>{% endif %}
+    <table class="st"><thead><tr><th>Procedure</th><th>For</th><th class="num">Steps</th></tr></thead><tbody>
+    {% for x in procs %}<tr class="{% if P and P.pk == x.pk %}sel{% endif %}"><td><a href="?tab=procedures&amp;p={{ x.pk }}"><b>{{ x.name }}</b></a> <span class="pill {% if x.kind == 'fix' %}info{% else %}idle{% endif %}">{{ x.get_kind_display|upper }}</span>{% if not x.active %} <span class="pill idle">OFF</span>{% endif %}</td>
+      <td class="note">{{ x.issues|join:", " }}{% if x.codes %}{% if x.issues %} · {% endif %}{{ x.codes|join:", " }}{% endif %}{% for a in x.assets.all %}{% if forloop.first and x.issues or forloop.first and x.codes %} · {% endif %}{{ a.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+      <td class="num">{{ x.steps|length }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="empty">No procedures yet.{% if canProc %} Start with the fix for a problem that keeps coming back.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  <div class="el-detail">{% if P or pnew %}{% if canProc %}
+    <form method="post" action="/maintenance/procedure" class="card sv-filter el-reply mt-proc">{% csrf_token %}{% if P %}<input type="hidden" name="id" value="{{ P.pk }}">{% endif %}
+      <h2>{% if P %}{{ P.name }}{% else %}New procedure{% endif %}</h2>
+      <label class="wide">Name<input name="name" maxlength="160" required value="{{ P.name }}" placeholder="e.g. Bander: band not sealing"></label>
+      <label>Kind<select name="kind">{% for k, l in kinds %}<option value="{{ k }}" {% if P and P.kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label class="chk"><input type="checkbox" name="active" value="1" {% if not P or P.active %}checked{% endif %}> In use</label>
+      <label class="wide">When to use it, safety, tools<textarea name="description" rows="2" maxlength="4000">{{ P.description }}</textarea></label>
+      <fieldset class="wide"><legend>Steps, in order</legend>
+        {% for s in P.steps %}{% include "maintenance/_proc_step.html" %}{% endfor %}{% for _ in "123" %}{% include "maintenance/_proc_step.html" with s=None %}{% endfor %}
+        <p class="note">Blank steps are left out. Save to get more blank rows.</p></fieldset>
+      <fieldset class="wide"><legend>Suggest it on work orders for</legend>
+        <label>Issues<select name="issues" multiple size="5">{% for i in issueOpts %}<option {% if P and i in P.issues %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
+        <label>Error codes<input name="codes" maxlength="400" value="{{ P.codes|join:', ' }}" placeholder="E-204, E031"></label>
+        <label class="wide">Equipment (and what's under it; an equipment type: everything that follows it)<select name="assets" multiple size="8">{% for pk, name, m in assetOpts %}{% ifchanged m %}{% if not forloop.first %}</optgroup>{% endif %}<optgroup label="{{ m }}">{% endifchanged %}<option value="{{ pk }}" {% if pk in Passet %}selected{% endif %}>{{ name }}</option>{% if forloop.last %}</optgroup>{% endif %}{% endfor %}</select></label>
+      </fieldset>
+      <div class="mt-factions"><button class="btn go">Save</button></div></form>
+    {% if P %}<form method="post" action="/maintenance/do/procDelete" data-confirm="Delete {{ P.name }}? Work orders it was added to keep their steps.">{% csrf_token %}<input type="hidden" name="back" value="/maintenance/?tab=procedures"><input type="hidden" name="id" value="{{ P.pk }}"><button class="btn ghost">Delete procedure</button></form>{% endif %}
+    {% else %}<div class="card"><h2>{{ P.name }}</h2>{% if P.description %}<p>{{ P.description|linebreaksbr }}</p>{% endif %}<ol>{% for s in P.steps %}<li>{{ s.text }}</li>{% endfor %}</ol></div>{% endif %}
+  {% else %}<div class="card"><p class="muted">Pick a procedure on the left{% if canProc %}, or make a new one{% endif %}.</p></div>{% endif %}</div>
+</div>

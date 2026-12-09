@@ -12,7 +12,7 @@ from hmi.models import PMTask, Ticket
 
 from .actions import machines
 from .cmms import CAL, below, cal_state, history, ticket_cost
-from .models import AssetEvent, InventoryMove, Meter
+from .models import AssetEvent, InventoryItem, InventoryMove, Meter
 
 FILTERS = [("", "All equipment"), ("in", "In service"), ("out", "Out of service"), ("retired", "Retired"), ("pm", "PM due"),
            ("cal", "Calibration due")]
@@ -84,14 +84,15 @@ def explorer(now, sched, q="", flt="", sel=None):
         for n in nodes:
             yield n
             yield from flat(n["kids"])
-    everything = list(flat(roots))
+    everything = [n for n in flat(roots) if not n["a"].template]   # an equipment type's pieces aren't equipment
     counts = {"total": len(everything), "in": sum(1 for n in everything if n["a"].state == "in"),
               "out": sum(1 for n in everything if n["a"].state in ("out", "hold")),
               "retired": sum(1 for n in everything if n["a"].state == "retired"),
               "open": sum(1 for n in everything if n["open"]), "pm": sum(1 for n in everything if n["pm"]),
               "cal": sum(1 for n in everything if n["cal"] in ("fail", "due"))}
     roots = prune(roots) if (q or flt) else roots
-    names = list(dict.fromkeys(machines() + sorted({n["a"].machine for n in roots})))
+    from .types import TYPES
+    names = list(dict.fromkeys(machines() + sorted({n["a"].machine for n in roots} - {TYPES}) + [TYPES]))   # the types last
     groups = []
     for m in names:
         nodes = [n for n in roots if n["a"].machine == m]
@@ -132,7 +133,7 @@ def detail(a, now, sched):
     return {"a": a, "badge": STATE_BADGE[a.state], "kids": len(ids) - 1,
             "problem": (f"It's listed under {par.name}, which is on {par.machine}, not {a.machine}. Pick the asset it goes under again."
                         if par and par.machine != a.machine else ""),
-            "work": work, "pms": pms, "parts": parts,
+            "work": work, "pms": pms, "parts": parts, "bom": list(InventoryItem.objects.filter(fit_assets__in=ids, active=True).distinct().order_by("name")),
             "events": list(AssetEvent.objects.filter(asset_id__in=ids).select_related("asset", "ticket")[:200]),
             "recent": history(a)[:8],
             "nOpen": sum(1 for t in tickets if t.status != "Closed"),
@@ -175,7 +176,7 @@ def meter_row(m, now):
 
 
 def meter_list(now, q="", machine=""):
-    qs = Meter.objects.select_related("asset")
+    qs = Meter.objects.select_related("asset").exclude(asset__template=True)   # an equipment type's meters aren't read
     if machine:
         qs = qs.filter(machine=machine)
     q = q.strip().lower()
