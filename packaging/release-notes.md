@@ -1,3 +1,9 @@
+## What's new in 1.9.27
+
+**Line rate chart.**
+- **Scale:** the top of the chart follows the machine's rated speed (Admin › Machines). A reading more than 3 times the rated speed is a bad one (a wrong row, or a counter read as the speed), so it's drawn at the top edge instead of flattening every real reading. Hovering over it still shows its real value.
+- **Unit:** the chart, its heading and its readings use the machine's own speed unit, e.g. *Parts per minute* on John Sr, instead of always *Pleats per minute*.
+
 ## What's new in 1.9.26
 
 **The kiosk menu can shrink to icons.** Each page in the menu has an icon. On a wide screen the menu button (☰) switches the menu between icons only and icons with names. Each screen remembers its choice. On a phone the button still slides the menu in and out.

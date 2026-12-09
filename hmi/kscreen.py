@@ -23,6 +23,13 @@ from .models import Downtime, LineState, MachineError, Notice, PpmReading, Shift
 
 PAGES = [("controls", "Run screen"), ("schedule", "Schedule"), ("part-info", "Part Info"), ("instructions", "Instructions"), ("cameras", "Cameras"), ("qc-log", "QC Log"), ("downtime", "Downtime"), ("maintenance", "Maintenance"),
          ("status", "Status"), ("end-of-shift", "End of Shift"), None, ("team", "Team")]
+def unit_words(machine):
+    """The chart's unit: the machine's speed unit (Admin › Machines), short (P/m) and in words (Pleats per minute)."""
+    from plant import units
+    k = units.unit(machine) if machine else "ppm"
+    return {"unit": units.UNITS[k][1], "unit_name": units.UNITS[k][0]}
+
+
 NAV_ICONS = {"controls": "gauge", "schedule": "calendar", "part-info": "draw", "instructions": "book", "cameras": "camera", "qc-log": "qc",
              "downtime": "down", "maintenance": "maint", "status": "status", "end-of-shift": "end", "team": "team"}   # the menu's icons
 LOCKED_OUT = {"team", "admin"}           # not on a machine's own screen (/station/<machine>/)
@@ -464,11 +471,12 @@ class Screen:
     def speed_chart(self, empty="No readings yet"):
         win = self.chart_window()
         rated = self.machine.ppm if self.machine else 0
+        u = unit_words(self.machine)
         if not win:
-            return speed_chart(self.history(), rated, empty=empty, label=f"Pleater speed for {self.station}")
+            return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", **u)
         start, end, marks, shade = win
         return speed_chart(self.history(start, end), rated, empty=empty, start=start, end=end, now=self.t, marks=marks, shade=shade,
-                           label=f"Pleater speed for {self.station}, {'today' if self.is_lead else 'this shift'}")
+                           label=f"Speed of {self.station}, {'today' if self.is_lead else 'this shift'}", **u)
 
     def up_next(self, line=None):
         """Open MOs planned for the line in order, and whether each one needs a changeover first."""
@@ -518,6 +526,7 @@ class Screen:
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
+               "unitName": unit_words(self.machine)["unit_name"],
                "chartDay": self.is_lead,
                "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),
                "ink": self.inkjet()}
