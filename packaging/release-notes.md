@@ -1,5 +1,9 @@
 ## What's new in 1.9.27
 
+**Submit quality issue.** The run screen has a **Quality issue** button. The operator picks what's wrong (from Quality › QC checks › Quality issues), takes pictures of the filter, and taps where the problem is on the running part's 3D model: the spot is marked, and the feature there (media and pleats, band, glue bead, foam or inkjet print) is filled in. It can also be picked from a list, which includes size and pleat count. The issue:
+- is listed in **Quality › Quality report** (Show: *Submitted quality issues*) with its pictures, and **Mark reviewed** clears it;
+- shows in the line's alarms until Quality reviews it (or for 12 hours).
+
 **Operator counts beside the machine's, and a supervisor's approval.**
 - **End order:** the operator's final count for the run is kept beside what the machine data counted.
 - **End shift:** on a machine whose counter the suite reads, the operator types what the machine's counter reads. It's kept beside what the machine data last read, as a backup if the logger misses data.

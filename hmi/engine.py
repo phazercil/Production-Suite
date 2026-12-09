@@ -822,7 +822,7 @@ def uptime_down(st):
 
 # every record that names a machine or line as text (tests/test_rename_machine.py checks no model is missing)
 RENAMED = (("hmi.ShiftRun", "line"), ("hmi.PpmReading", "line"), ("hmi.Downtime", "line"), ("hmi.QCCheck", "line"),
-           ("hmi.RollTag", "line"), ("hmi.ShiftNote", "line"), ("hmi.MoRun", "line"), ("hmi.MachineError", "line"), ("hmi.ErrorFix", "line"),
+           ("hmi.RollTag", "line"), ("hmi.ShiftNote", "line"), ("hmi.MoRun", "line"), ("hmi.MachineError", "line"), ("hmi.ErrorFix", "line"), ("hmi.QualityIssue", "line"),
            ("hmi.Ticket", "machine"), ("hmi.Ticket", "line"), ("hmi.PMTask", "machine"), ("hmi.RollTagPhoto", "line"),
            ("hmi.DataSource", "line"), ("hmi.AutoQC", "line"), ("hmi.InboundRecord", "line"), ("hmi.AlertLog", "line"),
            ("hmi.PlannedTime", "line"), ("hmi.ChangeoverPiece", "line"), ("supervisor.HistoryEdit", "line"),

@@ -559,6 +559,16 @@ def m_ticket(request, s):
                                                                     issues=ticket_issues(sel, s.cfg), sel=sel, limit=kscreen.PHOTO_LIMIT))
 
 
+@modal("qissue", login=True)
+def m_qissue(request, s):
+    """Submit quality issue: what's wrong, a picture, and the feature tapped on the running part's 3D model."""
+    from .commands.floor import QI_FEATURES
+    if not s.shift_on:
+        return err_in_modal("Start the shift first: a quality issue goes with the MO running on the line.")
+    issues = [x for x in (s.cfg.get("qualityIssues") or []) if x != "Other"] + ["Other"]
+    return modal_response(request, "hmi/k/m_qissue.html", **ctx_for(s, issues=issues, features=QI_FEATURES, mo=s.cur_mo, limit=kscreen.PHOTO_LIMIT))
+
+
 @modal("photo")
 def m_photo(request, s):
     from .models import TicketPhoto
@@ -1258,6 +1268,28 @@ def a_qc_field(request, s, p):
     resp = HttpResponse("")
     resp["HX-Reswap"] = "none"
     return thin.trigger(resp, **{"suite:mark": {"id": f"q-{k}", "cls": cls}})
+
+
+@action("qualityIssue")
+def a_quality_issue(request, s, p):
+    from . import photos
+    from .models import QualityIssue
+    files = request.FILES.getlist("photo")[:kscreen.PHOTO_LIMIT]
+    r = run(request, s, "qualityIssue", {k: p.get(k, "") for k in ("issue", "feature", "point", "notes")})
+    if not r["ok"]:
+        return err_in_modal(r["error"])
+    q = QualityIssue.objects.get(pk=r["data"]["id"])
+    bad = 0
+    for f in files:
+        try:
+            if f.size > photos.MAX_BYTES:
+                raise photos.PhotoError("too large")
+            photos.add_quality(q, f.read(), now())
+        except photos.PhotoError:
+            bad += 1
+    engine.PlantSettings.bump()
+    return thin.done(toast=f"Quality issue sent, but {bad} picture{'s' if bad > 1 else ''} couldn't be read." if bad else "Quality issue sent to Quality.",
+                     kind="bad" if bad else None, close=True)
 
 
 @action("ticketAdd")

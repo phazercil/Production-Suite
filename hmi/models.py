@@ -697,3 +697,37 @@ class ChangeoverPiece(models.Model):
     class Meta:
         db_table = "hmi_changeover_piece"
         ordering = ["start"]
+
+
+class QualityIssue(models.Model):
+    """Submit quality issue (the kiosk's run screen): a filter with a problem, with pictures and the feature picked on
+    the running part's 3D model. Listed in Quality › Quality report; shows on the line's screen until reviewed."""
+    line = models.CharField(max_length=60, db_index=True)
+    shift = models.ForeignKey(ShiftRun, null=True, blank=True, on_delete=models.SET_NULL)
+    mo = models.CharField(max_length=40, blank=True)
+    part = models.CharField(max_length=40, blank=True)
+    issue = models.CharField(max_length=80, help_text="From Quality › QC checks › Quality issues")
+    feature = models.CharField(max_length=60, blank=True, help_text="The feature picked on the 3D model, or from the list")
+    point = models.JSONField(null=True, blank=True, help_text="Where on the 3D model it was tapped [x, y, z] (mm)")
+    notes = models.TextField(blank=True)
+    by = models.CharField(max_length=120)
+    t = models.DateTimeField(db_index=True)
+    reviewed_by = models.CharField(max_length=120, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hmi_quality_issues"
+        ordering = ["-t", "-id"]
+
+
+class QualityIssuePhoto(models.Model):
+    """A picture of a quality issue, kept the same way as maintenance pictures (hmi/photos.py)."""
+    issue = models.ForeignKey(QualityIssue, related_name="photos", on_delete=models.CASCADE)
+    t = models.DateTimeField()
+    data = models.BinaryField()
+    thumb = models.BinaryField(default=b"", blank=True)
+    width = models.IntegerField(default=0)
+    height = models.IntegerField(default=0)
+
+    class Meta:
+        db_table = "hmi_quality_issue_photos"

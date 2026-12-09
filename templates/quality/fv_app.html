@@ -397,7 +397,7 @@
 </div>
 
 <script src="{% static 'vendor/xlsx/xlsx.full.min.js' %}"></script>
-<script>window.FV_HOST = {"canEdit": {{ canEdit|yesno:"true,false" }}, "view": {{ view|yesno:"true,false" }}, "embed": {{ embed|yesno:"true,false" }}, "part": "{{ part|escapejs }}", "line": "{{ line|escapejs }}", "newModel": {{ newModel|yesno:"true,false" }}};</script>
+<script>window.FV_HOST = {"canEdit": {{ canEdit|yesno:"true,false" }}, "view": {{ view|yesno:"true,false" }}, "embed": {{ embed|yesno:"true,false" }}, "part": "{{ part|escapejs }}", "line": "{{ line|escapejs }}", "newModel": {{ newModel|yesno:"true,false" }}, "pick": {{ pick|yesno:"true,false" }}};</script>
 <script src="{% static 'quality/fv-host.js' %}"></script>
 <script type="importmap">
 { "imports": {
@@ -2345,6 +2345,27 @@ renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, came
   const H = window.FV_HOST || {};
   if (H.view) document.body.classList.add('fv-view');
   if (H.embed) document.body.classList.add('fv-embed');   // inside the kiosk's Part Info: just the model
+  if (H.pick) {   // Submit quality issue (?pick=1): a tap (not a drag) on the model names the feature there and marks the spot
+    const FEATURE = new Map([[bandMat, 'Band'], [glueMat, 'Glue bead'], [foamMat, 'Foam / gasket'], [inkMat, 'Inkjet print']]);
+    const ray = new THREE.Raycaster(), at = new THREE.Vector2();
+    const mark = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe5484d, depthTest: false }));
+    mark.renderOrder = 10; mark.visible = false;
+    let down = null;
+    renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;   // that was turning the model
+      const r = renderer.domElement.getBoundingClientRect();
+      at.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(at, camera);
+      const hit = ray.intersectObject(filter, true).find(h => h.object.isMesh && h.object !== mark);
+      if (!hit) return;
+      const feature = FEATURE.get(hit.object.material) || 'Media / pleats';
+      const p = filter.worldToLocal(hit.point.clone());
+      if (!mark.parent) filter.add(mark);
+      mark.position.copy(p); mark.visible = true;
+      window.parent.postMessage({ type: 'fv-pick', feature, point: [p.x, p.y, p.z].map(v => Math.round(v * 10) / 10) }, location.origin);
+    });
+  }
   const VIEW_OK = new Set(['c_ghost', 'c_edges', 'c_grid', 'c_dims', 'c_dim_o', 'c_dim_p', 'c_dim_b', 'c_dim_x', 'b_iso', 'b_side', 'b_top', 'd_sheet', 'd_close']);
   window.__fvCols = () => COLS.map(c => ({ db: c.db, h: c.h, type: c.type, group: c.group || '', key: c.key || '' }));
   // A part's saved settings as one flat row of the batch sheet's columns (B bands that mirror A get A's values):

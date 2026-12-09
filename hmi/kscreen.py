@@ -18,7 +18,7 @@ from plant.util import Catalog, from_ms, local, ms, now, part_spec, shift_at
 from suite.svg import speed_chart
 
 from . import integrations
-from .engine import shift_stats
+from .engine import fmt_t, shift_stats
 from .models import Downtime, LineState, MachineError, Notice, PpmReading, ShiftRun, Ticket
 
 PAGES = [("controls", "Run screen"), ("schedule", "Schedule"), ("part-info", "Part Info"), ("instructions", "Instructions"), ("cameras", "Cameras"), ("qc-log", "QC Log"), ("downtime", "Downtime"), ("maintenance", "Maintenance"),
@@ -289,7 +289,6 @@ class Screen:
             late = self.qc_late()
             first = self.shift.qc_after_co
             rc = self.qc_recheck()
-            from .engine import fmt_t
             a.append({"sev": "bad" if late or rc else "warn", "go": "qc", "modal": "qc",
                       "text": (f"QC re-check due: prove the issue from the failed check at {fmt_t(rc[0].t)} is corrected" if rc
                                else "QC check after the changeover" if first else f"QC check due (every {self.settings.get('qcEvery')} min)")
@@ -299,6 +298,11 @@ class Screen:
             a.append({"sev": "bad", "text": f"{n} QC check{'s' if n > 1 else ''} out of spec: a supervisor needs to approve or disapprove", "go": "qc-log"})
         for n in self.unread_notices():
             a.append({"sev": "warn", "text": n.text, "go": n.go or "schedule", "notice": n.id})
+        from .models import QualityIssue
+        for q in QualityIssue.objects.filter(line=self.station, reviewed_at__isnull=True, t__gte=self.t - timedelta(hours=12))[:5]:
+            # Submit quality issue: on the line's screen until Quality reviews it (or for 12 hours)
+            a.append({"sev": "warn", "text": f"Quality issue {fmt_t(q.t)}: {q.issue}{' · ' + q.feature if q.feature else ''} (sent to Quality)",
+                      "go": "controls"})
         for tk in self.open_tickets():
             if tk.priority == "High":
                 a.append({"sev": "bad", "text": f"Maintenance: {tk.machine} — {tk.type}", "go": "maintenance"})

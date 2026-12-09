@@ -24,12 +24,13 @@ PERM = "section.quality"
 TOL_PERM = "quality.tolerances"
 TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"), ("checks", "QC checks"), ("parts", "Filter catalog"), ("tol", "Tolerances"),
         ("viewer", "3D viewer"), ("wi", "Work instructions")]
-ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "flagLimitsSet": "report",
+ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
 PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
                ("sb", "Side band", ".001"), ("tol", "Tol ±", ".001")]
-KINDS = [("", "All problems"), ("qc", "QC checks out of spec"), ("vision", "Machine vision fails"), ("hold", "Quality holds")]
+KINDS = [("", "All problems"), ("qc", "QC checks out of spec"), ("vision", "Machine vision fails"), ("hold", "Quality holds"),
+         ("issue", "Submitted quality issues")]
 MAX_ROWS = 500
 VISION = [("len", "Length", "len"), ("wid", "Width", "wid"), ("ph", "Pleat height", "ph"), ("sbl", "Side band L", "sb"), ("sbr", "Side band R", "sb")]
 
@@ -153,6 +154,19 @@ def report(f):
                          "who": (d.shift.user_name if d.shift else "") or d.by or "", "detail": [{"k": d.reason, "v": f"{d.minutes} min", "note": d.notes}],
                          "status": "", "shift": d.shift_id, "edit": f"/supervisor/edit/downtime/{d.pk}/"})
             by_what[d.reason] += 1
+    if f["kind"] in ("", "issue"):   # Submit quality issue on the run screen: with pictures and the feature picked on the model
+        from hmi.models import QualityIssue
+        qi = QualityIssue.objects.filter(t__gte=f["A"], t__lt=f["B"]).prefetch_related("photos")
+        if f["line"]:
+            qi = qi.filter(line=f["line"])
+        if f["part"]:
+            qi = qi.filter(Q(part__icontains=f["part"]) | Q(mo__icontains=f["part"]))
+        for x in qi[:MAX_ROWS]:
+            rows.append({"t": x.t, "line": x.line, "kind": "Quality issue", "mo": x.mo, "item": x.part, "who": x.by,
+                         "detail": [{"k": x.issue, "v": x.feature, "note": x.notes}], "shift": x.shift_id,
+                         "status": "approved" if x.reviewed_at else "pending", "reviewedBy": x.reviewed_by,
+                         "photos": [ph.pk for ph in x.photos.all()], "qi": x.pk, "qiOpen": not x.reviewed_at})
+            by_what[x.issue] += 1
     rows.sort(key=lambda r: r["t"], reverse=True)
     n = agg["n"] or 0
     kpis = [("QC checks", n), ("Out of spec", agg["fail"] or 0), ("Fail rate", f"{round(100 * (agg['fail'] or 0) / n, 1)}%" if n else "—"),
