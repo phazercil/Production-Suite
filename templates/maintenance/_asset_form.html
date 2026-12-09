@@ -26,6 +26,14 @@
     <label class="{% if errors.cal_every %}err{% endif %}">Calibrate every (days)<input type="number" name="cal_every" min="1" value="{{ v.cal_every }}">{% if errors.cal_every %}<span class="mt-err" role="alert">{{ errors.cal_every }}</span>{% else %}<span class="note">Blank: not calibrated.</span>{% endif %}</label>
     <label>Range and tolerance<input name="cal_spec" maxlength="160" value="{{ v.cal_spec }}" placeholder="0–300 mm ± 0.05"></label>
   </fieldset>
+  <fieldset class="mt-specs"><legend>Information <small class="muted">ratings and details to keep on hand; leave blank what doesn't apply</small></legend>
+    {% for r in specRows.0 %}<label>{{ r.label }}<input name="spec_{{ r.i }}" maxlength="200" value="{{ r.value }}"></label>{% endfor %}
+    {% for r in specRows.1 %}<div class="mt-xspec"><input name="xlabel" maxlength="60" value="{{ r.label }}" placeholder="Other, e.g. Belt size" aria-label="What"><input name="xvalue" maxlength="200" value="{{ r.value }}" placeholder="Value" aria-label="Value"></div>{% endfor %}
+  </fieldset>
+  <fieldset><legend>Issues a request can pick for it</legend>
+    <label class="wide">One per line<textarea name="issues" rows="4" maxlength="3000" placeholder="e.g.&#10;Air / pneumatics&#10;Band not sealing&#10;Glue not flowing">{{ issuesText }}</textarea>
+      <small class="muted">Blank: {% if inherited %}the list of the asset it's under ({{ inherited|join:", "|truncatechars:120 }}){% else %}the plant's list (Admin › Lists){% endif %}. "Other" is always offered.</small></label>
+  </fieldset>
   <fieldset><legend>Additional information</legend>
     <label class="wide">Description and notes<textarea name="notes" rows="3" maxlength="4000">{{ v.notes }}</textarea></label>
   </fieldset>

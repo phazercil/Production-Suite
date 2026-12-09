@@ -40,10 +40,10 @@ class AssetCopyTests(TestCase):
         self.assertTrue(r["ok"], r)
         top = Asset.objects.get(pk=r["data"]["id"])
         self.assertEqual((top.machine, top.name, top.make, top.model, top.cal_every, top.parent_id), ("Salvatore", "P7 Pleater", "Mec-Vil", "P7", 90, None))
-        self.assertEqual((top.tag, top.serial, top.installed), ("", "", None))   # the physical piece's own
+        self.assertEqual((top.tag, top.serial, top.installed), ("SAL-M01", "", None))   # its own number; not the original's tag or serial
         new = {a.name: a for a in Asset.objects.filter(machine="Salvatore")}
         self.assertEqual(set(new), {"P7 Pleater", "Chain drive", "Bearing"})   # not the retired guard
-        self.assertEqual((new["Chain drive"].parent_id, new["Bearing"].parent_id, new["Bearing"].tag), (top.pk, new["Chain drive"].pk, ""))
+        self.assertEqual((new["Chain drive"].parent_id, new["Bearing"].parent_id, new["Bearing"].tag), (top.pk, new["Chain drive"].pk, "SAL-C01"))
         m = Meter.objects.get(asset=top)
         self.assertEqual((m.machine, m.value, m.name), ("Salvatore", 0, "Cycles"))
         t = PMTask.objects.get(asset=new["Chain drive"])

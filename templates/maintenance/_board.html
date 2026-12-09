@@ -1,0 +1,13 @@
+{% load suite %}{% comment %}Maintenance › Board: a column per status, a card per work order. Dropping a card in a column submits the same status change a person would (ticketSet): the server decides, and says why if it can't (e.g. checklist left).{% endcomment %}
+<form class="sv-filter" method="get"><input type="hidden" name="tab" value="board">
+  <label>Machine<select name="machine"><option value="">All</option>{% for m in machines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+  <button class="btn go">Show</button></form>
+<p class="note">{% if canWork %}Drag a card to another column to change its status. {% endif %}Completed shows the last 7 days. Click a card to open the work order.</p>
+{% if canWork %}<form id="board-move" method="post" action="/maintenance/do/ticketSet" hidden>{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input name="id"><input name="status"></form>{% endif %}
+<div class="mt-board" data-board>{% for k, label, xs in cols %}
+  <section class="mt-col" data-col="{{ k }}" aria-label="{{ label }}"><h3>{{ label }} <span class="note">{{ xs|length }}</span></h3>
+    {% for x in xs %}<a class="mt-card{% if x.t.priority == 'High' and k != 'Closed' %} high{% endif %}" href="?tab=requests&amp;wo={{ x.t.id }}" data-card="{{ x.t.id }}" {% if canWork %}draggable="true"{% endif %}>
+      <b>{{ x.t.machine }}</b> · {{ x.t.type|default:"Request" }}
+      <span class="note">#{{ x.t.id }}{% if x.t.asset %} · {{ x.t.asset.name }}{% endif %}</span>
+      <span class="mt-cardfoot">{% if x.t.priority == "High" %}<span class="pill bad">High</span>{% endif %}{% if x.t.assigned %}<span class="pill idle">{{ x.t.assigned }}</span>{% endif %}{% if x.t.due and k != "Closed" %}<span class="pill {% if x.t.due < now.date %}bad{% else %}idle{% endif %}">due {{ x.t.due|date:"M j" }}</span>{% endif %}{% if x.ready %}<span class="pill {% if x.ready.all %}ok{% elif x.ready.ready %}warn{% else %}bad{% endif %}" title="Parts readiness">parts {{ x.ready.ready }}/{{ x.ready.total }}</span>{% endif %}</span></a>
+    {% empty %}<p class="muted mt-colempty">None</p>{% endfor %}</section>{% endfor %}</div>

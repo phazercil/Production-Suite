@@ -1,0 +1,10 @@
+{% load suite %}{# One work order in the Work orders list; picking it opens it in the panel beside the list. #}
+<tr class="wo-row{% if sel and sel.t.id == x.t.id %} sel{% endif %}{% if x.t.priority == 'High' and x.t.status != 'Closed' %} high{% endif %}">
+  {% if canWork and not done %}<td><input type="checkbox" name="id" value="{{ x.t.id }}" form="mt-bulk" data-mt-pick aria-label="Select work order #{{ x.t.id }}"></td>{% endif %}
+  <td><a href="?{{ woq }}&amp;wo={{ x.t.id }}" hx-get="?{{ woq }}&amp;wo={{ x.t.id }}" hx-target="#mt-wo" hx-push-url="true" data-wo-pick><b>{{ x.t.machine }}</b> · {{ x.t.type|default:"Request" }}</a>
+    <div class="note">#{{ x.t.id }}{% if x.t.asset %} · {{ x.t.asset.name }}{% if x.t.asset.tag %} ({{ x.t.asset.tag }}){% endif %}{% endif %}{% if x.t.pm_id %} · <span title="Opened by the PM schedule">PM</span>{% endif %}{% if x.t.priority == "High" %} · <span class="bad">high · line down</span>{% elif x.t.priority == "Low" %} · low{% endif %}</div></td>
+  <td>{% include "maintenance/_status.html" with st=x.t.status %}</td>
+  <td>{{ x.t.assigned|default:"—" }}</td>
+  {% if done %}<td class="nw">{{ x.t.closed_at|day }}</td><td class="num">{% if x.took is not None %}{{ x.took|dur }}{% else %}—{% endif %}</td>
+  {% else %}<td class="nw {% if x.t.due and x.t.due < now.date %}bad{% endif %}">{% if x.t.due %}{{ x.t.due|date:"M j" }}{% else %}—{% endif %}</td><td class="num">{{ x.age|dur }}</td>{% endif %}
+</tr>

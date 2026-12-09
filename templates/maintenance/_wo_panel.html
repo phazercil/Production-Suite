@@ -1,0 +1,13 @@
+{# Maintenance › Work orders: the one picked, beside the list (maintenance/views.py page; swapped by itself). #}
+{% if sel %}{% with x=sel %}
+  {% include "maintenance/_ticket.html" with pick=False %}
+  {% if x.ready %}{% include "maintenance/_ready.html" with R=x.ready %}{% endif %}
+  {% if guides or procs %}<section class="card mt-guides" aria-label="Procedures"><h3>Fix guides and procedures</h3>
+    {% for g in guides %}<details class="mt-guide"{% if forloop.first and g.p.kind == "fix" %} open{% endif %}><summary><span class="pill {% if g.p.kind == 'fix' %}info{% else %}idle{% endif %}">{{ g.p.get_kind_display|upper }}</span> <b>{{ g.p.name }}</b> <small class="muted">for {{ g.why }}</small></summary>
+      {% if g.p.description %}<p class="note">{{ g.p.description|linebreaksbr }}</p>{% endif %}
+      <ol>{% for s in g.p.steps %}<li>{{ s.text }}{% if s.kind == "passfail" %} <span class="note">(pass / fail)</span>{% elif s.kind == "reading" %} <span class="note">(reading{% if s.unit %}, {{ s.unit }}{% endif %})</span>{% endif %}</li>{% endfor %}</ol>
+      {% if canWork and x.t.status != "Closed" %}<form method="post" action="/maintenance/do/woProcedure" class="inline">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="id" value="{{ x.t.id }}"><input type="hidden" name="proc" value="{{ g.p.pk }}"><button class="btn sm">Add its steps to the checklist</button></form>{% endif %}</details>{% endfor %}
+    {% if canWork and procs and x.t.status != "Closed" %}<form method="post" action="/maintenance/do/woProcedure" class="mt-inline">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="id" value="{{ x.t.id }}">
+      <label>Add another procedure<select name="proc">{% for p in procs %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select></label><button class="btn sm">Add</button></form>{% endif %}
+  </section>{% endif %}
+{% endwith %}{% else %}<div class="card"><p class="muted">Pick a work order on the left.</p></div>{% endif %}

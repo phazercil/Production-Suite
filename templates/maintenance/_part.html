@@ -1,0 +1,35 @@
+{% load suite %}{# Maintenance › Inventory: one part opened beside the list (maintenance/parts.py), with Details and Usage history. #}
+{% with i=PT.i st=PT.stats %}
+<div class="el-grid">
+  <div class="card el-list"><table class="st"><thead><tr><th>Part</th><th class="num">On hand</th></tr></thead><tbody>
+    {% for r in inv %}<tr class="{% if r.i.pk == i.pk %}sel{% endif %}"><td><a href="?tab=inventory&amp;part={{ r.i.pk }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}&amp;pt={{ ptab }}">{% if r.i.code %}<span class="mono note">{{ r.i.code }}</span> {% endif %}<b>{{ r.i.name }}</b></a>{% if r.i.location %}<div class="note">{{ r.i.location }}</div>{% endif %}</td>
+      <td class="num">{% if r.i.qty < 0 or r.i.low %}<span class="pill {% if r.i.qty <= 0 %}bad{% else %}warn{% endif %}">{{ r.i.qty|floatformat:"-3" }}</span>{% else %}{{ r.i.qty|floatformat:"-3" }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table><p style="margin:10px"><a href="?tab=inventory{% if q %}&amp;q={{ q|urlencode }}{% endif %}">Back to the full inventory</a></p></div>
+  <div class="el-detail"><div class="card">
+    <h2>{% if i.code %}<span class="mono">{{ i.code }}</span> · {% endif %}{{ i.name }}</h2>
+    <p class="note">{% if i.part_no %}Maker's part # {{ i.part_no }} · {% endif %}{{ i.location|default:"no location set" }}{% if not i.active %} · off the list{% endif %}</p>
+    <div class="sv-kpis mt-pkpis"><div class="kpi"><span>On hand</span><b class="{% if i.qty <= 0 %}bad{% elif i.low %}warn{% endif %}">{{ i.qty|floatformat:"-3" }}</b><small>{{ i.unit }}</small></div>
+      <div class="kpi"><span>Free</span><b>{{ st.free|floatformat:"-3" }}</b><small>{% if i.reserved %}{{ i.reserved|floatformat:"-3" }} reserved{% else %}none reserved{% endif %}</small></div>
+      <div class="kpi"><span>Reorder at</span><b>{% if i.min_qty is not None %}{{ i.min_qty|floatformat:"-3" }}{% else %}—{% endif %}</b>{% if i.low %}<small class="bad">reorder now</small>{% endif %}</div>
+      <div class="kpi"><span>Lasts about</span><b>{% if st.daysLeft is not None %}{{ st.daysLeft }} days{% else %}—{% endif %}</b><small>at the last 90 days' use</small></div></div>
+    <nav class="sv-tabs mt-dtabs" aria-label="{{ i.name }}"><a href="?tab=inventory&amp;part={{ i.pk }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" {% if ptab == "details" %}aria-current="page"{% endif %}>Details</a><a href="?tab=inventory&amp;part={{ i.pk }}&amp;pt=usage{% if q %}&amp;q={{ q|urlencode }}{% endif %}" {% if ptab == "usage" %}aria-current="page"{% endif %}>Usage history</a></nav>
+    {% if ptab == "usage" %}
+      <dl class="mt-facts"><div><dt>Used, 30 days</dt><dd>{{ st.u30|floatformat:"-3" }}</dd></div><div><dt>Used, 90 days</dt><dd>{{ st.u90|floatformat:"-3" }}</dd></div><div><dt>Used, 12 months</dt><dd>{{ st.u365|floatformat:"-3" }}</dd></div><div><dt>A month, on average</dt><dd>{{ st.perMonth }}</dd></div>
+        <div><dt>Last used</dt><dd>{% if st.lastUsed %}{{ st.lastUsed|day }}{% else %}never{% endif %}</dd></div><div><dt>Last received</dt><dd>{% if st.lastIn %}{{ st.lastIn|day }}{% else %}—{% endif %}</dd></div></dl>
+      <div class="tblwrap"><table class="st"><thead><tr><th>When</th><th>What</th><th class="num">Qty</th><th>Where</th><th>Work order</th><th>By</th><th>Note</th></tr></thead><tbody>
+        {% for m in PT.moves %}<tr><td class="nw">{{ m.t|day }} {{ m.t|clock }}</td><td>{{ PT.kinds|get:m.kind }}</td><td class="num">{{ m.qty|floatformat:"-3" }}</td>
+          <td>{{ m.machine|default:"—" }}{% if m.asset %} › {{ m.asset.name }}{% endif %}</td><td>{% if m.ticket %}<a href="?tab={% if m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}&amp;wo={{ m.ticket_id }}">#{{ m.ticket_id }}</a>{% else %}—{% endif %}</td><td>{{ m.by }}</td><td class="note">{{ m.note }}</td></tr>
+        {% empty %}<tr><td colspan="7" class="empty">Not used, received or counted yet.</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}
+      <dl class="mt-facts"><div><dt>Number</dt><dd class="mono">{{ i.code|default:"—" }}</dd></div><div><dt>Maker's part #</dt><dd>{{ i.part_no|default:"—" }}</dd></div>
+        <div><dt>Location</dt><dd>{{ i.location|default:"—" }}</dd></div><div><dt>Unit</dt><dd>{{ i.unit }}</dd></div>
+        <div><dt>Cost each</dt><dd>{% if i.unit_cost is not None %}${{ i.unit_cost|floatformat:2 }}{% else %}—{% endif %}</dd></div><div><dt>Value on hand</dt><dd>{% if st.value is not None %}${{ st.value|floatformat:2 }}{% else %}—{% endif %}</dd></div>
+        {% if i.updated %}<div><dt>Last changed</dt><dd>{{ i.updated|day }} <span class="note">{{ i.updated_by }}</span></dd></div>{% endif %}</dl>
+      {% if i.notes %}<h3 class="eyebrow">Notes</h3><p class="mt-text">{{ i.notes|linebreaksbr }}</p>{% endif %}
+      <h3 class="eyebrow">Goes on (bill of materials)</h3>{% if PT.goesOn %}<p>{% for g in PT.goesOn %}<span class="chip">{{ g }}</span> {% endfor %}</p>{% else %}<p class="muted">Not set. Edit it to tick what it goes on.</p>{% endif %}
+      <h3 class="eyebrow">Used by PM tasks</h3>{% if PT.pms %}<ul>{% for p in PT.pms %}<li>{{ p.task.machine }}{% if p.task.asset %} › {{ p.task.asset.name }}{% endif %} · {{ p.task.title }} <span class="note">× {{ p.qty|floatformat:"-3" }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}
+      <h3 class="eyebrow">Reserved for work orders</h3>{% if PT.reserved %}<ul>{% for r in PT.reserved %}<li><a href="?tab=requests&amp;wo={{ r.ticket_id }}">#{{ r.ticket_id }} {{ r.ticket.machine }} · {{ r.ticket.type }}</a> <span class="note">× {{ r.qty|floatformat:"-3" }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}
+      {% if canStock %}<p><a class="btn" href="?tab=inventory&amp;edit={{ i.pk }}#i{{ i.pk }}">Edit part</a></p>{% endif %}
+    {% endif %}
+  </div></div>
+</div>{% endwith %}

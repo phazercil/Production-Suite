@@ -5,6 +5,7 @@ from django.db import models
 
 class InventoryItem(models.Model):
     name = models.CharField(max_length=120)
+    code = models.CharField(max_length=20, blank=True, db_index=True, help_text="In-house part number (SP-00042), given by itself")
     part_no = models.CharField(max_length=60, blank=True)
     location = models.CharField(max_length=80, blank=True)            # shelf, bin, cabinet
     unit = models.CharField(max_length=20, default="each")
@@ -105,6 +106,16 @@ class Asset(models.Model):
     cal_hold = models.BooleanField(default=False)
     updated = models.DateTimeField(null=True, blank=True)
     updated_by = models.CharField(max_length=120, blank=True)
+    # equipment types (maintenance/types.py): a type is a tree of template assets, kept off the lines. Each real asset
+    # made from it follows its piece of the type; a change to the type is pushed to them, except fields kept as own.
+    template = models.BooleanField(default=False, help_text="Part of an equipment type (not equipment on a line)")
+    follows = models.ForeignKey("self", null=True, blank=True, related_name="followers", on_delete=models.SET_NULL,
+                                help_text="The equipment type's piece this asset follows")
+    own = models.JSONField(default=list, blank=True, help_text="Fields this asset keeps its own value for (not pushed from its type)")
+    # Information: ratings and details kept on hand ({"Air pressure (psi)": "80", "Power supply": "480 V 3-phase", …})
+    specs = models.JSONField(default=dict, blank=True)
+    # the issues a maintenance request can pick for this asset (and what's under it); empty: the plant's list
+    issues = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["machine", "name", "id"]
@@ -251,3 +262,29 @@ class MaintWindow(models.Model):
 
     class Meta:
         ordering = ["start", "id"]
+
+
+class Procedure(models.Model):
+    """Maintenance › Procedures: a reusable list of steps. A fix guide says step by step how to fix a problem, and is
+    suggested on a work order for its issue, its equipment (or the equipment type that follows) or an error code in
+    it. A checklist (a PM, an inspection) is added to a work order or a PM task. Added to a work order, its steps
+    become the work order's checklist: ticked, passed or failed, or a reading typed in."""
+    KINDS = [("fix", "Fix guide"), ("check", "Checklist")]
+    STEP_KINDS = [("check", "Tick when done"), ("passfail", "Pass / fail"), ("reading", "Reading (a number)"), ("note", "Note to read")]
+    name = models.CharField(max_length=160)
+    kind = models.CharField(max_length=6, choices=KINDS, default="fix")
+    description = models.TextField(blank=True, help_text="When to use it, safety, tools needed")
+    steps = models.JSONField(default=list, blank=True, help_text="[{text, kind, unit}]")
+    issues = models.JSONField(default=list, blank=True, help_text="Issue types it's for (a work order with one of them suggests it)")
+    codes = models.JSONField(default=list, blank=True, help_text="Error codes it's for")
+    assets = models.ManyToManyField(Asset, blank=True, related_name="procedures",
+                                    help_text="Equipment it's for (and what's under it; an equipment type: everything that follows it)")
+    active = models.BooleanField(default=True)
+    updated = models.DateTimeField(null=True, blank=True)
+    updated_by = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self):
+        return self.name
