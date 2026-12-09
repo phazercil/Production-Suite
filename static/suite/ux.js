@@ -251,6 +251,8 @@ document.addEventListener("htmx:afterSettle", function () {
   document.addEventListener("input", function (e) { if (e.target.matches && e.target.matches("[data-cfind]")) table(); });
   document.addEventListener("change", function (e) { if (e.target.matches && e.target.matches("[data-ckind], [data-csort]")) table(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply); else apply();
+  // right after new HTML goes in (before the browser draws it), or every section shows for a moment on each refresh
+  document.addEventListener("htmx:afterSwap", apply);
   document.addEventListener("htmx:afterSettle", apply);
 })();
 // the bar's plant clock: the server's time when the page was made, then kept by this screen's clock (no requests)

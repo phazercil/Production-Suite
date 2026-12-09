@@ -99,3 +99,24 @@ class CounterResetTests(TestCase):
             engine.tick(self.m, {"ppm": 300, "count": c}, t + timezone.timedelta(minutes=i))
             made.append(ShiftRun.objects.get(pk=sh.pk).count - before)
         self.assertEqual(made, [0, 10, 4, 5])
+
+    def test_rewiring_the_counter_starts_afresh(self):
+        # wired to the speed's column first, then to the lifetime counter's own rows: that jump isn't filters made
+        sh = ShiftRun.objects.get(machine=self.m, active=True)
+        ShiftRun.objects.filter(pk=sh.pk).update(last_count=300)
+        Machine.objects.filter(pk=self.m.pk).update(feed_type="db", feed_src={"db": "machines", "table": "report", "orderCol": "id"})
+        admin = engine.Ctx(user=Person.objects.get(pin="9999"))
+        engine.execute("lineSet", {"id": "Barbara", "f": "feed.countField", "v": "reportedvalue"}, admin)
+        self.assertIsNone(ShiftRun.objects.get(pk=sh.pk).last_count)
+        ShiftRun.objects.filter(pk=sh.pk).update(last_count=300)
+        engine.execute("lineSet", {"id": "Barbara", "f": "rated", "v": "400"}, admin)   # not about the counter: kept
+        self.assertEqual(ShiftRun.objects.get(pk=sh.pk).last_count, 300)
+
+    def test_card_warns_when_speed_and_counter_share_a_row(self):
+        from hmi.kadmin import mixed_inputs
+        m = Machine.objects.get(pk=self.m.pk)
+        m.feed_type, m.feed_ppm_field, m.feed_count_field = "db", "reportedvalue", "reportedvalue"
+        m.feed_src = {"db": "machines", "table": "report", "orderCol": "id"}
+        self.assertEqual(mixed_inputs(m), ["count"])
+        m.feed_src["slotWhere"] = {"ppm": [{"col": "source", "val": "BARB_ppm"}], "count": [{"col": "source", "val": "BARB_filter_count"}]}
+        self.assertEqual(mixed_inputs(m), [])

@@ -26,6 +26,7 @@
       hx-post="/kiosk/do/mdSet" hx-trigger="change" hx-vals='{"id": "{{ c.m.name|escapejs }}", "f": "countFromSpeed"}' hx-params="id,f,v:b" hx-target="#mc-{{ c.m.pk }}" hx-swap="outerHTML">
       Count filters from the speed when no counter is hooked up
       <span class="note">{% if m.feed_count_field and m.feed_type != "push" %}This machine has a counter field set, so its counter is used and this has no effect.{% else %}On: filters = pleats ÷ pleats per filter. Off: nothing is counted until a counter is connected; the operator enters the count at End order.{% endif %}</span></label>
+  {% if c.mixed %}<p class="note badt" role="alert" style="margin-top:6px">Pleats per minute and {% if "count" in c.mixed %}filters cut{% else %}another value{% endif %} read the same column of the same row. If this table keeps one value per row (a tag or source column, e.g. source = BARB_ppm), each value needs its own filter: wire it in Admin › Integrations › Connector builder (the filter button on each input). Read this way, the counter gets the speed's rows and the speed gets the counter's, so the filters made are wrong.</p>{% endif %}
   {% include "hmi/k/admin/_msg.html" with m=c.test.feed %}
 
   {% if m.feed_type != "none" and m.feed_type != "demo" %}

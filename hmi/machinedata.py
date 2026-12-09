@@ -206,6 +206,14 @@ def _src(machine):
 SLOTS = ("ppm", "count", "recipe", "run", "run2", "errCode", "errText")
 
 
+def counter_source(machine):
+    """Where the machine's counter is read from. When it changes, the next value is a new baseline, not filters made:
+    a lifetime total of 14 million read after another column's 300 isn't 14 million filters."""
+    s = machine.feed_src or {}
+    return (machine.feed_type, machine.feed_count_field, machine.count_kind, s.get("db"), s.get("table"), s.get("keyCol"),
+            s.get("keyVal"), str(s.get("where") or ""), str((s.get("slotWhere") or {}).get("count") or ""))
+
+
 def slot_fields(machine):
     """Each input the machine reads from its table: {input: column}."""
     out = {"ppm": machine.feed_ppm_field or "ppm"}

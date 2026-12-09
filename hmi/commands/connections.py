@@ -5,7 +5,8 @@ from django.db.models import Max
 
 from hmi import engine
 from hmi.engine import Need, audit, cmd, need, settings_obj
-from hmi.models import LineState, SavedQuery
+from hmi.machinedata import counter_source
+from hmi.models import LineState, SavedQuery, ShiftRun
 from plant import netsafety
 from plant.models import Machine, PlantSettings
 from plant.util import ms
@@ -318,6 +319,7 @@ def _apply_group(g, c, mp, ctx, slot_where=None, run2_name=None):
             (o.feed_src or {}).get("slotWhere")) == mine]
         need(not same, f"{', '.join(same)} already read{'s' if len(same) == 1 else ''} exactly these rows of {table}. "
                        f"Give {m.name} its own card or speed filter for its rows (e.g. machine = {m.name}).")
+        was = counter_source(m)
         src = dict(m.feed_src or {}) if m.feed_type == "db" else {}
         src["slotWhere"] = sw
         if mp.get("run2"):   # a second machine running with this one: the line runs only while both do
@@ -343,6 +345,8 @@ def _apply_group(g, c, mp, ctx, slot_where=None, run2_name=None):
             m.error_src = {}
         m.save()
         LineState.objects.filter(machine=m).update(feed={})
+        if counter_source(m) != was:   # the counter is read from somewhere else now: its next value starts afresh
+            ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
         audit(ctx, f"Connector builder: {m.name} reads card \"{c.title}\" ({table}" + "".join(f", {f['col']} = {f['val']}" for f in filters)
                    + " in the " + connector.DB_LABEL[db] + "): " + ", ".join(f"{slots[k]['label'].split(' (')[0]} = {v}" for k, v in mp.items()))
         return f"{m.name} now reads its data from {c.title}"

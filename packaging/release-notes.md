@@ -3,6 +3,9 @@
 **Machine data from the Mec-Vil PLC loggers.**
 - **Lifetime counters:** Admin › Machines › *The counter value is* has a new choice, **A lifetime total (operators can't clear it)**. It counts like a running total, but the changeover has no *Clear the parts counter* step for that machine and Finish doesn't wait for it. Barbara's counter is one.
 - **Counter resets:** when a running total goes down (reset or rolled over), what it reads now is counted as made since the reset. Before, those filters were lost.
+- **Speed and counter mixed up:** a machine card warns when pleats per minute and filters cut read the same column of the same row. In a table that keeps one value per row (`source = BARB_ppm`, `BARB_filter_count`…), each value needs its own filter, set in Admin › Integrations › Connector builder; without it the counter read the speed's rows and counted millions of filters.
+- **Rewiring the counter** (another column, table, filter or kind) starts its counting afresh, so the first value from the new place isn't counted as filters made.
+- **Admin › Connections no longer flickers** when the page refreshes: the other sections showed for a moment each time.
 - **Alarm code 0:** in a machine's alarm log table every row is an alarm, so code 0 (word 0, bit 0) is kept. Only a row with no code and no message is skipped, plus any codes listed under *Rows to skip*.
 
 ## What's new in 1.9.24
