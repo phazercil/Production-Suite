@@ -385,7 +385,9 @@ class DowntimeTests(Base):
         self.assertNotIn("Lunch", kinds)
         self.assertIn("Break", kinds)
         engine.add_down(self.sh, at(d.year, d.month, d.day, 10, 20), at(d.year, d.month, d.day, 11, 10))
-        self.assertEqual(list(Downtime.objects.filter(shift=self.sh).values_list("minutes", flat=True)), [50])
+        rows = list(Downtime.objects.filter(shift=self.sh).order_by("start_time").values_list("minutes", "notes"))
+        self.assertEqual([m for m, _ in rows], [10, 30, 10])   # still all downtime, split where lunch starts and ends
+        self.assertEqual(sum(1 for _, n in rows if "During lunch" in n), 1)
 
     def test_ticks_mark_planned_minutes(self):
         d = timezone.localdate()
