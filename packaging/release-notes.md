@@ -1,5 +1,7 @@
 ## What's new in 1.9.26
 
+**The kiosk menu can shrink to icons.** Each page in the menu has an icon. On a wide screen the menu button (☰) switches the menu between icons only and icons with names. Each screen remembers its choice. On a phone the button still slides the menu in and out.
+
 **Downtime during a lunch the line runs through is kept apart.** On a line set to run through lunch, a stop is split where lunch starts and ends. A stop from 11:45 to 1:00 with lunch at 11:45–12:15 becomes two downtimes, 11:45–12:15 (marked *During lunch (run through)*) and 12:15–1:00, each with its own reason. Lines that stop for lunch are unchanged: lunch isn't downtime.
 
 **Machine data from the Mec-Vil PLC loggers.**

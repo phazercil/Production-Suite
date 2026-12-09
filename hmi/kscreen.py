@@ -23,6 +23,8 @@ from .models import Downtime, LineState, MachineError, Notice, PpmReading, Shift
 
 PAGES = [("controls", "Run screen"), ("schedule", "Schedule"), ("part-info", "Part Info"), ("instructions", "Instructions"), ("cameras", "Cameras"), ("qc-log", "QC Log"), ("downtime", "Downtime"), ("maintenance", "Maintenance"),
          ("status", "Status"), ("end-of-shift", "End of Shift"), None, ("team", "Team")]
+NAV_ICONS = {"controls": "gauge", "schedule": "calendar", "part-info": "draw", "instructions": "book", "cameras": "camera", "qc-log": "qc",
+             "downtime": "down", "maintenance": "maint", "status": "status", "end-of-shift": "end", "team": "team"}   # the menu's icons
 LOCKED_OUT = {"team", "admin"}           # not on a machine's own screen (/station/<machine>/)
 ADMIN_PAGES = {"admin"}
 STATE_PILL = {"running": ("ok", "Running"), "changeover": ("warn", "Changeover"), "stopped": ("bad", "Stopped")}
@@ -314,7 +316,7 @@ class Screen:
             if self.lock and key in LOCKED_OUT:
                 continue
             f = flags.get(key, "")
-            out.append({"key": key, "label": label, "on": key == page, "badge": f, "flag": key in ("schedule", "downtime", "qc-log") and bool(f),
+            out.append({"key": key, "label": label, "icon": NAV_ICONS.get(key, "notes"), "on": key == page, "badge": f, "flag": key in ("schedule", "downtime", "qc-log") and bool(f),
                         "locked": key in ADMIN_PAGES and not self.is_lead})
         return out
 
