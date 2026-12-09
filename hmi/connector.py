@@ -202,7 +202,13 @@ def link_cards(gs, create=True):
             continue
         c = by_id.get(g["src"])
         if not (c and c.db == g["db"] and c.table == g["table"] and norm_filters(c.filters) == norm_filters(g["filters"])):
-            c = next((x for x in cards if x.db == g["db"] and x.table == g["table"] and norm_filters(x.filters) == norm_filters(g["filters"])), None)
+            # one table often holds every machine: a box without its own card takes the card named for it, else one
+            # no other box uses yet, and only then a card another box uses (never simply the first that matches)
+            fits = [x for x in cards if x.db == g["db"] and x.table == g["table"] and norm_filters(x.filters) == norm_filters(g["filters"])]
+            taken = {o.get("src") for o in gs if o is not g and o.get("src")}
+            name = str(g.get("title") or "").lower()
+            c = (next((x for x in fits if name and name in x.title.lower()), None)
+                 or next((x for x in fits if x.pk not in taken), None))
         if not c and create:
             vals = ", ".join(str(f.get("val", "")) for f in g["filters"])
             c = SourceCard.objects.create(title=(f"{g['table']} · {vals}" if vals else g["table"])[:80], db=g["db"], table=g["table"],

@@ -380,24 +380,9 @@ def grafana_queries(s, srv):
     return [{"i": i, "t": t, "sql": sql} for i, (t, sql) in enumerate(out)]
 
 
-def mixed_inputs(m):
-    """A table that keeps one value per row (source = BARB_ppm, BARB_filter_count…) read with no filter per input: the
-    speed and the counter would both read whatever row came in last. The inputs that share a column and a row."""
-    if m.feed_type != "db":
-        return []
-    own = (m.feed_src or {}).get("slotWhere") or {}
-    from .machinedata import slot_fields
-    seen, out = {}, []
-    for name, col in slot_fields(m).items():
-        k = (col, str(own.get(name) or ""))
-        if k in seen:
-            out.append(name)
-        seen.setdefault(k, name)
-    return out
-
-
 def machine_card(s, m, test=None):
     """Admin > Connections > Machine data: one machine's sources, with table and column choices from the database."""
+    from . import machinedata
     src, up, es = {"maxAge": 3, **(m.feed_src or {})}, {"maxAge": 0, **(m.uptime_src or {})}, m.error_src or {}
     feed_db = src.get("db") or "machines"
     T = tables(feed_db) if m.feed_type == "db" else None
@@ -408,7 +393,7 @@ def machine_card(s, m, test=None):
     ls = LineState.objects.filter(machine=m).first()
     live = (ls.feed if ls else {}) or {}
     conn = (s.st.conn or {}).get("feed:" + m.name)
-    return {"m": m, "src": src, "up": up, "es": es, "db": m.feed_type == "db", "T": T, "cols": cols, "mixed": mixed_inputs(m),
+    return {"m": m, "src": src, "up": up, "es": es, "db": m.feed_type == "db", "T": T, "cols": cols, "mixed": machinedata.mixed_inputs(m),
             "tables": [t["name"] for t in T["tables"]] if T else [], "UT": UT, "ucols": columns_of(UT, up.get("table")) if UT else [],
             "utables": [t["name"] for t in UT["tables"]] if UT else [], "ET": ET, "ecols": columns_of(ET, es.get("table")) if ET else [],
             "etables": [t["name"] for t in ET["tables"]] if ET else [], "live": live, "conn": conn, "test": test or {},

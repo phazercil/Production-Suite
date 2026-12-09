@@ -514,3 +514,21 @@ class ArrangeTests(TestCase):
         self.assertEqual([c["id"] for c in out], [2, 1, 3])
         self.assertEqual([x["name"] for x in out[0]["cols"]], ["reporteddatetime", "reportedvalue", "id"])
         self.assertEqual([x["name"] for x in out[1]["cols"]], ["id", "reportedvalue", "source", "reporteddatetime"])
+
+
+class CardLinkTests(TestCase):
+    """Every machine in one table: a machine without its own card isn't handed another machine's card."""
+    def test_named_or_unused_card_first(self):
+        from hmi import connector
+        from hmi.models import SourceCard
+        seed_demo(reset=True)
+        SourceCard.objects.all().delete()
+        for n in ("Barbara", "Salvatore"):
+            Machine.objects.filter(name=n).update(feed_type="db", feed_ppm_field="reportedvalue",
+                                                  feed_src={"db": "machines", "table": "report", "orderCol": "id"})
+        sal = SourceCard.objects.create(title="Salvatore Cut and Speed", db="machines", table="report", filters=[], sort=1)
+        bar = SourceCard.objects.create(title="Barbara Connection", db="machines", table="report", filters=[], sort=2)
+        gs = connector.groups()
+        connector.link_cards(gs)
+        src = {g["title"]: g["src"] for g in gs if g["title"] in ("Barbara", "Salvatore")}
+        self.assertEqual(src, {"Barbara": bar.pk, "Salvatore": sal.pk})

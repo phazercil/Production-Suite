@@ -204,6 +204,8 @@ def _src(machine):
 
 
 SLOTS = ("ppm", "count", "recipe", "run", "run2", "errCode", "errText")
+LABELS = {"ppm": "speed", "count": "filters cut", "recipe": "recipe", "run": "run signal", "run2": "second run signal",
+          "errCode": "error code", "errText": "error text"}
 
 
 def counter_source(machine):
@@ -232,6 +234,28 @@ def slot_fields(machine):
             out["errCode"] = e["field"]
         if e.get("textField"):
             out["errText"] = e["textField"]
+    return out
+
+
+def mixed_inputs(machine):
+    """Inputs that would read another input's rows: in a table that keeps one value per row (source = BARB_ppm,
+    BARB_filter_count…), every input on the same column needs its own filter. Returns the inputs that don't have one
+    (or share one with another input): their values would be whatever row came in last."""
+    if machine.feed_type != "db":
+        return []
+    own = (machine.feed_src or {}).get("slotWhere") or {}
+    by_col = {}
+    for name, col in slot_fields(machine).items():
+        by_col.setdefault(col, []).append((name, str(own.get(name) or "")))
+    out = []
+    for ins in by_col.values():
+        if len(ins) < 2:
+            continue
+        seen = set()
+        for name, w in ins:
+            if w in seen or (not w and len(ins) > 1):
+                out.append(name)
+            seen.add(w)
     return out
 
 
@@ -270,6 +294,10 @@ def fetch_feed(machine, prev, t_ms):
     s = _src(machine)
     if not s.get("orderCol"):
         raise ConnError("Pick the column that tells which row is newest (a time stamp or an ID).")
+    mixed = mixed_inputs(machine)
+    if mixed:   # still being set up, or wired wrong: nothing is counted until each value reads its own rows
+        raise ConnError(f"Not counted: {', '.join(LABELS.get(x, x) for x in mixed)} read the same column as another value with no "
+                        "filter of its own, so they'd get each other's rows. Give each one its own filter (Connector builder).")
     vals = read_slots(machine, s)
     sp = vals["ppm"]
     if sp["err"]:
