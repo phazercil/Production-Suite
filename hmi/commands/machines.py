@@ -258,7 +258,7 @@ def line_set(p, ctx):
         m.feed_count_field = str(v or "").strip()[:80]
         ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
     elif f == "countKind":
-        need(v in ("total", "minute"), "Pick what the counter value is.")
+        need(v in ("total", "lifetime", "minute"), "Pick what the counter value is.")
         m.count_kind = v
         # the running log starts its counting afresh (its carried fraction was pleats, or a total's last value)
         ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)

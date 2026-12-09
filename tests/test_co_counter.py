@@ -64,3 +64,38 @@ class CounterTests(TestCase):
         st.save()
         self.assertIsNone(engine.counter_check(ShiftRun.objects.get(pk=self.sh.pk)))
         self.assertTrue(self.finish()["ok"])
+
+    def test_lifetime_counter_is_not_checked_or_reminded(self):
+        # Barbara's counter is the machine's lifetime total: operators can't clear it, so Finish isn't held up
+        Machine.objects.filter(pk=self.m.pk).update(count_kind="lifetime")
+        self.sh.refresh_from_db()
+        self.assertIsNone(engine.counter_check(self.sh))
+        self.assertTrue(self.finish()["ok"])
+
+    def test_lifetime_counter_screen_has_no_clear_step(self):
+        from django.test import Client
+        Machine.objects.filter(pk=self.m.pk).update(count_kind="lifetime")
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/kiosk/do/station", {"line": "Barbara"})
+        c.post("/kiosk/do/login", {"pin": "1111"})
+        self.assertNotIn("Clear the parts counter on Barbara", c.get("/kiosk/m/changeover").content.decode())
+
+
+class CounterResetTests(TestCase):
+    """A running total that goes down was reset (or rolled over): what it reads now was made since the reset."""
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+        self.m = Machine.objects.get(name="Barbara")
+        Machine.objects.filter(pk=self.m.pk).update(feed_count_field="count", count_kind="lifetime", count_from_speed=False)
+        self.m.refresh_from_db()
+
+    def test_counts_after_a_reset(self):
+        t = timezone.now().replace(second=0, microsecond=0)
+        made = []
+        for i, c in enumerate([1000, 1010, 4, 9]):
+            sh = ShiftRun.objects.get(machine=self.m, active=True)
+            before = sh.count
+            engine.tick(self.m, {"ppm": 300, "count": c}, t + timezone.timedelta(minutes=i))
+            made.append(ShiftRun.objects.get(pk=sh.pk).count - before)
+        self.assertEqual(made, [0, 10, 4, 5])

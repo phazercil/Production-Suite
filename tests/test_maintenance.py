@@ -192,17 +192,27 @@ class AlarmLogTests(TestCase):
         self.assertEqual(machineerrors.read_log(self.bar, self.ls, t), 0)   # starts from the newest row
         self.alarm(2, "BARB", "2026-11-02T10:15:30", "E214", "Media break")
         self.alarm(3, "SAL", "2026-11-02T10:16:00", "E9", "other machine")
-        self.alarm(4, "BARB", "", "0", "")                                  # "no error" row
+        self.alarm(4, "BARB", "", "0", "")                                  # code 0 is a real alarm (word 0, bit 0)
         self.alarm(5, "BARB", "garbled", "A7", "Low air")
-        self.assertEqual(machineerrors.read_log(self.bar, self.ls, t), 2)
+        self.alarm(6, "BARB", "", None, "")                                 # nothing in it: skipped
+        self.assertEqual(machineerrors.read_log(self.bar, self.ls, t), 3)
         self.assertEqual(machineerrors.read_log(self.bar, self.ls, t), 0)   # nothing twice
         rows = list(MachineError.objects.order_by("id").values_list("code", "text", "source"))
-        self.assertEqual(rows, [("E214", "Media break", "log"), ("A7", "Low air", "log")])
+        self.assertEqual(rows, [("E214", "Media break", "log"), ("0", "", "log"), ("A7", "Low air", "log")])
         e = MachineError.objects.get(code="E214")
         self.assertEqual(timezone.localtime(e.start).strftime("%H:%M:%S"), "10:15:30")
         self.assertEqual(MachineError.objects.get(code="A7").start, t)     # unreadable time: when it was read
         prev = machineerrors.preview(self.bar)
-        self.assertEqual([x["code"] for x in prev], ["A7", "0", "E214", "E1"])
+        self.assertEqual([x["code"] for x in prev], ["", "A7", "0", "E214", "E1"])
+
+    def test_own_no_error_values_still_skip(self):
+        self.bar.error_src = {**self.bar.error_src, "ok": "99"}
+        t = now()
+        machineerrors.read_log(self.bar, self.ls, t)
+        self.alarm(1, "BARB", "", "99", "")
+        self.alarm(2, "BARB", "", "0", "")
+        self.assertEqual(machineerrors.read_log(self.bar, self.ls, t), 1)
+        self.assertEqual(list(MachineError.objects.values_list("code", flat=True)), ["0"])
 
     def test_a_broken_table_is_reported_not_raised(self):
         self.bar.error_src = {**self.bar.error_src, "codeCol": "nope"}

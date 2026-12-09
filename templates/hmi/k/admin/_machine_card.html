@@ -17,9 +17,10 @@
     {% else %}<label class="f">Pleats per minute{% if db %}{% include "hmi/k/admin/_msel.html" with f="feed.ppmField" val=m.feed_ppm_field opts=c.cols blank="Pick the column" %}{% else %}{% include "hmi/k/admin/_mtext.html" with f="feed.ppmField" val=m.feed_ppm_field ph="ppm" %}{% endif %}<span class="note">Required.</span></label>
     <label class="f">Filters cut (counter){% if db %}{% include "hmi/k/admin/_msel.html" with f="feed.countField" val=m.feed_count_field opts=c.cols blank="Not given" %}{% else %}{% include "hmi/k/admin/_mtext.html" with f="feed.countField" val=m.feed_count_field ph="count" %}{% endif %}<span class="note">Optional. Without it, filters = pleats ÷ pleats per filter (if counting from the speed is on, below).</span></label>{% endif %}
     <label class="f">The counter value is<select name="v" {% if not S.perms.machines_edit %}disabled{% endif %} hx-post="/kiosk/do/mdSet" hx-trigger="change" hx-vals='{"id": "{{ c.m.name|escapejs }}", "f": "countKind"}' hx-params="id,f,v" hx-target="#mc-{{ c.m.pk }}" hx-swap="outerHTML">
-      <option value="total" {% if m.count_kind != "minute" %}selected{% endif %}>A running total (keeps going up)</option>
+      <option value="total" {% if m.count_kind == "total" %}selected{% endif %}>A running total (keeps going up)</option>
+      <option value="lifetime" {% if m.count_kind == "lifetime" %}selected{% endif %}>A lifetime total (operators can't clear it)</option>
       <option value="minute" {% if m.count_kind == "minute" %}selected{% endif %}>Filters made per minute</option></select>
-      <span class="note">A running total: each minute counts what it went up by. Per minute: each minute's reading is that minute's filters.</span></label>
+      <span class="note">A running total: each minute counts what it went up by. A lifetime total counts the same way, with no clear-the-counter step at a changeover. Per minute: each minute's reading is that minute's filters.</span></label>
     <label class="f">Recipe in the machine{% if db %}{% include "hmi/k/admin/_msel.html" with f="feed.recipeField" val=m.feed_recipe_field opts=c.cols blank="Not given" %}{% else %}{% include "hmi/k/admin/_mtext.html" with f="feed.recipeField" val=m.feed_recipe_field ph="recipe" %}{% endif %}<span class="note">Optional. Shown on the screens and kept with each minute.</span></label></div>{% endif %}
     <label class="chk" style="margin-top:8px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="v:b" value="1" {% if m.count_from_speed %}checked{% endif %} {% if not S.perms.machines_edit %}disabled{% endif %}
       hx-post="/kiosk/do/mdSet" hx-trigger="change" hx-vals='{"id": "{{ c.m.name|escapejs }}", "f": "countFromSpeed"}' hx-params="id,f,v:b" hx-target="#mc-{{ c.m.pk }}" hx-swap="outerHTML">
@@ -52,7 +53,7 @@
       <label class="f">Alarm code{% include "hmi/k/admin/_msel.html" with f="err.codeCol" val=es.codeCol opts=c.ecols blank="Not given" %}</label>
       <label class="f">Alarm message{% include "hmi/k/admin/_msel.html" with f="err.textCol" val=es.textCol opts=c.ecols blank="Not given" %}</label>
       <label class="f">When it happened{% include "hmi/k/admin/_msel.html" with f="err.timeCol" val=es.timeCol opts=c.ecols blank="Use the time it was read" %}</label>{% endif %}
-    {% if es.type %}<label class="f">Values that mean no error{% include "hmi/k/admin/_mtext.html" with f="err.ok" val=es.ok ph="0, OK, none (always)" %}</label>{% endif %}
+    {% if es.type == "feed" %}<label class="f">Values that mean no error{% include "hmi/k/admin/_mtext.html" with f="err.ok" val=es.ok ph="0, OK, none (always)" %}</label>{% elif es.type == "db" %}<label class="f">Rows to skip (codes that aren't alarms){% include "hmi/k/admin/_mtext.html" with f="err.ok" val=es.ok ph="none: every row is an alarm, code 0 too" %}</label>{% endif %}
   </div>
   {% if es.type == "db" %}{% include "hmi/k/admin/_mtable.html" with pre="err." src=es T=c.ET tbls=c.etables cols=c.ecols noAge=True %}{% endif %}
   {% if es.type == "feed" %}<p class="note" style="margin-top:4px">An error is kept from the minute it appears until it changes or clears.</p>{% elif es.type == "db" %}<p class="note" style="margin-top:4px">Each new row becomes one entry. Reading starts from the newest row; older history isn't imported.</p>{% endif %}

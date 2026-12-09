@@ -612,8 +612,9 @@ def tick(machine, sample, t):
         c = int(cnt)
         if sh.co and not sh.co.get("cleared") and (c == 0 or (sh.last_count is not None and c < sh.last_count)):
             sh.co = {**sh.co, "cleared": ms(t)}   # the counter was cleared during the changeover (Finish checks it)
-        if sh.last_count is not None and c >= sh.last_count:
-            units = c - sh.last_count
+        if sh.last_count is not None:
+            # went down: the counter was reset (or rolled over), so what it reads now was made since then
+            units = c - sh.last_count if c >= sh.last_count else c
         sh.last_count = c
     elif not machine.count_from_speed:
         pass   # no counter, and counting from the speed is off for this machine (Admin › Machines)
