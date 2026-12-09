@@ -1,5 +1,9 @@
 ## What's new in 1.9.27
 
+**Data stream viewer.** Admin › Connections › Machine data has a **Data stream** section on each machine read from a database table. Open it to see that machine's newest rows as they come in, newest first, with every column of the table. Each row is marked with the input that reads it (speed, filters cut, run signal…). It refreshes every 10 seconds while open and stays open when the page refreshes.
+
+**Maintenance on the kiosk shows only the line's own requests.** Each line's Maintenance page, its counts, the menu badge and the alarm list now show only the requests for that line. The Maintenance section (Maintenance › Work orders) still shows every line.
+
 **Stops logged before 1.9.26 across a run-through lunch are split too.** When the server starts after this update, stops that cross a lunch the line runs through and have no reason yet are split where lunch starts and ends, like new stops. Stops that already have a reason are left as they are. This happens once.
 
 **Line rate chart.**

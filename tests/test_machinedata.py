@@ -219,3 +219,30 @@ class AdminTests(TestCase):
         self.assertFalse(r["ok"])
         self.assertIn("not set up", r["error"])
         self.assertFalse(self.cmd("machineTables", {"db": "s2k"})["ok"])
+
+
+class DataStreamTests(TestCase):
+    """Admin › Connections › Machine data › Data stream: the machine's newest rows, every column, marked with the input
+    that reads each one, and only this machine's rows."""
+    def test_stream(self):
+        cache.clear()
+        seed_demo(reset=True)
+        fake_table(self)
+        with connection.cursor() as c:
+            c.execute("CREATE TABLE report (id INTEGER PRIMARY KEY, source TEXT, reportedvalue INTEGER)")
+            for i, (src, v) in enumerate([("BARB_ppm", 300), ("BARB_filter_count", 14300940), ("JSR_ppm", 40), ("BARB_running", 1)], 1):
+                c.execute("INSERT INTO report (id, source, reportedvalue) VALUES (%s, %s, %s)", [i, src, v])
+        self.addCleanup(lambda: connection.cursor().execute("DROP TABLE IF EXISTS report"))
+        m = Machine.objects.get(name="Barbara")
+        m.feed_type, m.feed_ppm_field, m.feed_count_field = "db", "reportedvalue", "reportedvalue"
+        m.feed_src = {"db": "machines", "table": "report", "orderCol": "id",
+                      "slotWhere": {"ppm": [{"col": "source", "val": "BARB_ppm"}], "count": [{"col": "source", "val": "BARB_filter_count"}]}}
+        d = machinedata.stream(m)
+        self.assertEqual(d["err"], "")
+        self.assertEqual(d["cols"], ["id", "source", "reportedvalue"])
+        self.assertEqual([(r["vals"][1], r["as"]) for r in d["rows"]], [("BARB_filter_count", "filters cut"), ("BARB_ppm", "speed")])
+        admin = Client(HTTP_HX_REQUEST="true")
+        admin.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        Machine.objects.filter(pk=m.pk).update(feed_type="db", feed_ppm_field="reportedvalue", feed_count_field="reportedvalue", feed_src=m.feed_src)
+        self.assertIn("14300940", admin.get("/kiosk/r/dataStream?m=Barbara").content.decode())
+        self.assertIn("Data stream", admin.get("/kiosk/v/admin?tab=connections").content.decode())

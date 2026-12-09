@@ -277,6 +277,13 @@ def part(request, name):
         return render(request, "hmi/k/_co_pick.html", ctx_for(s, **co_pick(request.GET.get("line"), request.GET.get("mo"))))
     if name == "notibar":
         return render(request, "hmi/k/_notibar.html", ctx_for(s, N=s.notibar(), page=page))
+    if name == "dataStream":   # Admin › Connections › Machine data: the machine's newest rows, as they come in
+        if not s.can("connections.edit"):
+            raise Http404("No such part")
+        from plant.models import Machine
+        from .machinedata import stream
+        m = Machine.objects.filter(name=request.GET.get("m", "")).first()
+        return render(request, "hmi/k/admin/_datastream.html", {"D": stream(m) if m else {"err": "That machine is no longer on file."}})
     if name == "ticketIssues":   # Call maintenance: the issues for what was picked (its own list, or the plant's)
         return render(request, "hmi/k/_ticket_issues.html", {"issues": ticket_issues(request.GET.get("machine"), s.cfg)})
     raise Http404("No such part")
