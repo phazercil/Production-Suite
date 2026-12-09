@@ -54,6 +54,18 @@ def track_feed(machine, code, text, t):
 
 
 # ------------------------------------------------------------------ from an alarm log table
+def is_log_event(machine, code, text):
+    """A row of an alarm log is an alarm that happened, so a code of 0 is a real alarm (on the Mec-Vil lines word 0,
+    bit 0 is one). Only a missing value, or one of the machine's own "no error" values from Admin, is skipped; the
+    built-in list (0, OK, none…) is for a code that is part of each reading, not for a log."""
+    own = {x.strip().lower() for x in str((machine.error_src or {}).get("ok") or "").split(",") if x.strip()}
+
+    def real(v):
+        t = machinedata.text(v)
+        return v is not None and t != "" and t.lower() not in own
+    return real(code) or real(text)
+
+
 def to_time(v, fallback):
     """A time from the log table: a DATETIME (plant time unless it says otherwise), ISO text, or epoch seconds/ms."""
     if isinstance(v, datetime):
@@ -142,9 +154,9 @@ def read_log(machine, ls, t):
         return 0
     n = 0
     for r in rows:
-        code = r.get(e.get("codeCol")) if e.get("codeCol") else ""
-        text = r.get(e.get("textCol")) if e.get("textCol") else ""
-        if not is_error(machine, code) and not is_error(machine, text):
+        code = r.get(e.get("codeCol")) if e.get("codeCol") else None
+        text = r.get(e.get("textCol")) if e.get("textCol") else None
+        if not is_log_event(machine, code, text):
             continue
         when = to_time(r.get(e["timeCol"]), t) if e.get("timeCol") else t
         MachineError.objects.create(machine=machine, line=machine.name, start=when, end=when, code=machinedata.text(code),

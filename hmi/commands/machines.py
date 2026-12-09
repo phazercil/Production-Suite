@@ -2,7 +2,7 @@
 import json
 import re
 
-from hmi import engine
+from hmi import engine, machinedata
 from hmi.engine import Need, active_run, audit, cmd, config, line_of, need, refresh_schedule, rename_machine_records, settings_obj
 from hmi.models import LineState, ShiftRun
 from plant import netsafety
@@ -176,6 +176,7 @@ def line_set(p, ctx):
     m = line_of(p.get("id"))
     need(m, "Machine not found.")
     busy = bool(active_run(m))
+    was = machinedata.counter_source(m)
     f, v = p.get("f"), p.get("v")
     if f == "id":
         v = str(v or "").strip()
@@ -256,12 +257,9 @@ def line_set(p, ctx):
         m.feed_ppm_field = str(v or "ppm").strip() or "ppm"
     elif f == "feed.countField":
         m.feed_count_field = str(v or "").strip()[:80]
-        ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
     elif f == "countKind":
-        need(v in ("total", "minute"), "Pick what the counter value is.")
-        m.count_kind = v
-        # the running log starts its counting afresh (its carried fraction was pleats, or a total's last value)
-        ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
+        need(v in ("total", "lifetime", "minute"), "Pick what the counter value is.")
+        m.count_kind = v   # (the running log starts its counting afresh: see the end)
     elif f == "countFromSpeed":
         m.count_from_speed = bool(v) and str(v).lower() not in ("0", "false", "off")
     elif f == "feed.recipeField":
@@ -272,6 +270,8 @@ def line_set(p, ctx):
         raise Need("Unknown field.")
     m.save()
     LineState.objects.filter(machine=m).update(feed={})
+    if machinedata.counter_source(m) != was:   # the counter is read from somewhere else now: its next value starts afresh
+        ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
     audit(ctx, f"{m.name} {f} set to {m.feed_url or '(blank)' if f == 'feed.url' else '(query changed)' if f == 'feed.query' else json.dumps(v)}")
     if f in ("rated", "active", "unit", "mmpp"):
         refresh_schedule("a machine change")

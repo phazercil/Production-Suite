@@ -382,6 +382,7 @@ def grafana_queries(s, srv):
 
 def machine_card(s, m, test=None):
     """Admin > Connections > Machine data: one machine's sources, with table and column choices from the database."""
+    from . import machinedata
     src, up, es = {"maxAge": 3, **(m.feed_src or {})}, {"maxAge": 0, **(m.uptime_src or {})}, m.error_src or {}
     feed_db = src.get("db") or "machines"
     T = tables(feed_db) if m.feed_type == "db" else None
@@ -392,7 +393,7 @@ def machine_card(s, m, test=None):
     ls = LineState.objects.filter(machine=m).first()
     live = (ls.feed if ls else {}) or {}
     conn = (s.st.conn or {}).get("feed:" + m.name)
-    return {"m": m, "src": src, "up": up, "es": es, "db": m.feed_type == "db", "T": T, "cols": cols,
+    return {"m": m, "src": src, "up": up, "es": es, "db": m.feed_type == "db", "T": T, "cols": cols, "mixed": machinedata.mixed_inputs(m),
             "tables": [t["name"] for t in T["tables"]] if T else [], "UT": UT, "ucols": columns_of(UT, up.get("table")) if UT else [],
             "utables": [t["name"] for t in UT["tables"]] if UT else [], "ET": ET, "ecols": columns_of(ET, es.get("table")) if ET else [],
             "etables": [t["name"] for t in ET["tables"]] if ET else [], "live": live, "conn": conn, "test": test or {},
@@ -675,7 +676,7 @@ def connector_data(s, focus="", edit=None, msg=None, request=None):
         pages.append({"key": k, "label": label, "on": k == page, "done": done, "total": len(pg)})
     return {"dbs": [(d, connector.DB_LABEL[d]) for d in dbs], "allDbs": connector.DB_LABEL, "groups": mine, "sum": connector.summary(gs),
             "pages": pages, "page": page, "here": [g["key"] for g in mine],
-            "sources": [connector.card(c, gs) for c in cards if c.db in dbs and (c.pk in used_here or c.pk not in used)],
+            "sources": connector.arrange([connector.card(c, gs) for c in cards if c.db in dbs and (c.pk in used_here or c.pk not in used)], mine),
             "tables": {d: [x["name"] for x in tables(d).get("tables", [])] for d in dbs}, "focus": focus,
             "edit": int(edit) if str(edit or "").isdigit() else None, "msg": msg}
 

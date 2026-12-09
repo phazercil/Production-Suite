@@ -251,6 +251,8 @@ document.addEventListener("htmx:afterSettle", function () {
   document.addEventListener("input", function (e) { if (e.target.matches && e.target.matches("[data-cfind]")) table(); });
   document.addEventListener("change", function (e) { if (e.target.matches && e.target.matches("[data-ckind], [data-csort]")) table(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply); else apply();
+  // right after new HTML goes in (before the browser draws it), or every section shows for a moment on each refresh
+  document.addEventListener("htmx:afterSwap", apply);
   document.addEventListener("htmx:afterSettle", apply);
 })();
 // the bar's plant clock: the server's time when the page was made, then kept by this screen's clock (no requests)
@@ -386,4 +388,17 @@ document.addEventListener("htmx:afterSettle", function () {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply); else apply();
   document.addEventListener("htmx:afterSettle", apply);
   window.addEventListener("resize", apply);
+})();
+// the kiosk menu button: on a wide screen it switches the menu between icons only and full names, remembered on this
+// screen (on a phone it slides the menu in and out, which isn't remembered)
+(function () {
+  "use strict";
+  var box = document.getElementById("navToggle");
+  if (!box) return;
+  var wide = window.matchMedia("(min-width: 761px)");
+  try { if (wide.matches && localStorage.getItem("suite.navIcons") === "1") box.checked = true; } catch (e) { /* storage off */ }
+  box.addEventListener("change", function () {
+    if (!wide.matches) return;
+    try { localStorage.setItem("suite.navIcons", box.checked ? "1" : "0"); } catch (e) { /* storage off */ }
+  });
 })();

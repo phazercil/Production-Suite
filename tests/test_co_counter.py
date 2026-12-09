@@ -64,3 +64,64 @@ class CounterTests(TestCase):
         st.save()
         self.assertIsNone(engine.counter_check(ShiftRun.objects.get(pk=self.sh.pk)))
         self.assertTrue(self.finish()["ok"])
+
+    def test_lifetime_counter_is_not_checked_or_reminded(self):
+        # Barbara's counter is the machine's lifetime total: operators can't clear it, so Finish isn't held up
+        Machine.objects.filter(pk=self.m.pk).update(count_kind="lifetime")
+        self.sh.refresh_from_db()
+        self.assertIsNone(engine.counter_check(self.sh))
+        self.assertTrue(self.finish()["ok"])
+
+    def test_lifetime_counter_screen_has_no_clear_step(self):
+        from django.test import Client
+        Machine.objects.filter(pk=self.m.pk).update(count_kind="lifetime")
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/kiosk/do/station", {"line": "Barbara"})
+        c.post("/kiosk/do/login", {"pin": "1111"})
+        self.assertNotIn("Clear the parts counter on Barbara", c.get("/kiosk/m/changeover").content.decode())
+
+
+class CounterResetTests(TestCase):
+    """A running total that goes down was reset (or rolled over): what it reads now was made since the reset."""
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+        self.m = Machine.objects.get(name="Barbara")
+        Machine.objects.filter(pk=self.m.pk).update(feed_count_field="count", count_kind="lifetime", count_from_speed=False)
+        self.m.refresh_from_db()
+
+    def test_counts_after_a_reset(self):
+        t = timezone.now().replace(second=0, microsecond=0)
+        for i, c in enumerate([1000, 1010, 4, 9]):
+            engine.tick(self.m, {"ppm": 300, "count": c}, t + timezone.timedelta(minutes=i))
+        from hmi.models import PpmReading
+        times = [t + timezone.timedelta(minutes=i) for i in range(4)]
+        made = [PpmReading.objects.filter(machine=self.m, t=x).order_by("-id").values_list("units", flat=True).first() for x in times]
+        self.assertEqual(made, [0, 10, 4, 5])   # (each minute's own reading: a shift change in between doesn't matter)
+
+    def test_rewiring_the_counter_starts_afresh(self):
+        # wired to the speed's column first, then to the lifetime counter's own rows: that jump isn't filters made
+        sh = ShiftRun.objects.get(machine=self.m, active=True)
+        ShiftRun.objects.filter(pk=sh.pk).update(last_count=300)
+        Machine.objects.filter(pk=self.m.pk).update(feed_type="db", feed_src={"db": "machines", "table": "report", "orderCol": "id"})
+        admin = engine.Ctx(user=Person.objects.get(pin="9999"))
+        engine.execute("lineSet", {"id": "Barbara", "f": "feed.countField", "v": "reportedvalue"}, admin)
+        self.assertIsNone(ShiftRun.objects.get(pk=sh.pk).last_count)
+        ShiftRun.objects.filter(pk=sh.pk).update(last_count=300)
+        engine.execute("lineSet", {"id": "Barbara", "f": "rated", "v": "400"}, admin)   # not about the counter: kept
+        self.assertEqual(ShiftRun.objects.get(pk=sh.pk).last_count, 300)
+
+    def test_card_warns_when_speed_and_counter_share_a_row(self):
+        from hmi.machinedata import mixed_inputs
+        m = Machine.objects.get(pk=self.m.pk)
+        m.feed_type, m.feed_ppm_field, m.feed_count_field = "db", "reportedvalue", "reportedvalue"
+        m.feed_src = {"db": "machines", "table": "report", "orderCol": "id"}
+        self.assertEqual(mixed_inputs(m), ["ppm", "count"])   # neither can tell its rows from the other's
+        m.feed_src["slotWhere"] = {"ppm": [{"col": "source", "val": "BARB_ppm"}], "count": [{"col": "source", "val": "BARB_filter_count"}]}
+        self.assertEqual(mixed_inputs(m), [])
+        m.uptime_src = {"type": "feed", "field": "reportedvalue"}   # the run signal with no filter of its own: mixed again
+        self.assertEqual(mixed_inputs(m), ["run"])
+        from hmi import machinedata
+        from hmi.integrations import ConnError
+        with self.assertRaisesRegex(ConnError, "Not counted: run signal"):
+            machinedata.fetch_feed(m, {}, 0)   # nothing is logged while the inputs would read each other's rows

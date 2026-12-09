@@ -427,7 +427,7 @@ def to_number(v):
     return f if math.isfinite(f) else None
 
 
-def planned_windows(sh, kinds=False):
+def planned_windows(sh, kinds=False, worked=False):
     """Time the line is not meant to run during this shift run, from the machine schedule (Admin › Machine schedule)
     of every shift the machine runs over the whole run, not only the shift it started in:
     - each shift's lunch, breaks and authorized downtimes (start-up, shut-down), and the start-up allowance
@@ -435,7 +435,8 @@ def planned_windows(sh, kinds=False):
     - any time no shift of the machine is scheduled (e.g. midnight to 7 am), so a run left open overnight
       doesn't pile up downtime;
     - breaks an Admin or shift lead added for the day.
-    Stops inside these are not downtime: they are not logged, need no reason and don't count against uptime."""
+    Stops inside these are not downtime: they are not logged, need no reason and don't count against uptime.
+    worked=True instead: the lunches the line runs through [(start, end, label)], where a stop is downtime of its own."""
     from plant.schedule import book
     from plant.util import at_wall, extra_breaks, hm, is_lunch, local
     if not sh:
@@ -447,7 +448,7 @@ def planned_windows(sh, kinds=False):
     b = sh.end if sh.end else now() + timedelta(days=1)   # a closed run only needs its own time
     grace = rules().get("startGrace", 0) or 0
     through = set(sh.machine.lunch_shifts or []) if sh.machine else set()   # shifts on which the line runs through lunch
-    occ, out = [], []
+    occ, out, ran = [], [], []
     day = local(a).date() - timedelta(days=1)
     while day <= local(b).date():
         for x in _machine_day_shifts(sh.machine, day, ids):   # each shift as worked that day (variants, earlier versions)
@@ -460,13 +461,17 @@ def planned_windows(sh, kinds=False):
             if grace:
                 out.append((s0, s0 + timedelta(minutes=grace), "Start-up"))
             for br in x.get("breaks") or []:
-                if x.get("id") in through and is_lunch(br.get("label")):
-                    continue   # the line runs through lunch, so a stop then is downtime
                 bo = (hm(br["start"]) - hm(x["start"])) % 1440
                 bl = (hm(br["end"]) - hm(br["start"])) % 1440
+                if x.get("id") in through and is_lunch(br.get("label")):
+                    if bl and bo < length:   # the line runs through lunch, so a stop then is downtime (kept apart)
+                        ran.append((s0 + timedelta(minutes=bo), s0 + timedelta(minutes=min(bo + bl, length)), br.get("label") or "Lunch"))
+                    continue
                 if bl and bo < length:
                     out.append((s0 + timedelta(minutes=bo), s0 + timedelta(minutes=min(bo + bl, length)), br.get("label") or "Break"))
         day += timedelta(days=1)
+    if worked:
+        return sorted((max(s0, a), min(e0, b), k) for s0, e0, k in ran if e0 > a and s0 < b)
     # outside every shift of the machine: not scheduled to run
     occ.sort()
     cur = a
@@ -521,6 +526,18 @@ def minus_planned(start, end, windows):
     return [(s, e) for s, e in pieces if (e - s).total_seconds() >= 60]
 
 
+def split_worked(pieces, worked):
+    """Downtime pieces cut where a lunch the line runs through begins and ends, so the part during lunch is its own
+    downtime with its own reason: [(start, end, lunch label or "")]. Pieces under a minute are left out."""
+    out = []
+    for s, e in pieces:
+        cuts = sorted({s, e, *(x for a, b, _ in worked for x in (a, b) if s < x < e)})
+        for a, b in zip(cuts, cuts[1:]):
+            if (b - a).total_seconds() >= 60:
+                out.append((a, b, next((k for ws, we, k in worked if ws <= a and b <= we), "")))
+    return out
+
+
 def add_down(sh, start, end, reason=None):
     """Log a stop as downtime. Planned time (breaks, lunch, start-up) inside it is left out; what remains is
     logged only if it adds up to the Rules > minDown minutes (changeovers are always logged)."""
@@ -533,13 +550,14 @@ def add_down(sh, start, end, reason=None):
     total = sum((e - s).total_seconds() for s, e in pieces) / 60
     if not pieces or (reason != "Changeover" and total < rules()["minDown"]):
         return None
+    worked = planned_windows(sh, worked=True) if reason != "Changeover" else []
     d = None
-    for s, e in pieces:
-        if e <= s:
-            continue
+    for s, e, during in split_worked(pieces, worked):
+        notes = [f"{sh.stop_what} stopped" if reason != "Changeover" and sh.stop_what and sh.stop_what != sh.line else "",
+                 f"During {during.lower()} (run through)" if during else ""]
         d = Downtime.objects.create(shift=sh, line=sh.line, mo=sh.mo.number if sh.mo else "", start_time=s, end_time=e,
                                     minutes=max(1, round((e - s).total_seconds() / 60)), reason=reason,
-                                    notes=f"{sh.stop_what} stopped" if reason != "Changeover" and sh.stop_what and sh.stop_what != sh.line else "")
+                                    notes=" · ".join(x for x in notes if x))
         event("downtime", {"line": d.line, "start": s, "end": e, "minutes": d.minutes, "reason": reason})
     return d
 
@@ -612,8 +630,9 @@ def tick(machine, sample, t):
         c = int(cnt)
         if sh.co and not sh.co.get("cleared") and (c == 0 or (sh.last_count is not None and c < sh.last_count)):
             sh.co = {**sh.co, "cleared": ms(t)}   # the counter was cleared during the changeover (Finish checks it)
-        if sh.last_count is not None and c >= sh.last_count:
-            units = c - sh.last_count
+        if sh.last_count is not None:
+            # went down: the counter was reset (or rolled over), so what it reads now was made since then
+            units = c - sh.last_count if c >= sh.last_count else c
         sh.last_count = c
     elif not machine.count_from_speed:
         pass   # no counter, and counting from the speed is off for this machine (Admin › Machines)

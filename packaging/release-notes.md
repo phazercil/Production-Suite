@@ -1,3 +1,20 @@
+## What's new in 1.9.26
+
+**The kiosk menu can shrink to icons.** Each page in the menu has an icon. On a wide screen the menu button (☰) switches the menu between icons only and icons with names. Each screen remembers its choice. On a phone the button still slides the menu in and out.
+
+**Downtime during a lunch the line runs through is kept apart.** On a line set to run through lunch, a stop is split where lunch starts and ends. A stop from 11:45 to 1:00 with lunch at 11:45–12:15 becomes two downtimes, 11:45–12:15 (marked *During lunch (run through)*) and 12:15–1:00, each with its own reason. Lines that stop for lunch are unchanged: lunch isn't downtime.
+
+**Machine data from the Mec-Vil PLC loggers.**
+- **Lifetime counters:** Admin › Machines › *The counter value is* has a new choice, **A lifetime total (operators can't clear it)**. It counts like a running total, but the changeover has no *Clear the parts counter* step for that machine and Finish doesn't wait for it. Barbara's counter is one.
+- **Counter resets:** when a running total goes down (reset or rolled over), what it reads now is counted as made since the reset. Before, those filters were lost.
+- **Speed and counter mixed up:** a machine card warns when pleats per minute and filters cut read the same column of the same row. In a table that keeps one value per row (`source = BARB_ppm`, `BARB_filter_count`…), each value needs its own filter, set in Admin › Integrations › Connector builder; without it the counter read the speed's rows and counted millions of filters.
+- **Nothing is logged from mixed rows:** while a machine's values share a column with no filter of their own (part way through setting it up on Admin › Connections, for example), its readings aren't counted. It shows as no data, with the reason, until each value reads its own rows.
+- **Connector builder keeps each machine on its own card:** when every machine is in one table, a machine without a card of its own takes the card named for it, or one no other machine uses, not simply the first card that matches.
+- **Rewiring the counter** (another column, table, filter or kind) starts its counting afresh, so the first value from the new place isn't counted as filters made.
+- **Connector builder lays its cards out so wires don't cross:** source cards sit in the order of the boxes they feed, and each card's wired columns come first, in the order of the inputs they go to.
+- **Admin › Connections no longer flickers** when the page refreshes: the other sections showed for a moment each time.
+- **Alarm code 0:** in a machine's alarm log table every row is an alarm, so code 0 (word 0, bit 0) is kept. Only a row with no code and no message is skipped, plus any codes listed under *Rows to skip*.
+
 ## What's new in 1.9.25
 
 **Maintenance, redesigned along the lines of MaintainX.**

@@ -31,6 +31,9 @@ ICONS = {
     "draw": '<path d="M5 5h14v14H5zM9 9h6M9 13h6"/>', "qc": '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M8.5 11l2 2 3.5-4"/>',
     "rolls": '<ellipse cx="8" cy="12" rx="3" ry="6"/><path d="M8 6h9a3 6 0 0 1 0 12H8"/>', "notes": '<path d="M6 4h9l3 3v13H6zM9 10h6M9 14h6"/>',
     "down": '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>', "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    "gauge": '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/>', "calendar": '<rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    "book": '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+    "status": '<path d="M5 20V12M10 20V6M15 20v-9M20 20V4"/>', "team": '<circle cx="9" cy="8" r="3"/><path d="M3 20c.8-3.5 3-5 6-5s5.2 1.5 6 5M16 5a3 3 0 0 1 0 6M18 15c1.6.6 2.6 2.2 3 5"/>',
 }
 
 

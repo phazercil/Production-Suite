@@ -202,7 +202,13 @@ def link_cards(gs, create=True):
             continue
         c = by_id.get(g["src"])
         if not (c and c.db == g["db"] and c.table == g["table"] and norm_filters(c.filters) == norm_filters(g["filters"])):
-            c = next((x for x in cards if x.db == g["db"] and x.table == g["table"] and norm_filters(x.filters) == norm_filters(g["filters"])), None)
+            # one table often holds every machine: a box without its own card takes the card named for it, else one
+            # no other box uses yet, and only then a card another box uses (never simply the first that matches)
+            fits = [x for x in cards if x.db == g["db"] and x.table == g["table"] and norm_filters(x.filters) == norm_filters(g["filters"])]
+            taken = {o.get("src") for o in gs if o is not g and o.get("src")}
+            name = str(g.get("title") or "").lower()
+            c = (next((x for x in fits if name and name in x.title.lower()), None)
+                 or next((x for x in fits if x.pk not in taken), None))
         if not c and create:
             vals = ", ".join(str(f.get("val", "")) for f in g["filters"])
             c = SourceCard.objects.create(title=(f"{g['table']} · {vals}" if vals else g["table"])[:80], db=g["db"], table=g["table"],
@@ -240,6 +246,21 @@ def card(c, gs=None):
     return {"id": c.pk, "title": c.title, "db": c.db, "table": c.table, "filters": c.filters or [], "pick": pick,
             "all": allc, "cols": [x for x in allc if x["on"]], "rows": rows, "err": err or t.get("err", ""),
             "found": bool(info), "users": users}
+
+
+def arrange(sources, boxes):
+    """Lay the source cards out so the wires don't cross: each card level with the first box it feeds (cards no box
+    here uses go last), and in each card the wired columns in the order of the inputs they go to, then the rest."""
+    first, rank = {}, {}
+    for i, g in enumerate(boxes):
+        first.setdefault(g.get("src"), i)
+        for j, sl in enumerate(g.get("slots") or []):
+            if sl.get("col"):
+                rank.setdefault((g.get("src"), sl["col"]), (i, j))
+    out = sorted(sources, key=lambda c: first.get(c["id"], len(boxes)))   # (sorted keeps the saved order for ties)
+    for c in out:
+        c["cols"] = sorted(c["cols"], key=lambda x: rank.get((c["id"], x["name"]), (len(boxes), 0)))
+    return out
 
 
 def summary(gs):

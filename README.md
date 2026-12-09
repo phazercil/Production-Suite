@@ -371,7 +371,8 @@ Admin › Connections › Machine data › *Errors and alarms*, per machine:
   is kept from the minute a code appears until it changes or clears. 0, blank, OK, none and similar mean no error;
   add your own "no error" values per machine.
 - **The machine's alarm log table**: each new row becomes one entry, with its own time when the table has a time
-  column. Reading starts from the newest row (old history isn't imported).
+  column. Every row is an alarm, code 0 included (only a row with no code and no message is skipped, plus any codes
+  you list to skip). Reading starts from the newest row (old history isn't imported).
 
 Each downtime then lists what the machine reported during it (and in the 2 minutes before), on the Downtime page
 and in the "Why did the line stop?" prompt. A code still showing appears in the run screen's alerts and on Status.

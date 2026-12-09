@@ -158,9 +158,11 @@ class Machine(models.Model):
     feed_poll = models.IntegerField(default=10)
     feed_ppm_field = models.CharField(max_length=80, default="ppm")
     feed_count_field = models.CharField(max_length=80, blank=True, help_text="Filters cut (the machine's counter)")
-    count_kind = models.CharField(max_length=8, default="total", choices=[("total", "A running total"), ("minute", "Filters made per minute")],
+    count_kind = models.CharField(max_length=8, default="total", choices=[("total", "A running total"), ("lifetime", "A lifetime total"),
+                                                                    ("minute", "Filters made per minute")],
                                   help_text="What the counter value is: a running total that keeps going up (the suite counts what it "
-                                            "went up by each minute), or how many filters were made in the last minute")
+                                            "went up by each minute), the same but one operators can't clear (no clear-the-counter step "
+                                            "at a changeover), or how many filters were made in the last minute")
     feed_recipe_field = models.CharField(max_length=80, blank=True, help_text="Recipe loaded in the machine")
     # "Database table" source: {"db": "machines", "table": .., "orderCol": newest row by, "keyCol": .., "keyVal": .., "maxAge": minutes}
     feed_src = models.JSONField(default=dict, blank=True)

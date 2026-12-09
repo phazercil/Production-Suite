@@ -497,3 +497,38 @@ class DrawingFileTests(Base):
         html = render_to_string("hmi/k/_open_drawing.html", {"p": {"url": "https://x.s3.amazonaws.com/a.pdf?s=1&t=2", "rev": "C", "key": "MG4017"}})
         self.assertIn('href="https://x.s3.amazonaws.com/a.pdf?s=1&amp;t=2" target="_blank" rel="noopener noreferrer"', html)
         self.assertEqual(render_to_string("hmi/k/_open_drawing.html", {"p": {"url": "", "rev": "C"}}).strip(), "")
+
+
+class ArrangeTests(TestCase):
+    """The builder lays its cards out so wires don't cross: cards in the order of the boxes they feed, wired columns
+    in the order of the inputs they go to."""
+    def test_cards_and_columns_follow_the_boxes(self):
+        from hmi.connector import arrange
+        col = lambda n: {"name": n}
+        sal = {"id": 1, "cols": [col("id"), col("source"), col("reporteddatetime"), col("reportedvalue")]}
+        bar = {"id": 2, "cols": [col("id"), col("reportedvalue"), col("reporteddatetime")]}
+        spare = {"id": 3, "cols": [col("a")]}
+        boxes = [{"src": 2, "slots": [{"k": "orderCol", "col": "reporteddatetime"}, {"k": "ppm", "col": "reportedvalue"}]},
+                 {"src": 1, "slots": [{"k": "orderCol", "col": "id"}, {"k": "ppm", "col": "reportedvalue"}, {"k": "count", "col": ""}]}]
+        out = arrange([spare, sal, bar], boxes)
+        self.assertEqual([c["id"] for c in out], [2, 1, 3])
+        self.assertEqual([x["name"] for x in out[0]["cols"]], ["reporteddatetime", "reportedvalue", "id"])
+        self.assertEqual([x["name"] for x in out[1]["cols"]], ["id", "reportedvalue", "source", "reporteddatetime"])
+
+
+class CardLinkTests(TestCase):
+    """Every machine in one table: a machine without its own card isn't handed another machine's card."""
+    def test_named_or_unused_card_first(self):
+        from hmi import connector
+        from hmi.models import SourceCard
+        seed_demo(reset=True)
+        SourceCard.objects.all().delete()
+        for n in ("Barbara", "Salvatore"):
+            Machine.objects.filter(name=n).update(feed_type="db", feed_ppm_field="reportedvalue",
+                                                  feed_src={"db": "machines", "table": "report", "orderCol": "id"})
+        sal = SourceCard.objects.create(title="Salvatore Cut and Speed", db="machines", table="report", filters=[], sort=1)
+        bar = SourceCard.objects.create(title="Barbara Connection", db="machines", table="report", filters=[], sort=2)
+        gs = connector.groups()
+        connector.link_cards(gs)
+        src = {g["title"]: g["src"] for g in gs if g["title"] in ("Barbara", "Salvatore")}
+        self.assertEqual(src, {"Barbara": bar.pk, "Salvatore": sal.pk})
