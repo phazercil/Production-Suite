@@ -242,6 +242,21 @@ def card(c, gs=None):
             "found": bool(info), "users": users}
 
 
+def arrange(sources, boxes):
+    """Lay the source cards out so the wires don't cross: each card level with the first box it feeds (cards no box
+    here uses go last), and in each card the wired columns in the order of the inputs they go to, then the rest."""
+    first, rank = {}, {}
+    for i, g in enumerate(boxes):
+        first.setdefault(g.get("src"), i)
+        for j, sl in enumerate(g.get("slots") or []):
+            if sl.get("col"):
+                rank.setdefault((g.get("src"), sl["col"]), (i, j))
+    out = sorted(sources, key=lambda c: first.get(c["id"], len(boxes)))   # (sorted keeps the saved order for ties)
+    for c in out:
+        c["cols"] = sorted(c["cols"], key=lambda x: rank.get((c["id"], x["name"]), (len(boxes), 0)))
+    return out
+
+
 def summary(gs):
     need = [g for g in gs if g["status"] not in ("other", "custom")]
     done = [g for g in gs if g["status"] in ("done", "other", "custom")]

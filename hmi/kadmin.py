@@ -690,7 +690,7 @@ def connector_data(s, focus="", edit=None, msg=None, request=None):
         pages.append({"key": k, "label": label, "on": k == page, "done": done, "total": len(pg)})
     return {"dbs": [(d, connector.DB_LABEL[d]) for d in dbs], "allDbs": connector.DB_LABEL, "groups": mine, "sum": connector.summary(gs),
             "pages": pages, "page": page, "here": [g["key"] for g in mine],
-            "sources": [connector.card(c, gs) for c in cards if c.db in dbs and (c.pk in used_here or c.pk not in used)],
+            "sources": connector.arrange([connector.card(c, gs) for c in cards if c.db in dbs and (c.pk in used_here or c.pk not in used)], mine),
             "tables": {d: [x["name"] for x in tables(d).get("tables", [])] for d in dbs}, "focus": focus,
             "edit": int(edit) if str(edit or "").isdigit() else None, "msg": msg}
 

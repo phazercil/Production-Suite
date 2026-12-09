@@ -5,6 +5,7 @@
 - **Counter resets:** when a running total goes down (reset or rolled over), what it reads now is counted as made since the reset. Before, those filters were lost.
 - **Speed and counter mixed up:** a machine card warns when pleats per minute and filters cut read the same column of the same row. In a table that keeps one value per row (`source = BARB_ppm`, `BARB_filter_count`…), each value needs its own filter, set in Admin › Integrations › Connector builder; without it the counter read the speed's rows and counted millions of filters.
 - **Rewiring the counter** (another column, table, filter or kind) starts its counting afresh, so the first value from the new place isn't counted as filters made.
+- **Connector builder lays its cards out so wires don't cross:** source cards sit in the order of the boxes they feed, and each card's wired columns come first, in the order of the inputs they go to.
 - **Admin › Connections no longer flickers** when the page refreshes: the other sections showed for a moment each time.
 - **Alarm code 0:** in a machine's alarm log table every row is an alarm, so code 0 (word 0, bit 0) is kept. Only a row with no code and no message is skipped, plus any codes listed under *Rows to skip*.
 
