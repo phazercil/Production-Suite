@@ -369,6 +369,14 @@ def loop(stop=None, interval=5):
                 if waiting:
                     log.info("plant ticker took over")
                 waiting = False
+                if not state.get("lunchSplit"):   # once, after the update that splits downtime at a run-through lunch
+                    state["lunchSplit"] = True
+                    try:
+                        n = engine.split_logged_lunch_stops()
+                        if n:
+                            log.info("split %s logged stops at a run-through lunch", n)
+                    except Exception:  # noqa: BLE001 - never stops the plant clock
+                        log.exception("splitting logged stops at lunch")
                 if not tick_machines(t, renew=lambda: claim_lease(owner), owner=owner):
                     waiting = True   # another ticker has the lease: its pulls, backups and video, not this one's
                 else:

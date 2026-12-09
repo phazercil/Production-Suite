@@ -1,5 +1,7 @@
 ## What's new in 1.9.27
 
+**Stops logged before 1.9.26 across a run-through lunch are split too.** When the server starts after this update, stops that cross a lunch the line runs through and have no reason yet are split where lunch starts and ends, like new stops. Stops that already have a reason are left as they are. This happens once.
+
 **Line rate chart.**
 - **Scale:** the top of the chart follows the machine's rated speed (Admin › Machines). A reading more than 3 times the rated speed is a bad one (a wrong row, or a counter read as the speed), so it's drawn at the top edge instead of flattening every real reading. Hovering over it still shows its real value.
 - **Unit:** the chart, its heading and its readings use the machine's own speed unit, e.g. *Parts per minute* on John Sr, instead of always *Pleats per minute*.

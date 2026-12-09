@@ -12,7 +12,7 @@ import uuid
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
-from django.db.models import F, Sum
+from django.db.models import F, Q, Sum
 
 from plant import perms
 from plant.models import MO, STAGES, Machine, PlantSettings, part_key  # noqa: F401  (part_key: quality/viewer.py uses engine.part_key)
@@ -536,6 +536,31 @@ def split_worked(pieces, worked):
             if (b - a).total_seconds() >= 60:
                 out.append((a, b, next((k for ws, we, k in worked if ws <= a and b <= we), "")))
     return out
+
+
+def split_logged_lunch_stops():
+    """Once (1.9.27): stops logged before downtime was split at a run-through lunch, still without a reason, are split
+    the same way now. Stops that already have a reason are left as they were. Returns how many were split."""
+    st = settings_obj()
+    if (st.config or {}).get("lunchSplitDone"):
+        return 0
+    n = 0
+    for d in (Downtime.objects.filter(Q(reason__isnull=True) | Q(reason=""), shift__machine__isnull=False)
+              .select_related("shift__machine")):
+        sh = d.shift
+        if not sh.machine.lunch_shifts:
+            continue
+        pieces = split_worked([(d.start_time, d.end_time)], planned_windows(sh, worked=True))
+        if len(pieces) < 2:
+            continue
+        for s, e, during in pieces:
+            Downtime.objects.create(shift=sh, line=d.line, mo=d.mo, start_time=s, end_time=e, minutes=max(1, round((e - s).total_seconds() / 60)),
+                                    notes=" · ".join(x for x in (d.notes, f"During {during.lower()} (run through)" if during else "") if x), by=d.by)
+        d.delete()
+        n += 1
+    st.config = {**(st.config or {}), "lunchSplitDone": True}
+    st.save(update_fields=["config"])
+    return n
 
 
 def add_down(sh, start, end, reason=None):
