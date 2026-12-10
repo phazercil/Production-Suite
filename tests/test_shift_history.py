@@ -178,3 +178,29 @@ class LunchDowntimeSplitTests(TestCase):
                 for d in Downtime.objects.filter(shift=sh).order_by("start_time", "id")]
         self.assertEqual(rows, [("11:30", "13:00", "Jam"), ("11:54", "12:15", None), ("12:15", "12:58", None)])
         self.assertEqual(engine.split_logged_lunch_stops(), 0)   # only once
+
+    def test_changeover_leaves_out_lunch_unless_the_line_runs_through_it(self):
+        from hmi.models import Downtime, ShiftRun
+        from plant.models import ShiftBreak
+        seed_demo(reset=True)
+        ShiftVersion.objects.all().delete()
+        s1 = Shift.objects.get(name="1st shift")
+        Shift.objects.filter(pk=s1.pk).update(days=[0, 1, 2, 3, 4, 5, 6])
+        ShiftBreak.objects.filter(shift=s1).delete()
+        ShiftBreak.objects.create(shift=s1, label="Lunch", start="11:45", end="12:15")
+        ShiftVersion.objects.all().delete()
+        bar = Machine.objects.get(name="Barbara")
+        bar.lunch_shifts = []   # stops for lunch
+        bar.save(update_fields=["lunch_shifts"])
+        y = timezone.localdate() - timedelta(days=1)
+        at = lambda h, m: timezone.make_aware(datetime(y.year, y.month, y.day, h, m))
+        sh = ShiftRun.objects.create(machine=bar, line=bar.name, shift_name="1st shift", start=at(7, 0), end=at(15, 0), active=False)
+        self.assertEqual(engine.co_minutes(sh, at(11, 30), at(12, 40)), 40)   # 70 minutes less the 30 of lunch
+        Downtime.objects.all().delete()
+        engine.add_down(sh, at(11, 30), at(12, 40), "Changeover")
+        self.assertEqual(sorted(Downtime.objects.filter(shift=sh).values_list("minutes", flat=True)), [15, 25])
+        bar.lunch_shifts = [s1.pk]   # runs through lunch: lunch is changeover time
+        bar.save(update_fields=["lunch_shifts"])
+        sh.machine.refresh_from_db()
+        self.assertEqual(engine.co_minutes(sh, at(11, 30), at(12, 40)), 70)
+        self.assertEqual(engine.co_minutes(sh, at(7, 0), at(7, 20)), 20)   # the start-up allowance counts

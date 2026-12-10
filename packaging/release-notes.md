@@ -1,3 +1,11 @@
+## What's new in 1.9.28
+
+**Scheduled breaks and lunch no longer count toward a changeover.** A changeover's time now leaves out the breaks, lunch and authorized downtime scheduled during it, the same way stops already did. A changeover from 11:30 to 12:40 with lunch at 11:45–12:15 is 40 minutes, not 70.
+- **Where it applies:** the changeover downtime, the changeover's time in Supervisor › Changeovers (against the line's target), Red flags, the Scheduler's estimates from past changeovers, and the live "over by" on the kiosk.
+- **Lunch the line runs through still counts:** the line is meant to be working then.
+- **The start-up allowance at the start of a shift counts too:** setting up then is changeover work.
+- **Earlier changeovers keep the times they were recorded with.**
+
 ## What's new in 1.9.27
 
 **Submit quality issue.** The run screen has a **Quality issue** button. The operator picks what's wrong (from Quality › QC checks › Quality issues), takes pictures of the filter, and taps where the problem is on the running part's 3D model: the spot is marked, and the feature there (media and pleats, band, glue bead, foam or inkjet print) is filled in. It can also be picked from a list, which includes size and pleat count. The issue:

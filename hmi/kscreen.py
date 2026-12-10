@@ -761,7 +761,8 @@ def line_blocks(s, m, sh, t_ms):
         cs = sh.co["start"]
         new = MO.objects.filter(pk=sh.co.get("newMo")).first() if sh.co.get("newMo") else None
         allot = round((new.plan_co if new and new.plan_co else 0) or m.changeover_min or s.rules.get("coMins", 45))
-        took = max(0, (t_ms - cs) // 60000)
+        from .engine import co_minutes, from_ms
+        took = co_minutes(sh, from_ms(cs), from_ms(t_ms))   # (scheduled breaks and lunch don't count)
         live = {"kind": "co", "live": True, "start": cs, "end": max(t_ms, cs + allot * 60000), "mins": allot, "took": took,
                 "over": took > allot, "overBy": took - allot, "new": new}
         out.append(live)
