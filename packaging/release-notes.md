@@ -1,3 +1,21 @@
+## What's new in 1.9.30
+
+**Scrap by reason.** List your scrap reasons in **Quality › QC checks › Scrap reasons** (e.g. Glue skip, Bad pleats, Media tear). "Other" is added at the end.
+- **QC check:** the scrap box becomes one count per reason. The check keeps the breakdown, and its scrap is the total, which still comes off the MO's good count as before. Correcting a check (QC Log › Edit) corrects the breakdown too.
+- **Quality report:** a new *Scrap by reason* summary for the period and line. Scrap logged before reasons were set, or with none, shows as "No reason given".
+- **No reasons listed:** the check asks for one scrap count, as before.
+
+**Line rate chart: the goal line stands out more.** It's now a bolder green dashed line, with a label at its right end that reads like *Speed 172 – Goal 180*.
+
+**Admin › Connections › Machine data is laid out in four numbered sections:** 1 Where the readings are, 2 Values from the machine, 3 Uptime, 4 Errors and alarms.
+- **Shorter labels**, with the details in notes under each field.
+- **Each value shows its own filter** from the Connector builder (e.g. *rows where source = BARB_ppm*), so a tag-per-row set-up reads correctly on this page.
+- **Pleats per filter is shown** when it's read.
+- **A separate table for the run signal or the alarm log** is picked before its columns.
+- **"Count filters from the speed"** only shows when the machine has no counter.
+
+**Pleats per filter can have its own filter** in the Connector builder (e.g. `source` = `BARB_pleats_per_filter`), like the other inputs. Without one, it read the same rows as the speed, and the machine's readings weren't counted.
+
 ## What's new in 1.9.29
 
 **OEE uses throughput, with speed beside it.** Performance now has two parts, shown side by side in Reports (the OEE box, a *Throughput* column next to *Speed*, and the CSV) and on the wall screen:

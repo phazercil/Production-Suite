@@ -12,6 +12,8 @@
         {% if it.type == "measure" or it.type == "fv" %}hx-post="/kiosk/do/qcField" hx-trigger="input changed delay:300ms" hx-vals='{"k": "{{ it.key }}"{% if edit %}, "item": "{{ edit.item|escapejs }}"{% endif %}}' hx-params="k,item,{{ it.key }}"{% endif %}></label>{% endif %}{% endfor %}</div>
   <div class="grid2">{% for it in items %}{% if it.type == "check" %}
     <div class="f"><span class="note">{{ it.label }}</span><div class="seg"><label><input type="radio" name="{{ it.key }}" value="Pass" {% if it.v != "Fail" %}checked{% endif %}><span>Pass</span></label><label><input type="radio" name="{{ it.key }}" value="Fail" {% if it.v == "Fail" %}checked{% endif %}><span>Fail</span></label></div></div>
+    {% elif it.type == "count" and it.key == "scrap" and scrapBy %}<fieldset class="f scrapby"><legend>{{ it.label }} <span class="note">by reason (the total is worked out for you)</span></legend>
+      <div class="grid2">{% for i, r, n in scrapBy %}<label class="f">{{ r }}<input type="number" name="scrapBy{{ i }}" value="{{ n|default:0 }}" min="0" inputmode="numeric"></label>{% endfor %}</div></fieldset>
     {% elif it.type == "count" %}<label class="f">{{ it.label }}<input type="number" name="{{ it.key }}" value="{{ it.v|default_if_none:0 }}" min="0"></label>{% endif %}{% endfor %}
   </div>
 {% endblock %}

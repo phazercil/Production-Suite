@@ -103,6 +103,12 @@ class ChartTests(TestCase):
         self.assertIn("vector", open("static/suite/shell.css").read())
         self.assertIn("No readings", svg.speed_chart([], 180))
 
+    def test_goal_line_is_called_out_with_the_speed(self):
+        t = now()
+        html = svg.speed_chart([(t - timedelta(minutes=5), 170), (t, 172)], 180)
+        self.assertIn("Speed 172 – Goal 180", html)
+        self.assertNotIn("c-goal", svg.speed_chart([(t, 172)], 0))   # no goal set: no callout
+
     def test_scale_follows_the_rated_speed_and_the_unit(self):
         # one bad reading (a counter read as the speed) doesn't set the scale: it's drawn at the top, with its own value
         t = now()

@@ -71,6 +71,11 @@
     if (all) { all.checked = !!k && k === list.length; all.indeterminate = !!k && k < list.length; }
   }
   if (all) all.addEventListener("change", function () { boxes().forEach(function (b) { b.checked = all.checked; }); upd(); });
+  document.querySelectorAll(".dgall").forEach(function (g) {   // a line's card: its header box ticks that line's stops
+    g.addEventListener("change", function () {
+      g.closest("details").querySelectorAll('input[name="ids"]').forEach(function (b) { b.checked = g.checked; }); upd();
+    });
+  });
   document.addEventListener("change", function (e) { if (e.target.matches('input[name="ids"]')) upd(); });
   var last = null;
   document.addEventListener("click", function (e) {

@@ -24,7 +24,7 @@ PERM = "section.quality"
 TOL_PERM = "quality.tolerances"
 TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"), ("checks", "QC checks"), ("parts", "Filter catalog"), ("tol", "Tolerances"),
         ("viewer", "3D viewer"), ("wi", "Work instructions")]
-ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
+ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "scrapReasonsSet": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
 PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("speed", "Own speed", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
@@ -174,8 +174,16 @@ def report(f):
             ("Machine vision fails", f"{vagg['fail'] or 0} of {vagg['n'] or 0}"), ("Quality hold", f"{hold_min} min")]
     po = checks.filter(passed=False).exclude(issue="").aggregate(n=Sum("scrapped"))["n"] or 0
     kpis.insert(5, ("Processed out", po))
+    # scrap by reason (Quality › QC checks › Scrap reasons): every QC check's breakdown, and the scrap with none
+    by_scrap = Counter()
+    for vals, n in checks.filter(scrap__gt=0).values_list("values", "scrap"):
+        by = (vals or {}).get("scrapBy") or {}
+        for k, v in by.items():
+            by_scrap[k] += int(v or 0)
+        if n > sum(int(v or 0) for v in by.values()):
+            by_scrap["No reason given"] += n - sum(int(v or 0) for v in by.values())
     return {"rows": rows[:MAX_ROWS], "more": len(rows) > MAX_ROWS, "kpis": kpis, "byWhat": by_what.most_common(8), "byPart": by_part.most_common(8),
-            "byIssue": by_issue.most_common(8)}
+            "byIssue": by_issue.most_common(8), "byScrap": by_scrap.most_common(12), "scrapTotal": sum(by_scrap.values())}
 
 
 def csv_rows(rows):
@@ -365,6 +373,7 @@ def page(request):
             groups.setdefault(g, []).append(name)
         ctx["fvGroups"] = list(groups.items())
         ctx["issues"] = "\n".join(x for x in cfg.get("qualityIssues") or [] if x != "Other")
+        ctx["scrapReasons"] = "\n".join(x for x in cfg.get("scrapReasons") or [] if x != "Other")
         return render(request, "quality/page.html", ctx)
     if f["tab"] == "parts":
         from hmi import integrations

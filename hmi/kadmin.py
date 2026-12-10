@@ -393,7 +393,10 @@ def machine_card(s, m, test=None):
     ls = LineState.objects.filter(machine=m).first()
     live = (ls.feed if ls else {}) or {}
     conn = (s.st.conn or {}).get("feed:" + m.name)
+    own = {k: " and ".join(f"{w['col']} = {w.get('val', '')}" for w in (v or []) if w.get("col"))
+           for k, v in ((src.get("slotWhere") or {}) if m.feed_type == "db" else {}).items()}   # each input's own filter (Connector builder)
     return {"m": m, "src": src, "up": up, "es": es, "db": m.feed_type == "db", "T": T, "cols": cols, "mixed": machinedata.mixed_inputs(m),
+            "own": {k: v for k, v in own.items() if v}, "pleatsField": src.get("pleatsField", "") if m.feed_type == "db" else "",
             "tables": [t["name"] for t in T["tables"]] if T else [], "UT": UT, "ucols": columns_of(UT, up.get("table")) if UT else [],
             "utables": [t["name"] for t in UT["tables"]] if UT else [], "ET": ET, "ecols": columns_of(ET, es.get("table")) if ET else [],
             "etables": [t["name"] for t in ET["tables"]] if ET else [], "live": live, "conn": conn, "test": test or {},

@@ -188,3 +188,14 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .sch-win input{width:auto!important;min-width:0}.sch-win input:not([type=time]){flex:1}.sch-win input[type=time]{flex:none;width:130px!important}
 .st tr.warnrow td{background:rgba(230,160,20,.08)}
 .qi-pics{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.qi-pics img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--rule)}
+
+/* Downtime: one card per line, opened by clicking its header */
+.sv-grp{padding:0;margin-bottom:10px}
+.sv-grp>summary{display:flex;gap:18px;align-items:baseline;padding:12px 16px;cursor:pointer;list-style:none}
+.sv-grp>summary::-webkit-details-marker{display:none}
+.sv-grp>summary::before{content:"";align-self:center;width:7px;height:7px;border:solid var(--s-ink-2);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+.sv-grp[open]>summary::before{transform:rotate(45deg)}
+.sv-grp>summary b{min-width:110px;font-size:15px}
+.sv-grp>summary:hover{background:rgba(255,255,255,.03)}
+.sv-grp>table{margin:0 8px 8px;width:calc(100% - 16px)}
+.sv-grp>.note{padding:0 16px 12px}

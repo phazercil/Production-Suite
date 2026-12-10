@@ -158,7 +158,7 @@ def groups():
     return out
 
 
-SLOT_FILTERABLE = {"ppm", "count", "recipe", "run", "run2", "errCode", "errText"}   # (not "Newest row")
+SLOT_FILTERABLE = {"ppm", "count", "recipe", "pleats", "run", "run2", "errCode", "errText"}   # (not "Newest row")
 
 
 def query_filterable(name):

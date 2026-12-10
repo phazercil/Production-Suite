@@ -111,6 +111,9 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
         return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {escape(empty)}">'
                 f'<div class="plot">{"".join(svg)}{"".join(labels)}<span class="c-empty">{escape(empty)}</span></div></div>')
     lt, lv = points[-1]
+    if rated:   # the goal line's callout at its right end: below the line when the goal is near the top
+        labels.append(f'<span class="c-goal{" lo" if Y(rated) < 14 else ""}" style="top:{Y(rated):.2f}%">'
+                      f'Speed {int(round(lv)):,} – Goal {int(rated):,}</span>')
     dot = f'<i class="c-dot" style="left:{X(lt) / 10:.2f}%;top:{Y(lv):.2f}%"></i>'
     return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {int(lv):,} {escape(unit_name)} now, rated {int(rated or 0)}">'
             f'<div class="plot"{_hover(points, X, Y, span, unit)}>{"".join(svg)}{dot}{"".join(labels)}</div></div>')

@@ -130,6 +130,12 @@
     <label class="fld" style="grid-column:1/-1"><span>Issues</span><textarea name="issues" rows="8" {% if not canTol %}disabled{% endif %}>{{ issues }}</textarea></label>
     {% if canTol %}<div class="row"><button class="btn go" type="submit">Save issues</button></div>{% endif %}
   </form>
+  <form class="card sv-form sv-narrow" method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="action" value="scrapReasonsSet">
+    <h2>Scrap reasons</h2>
+    <p class="muted">What scrap is sorted into on a QC check: the operator enters how many for each, and the check keeps the breakdown and the total. One per line; "Other" is added at the end. Leave it empty for one scrap count.</p>
+    <label class="fld" style="grid-column:1/-1"><span>Reasons</span><textarea name="reasons" rows="8" placeholder="e.g. Glue skip&#10;Bad pleats&#10;Media tear&#10;Wrong size" {% if not canTol %}disabled{% endif %}>{{ scrapReasons }}</textarea></label>
+    {% if canTol %}<div class="row"><button class="btn go" type="submit">Save reasons</button></div>{% endif %}
+  </form>
 {% elif f.tab == "parts" %}
   <div class="fc" id="fc" data-can-edit="{{ canModel|yesno:'1,0' }}" data-open="{{ catOpen }}" data-q="{{ q }}">
     <div class="fc-head">
@@ -226,6 +232,8 @@
     <a class="btn ghost" href="?{{ csv }}">Download CSV</a>
   </form>
   <div class="sv-kpis">{% for k, v in R.kpis %}<div class="kpi"><span>{{ k }}</span><b>{{ v|num }}</b></div>{% endfor %}<div class="kpi"><span>Dates</span><b class="sm">{{ f.from|date:"M j" }} – {{ f.to|date:"M j, Y" }}</b></div></div>
+  {% if R.byScrap %}<div class="card" style="margin-bottom:14px"><h2>Scrap by reason <span class="muted">· {{ R.scrapTotal }} filters in QC checks</span></h2>{% with top=R.byScrap.0.1 %}{% for k, v in R.byScrap %}<div class="hbar"><span>{{ k }}</span><i style="width:{% widthratio v top 100 %}%"></i><span class="n">{{ v }}</span></div>{% endfor %}{% endwith %}
+    <p class="note">From each QC check's scrap count. Set the reasons in Quality › QC checks › Scrap reasons; scrap logged before that, or without a reason, shows as "No reason given".</p></div>{% endif %}
   {% if R.byWhat or R.byPart or R.byIssue %}<div class="sv-grid">
     <div class="card"><h2>Most often out</h2>{% with top=R.byWhat.0.1 %}{% for k, v in R.byWhat %}<div class="hbar"><span>{{ k }}</span><i style="width:{% widthratio v top 100 %}%"></i><span class="n">{{ v }}</span></div>{% endfor %}{% endwith %}</div>
     {% if R.byIssue %}<div class="card"><h2>Processed out, by quality issue</h2>{% with top=R.byIssue.0.1 %}{% for k, v in R.byIssue %}<div class="hbar"><span>{{ k }}</span><i style="width:{% widthratio v top|default:1 100 %}%"></i><span class="n">{{ v }}</span></div>{% endfor %}{% endwith %}</div>{% endif %}

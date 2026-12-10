@@ -28,6 +28,21 @@ class SupervisorHistoryTests(TestCase):
         self.assertContains(self.c.get("/supervisor/"), "Open Supervisor")
         self.assertEqual(self.c.get("/supervisor/?tab=qc&csv=1")["Content-Type"].split(";")[0], "text/html")
 
+    def test_downtime_is_one_card_per_line(self):
+        self.assertTrue(login(self.c, "4444")["ok"])
+        t = timezone.now()
+        Downtime.objects.create(line="Barbara", start_time=t - timedelta(minutes=30), end_time=t - timedelta(minutes=20), minutes=10)
+        Downtime.objects.create(line="Barbara", start_time=t - timedelta(minutes=15), end_time=t - timedelta(minutes=10), minutes=5, reason="Jam")
+        r = self.c.get("/supervisor/?tab=down")
+        g = {x["line"]: x for x in r.context["groups"]}
+        rows = Downtime.objects.filter(line="Barbara", start_time__gte=t - timedelta(days=7))
+        self.assertEqual(g["Barbara"]["n"], rows.count())
+        self.assertEqual(g["Barbara"]["mins"], sum(d.minutes or 0 for d in rows))
+        self.assertGreaterEqual(g["Barbara"]["none"], 1)
+        self.assertFalse(g["Barbara"]["open"])                      # closed until clicked
+        self.assertContains(r, '<details class="card sv-grp">')
+        self.assertTrue(self.c.get("/supervisor/?tab=down&line=Barbara").context["groups"][0]["open"])   # one line picked: open
+
     def test_lists_reports_and_csv(self):
         self.assertTrue(login(self.c, "4444")["ok"])             # S. Lead
         sh = ShiftRun.objects.filter(line="Barbara", active=True).first()
