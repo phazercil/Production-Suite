@@ -125,3 +125,19 @@ class CounterResetTests(TestCase):
         from hmi.integrations import ConnError
         with self.assertRaisesRegex(ConnError, "Not counted: run signal"):
             machinedata.fetch_feed(m, {}, 0)   # nothing is logged while the inputs would read each other's rows
+
+
+class ChangeoverGoalTests(TestCase):
+    """Admin › Machines: the changeover goal can be set there too (it was only on Scheduler › Lines & Shifts)."""
+    def test_set_in_admin_machines(self):
+        cache.clear()
+        seed_demo(reset=True)
+        admin = engine.Ctx(user=Person.objects.get(pin="9999"))
+        self.assertTrue(engine.execute("lineSet", {"id": "Barbara", "f": "changeover", "v": "25"}, admin)["ok"])
+        self.assertEqual(Machine.objects.get(name="Barbara").changeover_min, 25)
+        self.assertFalse(engine.execute("lineSet", {"id": "Barbara", "f": "changeover", "v": "-5"}, admin)["ok"])
+        from django.test import Client
+        import json
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        self.assertIn('"f": "changeover"', c.get("/kiosk/v/admin?tab=machines").content.decode())

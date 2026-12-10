@@ -6,6 +6,8 @@
 - **The start-up allowance at the start of a shift counts too:** setting up then is changeover work.
 - **Earlier changeovers keep the times they were recorded with.**
 
+**The changeover goal can be set in Admin › Machines.** A *Changeover (min)* column sits next to Rated speed. It's the same number as on Scheduler › Lines & Shifts: the time the Scheduler reserves between different parts and the target in Supervisor › Changeovers.
+
 ## What's new in 1.9.27
 
 **Submit quality issue.** The run screen has a **Quality issue** button. The operator picks what's wrong (from Quality › QC checks › Quality issues), takes pictures of the filter, and taps where the problem is on the running part's 3D model: the spot is marked, and the feature there (media and pleats, band, glue bead, foam or inkjet print) is filled in. It can also be picked from a list, which includes size and pleat count. The issue:
