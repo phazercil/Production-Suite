@@ -70,7 +70,7 @@ class KioskTests(TestCase):
         self.login_lead()
         r = self.do("mdSet", id="Barbara", f="feed.type", v="db")
         self.assertEqual(Machine.objects.get(name="Barbara").feed_type, "db")
-        self.assertContains(r, "Newest row by")
+        self.assertContains(r, "Newest row")
         self.assertContains(r, "Set up the machine data database")
         r = self.do("mdSet", id="Barbara", f="uptime.type", v="feed")
         self.assertContains(r, "Running when the signal is")

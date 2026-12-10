@@ -5,6 +5,13 @@
 - **Quality report:** a new *Scrap by reason* summary for the period and line. Scrap logged before reasons were set, or with none, shows as "No reason given".
 - **No reasons listed:** the check asks for one scrap count, as before.
 
+**Admin › Connections › Machine data is laid out in four numbered sections:** 1 Where the readings are, 2 Values from the machine, 3 Uptime, 4 Errors and alarms.
+- **Shorter labels**, with the details in notes under each field.
+- **Each value shows its own filter** from the Connector builder (e.g. *rows where source = BARB_ppm*), so a tag-per-row set-up reads correctly on this page.
+- **Pleats per filter is shown** when it's read.
+- **A separate table for the run signal or the alarm log** is picked before its columns.
+- **"Count filters from the speed"** only shows when the machine has no counter.
+
 **Pleats per filter can have its own filter** in the Connector builder (e.g. `source` = `BARB_pleats_per_filter`), like the other inputs. Without one, it read the same rows as the speed, and the machine's readings weren't counted.
 
 ## What's new in 1.9.29
