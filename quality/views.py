@@ -131,7 +131,7 @@ def report(f):
             rows.append({"t": q.t, "line": q.line, "kind": "QC check", "mo": q.mo, "item": q.item, "who": q.by, "detail": detail,
                          "scrap": q.scrap, "status": q.review or "", "reviewedBy": q.reviewed_by, "scrapped": q.scrapped,
                          "issue": q.issue, "issueNote": q.issue_note, "recheck": q.recheck_status(), "late": q.late_reason, "shift": q.shift_id,
-                         "edit": f"/supervisor/edit/qc/{q.pk}/", "processOut": f"/supervisor/processout/{q.pk}/"})
+                         "edit": f"/supervisor/build/{q.shift_id}/#rec-qc-{q.pk}" if q.shift_id else f"/supervisor/edit/qc/{q.pk}/", "editBack": not q.shift_id, "processOut": f"/supervisor/processout/{q.pk}/"})
     if f["kind"] in ("", "vision"):
         for a in vision.filter(passed=False).order_by("-t")[:MAX_ROWS]:
             sp = spec(a.item) if a.item else {}
@@ -152,7 +152,7 @@ def report(f):
         for d in holds.select_related("shift").order_by("-start_time")[:MAX_ROWS]:
             rows.append({"t": d.start_time, "line": d.line, "kind": "Quality hold", "mo": d.mo, "item": "",
                          "who": (d.shift.user_name if d.shift else "") or d.by or "", "detail": [{"k": d.reason, "v": f"{d.minutes} min", "note": d.notes}],
-                         "status": "", "shift": d.shift_id, "edit": f"/supervisor/edit/downtime/{d.pk}/"})
+                         "status": "", "shift": d.shift_id, "edit": f"/supervisor/build/{d.shift_id}/#rec-downtime-{d.pk}" if d.shift_id else f"/supervisor/edit/downtime/{d.pk}/", "editBack": not d.shift_id})
             by_what[d.reason] += 1
     if f["kind"] in ("", "issue"):   # Submit quality issue on the run screen: with pictures and the feature picked on the model
         from hmi.models import QualityIssue

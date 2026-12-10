@@ -11,11 +11,7 @@
   {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
   {% if not can %}<div class="flash">You can look but not change it: correcting history needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
   <form method="post" class="card sv-form">{% csrf_token %}<input type="hidden" name="back" value="{{ back }}">
-    {% for f in fields %}<label class="fld"><span>{{ f.label }}</span>
-      {% if f.type == "select" %}<select name="{{ f.name }}" {% if not can %}disabled{% endif %}>{% for v, t in f.options %}<option value="{{ v }}" {% if v == f.value %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
-      {% elif f.type == "textarea" %}<textarea name="{{ f.name }}" rows="2" {% if not can %}disabled{% endif %}>{{ f.value }}</textarea>
-      {% else %}<input type="{{ f.type }}" name="{{ f.name }}" value="{{ f.value }}" {% if f.step %}step="{{ f.step }}"{% endif %} {% if f.type == "number" and not f.step %}min="0"{% endif %} {% if not can %}disabled{% endif %}>{% endif %}
-      {% if f.help %}<small class="muted">{{ f.help }}</small>{% endif %}</label>{% endfor %}
+    {% include "supervisor/_fields.html" %}
     {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why" placeholder="e.g. Stop was left open overnight"></label>
     <div class="row"><button class="btn go" name="action" value="save">Save changes</button></div>{% endif %}
   </form>

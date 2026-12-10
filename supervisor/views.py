@@ -16,7 +16,7 @@ from cameras.models import Camera
 from hmi.models import ChangeoverPiece, Downtime, QCCheck, ShiftRun, Ticket
 from hmi.views import current_person, touch
 from plant import perms
-from plant.models import MO, Machine, Person, PlantSettings
+from plant.models import MO, Machine, PlantSettings
 from plant.util import local
 
 PERM = "section.supervisor"
@@ -407,7 +407,6 @@ def page(request):
         "floor": floor, "canAssign": perms.can(me, "runs.nomo"),
         "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "rows": rows, "n": n, "totals": totals, "lines": lines, "openCo": open_changeovers(),
         "coRep": co_rep, "groups": groups, "reasons": _reasons() if f["tab"] == "down" else [],
-        **({"people": list(Person.objects.order_by("name").values_list("name", flat=True)), "shiftNames": _shift_names()} if f["tab"] == "logs" else {}),
         "first": first + 1 if n else 0, "last": min(n, first + PER_PAGE),
         "prev": _query(f, page=f["page"] - 1) if f["page"] > 1 else None,
         "next": _query(f, page=f["page"] + 1) if first + PER_PAGE < n else None,
@@ -443,11 +442,6 @@ def _local_input(dt):
     return local(dt).strftime("%Y-%m-%dT%H:%M") if dt else ""
 
 
-def _shift_names():
-    from .edit import shift_names
-    return shift_names()
-
-
 def _fields(kind, x):
     """The form for a record: [{name, label, type, value, options?, help?}]."""
     from hmi import engine
@@ -473,22 +467,32 @@ def _fields(kind, x):
                {"name": "count", "label": "Units made", "type": "number", "value": x.count},
                {"name": "start", "label": "Start", "type": "datetime-local", "value": _local_input(x.start)}]
         if not x.active:
-            out.append({"name": "end", "label": "End", "type": "datetime-local", "value": _local_input(x.end)})
+            out += [{"name": "end", "label": "End", "type": "datetime-local", "value": _local_input(x.end)},
+                    {"name": "op_counter", "label": "Counter at End shift", "type": "number", "value": "" if x.op_counter is None else x.op_counter,
+                     "help": "What the operator read off the machine's counter when the shift ended."}]
         return out + [{"name": "issues", "label": "Start-of-shift issue", "type": "textarea", "value": x.issues},
                       {"name": "end_issues", "label": "End-of-shift issue", "type": "textarea", "value": x.end_issues}]
     if kind == "qc":
         from hmi import qc
         items = qc.items_for(x.shift.machine.stage if x.shift and x.shift.machine else "s1")
         vals = dict(x.values or {}) or {k: getattr(x, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut", "scrap")}   # older checks
-        out = []
+        out = [{"name": "t", "label": "Time", "type": "datetime-local", "value": _local_input(x.t)},
+               {"name": "mo", "label": "MO", "type": "text", "value": x.mo}]
+        reasons = engine.config().get("scrapReasons") or []
         for it in items:
+            if it["key"] == "scrap" and reasons:   # scrap by reason: one box each, the scrap is their total
+                by = vals.get("scrapBy") or {}
+                out += [{"name": f"scrapBy{i}", "label": f"Scrap · {r}", "type": "number", "value": by.get(r, "")} for i, r in enumerate(reasons)]
+                if vals.get("scrap") and not by:
+                    out[-1]["help"] = f"This check had {vals['scrap']} scrap with no reason: put it under one."
+                continue
             if it["type"] == "check":
                 out.append({"name": it["key"], "label": it["label"], "type": "select", "value": vals.get(it["key"], ""),
                             "options": [("Pass", "Pass"), ("Fail", "Fail")]})
             else:
                 out.append({"name": it["key"], "label": it["label"] + (" (in)" if it["type"] == "measure" else ""), "type": "number",
                             "step": "any", "value": "" if vals.get(it["key"]) is None else vals.get(it["key"])})
-        out.insert(0, {"name": "item", "label": "Part (filter number)", "type": "text", "value": x.item,
+        out.insert(2, {"name": "item", "label": "Part (filter number)", "type": "text", "value": x.item,
                        "help": "Judged against this part's drawing, read fresh from the asset database." if x.item else
                        "Missing: the check was saved with no MO running. Enter the part so it's judged against its drawing."})
         return out + [{"name": "by", "label": "Checked by", "type": "text", "value": x.by},
@@ -504,7 +508,14 @@ def _fields(kind, x):
                 {"name": "ended", "label": "How it ended", "type": "select", "value": x.ended,
                  "options": [(k, k.capitalize()) for k in ("finished", "passed over", "shift change", "operator change", "picked up", "shift ended")]},
                 {"name": "note", "label": "Note", "type": "textarea", "value": x.note}]
-    return [{"name": "mo", "label": "MO", "type": "text", "value": x.mo}, {"name": "item", "label": "Item", "type": "text", "value": x.item},
+    if kind == "roll":
+        return [{"name": "roll", "label": "Roll", "type": "text", "value": x.roll}, {"name": "material", "label": "Material", "type": "text", "value": x.material},
+                {"name": "lot", "label": "Lot", "type": "text", "value": x.lot}, {"name": "feet", "label": "Feet", "type": "number", "value": "" if x.feet is None else x.feet},
+                {"name": "mo", "label": "MO", "type": "text", "value": x.mo}, {"name": "by", "label": "Loaded by", "type": "text", "value": x.by},
+                {"name": "t", "label": "Loaded", "type": "datetime-local", "value": _local_input(x.t)},
+                {"name": "off_t", "label": "Taken off", "type": "datetime-local", "value": _local_input(x.off_t), "help": "Blank: on until the next roll."}]
+    return [{"name": "mo", "label": "MO", "type": "text", "value": x.mo}, {"name": "item", "label": "Item", "type": "text", "value": x.item,
+             "help": "Blank: the MO's part."},
             {"name": "qty", "label": "Qty", "type": "number", "value": x.qty}, {"name": "scrap", "label": "Scrap", "type": "number", "value": x.scrap},
             {"name": "start", "label": "Start", "type": "datetime-local", "value": _local_input(x.start_time)},
             {"name": "end", "label": "End", "type": "datetime-local", "value": _local_input(x.end_time)}]
@@ -540,6 +551,8 @@ def edit(request, kind, pk):
                 r = {"ok": False, "error": "Tick “Yes, delete it” to delete."}
             else:
                 r = engine.execute({"save": "histEdit", "delete": "histDelete", "split": "downSplit"}.get(a, "histEdit"), p, engine.Ctx(user=me))
+            if back.startswith("/supervisor/build/"):   # edited on the log's page in the History builder: back to it
+                return _to_builder(back, r)
             if r.get("ok"):
                 msg = (r.get("msg") or "Saved.")[:200]
                 if a == "delete" or (kind == "log" and a == "delete"):
@@ -624,6 +637,38 @@ def process_out(request, pk):
 
 
 # ------------------------------------------------------------------ History builder (supervisor/build.py)
+def _to_builder(back, r):
+    """Back to a log's page in the History builder with what happened (at the record changed, when it's still there)."""
+    path, _, anchor = back.partition("#")
+    q = urlencode({"msg": (r.get("msg") or "Saved.")[:200]} if r.get("ok") else {"err": (r.get("error") or "That didn't save.")[:200]})
+    return HttpResponseRedirect(f"{path.split('?')[0]}?{q}" + (f"#{anchor}" if anchor and r.get("ok") else ""))
+
+
+@require_http_methods(["POST"])
+def build_new(request, pk, kind):
+    """Add a stop, MO run, QC check or roll tag to a log by hand, from its page in the History builder."""
+    from hmi import engine
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    back = f"/supervisor/build/{pk}/"
+    if not perms.can(me, EDIT_PERM):
+        return _to_builder(back, {"ok": False, "error": "You don't have permission to correct history (Admin › Permissions › Correct history)."})
+    p = {k: request.POST.get(k) for k in request.POST if k != "csrfmiddlewaretoken"}
+    r = engine.execute("histNew", {**p, "kind": kind, "shift": pk}, engine.Ctx(user=me))
+    return _to_builder(back + (f"#rec-{kind}-{r['data']['id']}" if r.get("ok") else ""), r)
+
+
+@require_http_methods(["POST"])
+def build_approve(request, pk):
+    """Approve a log (or take the approval back) from its page in the History builder."""
+    from hmi import engine
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    r = engine.execute("logsApprove", {"ids": [pk], "undo": request.POST.get("undo")}, engine.Ctx(user=me))
+    return _to_builder(f"/supervisor/build/{pk}/", r)
+
 def _rows_posted(post):
     from .build import MAX_ROWS
     keys = ("who", "from", "to", "mo", "item", "qty", "scrap")
@@ -645,7 +690,8 @@ def _builder_ctx(me, rows, msg="", err=""):
 @ensure_csrf_cookie
 @require_GET
 def build_list(request):
-    """Supervisor › History builder: the logs that need the paper log."""
+    """Supervisor › History builder: every shift log, to open and check or correct; Needs picks the ones still missing
+    an operator or parts (from the paper log) or waiting for approval."""
     from .build import to_fill
     me, denied = _gate(request)
     if denied:
@@ -654,32 +700,76 @@ def build_list(request):
     q.setdefault("from", (timezone.localdate() - timedelta(days=13)).isoformat())
     f = filters(q)
     want = request.GET.get("need") or ""
-    rows = to_fill(f["line"], f["A"], f["B"])
+    needs = {x.pk: x.need for x in to_fill(f["line"], f["A"], f["B"])}
+    qs = ShiftRun.objects.filter(start__gte=f["A"], start__lt=f["B"]).order_by("-start")
+    if f["line"]:
+        qs = qs.filter(line=f["line"])
     if want in ("operator", "parts"):
-        rows = [x for x in rows if x.need == want]
+        qs = qs.filter(pk__in=[k for k, v in needs.items() if v == want])
+    elif want == "approve":
+        qs = qs.filter(active=False, approved_at__isnull=True)
+    n = qs.count()
+    rows = list(qs[:300])
+    for x in rows:
+        x.need = needs.get(x.pk, "")
     lines = sorted({m.name for m in Machine.objects.all()} | ({f["line"]} if f["line"] else set()))
     return render(request, "supervisor/build_list.html", {
-        "mode": "supervisor", "me": me, "f": f, "need": want, "rows": rows, "lines": lines, "nobody": NOBODY, "can": perms.can(me, EDIT_PERM),
-        "totals": {"Logs": len(rows), "No operator": sum(1 for x in rows if x.need == "operator"),
-                   "No parts": sum(1 for x in rows if x.need == "parts"), "Units": sum(x.count for x in rows)},
+        "mode": "supervisor", "me": me, "f": f, "need": want, "rows": rows, "n": n, "lines": lines, "nobody": NOBODY, "can": perms.can(me, EDIT_PERM),
+        "totals": {"Logs": n, "No operator": sum(1 for v in needs.values() if v == "operator"), "No parts": sum(1 for v in needs.values() if v == "parts")},
         "msg": request.GET.get("msg", "")[:200]})
+
+
+def _span(a, b):
+    from suite.templatetags.suite import clock
+    return f"{clock(a)} – {clock(b)}" if b else f"{clock(a)} – running"
+
+
+def _cols(kind, x):
+    """The one-line summary of a record on a log's page: [(text, style)], style "" | "warn" | "ok" | "bad" | "muted"."""
+    from suite.templatetags.suite import clock, num
+    if kind == "downtime":
+        return [(_span(x.start_time, x.end_time), ""), (f"{x.minutes} min", ""), (x.reason or "Not entered", "" if x.reason else "warn"), (x.notes, "muted")]
+    if kind == "morun":
+        return [(f"MO {x.mo}", ""), (x.item, ""), (f"{num(x.qty)} made", ""), (f"{num(x.scrap)} scrap", ""), (_span(x.start_time, x.end_time), "muted")]
+    if kind == "qc":
+        return [(clock(x.t), ""), (f"{x.mo} · {x.item}", ""), (x.by, ""), ("Pass" if x.passed else "Fail", "ok" if x.passed else "bad"), (f"{num(x.scrap)} scrap", "")]
+    if kind == "roll":
+        return [(f"Roll {x.roll}", ""), (x.material, ""), (f"Lot {x.lot}" if x.lot else "", ""), (f"MO {x.mo}" if x.mo else "", ""),
+                (f"loaded {clock(x.t)}" + (f", off {clock(x.off_t)}" if x.off_t else ""), "muted")]
+    return [(x.by or NOBODY, "" if x.by else "muted"), (_span(x.start, x.end), ""), (f"{x.minutes} min", ""), (x.ended, "muted")]
+
+
+def _new_forms(sh):
+    """Blank forms to add a stop, MO run, QC check or roll tag to this log by hand (times start at the log's end)."""
+    from hmi.models import MoRun, RollTag
+    at = sh.end or timezone.now()
+    mo = sh.mo.number if sh.mo else ""
+    blank = {"downtime": Downtime(shift=sh, line=sh.line, mo=mo, start_time=at, end_time=at, minutes=0),
+             "morun": MoRun(shift=sh, line=sh.line, mo=mo, item="", start_time=sh.start, end_time=at),
+             "qc": QCCheck(shift=sh, line=sh.line, mo=mo, item=sh.mo.part if sh.mo else "", by="", t=at, passed=True),
+             "roll": RollTag(shift=sh, line=sh.line, mo=mo, roll="", by="", t=sh.start)}
+    return {k: _fields(k, x) for k, x in blank.items()}
 
 
 @ensure_csrf_cookie
 @require_http_methods(["GET", "POST"])
 def build_fill(request, pk):
-    """Fill in one log from the paper log."""
+    """A shift log's page in the History builder: the one place to check and correct everything on it (its details,
+    MO runs, downtime, QC checks and scrap, roll tags, changeovers), add what the operator missed, fill it in from
+    the paper log, and approve it."""
     from hmi import engine
-    from hmi.models import MoRun
+    from hmi.models import MoRun, RollTag
 
     from .build import hours
+    from .edit import LABEL, summary
+    from .models import HistoryEdit
     me, denied = _gate(request)
     if denied:
         return denied
     sh = ShiftRun.objects.select_related("mo", "machine").filter(pk=pk).first()
     if not sh:
         raise Http404("No such log")
-    err, rows = "", None
+    err, rows = request.GET.get("err", "")[:200], None
     if request.method == "POST":
         rows = _rows_posted(request.POST)
         if not perms.can(me, EDIT_PERM):
@@ -687,15 +777,30 @@ def build_fill(request, pk):
         else:
             r = engine.execute("histFill", {"id": sh.pk, "rows": rows, "why": request.POST.get("why", "")}, engine.Ctx(user=me))
             if r.get("ok"):
-                return HttpResponseRedirect(f"/supervisor/build/?{urlencode({'msg': r.get('msg') or 'Saved.'})}")
+                return HttpResponseRedirect(f"/supervisor/build/{sh.pk}/?{urlencode({'msg': r.get('msg') or 'Saved.'})}")
             err = r.get("error") or "That didn't save."
     if rows is None:   # start with one row for the whole log: its operator and MO, if it has them
         rows = [{"who": sh.user_name, "from": local(sh.start).strftime("%H:%M"), "to": local(sh.end).strftime("%H:%M") if sh.end else "",
                  "mo": sh.mo.number if sh.mo else "", "item": sh.mo.part if sh.mo else "", "qty": "", "scrap": ""}]
     st = engine.shift_stats(sh)
+    recs = {"morun": MoRun.objects.filter(shift=sh).order_by("start_time"), "downtime": Downtime.objects.filter(shift=sh).order_by("start_time"),
+            "qc": QCCheck.objects.filter(shift=sh).order_by("t"), "roll": RollTag.objects.filter(shift=sh).order_by("t"),
+            "co": ChangeoverPiece.objects.filter(shift=sh).order_by("start")}
+    sections = []
+    for kind, title in (("morun", "MO runs and counts"), ("downtime", "Downtime"), ("qc", "QC checks and scrap"), ("roll", "Roll tags"), ("co", "Changeovers")):
+        items = [{"x": x, "kind": kind, "cols": _cols(kind, x), "fields": _fields(kind, x), "split": kind == "downtime"} for x in recs[kind]]
+        sections.append({"kind": kind, "title": title, "items": items, "label": LABEL[kind].lower()})
+    ids = {k: [x.pk for x in v] for k, v in recs.items()}
+    q = Q(kind="log", obj_id=sh.pk)
+    for k, v in ids.items():
+        if v:
+            q |= Q(kind=k, obj_id__in=v)
+    here = f"/supervisor/build/{sh.pk}/"
     ctx = _builder_ctx(me, rows, request.GET.get("msg", "")[:200], err)
-    ctx.update({"sh": sh, "hours": hours(sh), "st": st, "runs": MoRun.objects.filter(shift=sh).order_by("start_time"),
-                "downs": Downtime.objects.filter(shift=sh).order_by("start_time"), "here": f"/supervisor/build/{sh.pk}/"})
+    ctx.update({"sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
+                "newForms": _new_forms(sh), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
+                "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
+                "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL})
     return render(request, "supervisor/build_fill.html", ctx)
 
 
@@ -731,20 +836,13 @@ def _reasons():
 
 @require_http_methods(["POST"])
 def down_batch(request):
-    """Supervisor › Downtime: the ticked stops get one reason (supervisor/edit.py down_batch). Shift logs: the ticked
-    logs get an operator and/or shift, or are deleted (log_batch)."""
+    """Supervisor › Review & approve: approve the ticked logs (or take the approval back)."""
     me, denied = _gate(request)
     if denied:
         return denied
-    back = request.POST.get("back") or "tab=down"
+    back = request.POST.get("back") or "tab=review"
     if not back.startswith("tab="):
-        back = "tab=down"
+        back = "tab=review"
     from hmi import engine
-    logs = back.startswith("tab=logs")   # History › Shift logs uses the same bar: operator and shift, or delete
-    name = ("logBatch" if logs else "downBatch") + ("Delete" if request.POST.get("action") == "delete" else "")
-    if back.startswith("tab=review"):   # Review & approve: approve the ticked logs (or take it back)
-        name = "logsApprove"
-    r = engine.execute(name, {"ids": request.POST.getlist("ids"), "reason": request.POST.get("reason"), "operator": request.POST.get("operator"),
-                              "shift_name": request.POST.get("shift_name"), "why": request.POST.get("why"),
-                              "undo": request.POST.get("undo")}, engine.Ctx(user=me))
+    r = engine.execute("logsApprove", {"ids": request.POST.getlist("ids"), "undo": request.POST.get("undo")}, engine.Ctx(user=me))
     return HttpResponseRedirect("/supervisor/?" + back + "&" + urlencode({"msg": r.get("msg") if r["ok"] else r["error"]}))

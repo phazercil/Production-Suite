@@ -1,30 +1,68 @@
 {% extends "base.html" %}{% load static suite %}
-{% block title %}Fill in {{ sh.line }} · History builder{% endblock %}
+{% block title %}{{ sh.line }} · {{ sh.start|day }} · History builder{% endblock %}
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
 {% block content %}<div class="sv">
-  <div class="sv-head"><a class="btn ghost" href="/supervisor/build/">‹ History builder</a><a class="btn ghost" href="/supervisor/log/{{ sh.pk }}/">Shift report</a><span class="grow"></span><span class="who">{{ me.name }}</span></div>
+  <div class="sv-head"><a class="btn ghost" href="/supervisor/build/">‹ History builder</a><a class="btn ghost" href="/supervisor/log/{{ sh.pk }}/">Shift report</a><span class="grow"></span>
+    {% if can and not sh.active %}<form method="post" action="/supervisor/build/{{ sh.pk }}/approve">{% csrf_token %}{% if sh.approved_at %}<input type="hidden" name="undo" value="1"><button class="btn ghost">Take approval back</button>{% else %}<button class="btn go">Approve this log</button>{% endif %}</form>{% endif %}
+    <span class="who">{{ me.name }}</span></div>
   <h1>{{ sh.line }} · {{ sh.shift_name }}</h1>
-  <p class="muted">{{ sh.start|day }} {{ sh.start|clock }} – {% if sh.end %}{{ sh.end|day }} {{ sh.end|clock }}{% else %}running{% endif %} · {% if sh.user_name %}{{ sh.user_name }}{% else %}{{ nobody }}{% endif %} · {{ sh.count|num }} units{% if st.mins %} · {{ st.uptime }}% up · {{ st.down }} min down{% endif %}</p>
+  <p class="muted">{{ sh.start|day }} {{ sh.start|clock }} – {% if sh.end %}{{ sh.end|day }} {{ sh.end|clock }}{% else %}now (still running){% endif %} · {% if sh.user_name %}{{ sh.user_name }}{% else %}{{ nobody }}{% endif %}
+    · {% if sh.approved_at %}<span class="pill ok">approved</span> by {{ sh.approved_by }} {{ sh.approved_at|day }} {{ sh.approved_at|clock }}{% elif sh.active %}not ended yet{% else %}<span class="pill warn">waiting for approval</span>{% endif %}</p>
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
-  {% if sh.active %}<div class="flash">This log is still running. Fill it in after its shift ends.</div>{% endif %}
-
-  <div class="sv-grid">
-  <div class="card"><h2>What the machine recorded</h2>
-    {% if hours %}<div class="tblwrap"><table class="st"><thead><tr><th>Hour</th><th class="n">Units</th><th class="n">Running</th><th class="n">Stopped</th><th class="n">Planned</th><th>Recipe</th></tr></thead><tbody>
-    {% for h in hours %}<tr><td class="nw">{{ h.h|day }} {{ h.h|clock }}</td><td class="n">{{ h.units|num }}</td><td class="n">{{ h.run }} min</td><td class="n">{% if h.down %}<span class="warn">{{ h.down }} min</span>{% else %}0{% endif %}</td><td class="n">{{ h.planned }} min</td><td>{{ h.recipes|join:", " }}</td></tr>{% endfor %}
-    </tbody></table></div>{% else %}<p class="muted">No machine data on this log.</p>{% endif %}
-    {% if downs %}<h2>Stops</h2><table class="st"><tbody>{% for d in downs %}<tr><td class="nw">{{ d.start_time|clock }} – {{ d.end_time|clock }}</td><td class="n">{{ d.minutes }} min</td><td>{% if d.reason %}{{ d.reason }}{% else %}<span class="warn">Not entered</span>{% endif %}</td><td>{% if can %}<a class="edit" href="/supervisor/edit/downtime/{{ d.pk }}/?back={{ here|urlencode }}">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
-    {% if runs %}<h2>MO runs already on it</h2><table class="st"><tbody>{% for r in runs %}<tr><td>{{ r.mo }}</td><td>{{ r.item }}</td><td class="n">{{ r.qty|num }}</td><td class="nw">{{ r.start_time|clock }} – {{ r.end_time|clock }}</td><td>{% if can %}<a class="edit" href="/supervisor/edit/morun/{{ r.pk }}/?back={{ here|urlencode }}">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% if not can %}<div class="flash">You can look but not change anything: correcting history needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
+  <div class="sv-kpis">
+    <div class="kpi"><span>Units made</span><b>{{ sh.count|num }}</b></div>
+    <div class="kpi"><span>On MO runs</span><b>{{ units|num }}</b></div>
+    <div class="kpi"><span>Uptime</span><b>{% if st.mins %}{{ st.uptime }}%{% else %}—{% endif %}</b></div>
+    <div class="kpi"><span>Downtime</span><b>{% if st.mins %}{{ st.down }} min{% else %}—{% endif %}</b></div>
+    <div class="kpi"><span>Scrap</span><b>{{ scrap|num }}</b></div>
   </div>
 
-  {% if not sh.active %}<form method="post" class="card sv-form">{% csrf_token %}<h2>From the paper log</h2>
+  <details class="card sv-grp" id="rec-log" open><summary><b>Shift log</b><span>{{ summary }}</span></summary>
+    <form method="post" action="/supervisor/edit/log/{{ sh.pk }}/" class="sv-form sv-recform">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}#rec-log">
+      {% include "supervisor/_fields.html" with fields=logFields %}
+      {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why" placeholder="e.g. Operator forgot to log in"></label>
+      <div class="row"><button class="btn go" name="action" value="save">Save</button></div>{% endif %}
+    </form></details>
+
+  {% for sec in sections %}<details class="card sv-grp" id="sec-{{ sec.kind }}" {% if sec.items or sec.kind == "morun" or sec.kind == "downtime" %}open{% endif %}>
+    <summary><b>{{ sec.title }}</b><span>{{ sec.items|length }}</span></summary>
+    <div class="sv-recs">
+    {% for r in sec.items %}<details class="sv-rec" id="rec-{{ r.kind }}-{{ r.x.pk }}"><summary>{% for t, c in r.cols %}<span class="{{ c }}">{{ t }}</span>{% endfor %}<em>{% if can %}Edit{% else %}Look{% endif %}</em></summary>
+      <form method="post" action="/supervisor/edit/{{ r.kind }}/{{ r.x.pk }}/" class="sv-form sv-recform">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}#rec-{{ r.kind }}-{{ r.x.pk }}">
+        {% include "supervisor/_fields.html" with fields=r.fields %}
+        {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why"></label>
+        <div class="row"><button class="btn go" name="action" value="save">Save</button><span class="grow"></span>
+          <label class="chk"><input type="checkbox" name="sure" value="1"> Yes, delete it</label><button class="btn bad" name="action" value="delete">Delete</button></div>{% endif %}
+        <p class="note"><a href="/supervisor/edit/{{ r.kind }}/{{ r.x.pk }}/?back={{ here|urlencode }}">{% if r.split %}Split this stop, or see {% else %}See {% endif %}every change to it</a></p>
+      </form></details>
+    {% empty %}<p class="muted sv-none">None on this log.</p>{% endfor %}
+    {% if can and sec.kind in newForms %}<details class="sv-rec sv-new"><summary><em>+ Add {% if sec.kind == "downtime" %}a stop{% elif sec.kind == "morun" %}an MO run{% elif sec.kind == "qc" %}a QC check{% else %}a roll tag{% endif %}</em></summary>
+      <form method="post" action="/supervisor/build/{{ sh.pk }}/add/{{ sec.kind }}" class="sv-form sv-recform">{% csrf_token %}
+        {% include "supervisor/_fields.html" with fields=newForms|get:sec.kind %}
+        <label class="fld"><span>Why (kept with it)</span><input type="text" name="why" placeholder="e.g. Missed on the kiosk, from the paper log"></label>
+        <div class="row"><button class="btn go">Add</button></div>
+      </form></details>{% endif %}
+    </div></details>{% endfor %}
+
+  {% if not sh.active %}<details class="card sv-grp"><summary><b>Fill in from the paper log</b><span class="muted">operators and MOs by time, for a log with nobody logged in</span></summary>
+    <form method="post" class="sv-form">{% csrf_token %}
     <p class="muted">One row per operator and part. A new operator splits the log at the time their row starts, so each person gets their own units, uptime and downtime. Leave Qty blank to use what the machine counted in that time. Leave Operator blank for time nobody was on it.</p>
     {% include "supervisor/_build_rows.html" with qtyhint="counted" %}
     {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why" value="{{ request.POST.why|default:'' }}" placeholder="e.g. From the 1st shift paper log"></label>
     <div class="row"><button class="btn go" type="submit">Save</button></div>{% endif %}
-  </form>{% endif %}
-  </div>
+  </form></details>{% endif %}
+
+  <details class="card sv-grp"><summary><b>What the machine recorded</b><span class="muted">hour by hour</span></summary>
+    {% if hours %}<div class="tblwrap"><table class="st"><thead><tr><th>Hour</th><th class="n">Units</th><th class="n">Running</th><th class="n">Stopped</th><th class="n">Planned</th><th>Recipe</th></tr></thead><tbody>
+    {% for h in hours %}<tr><td class="nw">{{ h.h|day }} {{ h.h|clock }}</td><td class="n">{{ h.units|num }}</td><td class="n">{{ h.run }} min</td><td class="n">{% if h.down %}<span class="warn">{{ h.down }} min</span>{% else %}0{% endif %}</td><td class="n">{{ h.planned }} min</td><td>{{ h.recipes|join:", " }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="muted sv-none">No machine data on this log.</p>{% endif %}</details>
+
+  <details class="card sv-grp"><summary><b>Changes to this log</b><span>{{ edits|length }}</span></summary>
+    {% if edits %}<div class="tblwrap"><table class="st"><thead><tr><th>When</th><th>Who</th><th>Record</th><th>What</th><th>Was</th><th>Now</th><th>Why</th></tr></thead><tbody>
+    {% for e in edits %}<tr><td class="nw">{{ e.t|day }} {{ e.t|clock }}</td><td>{{ e.by }}</td><td>{{ labels|get:e.kind }}</td><td>{{ e.field }}</td><td>{{ e.old|default:"—" }}</td><td>{{ e.new|default:"—" }}</td><td>{{ e.why }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="muted sv-none">Not changed since it was recorded.</p>{% endif %}</details>
 </div>{% endblock %}
 {% block scripts %}<script src="{% static 'supervisor/supervisor.js' %}"></script>{% endblock %}

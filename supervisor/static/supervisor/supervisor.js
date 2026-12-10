@@ -59,7 +59,7 @@
   });
 })();
 
-// Supervisor › Downtime: tick stops (the header box ticks every one, Shift-click a range), then change or delete them together
+// Supervisor › Review & approve: tick logs (the header box ticks every one, Shift-click a range), then approve them together
 (function () {
   var f = document.getElementById("dbatch");
   if (!f) return;
@@ -71,11 +71,6 @@
     if (all) { all.checked = !!k && k === list.length; all.indeterminate = !!k && k < list.length; }
   }
   if (all) all.addEventListener("change", function () { boxes().forEach(function (b) { b.checked = all.checked; }); upd(); });
-  document.querySelectorAll(".dgall").forEach(function (g) {   // a line's card: its header box ticks that line's stops
-    g.addEventListener("change", function () {
-      g.closest("details").querySelectorAll('input[name="ids"]').forEach(function (b) { b.checked = g.checked; }); upd();
-    });
-  });
   document.addEventListener("change", function (e) { if (e.target.matches('input[name="ids"]')) upd(); });
   var last = null;
   document.addEventListener("click", function (e) {
@@ -101,4 +96,10 @@
       t = setTimeout(function () { f.requestSubmit ? f.requestSubmit() : f.submit(); }, 400);
     });
   });
+})();
+
+(function () {   // History builder › a log's page: open the record the page came back to (after saving it)
+  var id = decodeURIComponent(location.hash.slice(1)), el = id && document.getElementById(id);
+  for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
+  if (el) el.scrollIntoView({block: "center"});
 })();

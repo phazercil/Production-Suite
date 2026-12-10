@@ -119,5 +119,5 @@ class HistoryBuilderTests(TestCase):
         self.assertContains(r, "already has MO run")   # shown on the page, the rows kept
         self.assertContains(r, 'value="x"')
         self.assertContains(c.get("/supervisor/build/new/"), "Add a log by hand")
-        self.assertContains(c.get(f"/supervisor/log/{self.sh.pk}/"), "Fill in from paper log")
+        self.assertContains(c.get(f"/supervisor/log/{self.sh.pk}/"), "Check and correct")
         self.assertContains(c.get("/supervisor/?tab=logs"), "History builder")

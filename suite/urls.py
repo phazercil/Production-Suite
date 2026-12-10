@@ -135,6 +135,8 @@ urlpatterns = [
     path("supervisor/build/", supervisor.build_list, name="supervisor-build"),
     path("supervisor/build/new/", supervisor.build_add, name="supervisor-build-add"),
     path("supervisor/build/<int:pk>/", supervisor.build_fill, name="supervisor-build-fill"),
+    path("supervisor/build/<int:pk>/add/<str:kind>", supervisor.build_new, name="supervisor-build-new"),
+    path("supervisor/build/<int:pk>/approve", supervisor.build_approve, name="supervisor-build-approve"),
     path("supervisor/processout/<int:pk>/", supervisor.process_out, name="supervisor-processout"),
     path("supervisor/floor-assign", supervisor.floor_assign),
     path("supervisor/coend/<int:pk>/", supervisor.co_force_end, name="supervisor-coend"),
