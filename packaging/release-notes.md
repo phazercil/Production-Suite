@@ -5,6 +5,8 @@
 - **Quality report:** a new *Scrap by reason* summary for the period and line. Scrap logged before reasons were set, or with none, shows as "No reason given".
 - **No reasons listed:** the check asks for one scrap count, as before.
 
+**Pleats per filter can have its own filter** in the Connector builder (e.g. `source` = `BARB_pleats_per_filter`), like the other inputs. Without one, it read the same rows as the speed, and the machine's readings weren't counted.
+
 ## What's new in 1.9.29
 
 **OEE uses throughput, with speed beside it.** Performance now has two parts, shown side by side in Reports (the OEE box, a *Throughput* column next to *Speed*, and the CSV) and on the wall screen:

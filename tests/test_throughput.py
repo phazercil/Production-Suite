@@ -118,3 +118,18 @@ class OwnSpeedAndPleatsTests(ThroughputTests):
         self.assertEqual(r.status_code, 302, r.content.decode()[:300])
         self.assertEqual(PartSpec.objects.get(key="TP200").speed, 240)
         self.assertIn("Own speed", c.get("/quality/?tab=parts").content.decode())
+
+
+class PleatsFilterTests(TestCase):
+    """Pleats per filter can have its own filter in the Connector builder, like the other inputs, so a table that keeps
+    one value per row (source = BARB_pleats_per_filter) reads it without mixing it up with the speed."""
+    def test_pleats_is_filterable_and_not_mixed(self):
+        from hmi import connector, machinedata
+        self.assertIn("pleats", connector.SLOT_FILTERABLE)
+        m = Machine(name="Barbara", feed_type="db", feed_ppm_field="reportedvalue", feed_count_field="",
+                    feed_src={"db": "machines", "table": "report", "orderCol": "id", "pleatsField": "reportedvalue",
+                              "slotWhere": {"ppm": [{"col": "source", "val": "BARB_ppm"}],
+                                            "pleats": [{"col": "source", "val": "BARB_pleats_per_filter"}]}})
+        self.assertEqual(machinedata.mixed_inputs(m), [])
+        self.assertEqual(connector.clean_slot_where(m.feed_src["slotWhere"], keys=connector.SLOT_FILTERABLE)["pleats"],
+                         [{"col": "source", "val": "BARB_pleats_per_filter"}])
