@@ -402,3 +402,20 @@ document.addEventListener("htmx:afterSettle", function () {
     try { localStorage.setItem("suite.navIcons", box.checked ? "1" : "0"); } catch (e) { /* storage off */ }
   });
 })();
+// sections that stay open when the page refreshes its parts (Admin › Connections › Machine data › Data stream)
+(function () {
+  "use strict";
+  function key(d) { return "open." + d.getAttribute("data-keep-open"); }
+  document.addEventListener("toggle", function (e) {
+    var d = e.target;
+    if (!d.matches || !d.matches("details[data-keep-open]")) return;
+    try { if (d.open) sessionStorage.setItem(key(d), "1"); else sessionStorage.removeItem(key(d)); } catch (x) { /* storage off */ }
+  }, true);
+  function reopen() {
+    document.querySelectorAll("details[data-keep-open]:not([open])").forEach(function (d) {
+      try { if (sessionStorage.getItem(key(d))) d.open = true; } catch (x) { /* storage off */ }
+    });
+  }
+  document.addEventListener("htmx:afterSwap", reopen);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", reopen); else reopen();
+})();

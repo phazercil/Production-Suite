@@ -289,6 +289,49 @@ def read_slots(machine, s=None):
     return out
 
 
+def stream(machine, n=40):
+    """Admin › Connections › Machine data › Data stream: the newest rows of the machine's table that are this
+    machine's (its card's filter, and the rows its inputs read), every column, newest first, each marked with the
+    input that reads it. Read-only, like every machine read. Returns {"cols", "rows": [{"vals", "as"}], "err"}."""
+    s = _src(machine)
+    table, order = s.get("table", ""), s.get("orderCol", "")
+    if machine.feed_type != "db" or not table or not order:
+        return {"cols": [], "rows": [], "err": "Pick the table and the newest-row column first."}
+    try:
+        cols = columns(s["db"], table)[:14]
+        if order not in cols:
+            cols = [order] + cols[:13]
+        base = [f for f in (s.get("where") or []) if f.get("col")] or (
+            [{"col": s["keyCol"], "val": s.get("keyVal", "")}] if s.get("keyCol") else [])
+        fields = slot_fields(machine)
+        own = {k: [f for f in (v or []) if f.get("col")] for k, v in (s.get("slotWhere") or {}).items() if k in fields}
+        own = {k: v for k, v in own.items() if v}
+        qc, qt = integrations.quoters(s["db"])
+        where, params = [], []
+        for f in base:
+            where.append(f"{qc(f['col'])} = %s")
+            params.append(str(f.get("val", "")))
+        anyof = []
+        for w in own.values():   # the rows any input reads: (source = BARB_ppm) OR (source = BARB_filter_count) ...
+            anyof.append("(" + " AND ".join(f"{qc(f['col'])} = %s" for f in w) + ")")
+            params += [str(f.get("val", "")) for f in w]
+        if anyof:
+            where.append("(" + " OR ".join(anyof) + ")")
+        from plant import dbkinds
+        sql = dbkinds.top(integrations.kind_of(s["db"]), f"{', '.join(qc(c) for c in cols)} FROM {qt(table)}"
+                          + (" WHERE " + " AND ".join(where) if where else "") + f" ORDER BY {qc(order)} DESC", int(n))
+        with integrations._db(s["db"]).cursor() as c:
+            c.execute(sql, params)
+            raw = [dict(zip(cols, r)) for r in c.fetchall()]
+    except Exception as e:  # noqa: BLE001 - shown on the page, never raised
+        return {"cols": [], "rows": [], "err": str(e)[:200]}
+    rows = []
+    for r in raw:
+        reads = [LABELS.get(k, k) for k, w in own.items() if all(text(r.get(f["col"])) == str(f.get("val", "")) for f in w)]
+        rows.append({"vals": [text(r.get(c), 60) for c in cols], "as": ", ".join(reads) if own else "every input"})
+    return {"cols": cols, "rows": rows, "err": ""}
+
+
 def fetch_feed(machine, prev, t_ms):
     """One reading from the machine's table: ({"ppm", "count", "recipe", "run"?}, freshness state)."""
     s = _src(machine)

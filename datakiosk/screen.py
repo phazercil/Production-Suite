@@ -6,6 +6,7 @@ from django.db.models import Count, Sum
 from django.utils import timezone
 
 from hmi.engine import shift_stats
+from hmi.kscreen import unit_words
 from hmi.models import LineState, PpmReading, ShiftRun
 from plant.models import MO, Machine, PlantSettings
 from suite.svg import speed_chart
@@ -105,5 +106,5 @@ def line_card(name):
         "lockout": f"Maintenance request #{lock.pk}: {lock.type} · {lock.lockout_by}" if lock else "",
         "noData": no_data, "perf": round(perf) if perf is not None else None, "oee": round(oee) if oee is not None else None,
         "oeeBad": bool(oee is not None and oee < 60),
-        "chart": speed_chart(pts, m.ppm, label=f"Pleater speed for {m.name}"),
+        "chart": speed_chart(pts, m.ppm, label=f"Speed of {m.name}", **unit_words(m)),
     }

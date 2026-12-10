@@ -12,7 +12,7 @@ import uuid
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
-from django.db.models import F, Sum
+from django.db.models import F, Q, Sum
 
 from plant import perms
 from plant.models import MO, STAGES, Machine, PlantSettings, part_key  # noqa: F401  (part_key: quality/viewer.py uses engine.part_key)
@@ -538,6 +538,31 @@ def split_worked(pieces, worked):
     return out
 
 
+def split_logged_lunch_stops():
+    """Once (1.9.27): stops logged before downtime was split at a run-through lunch, still without a reason, are split
+    the same way now. Stops that already have a reason are left as they were. Returns how many were split."""
+    st = settings_obj()
+    if (st.config or {}).get("lunchSplitDone"):
+        return 0
+    n = 0
+    for d in (Downtime.objects.filter(Q(reason__isnull=True) | Q(reason=""), shift__machine__isnull=False)
+              .select_related("shift__machine")):
+        sh = d.shift
+        if not sh.machine.lunch_shifts:
+            continue
+        pieces = split_worked([(d.start_time, d.end_time)], planned_windows(sh, worked=True))
+        if len(pieces) < 2:
+            continue
+        for s, e, during in pieces:
+            Downtime.objects.create(shift=sh, line=d.line, mo=d.mo, start_time=s, end_time=e, minutes=max(1, round((e - s).total_seconds() / 60)),
+                                    notes=" · ".join(x for x in (d.notes, f"During {during.lower()} (run through)" if during else "") if x), by=d.by)
+        d.delete()
+        n += 1
+    st.config = {**(st.config or {}), "lunchSplitDone": True}
+    st.save(update_fields=["config"])
+    return n
+
+
 def add_down(sh, start, end, reason=None):
     """Log a stop as downtime. Planned time (breaks, lunch, start-up) inside it is left out; what remains is
     logged only if it adds up to the Rules > minDown minutes (changeovers are always logged)."""
@@ -797,7 +822,7 @@ def uptime_down(st):
 
 # every record that names a machine or line as text (tests/test_rename_machine.py checks no model is missing)
 RENAMED = (("hmi.ShiftRun", "line"), ("hmi.PpmReading", "line"), ("hmi.Downtime", "line"), ("hmi.QCCheck", "line"),
-           ("hmi.RollTag", "line"), ("hmi.ShiftNote", "line"), ("hmi.MoRun", "line"), ("hmi.MachineError", "line"), ("hmi.ErrorFix", "line"),
+           ("hmi.RollTag", "line"), ("hmi.ShiftNote", "line"), ("hmi.MoRun", "line"), ("hmi.MachineError", "line"), ("hmi.ErrorFix", "line"), ("hmi.QualityIssue", "line"),
            ("hmi.Ticket", "machine"), ("hmi.Ticket", "line"), ("hmi.PMTask", "machine"), ("hmi.RollTagPhoto", "line"),
            ("hmi.DataSource", "line"), ("hmi.AutoQC", "line"), ("hmi.InboundRecord", "line"), ("hmi.AlertLog", "line"),
            ("hmi.PlannedTime", "line"), ("hmi.ChangeoverPiece", "line"), ("supervisor.HistoryEdit", "line"),

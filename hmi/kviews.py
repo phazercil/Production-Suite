@@ -277,6 +277,13 @@ def part(request, name):
         return render(request, "hmi/k/_co_pick.html", ctx_for(s, **co_pick(request.GET.get("line"), request.GET.get("mo"))))
     if name == "notibar":
         return render(request, "hmi/k/_notibar.html", ctx_for(s, N=s.notibar(), page=page))
+    if name == "dataStream":   # Admin › Connections › Machine data: the machine's newest rows, as they come in
+        if not s.can("connections.edit"):
+            raise Http404("No such part")
+        from plant.models import Machine
+        from .machinedata import stream
+        m = Machine.objects.filter(name=request.GET.get("m", "")).first()
+        return render(request, "hmi/k/admin/_datastream.html", {"D": stream(m) if m else {"err": "That machine is no longer on file."}})
     if name == "ticketIssues":   # Call maintenance: the issues for what was picked (its own list, or the plant's)
         return render(request, "hmi/k/_ticket_issues.html", {"issues": ticket_issues(request.GET.get("machine"), s.cfg)})
     raise Http404("No such part")
@@ -552,6 +559,16 @@ def m_ticket(request, s):
                                                                     issues=ticket_issues(sel, s.cfg), sel=sel, limit=kscreen.PHOTO_LIMIT))
 
 
+@modal("qissue", login=True)
+def m_qissue(request, s):
+    """Submit quality issue: what's wrong, a picture, and the feature tapped on the running part's 3D model."""
+    from .commands.floor import QI_FEATURES
+    if not s.shift_on:
+        return err_in_modal("Start the shift first: a quality issue goes with the MO running on the line.")
+    issues = [x for x in (s.cfg.get("qualityIssues") or []) if x != "Other"] + ["Other"]
+    return modal_response(request, "hmi/k/m_qissue.html", **ctx_for(s, issues=issues, features=QI_FEATURES, mo=s.cur_mo, limit=kscreen.PHOTO_LIMIT))
+
+
 @modal("photo")
 def m_photo(request, s):
     from .models import TicketPhoto
@@ -614,6 +631,7 @@ def _rolls_ctx(sh):
 
 @modal("end")
 def m_end(request, s):
+    from .commands.shifts import needs_counter
     if not s.shift_on:
         return go("end-of-shift", s=s)
     if not s.me:
@@ -623,7 +641,7 @@ def m_end(request, s):
     return modal_response(request, "hmi/k/m_end.html", **ctx_for(s, stats=shift_stats(s.shift), mo=s.cur_mo, need=len(s.need_reason()),
                                                                  pmDue=due_on(s.shift.line, s.t, "end", s.shift.shift_name),
                                                                  rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS,
-                                                                 **_rolls_ctx(s.shift)))
+                                                                 askCounter=needs_counter(s.shift), **_rolls_ctx(s.shift)))
 
 
 @modal("errlog")
@@ -1252,6 +1270,28 @@ def a_qc_field(request, s, p):
     return thin.trigger(resp, **{"suite:mark": {"id": f"q-{k}", "cls": cls}})
 
 
+@action("qualityIssue")
+def a_quality_issue(request, s, p):
+    from . import photos
+    from .models import QualityIssue
+    files = request.FILES.getlist("photo")[:kscreen.PHOTO_LIMIT]
+    r = run(request, s, "qualityIssue", {k: p.get(k, "") for k in ("issue", "feature", "point", "notes")})
+    if not r["ok"]:
+        return err_in_modal(r["error"])
+    q = QualityIssue.objects.get(pk=r["data"]["id"])
+    bad = 0
+    for f in files:
+        try:
+            if f.size > photos.MAX_BYTES:
+                raise photos.PhotoError("too large")
+            photos.add_quality(q, f.read(), now())
+        except photos.PhotoError:
+            bad += 1
+    engine.PlantSettings.bump()
+    return thin.done(toast=f"Quality issue sent, but {bad} picture{'s' if bad > 1 else ''} couldn't be read." if bad else "Quality issue sent to Quality.",
+                     kind="bad" if bad else None, close=True)
+
+
 @action("ticketAdd")
 def a_ticket(request, s, p):
     from . import photos
@@ -1319,7 +1359,7 @@ def a_end(request, s, p):
     except photos.PhotoError as e:
         return err_in_modal(str(e))
     sh = s.shift
-    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", ""), "pmTasks": request.POST.getlist("pmtask")})
+    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", ""), "counter": p.get("counter"), "pmTasks": request.POST.getlist("pmtask")})
     if not r["ok"]:
         return err_in_modal(r["error"])
     if pics and sh:

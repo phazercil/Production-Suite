@@ -62,7 +62,7 @@ def co_end(p, ctx):
         mo.rolls_used = (mo.rolls_used or 0) + (rolls or 0)
         mo.save(update_fields=["produced", "scrap", "status", "line", "seq", "rolls_used"])
         cut, held = recipe_cut(sh)
-        MoRun.objects.create(shift=sh, line=sh.line, mo=mo.number, item=mo.part, qty=q, scrap=sc, rolls=rolls,
+        MoRun.objects.create(shift=sh, line=sh.line, mo=mo.number, item=mo.part, qty=q, scrap=sc, rolls=rolls, machine_qty=sh.mo_count,
                              start_time=sh.mo_start or sh.start, end_time=cut or ctx.now)
         if cut:   # the machine changed recipe before End order: what it made since is the next MO's
             co["pending"] = int(co.get("pending") or 0) + held
@@ -135,7 +135,7 @@ def mo_close(p, ctx):
             mo_run.scrap = max(0, mo_run.scrap + sc - logged)
             mo_run.rolls_used = (mo_run.rolls_used or 0) + (rolls or 0)
             MoRun.objects.create(shift=sh, line=sh.line, mo=mo_run.number, item=mo_run.part, qty=q, scrap=sc, rolls=rolls,
-                                 start_time=sh.mo_start or sh.start, end_time=ctx.now)
+                                 machine_qty=sh.mo_count, start_time=sh.mo_start or sh.start, end_time=ctx.now)
             event("mo_end", {"mo": mo_run.number, "qty": q, "scrap": sc, "rolls": rolls, "closed": True, "by": ctx.by})
             notes.append(f"its run on {sh.line} ended at {q:,} made, {sc:,} scrap")
             sh.mo, sh.mo_count, sh.mo_start, sh.override = None, 0, None, None

@@ -18,11 +18,18 @@ from plant.util import Catalog, from_ms, local, ms, now, part_spec, shift_at
 from suite.svg import speed_chart
 
 from . import integrations
-from .engine import shift_stats
+from .engine import fmt_t, shift_stats
 from .models import Downtime, LineState, MachineError, Notice, PpmReading, ShiftRun, Ticket
 
 PAGES = [("controls", "Run screen"), ("schedule", "Schedule"), ("part-info", "Part Info"), ("instructions", "Instructions"), ("cameras", "Cameras"), ("qc-log", "QC Log"), ("downtime", "Downtime"), ("maintenance", "Maintenance"),
          ("status", "Status"), ("end-of-shift", "End of Shift"), None, ("team", "Team")]
+def unit_words(machine):
+    """The chart's unit: the machine's speed unit (Admin › Machines), short (P/m) and in words (Pleats per minute)."""
+    from plant import units
+    k = units.unit(machine) if machine else "ppm"
+    return {"unit": units.UNITS[k][1], "unit_name": units.UNITS[k][0]}
+
+
 NAV_ICONS = {"controls": "gauge", "schedule": "calendar", "part-info": "draw", "instructions": "book", "cameras": "camera", "qc-log": "qc",
              "downtime": "down", "maintenance": "maint", "status": "status", "end-of-shift": "end", "team": "team"}   # the menu's icons
 LOCKED_OUT = {"team", "admin"}           # not on a machine's own screen (/station/<machine>/)
@@ -226,8 +233,12 @@ class Screen:
         self._notices = [n for n in qs if not n.lines or self.station in n.lines][:30]
         return self._notices
 
+    def line_tickets(self):
+        """Maintenance requests for this screen's line only (requests from before tickets kept their line: by machine)."""
+        return Ticket.objects.filter(Q(line=self.station) | Q(line="", machine=self.station))
+
     def open_tickets(self):
-        return list(Ticket.objects.exclude(status="Closed").order_by("t"))
+        return list(self.line_tickets().exclude(status="Closed").order_by("t"))
 
     def current_errors(self, line=None):
         """Errors still showing on a machine, plus alarm-log entries since its current stop began (or the last 10 min)."""
@@ -278,7 +289,6 @@ class Screen:
             late = self.qc_late()
             first = self.shift.qc_after_co
             rc = self.qc_recheck()
-            from .engine import fmt_t
             a.append({"sev": "bad" if late or rc else "warn", "go": "qc", "modal": "qc",
                       "text": (f"QC re-check due: prove the issue from the failed check at {fmt_t(rc[0].t)} is corrected" if rc
                                else "QC check after the changeover" if first else f"QC check due (every {self.settings.get('qcEvery')} min)")
@@ -288,6 +298,11 @@ class Screen:
             a.append({"sev": "bad", "text": f"{n} QC check{'s' if n > 1 else ''} out of spec: a supervisor needs to approve or disapprove", "go": "qc-log"})
         for n in self.unread_notices():
             a.append({"sev": "warn", "text": n.text, "go": n.go or "schedule", "notice": n.id})
+        from .models import QualityIssue
+        for q in QualityIssue.objects.filter(line=self.station, reviewed_at__isnull=True, t__gte=self.t - timedelta(hours=12))[:5]:
+            # Submit quality issue: on the line's screen until Quality reviews it (or for 12 hours)
+            a.append({"sev": "warn", "text": f"Quality issue {fmt_t(q.t)}: {q.issue}{' · ' + q.feature if q.feature else ''} (sent to Quality)",
+                      "go": "controls"})
         for tk in self.open_tickets():
             if tk.priority == "High":
                 a.append({"sev": "bad", "text": f"Maintenance: {tk.machine} — {tk.type}", "go": "maintenance"})
@@ -464,11 +479,12 @@ class Screen:
     def speed_chart(self, empty="No readings yet"):
         win = self.chart_window()
         rated = self.machine.ppm if self.machine else 0
+        u = unit_words(self.machine)
         if not win:
-            return speed_chart(self.history(), rated, empty=empty, label=f"Pleater speed for {self.station}")
+            return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", **u)
         start, end, marks, shade = win
         return speed_chart(self.history(start, end), rated, empty=empty, start=start, end=end, now=self.t, marks=marks, shade=shade,
-                           label=f"Pleater speed for {self.station}, {'today' if self.is_lead else 'this shift'}")
+                           label=f"Speed of {self.station}, {'today' if self.is_lead else 'this shift'}", **u)
 
     def up_next(self, line=None):
         """Open MOs planned for the line in order, and whether each one needs a changeover first."""
@@ -518,6 +534,7 @@ class Screen:
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
+               "unitName": unit_words(self.machine)["unit_name"],
                "chartDay": self.is_lead,
                "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),
                "ink": self.inkjet()}
@@ -830,7 +847,7 @@ def maintenance_page(s, show="open"):
 
     from .models import TicketNote, TicketPhoto
     month = s.t - timedelta(days=30)
-    qs = Ticket.objects.all()
+    qs = s.line_tickets()   # only this line's requests: other lines don't see them
     if show == "open":
         qs = qs.exclude(status="Closed")
     elif show == "done":
@@ -853,8 +870,9 @@ def maintenance_page(s, show="open"):
         order = {"High": 0, "Medium": 1, "Low": 2}
         rows.sort(key=lambda r: (order.get(r["t"].priority, 1), r["t"].t))
     return {"tickets": rows, "limit": PHOTO_LIMIT, "show": show,
-            "counts": {"open": Ticket.objects.filter(status="Open").count(), "work": Ticket.objects.filter(status__in=("Reviewed", "In progress", "Waiting on parts")).count(),
-                       "done": Ticket.objects.filter(status="Closed", closed_at__gte=week).count()},
+            "counts": {"open": s.line_tickets().filter(status="Open").count(),
+                       "work": s.line_tickets().filter(status__in=("Reviewed", "In progress", "Waiting on parts")).count(),
+                       "done": s.line_tickets().filter(status="Closed", closed_at__gte=week).count()},
             "canWork": s.can("tickets.work")}
 
 

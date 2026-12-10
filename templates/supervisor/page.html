@@ -43,9 +43,10 @@
     {% elif f.tab == "down" %}<label>Reason<select name="result"><option value="">All</option><option value="none" {% if f.result == "none" %}selected{% endif %}>Not entered</option><option value="changeover" {% if f.result == "changeover" %}selected{% endif %}>Changeover</option></select></label>
     {% elif f.tab == "events" %}<label>What<select name="kind">{% for k, l in kinds %}<option value="{{ k }}" {% if f.kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
       <label>Search<input type="search" name="q" value="{{ f.q }}" placeholder="Words in what happened"></label>
+    {% elif f.tab == "review" %}<label>Show<select name="result"><option value="">Waiting for approval</option><option value="done" {% if f.result == "done" %}selected{% endif %}>Approved</option><option value="all" {% if f.result == "all" %}selected{% endif %}>All</option></select></label>
     {% elif f.tab == "logs" %}<label class="chk"><input type="checkbox" name="empty" value="1" {% if f.empty %}checked{% endif %}> Include logs with nobody logged in and nothing made</label>{% endif %}
     <button class="btn go" type="submit">Show</button>
-    <a class="btn ghost" href="?{{ csv }}">Download CSV</a>
+    {% if f.tab != "review" and f.tab != "flags" %}<a class="btn ghost" href="?{{ csv }}">Download CSV</a>{% endif %}
   </form>
   <div class="sv-kpis">{% for k, v in totals.items %}<div class="kpi"><span>{{ k }}</span><b>{{ v|num }}</b></div>{% endfor %}<div class="kpi"><span>Dates</span><b class="sm">{{ f.from|date:"M j" }} – {{ f.to|date:"M j, Y" }}</b></div></div>
 
@@ -59,7 +60,32 @@
     {% if coRep.pairs %}<div><h3>Part to part</h3><table class="st"><thead><tr><th>Line</th><th>From → to</th><th class="n">Times</th><th class="n">Average</th><th class="n">Median</th></tr></thead><tbody>{% for x in coRep.pairs %}<tr><td>{{ x.line }}</td><td>{{ x.from }} → {{ x.to }}</td><td class="n">{{ x.n }}</td><td class="n">{{ x.avg }} min</td><td class="n">{{ x.median|floatformat:0 }} min</td></tr>{% endfor %}</tbody></table><p class="note">The Scheduler can plan these instead of a flat changeover time (Lines &amp; Shifts › Use how long changeovers really took): changes seen 3 or more times in the last 180 days.</p></div>{% endif %}
     </div></div>{% endif %}
   <div class="card"><div class="tblwrap">
-  {% if f.tab == "logs" %}
+  {% if f.tab == "review" %}
+    {% if canEdit and rows %}<form method="post" action="/supervisor/down-batch" id="dbatch" class="sv-batch">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
+      <b><span id="dbn">0</span> ticked</b><span class="grow muted">Check the operator's numbers against the machine's; correct a log with Edit before approving it.</span>
+      <button class="btn go" type="submit" id="dbgo" disabled>Approve them</button>
+      {% if f.result == "done" or f.result == "all" %}<button class="btn ghost" type="submit" name="undo" value="1" id="dbdel" disabled>Take approval back</button>{% endif %}</form>{% endif %}
+    <table class="st"><thead><tr>{% if canEdit %}<th><input type="checkbox" id="dball" aria-label="Tick every shift log on this page" form="dbatch"></th>{% endif %}<th>Line</th><th>Shift</th><th>Operator</th><th>Time</th><th class="n">Units</th><th class="n">Down</th><th>MO runs: operator's final count · machine's</th><th>Counter at End shift: operator · machine data</th><th>Approved</th><th></th></tr></thead><tbody>
+    {% for r in rows %}{% with x=r.x %}<tr {% if r.differs %}class="warnrow"{% endif %}>
+      {% if canEdit %}<td><input type="checkbox" name="ids" value="{{ x.pk }}" form="dbatch" aria-label="Tick this shift log"></td>{% endif %}
+      <td>{{ x.line }}</td><td>{{ x.shift_name }}</td><td>{% if x.user_name %}{{ x.user_name }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}</td>
+      <td class="nw">{{ x.start|day }} {{ x.start|clock }} – {{ x.end|clock }}</td><td class="n">{{ x.count|num }}</td><td class="n">{% if x.down_mins is not None %}{{ x.down_mins }} min{% else %}—{% endif %}</td>
+      <td>{% for m in r.runs %}<div>MO {{ m.r.mo }}: <b>{{ m.r.qty|num }}</b> · {% if m.r.machine_qty is not None %}{{ m.r.machine_qty|num }}{% if m.diff %} <b class="bad">({% if m.diff > 0 %}+{% endif %}{{ m.diff|num }})</b>{% endif %}{% else %}<span class="muted">not kept</span>{% endif %}</div>{% empty %}<span class="muted">none</span>{% endfor %}</td>
+      <td>{% if x.op_counter is not None %}<b>{{ x.op_counter|num }}</b> · {% if x.log_counter is not None %}{{ x.log_counter|num }}{% if r.counterDiff %} <b class="bad">({% if r.counterDiff > 0 %}+{% endif %}{{ r.counterDiff|num }})</b>{% endif %}{% else %}<span class="muted">no reading</span>{% endif %}{% else %}<span class="muted">not asked</span>{% endif %}</td>
+      <td>{% if x.approved_at %}<span class="pill ok">approved</span><div class="note">{{ x.approved_by }} · {{ x.approved_at|day }} {{ x.approved_at|clock }}</div>{% else %}<span class="muted">waiting</span>{% endif %}</td>
+      <td class="nw"><a href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">Report</a>{% if canEdit %} · <a class="edit" href="/supervisor/edit/log/{{ x.pk }}/?back={{ backq }}">Edit</a>{% endif %}</td></tr>{% endwith %}
+    {% empty %}<tr><td colspan="11" class="empty">{% if f.result == "done" %}No approved logs for these filters.{% else %}Nothing waiting for approval for these filters.{% endif %}</td></tr>{% endfor %}</tbody></table>
+    <p class="note">A difference in red: the operator's number isn't what the machine data has. The counter at End shift is asked on machines whose counter the suite reads.</p>
+  {% elif f.tab == "flags" %}
+    {% if R.off %}<p class="empty">No red flag limits are set yet. Set them in Quality › Quality report › Red flag limits.</p>{% else %}
+    <p class="note">Flagging: {% if R.limits.downPct is not None %}downtime above {{ R.limits.downPct|floatformat:"-1" }}% of a shift log{% endif %}{% if R.limits.coMin is not None %} · changeovers over {{ R.limits.coMin|floatformat:"-1" }} min{% endif %}{% if R.limits.gapMin is not None %} · stops less than {{ R.limits.gapMin|floatformat:"-1" }} min apart{% endif %} (Quality › Quality report › Red flag limits).</p>
+    {% if R.byLine %}<h3>By line</h3><table class="st"><thead><tr><th>Line</th><th class="n">High downtime</th><th class="n">Long changeovers</th><th class="n">Stops close together</th></tr></thead><tbody>
+      {% for b in R.byLine %}<tr><td>{{ b.line }}</td><td class="n">{{ b|get:"High downtime" }}</td><td class="n">{{ b|get:"Long changeover" }}</td><td class="n">{{ b|get:"Stops close together" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    <h3>Each red flag</h3><table class="st"><thead><tr><th>When</th><th>Line</th><th>Flag</th><th>What</th><th></th></tr></thead><tbody>
+      {% for r in R.rows %}<tr><td class="nw">{{ r.t|day }} {{ r.t|clock }}</td><td>{{ r.line }}</td><td><span class="pill bad">{{ r.kind }}</span></td><td>{{ r.text }}</td>
+        <td>{% if r.shift %}<a href="/supervisor/log/{{ r.shift }}/?back={{ here|urlencode }}">Shift</a>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="5" class="empty">No red flags for these filters.</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% elif f.tab == "logs" %}
     {% if canEdit and rows %}<form method="post" action="/supervisor/down-batch" id="dbatch" class="sv-batch">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
       <b><span id="dbn">0</span> ticked</b>
       <label>Set the operator to<select name="operator"><option value="">Leave as is</option>{% for n in people %}<option>{{ n }}</option>{% endfor %}</select></label>

@@ -366,6 +366,22 @@ def ticket_photo_upload(request):
 
 
 @require_GET
+def quality_photo(request, pk):
+    """One picture of a submitted quality issue (Quality › Quality report), served like a ticket's."""
+    from django.http import HttpResponse, HttpResponseNotFound
+
+    from .models import QualityIssuePhoto
+    thumb = request.GET.get("size") == "thumb"
+    ph = QualityIssuePhoto.objects.filter(pk=pk).only("thumb" if thumb else "data").first()
+    if not ph:
+        return HttpResponseNotFound("No such picture.")
+    r = HttpResponse(bytes(ph.thumb) if thumb and ph.thumb else bytes(ph.data), content_type="image/jpeg")
+    r["Cache-Control"] = "private, max-age=86400"
+    r["X-Content-Type-Options"] = "nosniff"
+    r["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"
+    return r
+
+
 def ticket_photo(request, pk):
     """One ticket picture, for the screens on the plant network (like the tickets themselves)."""
     from django.http import HttpResponse, HttpResponseNotFound

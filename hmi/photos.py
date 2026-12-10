@@ -57,6 +57,15 @@ def process(data):
     return out.getvalue(), tout.getvalue(), im.width, im.height
 
 
+def add_quality(issue, data, when):
+    """A picture of a submitted quality issue (QualityIssuePhoto), processed the same way as a ticket's."""
+    from .models import QualityIssuePhoto
+    if issue.photos.count() >= MAX_PER_TICKET:
+        raise PhotoError(f"A quality issue can have up to {MAX_PER_TICKET} pictures.")
+    jpeg, thumb, w, h = process(data)
+    return QualityIssuePhoto.objects.create(issue=issue, t=when, data=jpeg, thumb=thumb, width=w, height=h)
+
+
 def add(ticket, data, by, when):
     from .models import TicketPhoto
     if ticket.photos.count() >= MAX_PER_TICKET:

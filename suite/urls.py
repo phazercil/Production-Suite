@@ -67,6 +67,7 @@ urlpatterns = [
     path("api/updates/upload", hmi.update_upload),
     path("api/hmi/ticket-photo", hmi.ticket_photo_upload),
     path("api/hmi/ticket-photo/<int:pk>", hmi.ticket_photo),
+    path("api/hmi/quality-photo/<int:pk>", hmi.quality_photo),
     path("api/hmi/roll-photo/<int:pk>", hmi.roll_photo),
     # Scheduler
     path("scheduler/", sch.board, name="scheduler"),

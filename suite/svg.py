@@ -28,16 +28,17 @@ def clock(t):
     return f"{t.hour % 12 or 12}:{t.minute:02d}{'am' if t.hour < 12 else 'pm'}"
 
 
-def _hover(points, X, Y, span):
+def _hover(points, X, Y, span, unit="P/m"):
     """What the mouse shows over the line (static/suite/charthover.js): each reading's place across the plot (%),
     height (%) and its text, and how far a reading may be from the mouse before it's a gap (the 5 minutes that
     break the line)."""
-    pts = [[round(X(t) / 10, 2), round(Y(v), 2), f"{clock(t)} · {int(round(v))} P/m"] for t, v in points]
+    pts = [[round(X(t) / 10, 2), round(Y(v), 2), f"{clock(t)} · {int(round(v)):,} {unit}"] for t, v in points]
     gap = round(300 / span * 100, 2)
     return f' data-hover="{escape(json.dumps(pts, separators=(",", ":")))}" data-gap="{gap}"'
 
 
-def speed_chart(points, rated, empty="No readings this shift", label="Pleater speed", start=None, end=None, now=None, marks=(), shade=None):
+def speed_chart(points, rated, empty="No readings this shift", label="Pleater speed", start=None, end=None, now=None, marks=(), shade=None,
+                unit="P/m", unit_name="pleats per minute"):
     """points: [(aware datetime, ppm)], oldest first. Returns safe HTML (str).
 
     start/end fix the time axis (a whole shift, or a whole day) instead of fitting it to the readings; `now` draws a
@@ -50,13 +51,15 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
     t0 = start or points[0][0]
     t1 = end or max(points[-1][0], t0 + timedelta(hours=6))
     span = (t1 - t0).total_seconds() or 1
-    top = _nice_top(max([rated or 0] + [p for _, p in points]))
+    # the scale follows the rated speed: a reading more than 3 times it is a bad one (a wrong row, a counter read as
+    # the speed) and is drawn at the top instead of squashing every real reading flat (it still shows its own value)
+    top = _nice_top(max([rated or 0] + [p for _, p in points if not rated or p <= rated * 3]))
 
     def X(t):  # 0..1000 across the plot
         return min(1000.0, max(0.0, (t - t0).total_seconds() / span * 1000))
 
     def Y(v):  # 0..100 down the plot
-        return (1 - v / top) * 100
+        return (1 - min(v, top) / top) * 100
     svg = ['<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">']
     if shade and shade[1] > t0:
         svg.append(f'<rect class="c-shade" x="{X(shade[0]):.1f}" y="0" width="{X(shade[1]) - X(shade[0]):.1f}" height="100"/>')
@@ -109,8 +112,8 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
                 f'<div class="plot">{"".join(svg)}{"".join(labels)}<span class="c-empty">{escape(empty)}</span></div></div>')
     lt, lv = points[-1]
     dot = f'<i class="c-dot" style="left:{X(lt) / 10:.2f}%;top:{Y(lv):.2f}%"></i>'
-    return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {int(lv)} pleats per minute now, rated {int(rated or 0)}">'
-            f'<div class="plot"{_hover(points, X, Y, span)}>{"".join(svg)}{dot}{"".join(labels)}</div></div>')
+    return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {int(lv):,} {escape(unit_name)} now, rated {int(rated or 0)}">'
+            f'<div class="plot"{_hover(points, X, Y, span, unit)}>{"".join(svg)}{dot}{"".join(labels)}</div></div>')
 
 
 def as_points(hist):

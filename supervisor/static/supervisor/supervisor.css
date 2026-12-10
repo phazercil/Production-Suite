@@ -186,3 +186,5 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .sch-more .note{margin:0;font-size:12px}
 .sch-win{display:flex;gap:6px;align-items:center}
 .sch-win input{width:auto!important;min-width:0}.sch-win input:not([type=time]){flex:1}.sch-win input[type=time]{flex:none;width:130px!important}
+.st tr.warnrow td{background:rgba(230,160,20,.08)}
+.qi-pics{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.qi-pics img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--rule)}

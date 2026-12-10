@@ -153,3 +153,28 @@ class LunchDowntimeSplitTests(TestCase):
         sh.machine.refresh_from_db()
         engine.add_down(sh, at(11, 45), at(13, 0))   # runs through lunch: two downtimes, each with its own reason
         self.assertEqual(logged(), [("11:45", "12:15", "During lunch (run through)"), ("12:15", "13:00", "")])
+
+    def test_stops_logged_before_are_split_once(self):
+        from hmi.models import Downtime, ShiftRun
+        from plant.models import ShiftBreak
+        seed_demo(reset=True)
+        ShiftVersion.objects.all().delete()
+        s1 = Shift.objects.get(name="1st shift")
+        Shift.objects.filter(pk=s1.pk).update(days=[0, 1, 2, 3, 4, 5, 6])
+        ShiftBreak.objects.filter(shift=s1).delete()
+        ShiftBreak.objects.create(shift=s1, label="Lunch", start="11:45", end="12:15")
+        ShiftVersion.objects.all().delete()
+        bar = Machine.objects.get(name="Barbara")
+        bar.lunch_shifts = [s1.pk]
+        bar.save(update_fields=["lunch_shifts"])
+        y = timezone.localdate() - timedelta(days=1)
+        at = lambda h, m: timezone.make_aware(datetime(y.year, y.month, y.day, h, m))
+        sh = ShiftRun.objects.create(machine=bar, line=bar.name, shift_name="1st shift", start=at(7, 0), end=at(15, 0), active=False)
+        Downtime.objects.all().delete()
+        Downtime.objects.create(shift=sh, line="Barbara", start_time=at(11, 54), end_time=at(12, 58), minutes=64)            # no reason: split
+        Downtime.objects.create(shift=sh, line="Barbara", start_time=at(11, 30), end_time=at(13, 0), minutes=90, reason="Jam")  # has one: kept
+        self.assertEqual(engine.split_logged_lunch_stops(), 1)
+        rows = [(timezone.localtime(d.start_time).strftime("%H:%M"), timezone.localtime(d.end_time).strftime("%H:%M"), d.reason)
+                for d in Downtime.objects.filter(shift=sh).order_by("start_time", "id")]
+        self.assertEqual(rows, [("11:30", "13:00", "Jam"), ("11:54", "12:15", None), ("12:15", "12:58", None)])
+        self.assertEqual(engine.split_logged_lunch_stops(), 0)   # only once

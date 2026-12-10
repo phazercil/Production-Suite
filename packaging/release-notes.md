@@ -1,3 +1,26 @@
+## What's new in 1.9.27
+
+**Submit quality issue.** The run screen has a **Quality issue** button. The operator picks what's wrong (from Quality › QC checks › Quality issues), takes pictures of the filter, and taps where the problem is on the running part's 3D model: the spot is marked, and the feature there (media and pleats, band, glue bead, foam or inkjet print) is filled in. It can also be picked from a list, which includes size and pleat count. The issue:
+- is listed in **Quality › Quality report** (Show: *Submitted quality issues*) with its pictures, and **Mark reviewed** clears it;
+- shows in the line's alarms until Quality reviews it (or for 12 hours).
+
+**Operator counts beside the machine's, and a supervisor's approval.**
+- **End order:** the operator's final count for the run is kept beside what the machine data counted.
+- **End shift:** on a machine whose counter the suite reads, the operator types what the machine's counter reads. It's kept beside what the machine data last read, as a backup if the logger misses data.
+- **Supervisor › Review & approve:** the day's closed shift logs with the operator's numbers beside the machine's. A difference shows in red. Correct a log with **Edit**, then tick it and **Approve them**. Who approved and when is kept on the log. Approved logs leave the *Waiting for approval* list, and an approval can be taken back.
+
+**Supervisor › Red flags.** Shift logs with high downtime, long changeovers, and stops close together, listed by line and one by one, with a link to each shift. Set the limits in **Quality › Quality report › Red flag limits**: downtime % of a shift log, changeover minutes, and minutes between stops. A limit left blank turns that flag off.
+
+**Data stream viewer.** Admin › Connections › Machine data has a **Data stream** section on each machine read from a database table. Open it to see that machine's newest rows as they come in, newest first, with every column of the table. Each row is marked with the input that reads it (speed, filters cut, run signal…). It refreshes every 10 seconds while open and stays open when the page refreshes.
+
+**Maintenance on the kiosk shows only the line's own requests.** Each line's Maintenance page, its counts, the menu badge and the alarm list now show only the requests for that line. The Maintenance section (Maintenance › Work orders) still shows every line.
+
+**Stops logged before 1.9.26 across a run-through lunch are split too.** When the server starts after this update, stops that cross a lunch the line runs through and have no reason yet are split where lunch starts and ends, like new stops. Stops that already have a reason are left as they are. This happens once.
+
+**Line rate chart.**
+- **Scale:** the top of the chart follows the machine's rated speed (Admin › Machines). A reading more than 3 times the rated speed is a bad one (a wrong row, or a counter read as the speed), so it's drawn at the top edge instead of flattening every real reading. Hovering over it still shows its real value.
+- **Unit:** the chart, its heading and its readings use the machine's own speed unit, e.g. *Parts per minute* on John Sr, instead of always *Pleats per minute*.
+
 ## What's new in 1.9.26
 
 **The kiosk menu can shrink to icons.** Each page in the menu has an icon. On a wide screen the menu button (☰) switches the menu between icons only and icons with names. Each screen remembers its choice. On a phone the button still slides the menu in and out.

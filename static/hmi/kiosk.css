@@ -804,3 +804,5 @@ table.aud th,table.aud td{text-align:left}
   .navtoggle:checked~.nav .nl,.navtoggle:checked~.nav .lock{display:none}
   .navtoggle:checked~.nav .badge{top:4px;right:2px;transform:none;min-width:18px;height:18px;font-size:11px;line-height:18px;padding:0 4px}
 }
+.dstream{margin-top:10px;border-top:1px solid var(--rule);padding-top:8px}.dstream summary{cursor:pointer;min-height:32px}.dstream-t{max-height:360px;overflow:auto;margin-top:6px}.dstream-t td{font-size:13px;white-space:nowrap}
+.qi-model iframe{width:100%;height:300px;border:1px solid var(--rule);border-radius:8px;background:#111;margin-top:8px}

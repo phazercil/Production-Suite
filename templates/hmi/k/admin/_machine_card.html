@@ -28,6 +28,8 @@
       <span class="note">{% if m.feed_count_field and m.feed_type != "push" %}This machine has a counter field set, so its counter is used and this has no effect.{% else %}On: filters = pleats ÷ pleats per filter. Off: nothing is counted until a counter is connected; the operator enters the count at End order.{% endif %}</span></label>
   {% if c.mixed %}<p class="note badt" role="alert" style="margin-top:6px">Pleats per minute and {% if "count" in c.mixed %}filters cut{% else %}another value{% endif %} read the same column of the same row. If this table keeps one value per row (a tag or source column, e.g. source = BARB_ppm), each value needs its own filter: wire it in Admin › Integrations › Connector builder (the filter button on each input). Read this way, the counter gets the speed's rows and the speed gets the counter's, so the filters made are wrong.</p>{% endif %}
   {% include "hmi/k/admin/_msg.html" with m=c.test.feed %}
+  {% if db %}<details class="dstream" data-keep-open="ds-{{ m.pk }}"><summary><b>Data stream</b> <span class="note">this machine's newest rows, as they come in</span></summary>
+    <div hx-get="/kiosk/r/dataStream?m={{ m.name|urlencode }}" hx-trigger="toggle from:closest details, every 10s [this.closest('details').open]" hx-swap="innerHTML"></div></details>{% endif %}
 
   {% if m.feed_type != "none" and m.feed_type != "demo" %}
   <h4 class="h3" style="margin-top:12px">Uptime (run signal)</h4><div class="grid3" style="margin-top:6px">

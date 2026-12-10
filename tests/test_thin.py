@@ -103,6 +103,16 @@ class ChartTests(TestCase):
         self.assertIn("vector", open("static/suite/shell.css").read())
         self.assertIn("No readings", svg.speed_chart([], 180))
 
+    def test_scale_follows_the_rated_speed_and_the_unit(self):
+        # one bad reading (a counter read as the speed) doesn't set the scale: it's drawn at the top, with its own value
+        t = now()
+        pts = [(t - timedelta(minutes=10 - i), 25) for i in range(10)] + [(t, 6731100)]
+        html = svg.speed_chart(pts, 30, unit="parts/min", unit_name="Parts per minute")
+        self.assertIn(">100<", html.replace(" ", ""))          # top of the scale: rated 30 → 100, not 6.8 million
+        self.assertNotIn("6731100<", html)
+        self.assertIn("6,731,100 parts/min", html)             # the reading still says what it was
+        self.assertIn("Parts per minute now", html)
+
     def test_hover_values(self):
         """Every reading is on the chart for the mouse to show (static/suite/charthover.js), with its time."""
         import html as H

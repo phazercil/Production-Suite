@@ -1,0 +1,19 @@
+{% extends "hmi/k/m_base.html" %}
+{% block title %}Submit quality issue{% endblock %}
+{% block form_attrs %}hx-post="/kiosk/do/qualityIssue" hx-encoding="multipart/form-data" data-qissue{% endblock %}
+{% block body %}
+  <p class="sub">{{ S.shift.line }}{% if mo %} · MO {{ mo.floor_number }} · {{ mo.part }}{% endif %}</p>
+  <div class="grid2">
+    <label class="f">What's wrong<select name="issue" required><option value="">Pick one…</option>{% for x in issues %}<option>{{ x }}</option>{% endfor %}</select></label>
+    <label class="f">Where on the filter <span class="note">(tap it on the model, or pick it here)</span><select name="feature"><option value="">Not sure</option>{% for x in features %}<option>{{ x }}</option>{% endfor %}</select></label></div>
+  <input type="hidden" name="point" value="">
+  {% if mo %}<div class="qi-model"><iframe src="/quality/viewer/app/?line={{ S.shift.line|urlencode }}&view=1&embed=1&pick=1" title="The filter's 3D model: tap where the problem is" loading="lazy"></iframe>
+    <p class="note" data-qi-picked>Tap the model where the problem is. Drag to turn it.</p></div>{% endif %}
+  <label class="f">Notes<textarea name="notes" placeholder="What you see, how many filters, what you've done"></textarea></label>
+  <div style="margin-top:10px"><div class="row"><b class="grow">Pictures of the filter</b>
+    <label class="btn sm">{% icon "camera" %}Take a picture<input type="file" name="photo" accept="image/*" capture="environment" hidden></label>
+    <label class="btn sm ghost">Choose pictures<input type="file" name="photo" accept="image/*" multiple hidden></label></div>
+    <p class="note" data-files-note="Up to {{ limit }} pictures, sent with the issue.">Up to {{ limit }} pictures, sent with the issue.</p></div>
+  <div class="htmx-indicator note">Sending…</div>
+{% endblock %}
+{% block foot %}<button class="btn go" type="submit">Send to Quality</button>{% endblock %}

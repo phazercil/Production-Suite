@@ -5,7 +5,7 @@ from django.db.models import Sum
 
 from hmi.commands import changeover
 from hmi import stagework
-from hmi.engine import Ctx, _carried, active_run, add_rolls, audit, claim, close_log, close_stop, cmd, co_piece, config, event, fmt_t, line_of, machine_window, need, no_floor_mo, notify, open_log, pick_order, queued_elsewhere, recipe_cut, running_elsewhere, shift_of, shift_stats, take_rolls, unattended, uptime_down
+from hmi.engine import Ctx, _carried, active_run, add_rolls, audit, claim, close_log, close_stop, cmd, co_piece, config, event, fmt_t, line_of, machine_window, need, to_number, no_floor_mo, notify, open_log, pick_order, queued_elsewhere, recipe_cut, running_elsewhere, shift_of, shift_stats, take_rolls, unattended, uptime_down
 from hmi.models import ChangeoverPiece, Downtime, MoRun, Notice, PpmReading, ShiftNote, ShiftRun
 from plant import perms
 from plant.models import Machine, Person, STAGES
@@ -221,6 +221,13 @@ def co_pass(p, ctx):
     return {"msg": f"Changeover on {sh.line} passed over. The next operator picks it up where you left off."}
 
 
+def needs_counter(sh):
+    """End shift asks for the machine's counter on a machine whose counter the suite reads (a running or lifetime
+    total), so the supervisor has the operator's reading beside the machine data's."""
+    m = sh.machine if sh else None
+    return bool(m and m.feed_count_field and m.count_kind in ("total", "lifetime"))
+
+
 @cmd("endShift")
 def end_shift(p, ctx):
     sh = shift_of(p, ctx)
@@ -230,10 +237,16 @@ def end_shift(p, ctx):
         sh.save(update_fields=["end_issues"])
         pass_over(sh, ctx, "shift ended", sh.end_issues)
         return {"msg": f"Shift ended on {sh.line}. The changeover was passed over to the next operator."}
+    if needs_counter(sh):   # a backup of the machine data: what the machine's own counter shows, as the operator reads it
+        raw = str(p.get("counter") if p.get("counter") is not None else "").replace(",", "").strip()
+        need(raw != "", f"Enter what {sh.line}'s counter reads now (the number on the machine's screen).")
+        n = to_number(raw)
+        need(n is not None and float(n).is_integer() and 0 <= n <= 10_000_000_000, "Enter the counter as a whole number, as the machine shows it.")
+        sh.op_counter, sh.log_counter = int(n), sh.last_count
     if sh.mo:
         rolls = take_rolls(p, sh.mo)
         add_rolls(sh.mo, rolls)
-        MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, rolls=rolls,
+        MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, rolls=rolls, machine_qty=sh.mo_count,
                              start_time=sh.mo_start or sh.start, end_time=ctx.now)
     close_stop(sh, ctx.now)
     from hmi import pm as _pm

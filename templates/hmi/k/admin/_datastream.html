@@ -1,0 +1,4 @@
+{% if D.err %}<p class="note badt">{{ D.err }}</p>{% elif not D.rows %}<p class="note">No rows for this machine yet.</p>{% else %}
+<div class="tblwrap dstream-t"><table class="xl"><thead><tr>{% for c in D.cols %}<th>{{ c }}</th>{% endfor %}<th>Read as</th></tr></thead><tbody>
+{% for r in D.rows %}<tr>{% for v in r.vals %}<td class="mono">{{ v|default:"—" }}</td>{% endfor %}<td>{{ r.as|default:"—" }}</td></tr>{% endfor %}
+</tbody></table></div><p class="note">Newest first, {{ D.rows|length }} rows · refreshes every 10 seconds while open.</p>{% endif %}

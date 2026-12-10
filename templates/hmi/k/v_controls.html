@@ -60,7 +60,7 @@
       {% if I.r.fault %}<div><dt>Fault</dt><dd class="bad">{{ I.r.fault }}</dd></div>{% endif %}</dl>
     {% endwith %}{% else %}<p class="sub">The inkjet's data can't be read: {{ I.r.err }}</p>{% endif %}</div>
   {% endwith %}{% endif %}
-  <div class="panel chartpanel"><div class="row"><span class="eyebrow">Line rate · {% if R.chartDay %}today{% else %}this shift{% endif %}</span><span class="small">{% if R.grafana %}Grafana panel{% else %}Pleats per minute{% endif %}</span></div>
+  <div class="panel chartpanel"><div class="row"><span class="eyebrow">Line rate · {% if R.chartDay %}today{% else %}this shift{% endif %}</span><span class="small">{% if R.grafana %}Grafana panel{% else %}{{ R.unitName }}{% endif %}</span></div>
     <div class="chartcard {% if R.alert %}alert{% endif %}">{% if R.grafana %}<iframe src="{{ R.grafana }}" title="Pleater speed (Grafana)" loading="lazy" id="gf-ppm"></iframe><span class="src">Grafana</span>{% else %}{{ R.chart|safe }}{% endif %}</div></div>
 </div>
 <aside class="panel upnext"><div class="row"><span class="eyebrow">Up next</span><span class="small">from planner{% if R.planAt %} · {{ R.planAt|clock }}{% endif %}</span></div>
@@ -91,5 +91,6 @@
   {% if R.on and not R.unattended %}<button class="act" hx-get="/kiosk/m/changeop" hx-target="#modal" hx-swap="innerHTML">{% icon "start" %}<span>Change operator</span></button>
   <button class="act" hx-get="/kiosk/m/end" hx-target="#modal" hx-swap="innerHTML">{% icon "end" %}<span>End shift</span></button>
   {% else %}<button class="act due" hx-get="/kiosk/m/start" hx-target="#modal" hx-swap="innerHTML">{% icon "start" %}<span>Start shift</span></button>{% endif %}
+  {% if R.on %}<button class="act" hx-get="/kiosk/m/qissue" hx-target="#modal" hx-swap="innerHTML">{% icon "flag" %}<span>Quality issue</span></button>{% endif %}
   <button class="act bad" hx-get="/kiosk/m/ticket" hx-target="#modal" hx-swap="innerHTML">{% icon "maint" %}<span>Call maintenance</span></button>
 </div>

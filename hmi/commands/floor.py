@@ -504,3 +504,50 @@ def qc_item_move(p, ctx):
     need(0 <= i < len(items) and 0 <= j < len(items), "Can't move that item further.")
     items[i], items[j] = items[j], items[i]
     _qc_store(st, stage, items, ctx, "reordered")
+
+
+# ------------------------------------------------------------------ Submit quality issue
+QI_FEATURES = ["Media / pleats", "Pleat count or spacing", "Side band", "End band", "Band", "Glue bead", "Foam / gasket", "Inkjet print",
+               "Size (length, width, height)", "Other"]   # (the 3D viewer's pick mode names the same features)
+
+
+@cmd("qualityIssue")
+def quality_issue(p, ctx):
+    """The run screen's Submit quality issue: what's wrong, the feature (picked on the running part's 3D model or
+    from the list), where it was tapped, and notes; the pictures are added by the screen after (QualityIssuePhoto).
+    Listed in Quality › Quality report; shows on the line's screen until Quality reviews it."""
+    from hmi.models import QualityIssue
+    sh = shift_of(p, ctx)
+    issue = str(p.get("issue") or "").strip()[:80]
+    need(issue, "Pick what's wrong with the filter.")
+    need(issue in (config().get("qualityIssues") or []) or issue == "Other", "Pick what's wrong from the list.")
+    notes = str(p.get("notes") or "").strip()[:2000]
+    need(issue != "Other" or notes, "Describe the issue in the notes (you picked Other).")
+    feature = str(p.get("feature") or "").strip()[:60]
+    need(not feature or feature in QI_FEATURES, "Pick the feature from the list.")
+    point = None
+    raw = str(p.get("point") or "").strip()
+    if raw:
+        try:
+            point = [round(float(x), 1) for x in raw.split(",")][:3]
+        except ValueError:
+            point = None
+        point = point if point and len(point) == 3 else None
+    mo = sh.mo if sh else None
+    q = QualityIssue.objects.create(line=sh.line, shift=sh, mo=mo.number if mo else "", part=mo.part if mo else "", issue=issue,
+                                    feature=feature, point=point, notes=notes, by=ctx.by, t=ctx.now)
+    event("quality_issue", {"line": sh.line, "mo": q.mo, "issue": issue, "feature": feature, "by": ctx.by})
+    audit(ctx, f"Quality issue on {sh.line}: {issue}{' · ' + feature if feature else ''}{' · MO ' + q.mo if q.mo else ''}")
+    return {"msg": "Quality issue sent to Quality.", "data": {"id": q.pk}}
+
+
+@cmd("qualityIssueReview", "quality.tolerances")
+def quality_issue_review(p, ctx):
+    """Quality › Quality report: mark a submitted quality issue reviewed (it leaves the line's screen)."""
+    from hmi.models import QualityIssue
+    q = QualityIssue.objects.filter(pk=p.get("id")).first() if str(p.get("id") or "").isdigit() else None
+    need(q, "That quality issue is no longer on file.")
+    q.reviewed_by, q.reviewed_at = ctx.by, ctx.now
+    q.save(update_fields=["reviewed_by", "reviewed_at"])
+    audit(ctx, f"Quality issue #{q.pk} on {q.line} reviewed")
+    return {"msg": "Marked reviewed."}
