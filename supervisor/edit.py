@@ -62,7 +62,7 @@ def restat(sh):
     down = sum(d.minutes or 0 for d in Downtime.objects.filter(shift=sh))
     n = engine.shift_stats(sh)["mins"]
     sh.down_mins = down
-    sh.uptime = max(0, min(100, round((n - down) / n * 100))) if n else 100
+    sh.uptime = max(0, min(100, round((n - down) / n * 100))) if n else None   # no minutes to count: shown as —
     sh.save(update_fields=["down_mins", "uptime"])
 
 

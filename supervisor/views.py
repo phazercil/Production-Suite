@@ -660,6 +660,18 @@ def build_new(request, pk, kind):
 
 
 @require_http_methods(["POST"])
+def build_not_scheduled(request, pk):
+    """Mark a log as not scheduled to run (or take it back) from its page in the History builder."""
+    from hmi import engine
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    name = "logScheduled" if request.POST.get("undo") == "1" else "logNotScheduled"
+    r = engine.execute(name, {"id": pk, "reason": request.POST.get("reason"), "why": request.POST.get("why")}, engine.Ctx(user=me))
+    return _to_builder(f"/supervisor/build/{pk}/", r)
+
+
+@require_http_methods(["POST"])
 def build_approve(request, pk):
     """Approve a log (or take the approval back) from its page in the History builder."""
     from hmi import engine
@@ -760,7 +772,7 @@ def build_fill(request, pk):
     from hmi import engine
     from hmi.models import MoRun, RollTag
 
-    from .build import hours
+    from .build import hours, not_scheduled
     from .edit import LABEL, summary
     from .models import HistoryEdit
     me, denied = _gate(request)
@@ -800,7 +812,8 @@ def build_fill(request, pk):
     ctx.update({"sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
                 "newForms": _new_forms(sh), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
-                "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL})
+                "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL,
+                "notScheduled": not_scheduled(sh)})
     return render(request, "supervisor/build_fill.html", ctx)
 
 

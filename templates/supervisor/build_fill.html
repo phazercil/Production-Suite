@@ -12,15 +12,17 @@
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
   {% if not can %}<div class="flash">You can look but not change anything: correcting history needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
+  {% if notScheduled %}<div class="flash" role="status"><b>{{ notScheduled.label }}.</b> The whole log is planned time, not downtime: uptime, OEE, the reports and Grafana leave it out. Marked by {{ notScheduled.by }}{% if notScheduled.t %} {{ notScheduled.t|day }} {{ notScheduled.t|clock }}{% endif %}.
+    {% if can %}<form method="post" action="/supervisor/build/{{ sh.pk }}/not-scheduled" style="display:inline">{% csrf_token %}<input type="hidden" name="undo" value="1"><button class="btn sm ghost">Take it back</button></form>{% endif %}</div>{% endif %}
   <div class="sv-kpis">
     <div class="kpi"><span>Units made</span><b>{{ sh.count|num }}</b></div>
     <div class="kpi"><span>On MO runs</span><b>{{ units|num }}</b></div>
     <div class="kpi"><span>Uptime</span><b>{% if st.mins %}{{ st.uptime }}%{% else %}—{% endif %}</b></div>
     <div class="kpi"><span>Downtime</span><b>{% if st.mins %}{{ st.down }} min{% else %}—{% endif %}</b></div>
-    <div class="kpi"><span>Scrap</span><b>{{ scrap|num }}</b></div>
+    <div class="kpi"><span>Scrap on QC checks</span><b>{{ scrap|num }}</b></div>
   </div>
 
-  <details class="card sv-grp" id="rec-log" open><summary><b>Shift log</b><span>{{ summary }}</span></summary>
+  <details class="card sv-grp" id="rec-log"><summary><b>Shift log</b><span>{{ summary }}</span></summary>
     <form method="post" action="/supervisor/edit/log/{{ sh.pk }}/" class="sv-form sv-recform">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}#rec-log">
       {% include "supervisor/_fields.html" with fields=logFields %}
       {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why" placeholder="e.g. Operator forgot to log in"></label>
@@ -46,6 +48,14 @@
         <div class="row"><button class="btn go">Add</button></div>
       </form></details>{% endif %}
     </div></details>{% endfor %}
+
+  {% if can and not sh.active and not notScheduled and sh.machine_id %}<details class="card sv-grp" id="not-scheduled"><summary><b>Not scheduled to run</b><span class="muted">the machine was shut down all this time: no orders, no people, a holiday</span></summary>
+    <form method="post" action="/supervisor/build/{{ sh.pk }}/not-scheduled" class="sv-form sv-recform">{% csrf_token %}
+      <p class="muted">The whole log becomes planned time, the same as time outside the shift schedule. Its stops are removed (each kept in the history), and uptime, OEE, the reports and Grafana leave this time out. It can be taken back.</p>
+      <label class="fld"><span>Why it wasn't scheduled</span><input type="text" name="reason" maxlength="38" placeholder="e.g. No orders, Holiday, No operator"></label>
+      <label class="fld"><span>Note (kept in the history)</span><input type="text" name="why"></label>
+      <div class="row"><button class="btn go">Mark it not scheduled</button></div>
+    </form></details>{% endif %}
 
   {% if not sh.active %}<details class="card sv-grp"><summary><b>Fill in from the paper log</b><span class="muted">operators and MOs by time, for a log with nobody logged in</span></summary>
     <form method="post" class="sv-form">{% csrf_token %}
