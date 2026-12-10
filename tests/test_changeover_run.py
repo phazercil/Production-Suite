@@ -51,7 +51,8 @@ class ChangeoverEndsWhenItRuns(TestCase):
         sh = self.sh()
         self.assertEqual(sh.state, "running")
         self.assertEqual(sh.co["ranAt"], engine.ms(self.t + timedelta(minutes=7)))
-        piece = ChangeoverPiece.objects.get(co_id=sh.co["id"])
+        # (the last piece: a shift change in these real minutes closes one piece and starts another)
+        piece = ChangeoverPiece.objects.filter(co_id=sh.co["id"]).order_by("-end", "-id").first()
         self.assertEqual((piece.ended, piece.end), ("machine ran", self.t + timedelta(minutes=7)))
         for i in range(12, 16):
             self.minute(i, False, 1080)          # a stop after it ran
