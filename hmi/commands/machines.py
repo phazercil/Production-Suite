@@ -208,6 +208,13 @@ def line_set(p, ctx):
     elif f == "rated":
         need(float(v or 0) > 0, "Rated speed must be above 0.")
         m.ppm = float(v)
+    elif f == "changeover":   # the changeover goal (also on Scheduler › Lines & Shifts)
+        try:
+            n = float(v)
+        except (TypeError, ValueError):
+            raise Need("Type the changeover time in minutes.")
+        need(0 <= n <= 1440, "The changeover time must be 0 to 1,440 minutes.")
+        m.changeover_min = n
     elif f == "unit":
         from plant import units
         need(v in units.UNITS, "Pick pleats per minute, linear mm per second or parts per minute.")

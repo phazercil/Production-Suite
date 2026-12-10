@@ -42,7 +42,8 @@ class Run2Tests(TestCase):
         self.assertEqual((sh.state, sh.stop_what), ("running", ""))
         d = Downtime.objects.filter(shift=sh, start_time__gte=self.t).order_by("-start_time").first()
         if d:   # (unless the whole stop fell in planned time at this hour)
-            self.assertEqual(d.notes, "Folder stopped")
+            # (" · During lunch (run through)" follows when the test runs at the demo plant's lunch time)
+            self.assertEqual(d.notes.split(" · ")[0], "Folder stopped")
 
     def test_stop_pop_up(self):
         c = Client(HTTP_HX_REQUEST="true")

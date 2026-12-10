@@ -231,6 +231,20 @@ def inkjet_change(old, new):
     return bool(old and new) and inkjet_only(old.part, new.part, settings_obj().planner.get("inkjetBases") or [])
 
 
+def co_planned(sh):
+    """The time a changeover doesn't count: the scheduled breaks, lunch (unless the line runs through it) and
+    authorized downtimes in it, and any time no shift is scheduled. The start-up allowance does count: setting up
+    then is changeover work."""
+    return [(a, b) for a, b, k in planned_windows(sh, kinds=True) if k != "Start-up"]
+
+
+def co_minutes(sh, start, end):
+    """A changeover's minutes from `start` to `end`, without its scheduled breaks and lunch (co_planned)."""
+    if not start or not end or end <= start:
+        return 0
+    return round(sum((e - s).total_seconds() for s, e in minus_planned(start, end, co_planned(sh), shortest=0)) / 60)
+
+
 def co_piece(sh, end, ended, note=""):
     """Close this log's piece of a changeover under way at `end`: its time is Changeover downtime, and who worked it,
     in which shift, for how long and which steps they checked off is kept (ChangeoverPiece, and in the changeover so
@@ -271,7 +285,7 @@ def co_piece(sh, end, ended, note=""):
     done = set(co.get("done") or [])
     mine = sorted(int(i) for i, d in (co.get("doneBy") or {}).items()
                   if int(i) in done and (d or {}).get("t", 0) >= co["start"] and (d or {}).get("t", 0) <= ms(end))
-    mins = max(0, round((end - s0).total_seconds() / 60))
+    mins = co_minutes(sh, s0, end)   # (a scheduled break or lunch in it isn't changeover time)
     co.setdefault("id", uuid.uuid4().hex)
     if mins or mine or note:
         old = MO.objects.filter(pk=co.get("oldMo")).first() if co.get("oldMo") else None
@@ -509,8 +523,8 @@ def planned_for_tick(sh, t):
     return win
 
 
-def minus_planned(start, end, windows):
-    """Pieces of [start, end) outside the planned windows."""
+def minus_planned(start, end, windows, shortest=60):
+    """Pieces of [start, end) outside the planned windows (pieces under `shortest` seconds left out)."""
     pieces = [(start, end)]
     for a, b in windows:
         nxt = []
@@ -523,7 +537,7 @@ def minus_planned(start, end, windows):
                 if b < e:
                     nxt.append((b, e))
         pieces = nxt
-    return [(s, e) for s, e in pieces if (e - s).total_seconds() >= 60]
+    return [(s, e) for s, e in pieces if (e - s).total_seconds() >= shortest]
 
 
 def split_worked(pieces, worked):
@@ -568,8 +582,8 @@ def add_down(sh, start, end, reason=None):
     logged only if it adds up to the Rules > minDown minutes (changeovers are always logged)."""
     if not start or not end or end <= start:
         return None   # nothing to log (a stop that began after its end: a boundary inside a minute)
-    if reason == "Changeover":   # a changeover's time counts through breaks, but never when no shift is scheduled
-        pieces = minus_planned(start, end, [(a, b) for a, b, k in planned_windows(sh, kinds=True) if k == "No shift scheduled"])
+    if reason == "Changeover":   # a changeover's time leaves out scheduled breaks and lunch, not the start-up allowance
+        pieces = minus_planned(start, end, co_planned(sh))
     else:
         pieces = minus_planned(start, end, planned_windows(sh))
     total = sum((e - s).total_seconds() for s, e in pieces) / 60
