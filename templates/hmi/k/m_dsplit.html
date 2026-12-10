@@ -1,0 +1,10 @@
+{% extends "hmi/k/m_base.html" %}
+{% block title %}Split this stop{% endblock %}
+{% block form_attrs %}hx-post="/kiosk/do/downtimeSplit"{% endblock %}
+{% block body %}
+  <input type="hidden" name="id" value="{{ d.id }}">
+  <p class="sub">{{ d.line }} · {{ d.start_time|clock }} – {{ d.end_time|clock }}, {{ d.minutes }} min{% if d.reason %} · {{ d.reason }}{% endif %}</p>
+  <p>When part of a stop had another cause (part changeover, part maintenance), split it at the time the cause changed. The first part keeps its reason{% if not d.reason %} (none yet){% endif %}; the second part gets its own.</p>
+  <label class="f">Split at<input type="time" name="at" required autofocus value="{{ d.end_time|date:"H:i" }}"></label>
+{% endblock %}
+{% block foot %}<button class="btn go" type="submit">Split</button>{% endblock %}

@@ -20,6 +20,12 @@ Leave it blank to use the machine's rated speed.
 
 **Filters per minute in Reports:** a *Filters/min* column (filters made per running minute), also in the CSV and under *Average speed*.
 
+**Split a stop on the kiosk.** On the Downtime page, maintenance and shift leads have a **Split** button on each stop. Use it when part of a stop had another cause (part changeover, part maintenance): pick the time the cause changed. The first part keeps its reason and the second part gets its own.
+
+**Reports:**
+- The picked period button (Today, This week, This month, This year) is highlighted.
+- Hovering or tapping the ⚠ next to an OEE explains it: the machine data covers too little of the planned time, so minutes with no readings counted as not running and the OEE reads too low.
+
 **Scrap in OEE's quality:**
 - Scrap logged during a run (QC checks, disapprovals) now counts in Reports before the run is closed.
 - A run closed by **End shift** now keeps its scrap. It was recorded with none, so that scrap never reached Reports.
