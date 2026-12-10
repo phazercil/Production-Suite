@@ -226,8 +226,10 @@ def _runs(a, b, g):
 
 
 def _throughput(qs, a, b, g, grp, total, row):
-    """Throughput: for each MO run, the filters made while running and the filters the rated speed makes of that part
-    in the same running minutes (rated speed ÷ the part's speed-minutes per filter: its pleats, or mm per part)."""
+    """For each MO run: its target speed (the part's own speed in Part data, else the machine's rated speed), and
+    throughput, the filters made while running against the filters that speed makes of the part in the same running
+    minutes (speed ÷ speed-minutes per filter: the pleats the machine reported that minute, else the part's pleats in
+    Part data, or its mm per part). A part with its own speed also moves Speed's target for those minutes."""
     from plant import units
     from plant.util import part_spec
     rated, specs, ms = _rated(), {}, {}
@@ -236,22 +238,24 @@ def _throughput(qs, a, b, g, grp, total, row):
         if not m or not rated.get(line):
             continue
         spec = specs.setdefault(part, part_spec(part))
-        if units.unit(m) == "ppm" and not (spec or {}).get("pleats"):
-            continue   # no pleat count for this part: its ideal can't be told (left out, not guessed)
-        per = units.per_part(m, spec)
-        if not per:
-            continue
-        ideal = rated[line] / per   # filters per running minute at the rated speed
+        target = float((spec or {}).get("speed") or 0) or rated[line]
         run = qs.filter(run=True, line=line, t__gte=max(s, a), t__lt=min(e, b))
-        ann = dict(n=Count("id"), u=Sum("units"))
-        tot = run.aggregate(**ann)
-        total["tpUnits"] += tot["u"] or 0
-        total["tpIdeal"] += (tot["n"] or 0) * ideal
-        if grp and grp != "mo":
-            for r in run.values(grp).annotate(**ann):
-                x = row(r[grp])
+        keys = ["pleats"] + ([grp] if grp and grp != "mo" else [])
+        for r in run.values(*keys).annotate(n=Count("id"), u=Sum("units")):
+            n = r["n"] or 0
+            parts = [total] + ([row(r[grp])] if grp and grp != "mo" else [])
+            if target != rated[line]:
+                for x in parts:
+                    x["ratedSum"] += n * (target - rated[line])   # Speed against this part's own speed
+            pl = r["pleats"] if r["pleats"] and units.unit(m) == "ppm" else None
+            if units.unit(m) == "ppm" and not (pl or (spec or {}).get("pleats")):
+                continue   # no pleat count: its ideal can't be told (left out, not guessed)
+            per = units.per_part(m, spec, pl)
+            if not per:
+                continue
+            for x in parts:
                 x["tpUnits"] += r["u"] or 0
-                x["tpIdeal"] += (r["n"] or 0) * ideal
+                x["tpIdeal"] += n * target / per   # filters per running minute at the target speed
 
 
 def _clip(a, b, s, e):
@@ -367,6 +371,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         x["moQty"] = round(x["moQty"])
         per_mo = sc["level"] == "mo" or (x is not total and grp == "mo")  # MOs have run time, not minute readings
         x["uptime"] = round(100 * x["run"] / x["obs"], 1) if x["obs"] and not per_mo else None
+        x["fpm"] = round(x["units"] / x["run"], 2) if x["run"] and not per_mo else None   # filters per running minute
         if x.get("planned"):
             x["avail"] = round(min(100.0, 100 * x["runPlan"] / x["planned"]), 1)
             x["runOut"] = max(0, x["run"] - x["runPlan"])   # running between shifts or through breaks: not in availability

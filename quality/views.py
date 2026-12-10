@@ -27,7 +27,7 @@ TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"),
 ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
-PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
+PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("speed", "Own speed", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
                ("sb", "Side band", ".001"), ("tol", "Tol ±", ".001")]
 KINDS = [("", "All problems"), ("qc", "QC checks out of spec"), ("vision", "Machine vision fails"), ("hold", "Quality holds"),
          ("issue", "Submitted quality issues")]

@@ -15,21 +15,30 @@ STATE_PILL = {"running": ("ok", "Running"), "changeover": ("warn", "Changeover")
 
 
 
+def target_speed(m, mo):
+    """The running filter's own speed (Part data), else the machine's rated speed."""
+    from plant.util import part_spec
+    return float((part_spec(mo.part) or {}).get("speed") or 0) or float(m.ppm or 0) if mo else float(m.ppm or 0)
+
+
 def throughput(m, sh, mo):
-    """The running MO's filters made per running minute against what the rated speed makes of that part (its pleats
-    per filter, or mm per part), as a %: None when it can't be told (no MO, no counter readings, no pleat count)."""
+    """The running MO's filters made per running minute against what its target speed makes of that part (the pleats
+    the machine reported, else Part data's; or mm per part), as a %: None when it can't be told."""
     from plant import units
     from plant.util import part_spec
     if not (mo and sh and m.ppm):
         return None
-    spec = part_spec(mo.part)
-    if units.unit(m) == "ppm" and not (spec or {}).get("pleats"):
-        return None
-    per = units.per_part(m, spec)
-    a = PpmReading.objects.filter(shift=sh, run=True, t__gte=sh.mo_start or sh.start).aggregate(u=Sum("units"), n=Count("id"))
-    if not per or not a["n"]:
-        return None
-    return min(150.0, 100 * (a["u"] or 0) / (a["n"] * m.ppm / per))
+    spec, speed = part_spec(mo.part), target_speed(m, mo)
+    made = ideal = 0.0
+    for r in PpmReading.objects.filter(shift=sh, run=True, t__gte=sh.mo_start or sh.start).values("pleats").annotate(u=Sum("units"), n=Count("id")):
+        pl = r["pleats"] if r["pleats"] and units.unit(m) == "ppm" else None
+        if units.unit(m) == "ppm" and not (pl or (spec or {}).get("pleats")):
+            continue
+        per = units.per_part(m, spec, pl)
+        if per:
+            made += r["u"] or 0
+            ideal += r["n"] * speed / per
+    return min(150.0, 100 * made / ideal) if ideal else None
 
 def grafana(settings):
     g = settings.get("grafana") or {}
@@ -106,7 +115,7 @@ def line_card(name):
     if on and m.ppm:
         agg = PpmReading.objects.filter(shift=sh, run=True).aggregate(s=Sum("ppm"), n=Count("id"))
         if agg["n"]:
-            perf = min(150.0, 100 * (agg["s"] or 0) / (agg["n"] * m.ppm))
+            perf = min(150.0, 100 * (agg["s"] or 0) / (agg["n"] * target_speed(m, mo)))   # against the filter's own speed
             tput = throughput(m, sh, mo)
             qual = 100 * good / mo.produced if mo and mo.produced else 100.0 if not (mo and mo.scrap) else None
             p = tput if tput is not None else perf

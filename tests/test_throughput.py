@@ -45,6 +45,7 @@ class ThroughputTests(TestCase):
         self.assertEqual(t["perf"], 90.0)                          # (300 + 240) / 2 against 300
         self.assertEqual(t["tput"], round(100 * 70 / 90, 1))       # 50 + 20 made of 60 + 30 ideal
         self.assertEqual(t["oeeBasis"], "throughput")
+        self.assertEqual(t["fpm"], 3.5)                           # 70 filters in 20 running minutes
         self.assertEqual(t["oee"], round(t["avail"] * t["tput"] * t["quality"] / 10000, 1))
 
     def test_no_pleat_count_falls_back_to_speed(self):
@@ -70,3 +71,50 @@ class ThroughputTests(TestCase):
         r = engine.execute("endShift", {"issues": "", "rolls": 1}, engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara"))
         self.assertTrue(r["ok"], r)
         self.assertEqual(MoRun.objects.get(shift=sh).scrap, 4)   # End shift keeps the run's scrap
+
+
+class OwnSpeedAndPleatsTests(ThroughputTests):
+    """A filter's own speed (Part data) overrides the machine's rated speed; the pleat count the machine reports
+    overrides Part data's for throughput."""
+    def test_own_speed_is_the_target(self):
+        PartSpec.objects.filter(key="TP200").update(speed=240)
+        # 100 pleats at its own 240 P/m: 2.4 a minute is 100%; it ran at 240 and made 2 → speed 100%, throughput 83.3%
+        self.run_part("TP200", 0, 10, 240, 2)
+        t = self.summary()
+        self.assertEqual(t["perf"], 100.0)
+        self.assertEqual(t["tput"], round(100 * 20 / 24, 1))
+
+    def test_the_machines_pleat_count_wins(self):
+        # Part data says 50 pleats, the machine says it's set to 60: 300 ÷ 60 = 5 a minute, and it made 5 → 100%
+        self.run_part("TP100", 0, 10, 300, 5)
+        PpmReading.objects.update(pleats=60)
+        self.assertEqual(self.summary()["tput"], 100.0)
+
+    def test_the_minute_keeps_the_reported_pleats_and_the_scheduler_uses_the_own_speed(self):
+        from hmi import engine
+        from scheduler import engine as sched
+        m = Machine.objects.get(name="Barbara")
+        engine.tick(m, {"ppm": 300, "pleats": "64"}, timezone.now())
+        self.assertEqual(PpmReading.objects.filter(line="Barbara").latest("t").pleats, 64)
+        PartSpec.objects.filter(key="TP200").update(speed=240)
+        sched._OWN["t"] = 0   # (read again now)
+        mm = {"stage": "s1", "mode": "fixed", "ppm": 300, "unit": "ppm"}
+        rate, basis = sched.rate_for(mm, {"pleats": 100}, {"part": "TP200"})
+        self.assertEqual(rate, 240 * 60 / 100)
+        self.assertIn("this filter's own speed", basis)
+        self.assertEqual(sched.rate_for(mm, {"pleats": 50}, {"part": "TP100"})[0], 300 * 60 / 50)
+
+    def test_set_in_parts_and_specs(self):
+        import json
+
+        from django.test import Client
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        keys = list(PartSpec.objects.order_by("key").values_list("key", flat=True))[:500]
+        post = {"action": "partsSave", "k": keys, "speed": ["240" if k == "TP200" else "" for k in keys]}
+        for f in ("pleats", "len", "wid", "ph", "sb", "tol", "rev", "media"):
+            post[f] = [("" if getattr(p, f) is None else str(getattr(p, f))) for p in [PartSpec.objects.get(key=k) for k in keys]]
+        r = c.post("/quality/?tab=parts", post)
+        self.assertEqual(r.status_code, 302, r.content.decode()[:300])
+        self.assertEqual(PartSpec.objects.get(key="TP200").speed, 240)
+        self.assertIn("Own speed", c.get("/quality/?tab=parts").content.decode())

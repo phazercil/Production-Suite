@@ -265,6 +265,8 @@ class PartSpec(models.Model):
     key = models.CharField(max_length=40, unique=True)
     # a value nobody knows (the asset database doesn't have it and nobody typed it) is blank, never a guess
     pleats = models.FloatField(null=True, blank=True)
+    speed = models.FloatField(null=True, blank=True, help_text="Target speed for this filter, in the machine's speed unit: "
+                              "overrides the machine's rated speed (and the cost sheet's) for run times, Speed and Throughput")
     len = models.FloatField(null=True, blank=True)
     wid = models.FloatField(null=True, blank=True)
     ph = models.FloatField(null=True, blank=True)
@@ -285,7 +287,7 @@ class PartSpec(models.Model):
 
     def as_dict(self):
         return {**{k: v for k, v in (self.extra or {}).items() if isinstance(k, str) and k.startswith("x")},
-                "key": self.key, "pleats": self.pleats, "len": self.len, "wid": self.wid, "ph": self.ph, "sb": self.sb,
+                "key": self.key, "pleats": self.pleats, "speed": self.speed, "len": self.len, "wid": self.wid, "ph": self.ph, "sb": self.sb,
                 "tol": self.tol, "rev": self.rev, "media": self.media, "url": self.drawing_url, "sheetTol": self.sheet_tol or {}}
 
 

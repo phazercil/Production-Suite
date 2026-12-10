@@ -220,7 +220,7 @@ def part_set(p, ctx):
     ps = PartSpec.objects.filter(key=p.get("k")).first()
     need(ps, "Part not found.")
     f, v = p.get("f"), p.get("v")
-    need(f in ("pleats", "len", "wid", "ph", "sb", "tol", "rev", "media"), "Unknown field.")
+    need(f in ("pleats", "speed", "len", "wid", "ph", "sb", "tol", "rev", "media"), "Unknown field.")
     if f in ("rev", "media"):
         v = str(v or "").strip()
     elif str(v or "").strip() == "":
@@ -258,6 +258,13 @@ def parts_save(p, ctx):
             v = to_number(r.get(f))
             need(v is not None and v > 0, f"{ps.key}: enter a number above 0 for {SPEC_LABEL[f]}, or leave it blank.")
             new[f] = v
+        if "speed" in r:   # the filter's own speed (overrides the machine's rated speed); not from the asset database
+            if str(r.get("speed") if r.get("speed") is not None else "").strip() == "":
+                new["speed"] = None
+            else:
+                v = to_number(r.get("speed"))
+                need(v is not None and 0 < v < 100000, f"{ps.key}: enter its own speed as a number above 0, or leave it blank to use the machine's.")
+                new["speed"] = v
         new["rev"] = str(r.get("rev") or "").strip()[:20] or ps.rev
         new["media"] = str(r.get("media") or "").strip()[:80]
         from hmi import qc

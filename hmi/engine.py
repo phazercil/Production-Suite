@@ -421,6 +421,11 @@ def counter_check(sh):
     return {"cleared": bool(sh.co.get("cleared")) or sh.last_count == 0, "reads": sh.last_count}
 
 
+def units_of(machine):
+    from plant import units
+    return units.unit(machine)
+
+
 def pleats_for(sh):
     """Speed-minutes one part takes on this run's machine (pleats per part on a pleater; see plant/units.py), so
     speed readings add up to parts when the machine has no counter. 0 when it can't be told."""
@@ -650,8 +655,9 @@ def tick(machine, sample, t):
     running = main_runs and second_runs
     stopped = [n for n, ok in ((machine.name, main_runs), (sample.get("run2Name") or "Second machine", second_runs)) if not ok]
     recipe = str(sample.get("recipe") or "")[:80]
+    pl = to_number(sample.get("pleats"))   # the machine's own pleats per filter, when it reports it
     reading = PpmReading.objects.create(machine=machine, line=machine.name, shift=sh, t=t, ppm=ppm, planned=planned, run=running,
-                                        recipe=recipe)
+                                        recipe=recipe, pleats=pl if pl and 0 < pl < 10000 else None)
     units = 0
     cnt = to_number(sample.get("count"))
     # A machine with a counter makes parts only when its counter goes up: speed on the screen isn't parts made
@@ -677,7 +683,7 @@ def tick(machine, sample, t):
         pass   # no counter, and counting from the speed is off for this machine (Admin › Machines)
     else:
         sh.acc += ppm
-        per = pleats_for(sh)
+        per = reading.pleats if reading.pleats and units_of(machine) == "ppm" else pleats_for(sh)   # the machine's own pleat count first
         units = int(sh.acc // per) if per > 0 else 0
         sh.acc = sh.acc - units * per if per > 0 else 0.0
     held = recipe_watch(sh, recipe, t, units)

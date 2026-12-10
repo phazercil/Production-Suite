@@ -10,6 +10,16 @@ OEE now uses throughput. When it can't be worked out (no counter, or a part with
 - Both lower by the same amount: the machine was slowed on purpose.
 - Speed fine but throughput lower: filters didn't come out at the speed it ran.
 
+**Each filter can have its own speed.** Quality › Parts & specs has an *Own speed* column, in the machine's speed unit. Set it for a filter that's meant to run slower (or faster) than the machine's rated speed. It then sets that filter's:
+- Scheduler run time (instead of the rated speed or the cost sheet's speed);
+- Speed and Throughput targets, so a filter run at its own speed scores 100%.
+
+Leave it blank to use the machine's rated speed.
+
+**The machine's own pleat count.** Admin › Integrations › Connector builder has a new optional input, *Pleats per filter*, for a machine that reports its recipe's pleat count (e.g. `BARB_pleats_per_filter`). Each minute keeps it, and Throughput and counting filters from speed use it instead of Part data's pleat count. A machine that doesn't report it just leaves the input empty.
+
+**Filters per minute in Reports:** a *Filters/min* column (filters made per running minute), also in the CSV and under *Average speed*.
+
 **Scrap in OEE's quality:**
 - Scrap logged during a run (QC checks, disapprovals) now counts in Reports before the run is closed.
 - A run closed by **End shift** now keeps its scrap. It was recorded with none, so that scrap never reached Reports.

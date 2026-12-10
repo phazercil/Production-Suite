@@ -18,6 +18,7 @@ MACHINE_SLOTS = [("orderCol", "Newest row (time stamp or ID)", True, "Which row 
                  ("ppm", "Speed (in the machine's speed unit)", True, "Pleats per minute, mm per second or parts per minute: Admin › Machines › Speed unit"),
                  ("count", "Filters made (counter)", False, "Without it, filters are worked out from the speed"),
                  ("recipe", "Recipe loaded", False, ""),
+                 ("pleats", "Pleats per filter (the machine's recipe)", False, "When the machine reports its pleat count: Throughput uses it instead of Part data's"),
                  ("run", "Run signal (High = running)", False, "Without it, running = speed above the stop speed"),
                  ("run2", "Second run signal (a machine running with it)", False, "Two machines running together: the line runs only while both do; name it below"),
                  ("errCode", "Error / alarm code", False, ""),
@@ -112,7 +113,7 @@ def groups():
         cur, other = {}, ""
         if m.feed_type == "db":
             cur = {"orderCol": src.get("orderCol", ""), "ppm": m.feed_ppm_field or "",
-                   "count": m.feed_count_field, "recipe": m.feed_recipe_field,
+                   "count": m.feed_count_field, "recipe": m.feed_recipe_field, "pleats": src.get("pleatsField", ""),
                    "run": up.get("field", "") if up.get("type") == "feed" else "",
                    "run2": (src.get("run2") or {}).get("field", ""),
                    "errCode": err.get("field", "") if err.get("type") == "feed" else "",
@@ -330,7 +331,8 @@ def test_data(g, card, mp, rows=5, slot_where=None):
         m = Machine(name=g["title"], feed_type="db", feed_ppm_field=mp["ppm"], feed_count_field=mp.get("count", ""),
                     feed_recipe_field=mp.get("recipe", ""),
                     feed_src={"db": db, "table": table, "orderCol": mp["orderCol"], "where": card.filters or [], "slotWhere": sw,
-                              "run2": {"field": mp["run2"], "name": "Second run signal"} if mp.get("run2") else {}},
+                              "run2": {"field": mp["run2"], "name": "Second run signal"} if mp.get("run2") else {},
+                              "pleatsField": mp.get("pleats", "")},
                     uptime_src={"type": "feed", "field": mp["run"]} if mp.get("run") else {},
                     error_src={"type": "feed", "field": mp.get("errCode", ""), "textField": mp.get("errText", "")}
                     if mp.get("errCode") or mp.get("errText") else {})
