@@ -140,6 +140,18 @@ def downs(f):
     return qs.order_by("-start_time"), {"Stops": None, "Minutes": agg["mins"] or 0}
 
 
+def down_groups(qs, rows, open_all=False):
+    """Downtime grouped into one card per line: the line's stops on this page, with its totals for the whole filter
+    (stops, minutes, how many have no reason). Lines in name order; a card opens by itself when one line is picked."""
+    tot = {x["line"]: x for x in qs.order_by().values("line").annotate(
+        n=Count("id"), mins=Sum("minutes"), none=Count("id", filter=Q(reason__isnull=True) | Q(reason="")))}
+    by = {}
+    for d in rows:
+        by.setdefault(d.line, []).append(d)
+    return [{"line": ln, "rows": by[ln], "n": tot.get(ln, {}).get("n", len(by[ln])), "mins": tot.get(ln, {}).get("mins") or 0,
+             "none": tot.get(ln, {}).get("none", 0), "open": open_all} for ln in sorted(by)]
+
+
 def cos(f):
     qs = ChangeoverPiece.objects.filter(start__gte=f["A"], start__lt=f["B"])
     if f["line"]:
@@ -385,6 +397,7 @@ def page(request):
         for q in rows:
             q.vals = qc_values(q, labels)
     lines = sorted({m.name for m in Machine.objects.all()} | ({f["line"]} if f["line"] else set()))
+    groups = down_groups(qs, rows, open_all=bool(f["line"])) if f["tab"] == "down" else []
     co_rep = None
     if f["tab"] == "co":
         from scheduler import cohist
@@ -393,7 +406,7 @@ def page(request):
     return render(request, "supervisor/page.html", {
         "floor": floor, "canAssign": perms.can(me, "runs.nomo"),
         "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "rows": rows, "n": n, "totals": totals, "lines": lines, "openCo": open_changeovers(),
-        "coRep": co_rep, "reasons": _reasons() if f["tab"] == "down" else [],
+        "coRep": co_rep, "groups": groups, "reasons": _reasons() if f["tab"] == "down" else [],
         **({"people": list(Person.objects.order_by("name").values_list("name", flat=True)), "shiftNames": _shift_names()} if f["tab"] == "logs" else {}),
         "first": first + 1 if n else 0, "last": min(n, first + PER_PAGE),
         "prev": _query(f, page=f["page"] - 1) if f["page"] > 1 else None,
