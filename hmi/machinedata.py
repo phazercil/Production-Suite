@@ -87,6 +87,13 @@ def add_extras(machine, out, get, slot=None):
         r = val("recipe", machine.feed_recipe_field)
         if r is not None:
             out["recipe"] = text(r)
+    pf = (machine.feed_src or {}).get("pleatsField")
+    if pf:   # the machine's own pleats per filter: kept with the minute's reading, for throughput
+        try:
+            n = float(val("pleats", pf))
+            out["pleats"] = n if 0 < n < 10000 else None
+        except (TypeError, ValueError):
+            pass
     e = machine.error_src or {}
     if e.get("type") == "feed" and e.get("field"):
         out["error"] = val("errCode", e["field"])
@@ -203,8 +210,8 @@ def _src(machine):
     return s
 
 
-SLOTS = ("ppm", "count", "recipe", "run", "run2", "errCode", "errText")
-LABELS = {"ppm": "speed", "count": "filters cut", "recipe": "recipe", "run": "run signal", "run2": "second run signal",
+SLOTS = ("ppm", "count", "recipe", "pleats", "run", "run2", "errCode", "errText")
+LABELS = {"ppm": "speed", "count": "filters cut", "recipe": "recipe", "pleats": "pleats per filter", "run": "run signal", "run2": "second run signal",
           "errCode": "error code", "errText": "error text"}
 
 
@@ -223,6 +230,8 @@ def slot_fields(machine):
         out["count"] = machine.feed_count_field
     if machine.feed_recipe_field:
         out["recipe"] = machine.feed_recipe_field
+    if (machine.feed_src or {}).get("pleatsField"):
+        out["pleats"] = machine.feed_src["pleatsField"]
     u, e = machine.uptime_src or {}, machine.error_src or {}
     if u.get("type") == "feed" and u.get("field"):
         out["run"] = u["field"]

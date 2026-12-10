@@ -328,6 +328,10 @@ def _apply_group(g, c, mp, ctx, slot_where=None, run2_name=None):
             src["run2"] = {"field": mp["run2"], "name": name, "runWhen": (src.get("run2") or {}).get("runWhen") or "high"}
         else:
             src.pop("run2", None)
+        if mp.get("pleats"):   # the machine's own pleats per filter (its recipe), for throughput
+            src["pleatsField"] = mp["pleats"]
+        else:
+            src.pop("pleatsField", None)
         src.update(db=db, table=table, orderCol=mp["orderCol"], source=c.pk, where=filters,
                    keyCol=filters[0]["col"] if len(filters) == 1 else "", keyVal=filters[0]["val"] if len(filters) == 1 else "")
         src.setdefault("maxAge", 3)

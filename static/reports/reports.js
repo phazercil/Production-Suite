@@ -56,6 +56,8 @@
     const T = R.total, L = R.labor && R.lead;
     const W = R.scope.who, byOp = R.scope.by === 'operator';
     $('#scopeCrumbs').innerHTML = crumbs(R.scope.crumbs, 'scope') + (W != null ? ` <span class="rp-who">Operator: <b>${esc(W)}</b> <button type="button" class="btn ghost" data-nowho title="Back to everyone">✕</button></span>` : '');
+    // the quick button for the period on screen shows as picked (Today only when it is today)
+    document.querySelectorAll('.seg [data-q]').forEach(b => b.setAttribute('aria-pressed', String(quick(b.dataset.q) === state().period)));
     $('#periodCrumbs').innerHTML = crumbs(R.period.crumbs, 'period') + (R.period.week && R.period.kind === 'day' ? ` <a href="#" data-period="${esc(R.period.week)}" style="font-size:13px">(week)</a>` : '');
     const isMo = R.scope.level === 'mo';
     const kpi = (label, val, sub = '') => `<div class="kpi"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
@@ -66,9 +68,9 @@
               `${hrs(T.runPlan)} running of ${hrs(T.planned)} planned` + (T.runOut ? ` · ${hrs(T.runOut)} more running outside it (between shifts, breaks)` : '') + (T.lowCoverage ? ` · <span class="bad" title="Minutes with no readings from the line: the figures may be off">readings for only ${pct(T.coverage)} of it</span>` : ''))
         : kpi('Uptime', `<span class="${T.uptime == null ? '' : T.uptime >= 85 ? 'ok' : T.uptime >= 70 ? 'warn' : 'bad'}">${pct(T.uptime)}</span>`, `${hrs(T.run)} running of ${hrs(T.obs)} observed`),
       kpi('Downtime', hrs(T.down), T.reasons[0] ? `Top: ${esc(T.reasons[0].reason)}` : ''),
-      isMo ? '' : kpi('OEE', `<span class="${T.oee == null ? '' : T.oee >= 75 ? 'ok' : T.oee >= 55 ? 'warn' : 'bad'}">${pct(T.oee)}</span>`, `${T.availBasis === 'planned' ? 'availability ' + pct(T.avail) : 'uptime (observed) ' + pct(T.uptime)} × speed ${pct(T.perf)} × good ${pct(T.quality)}` + (T.lowCoverage ? ' · incomplete readings' : '')),
+      isMo ? '' : kpi('OEE', `<span class="${T.oee == null ? '' : T.oee >= 75 ? 'ok' : T.oee >= 55 ? 'warn' : 'bad'}">${pct(T.oee)}</span>`, `${T.availBasis === 'planned' ? 'availability ' + pct(T.avail) : 'uptime (observed) ' + pct(T.uptime)} × ${T.oeeBasis === 'throughput' ? 'throughput ' + pct(T.tput) + ' (speed ' + pct(T.perf) + ')' : 'speed ' + pct(T.perf) + ' (no throughput: needs a counter and each part\'s pleat count)'} × good ${pct(T.quality)}` + (T.lowCoverage ? ' · incomplete readings' : '')),
       isMo ? '' : kpi('Speed loss', T.speedLossMin == null ? '—' : hrs(T.speedLossMin), T.perf == null ? 'set each line\'s rated speed in Admin › Machines' : `running at ${pct(T.perf)} of rated speed`),
-      isMo ? '' : kpi('Average speed', T.ppmAvg == null ? '—' : `${n1(T.ppmAvg)} P/m`, 'while running'),
+      isMo ? '' : kpi('Average speed', T.ppmAvg == null ? '—' : `${n1(T.ppmAvg)} P/m`, 'while running' + (T.fpm == null ? '' : ` · ${T.fpm.toFixed(1)} filters a minute`)),
       kpi('Operator QC', pct(T.qcPass), `${n0(T.qc)} checks · ${n0(T.qcFail)} failed`),
       T.aq ? kpi('Machine vision QC', pct(T.aqPass), `${n0(T.aq)} measured · ${n0(T.aqFail)} failed`) : '',
       kpi('MOs finished', n0(T.mos), `${n0(T.moQty)} filters`),
@@ -85,9 +87,9 @@
     // table
     const childName = byOp ? 'Operator' : { plant: 'Line', line: 'Shift', shift: 'MO' }[R.scope.level];
     const cols = byOp ? [['Filters', r => n0(r.units)], ['Running', r => hrs(r.run)], ['Rate', r => r.ppmAvg == null ? '—' : `${n1(r.ppmAvg)} P/m`],
-      ['Uptime', r => pct(r.uptime)], ['Speed', r => pct(r.perf)], ['Down', r => hrs(r.down)], ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'],
+      ['Uptime', r => pct(r.uptime)], ['Speed', r => pct(r.perf)], ['Throughput', r => pct(r.tput)], ['Filters/min', r => r.fpm == null ? '—' : r.fpm.toFixed(1)], ['Down', r => hrs(r.down)], ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'],
       ['Scrap', r => n0(r.scrap)], ['QC pass', r => pct(r.qcPass)], ['MOs done', r => n0(r.mos)]]
-      : [['Filters', r => n0(r.units)], ...(R.scope.level === 'shift' ? [['Run time', r => hrs(r.obs)]] : [['OEE', r => pct(r.oee) + (r.lowCoverage ? ' ⚠' : '')], [R.scope.level === 'plant' ? 'Availability' : 'Uptime', r => pct(r.avail != null ? r.avail : r.uptime)], ['Speed', r => pct(r.perf)], ['Good', r => pct(r.quality)], ['Running', r => hrs(r.run)], ['Avg P/m', r => n1(r.ppmAvg)]]),
+      : [['Filters', r => n0(r.units)], ...(R.scope.level === 'shift' ? [['Run time', r => hrs(r.obs)]] : [['OEE', r => pct(r.oee) + (r.lowCoverage ? ` <span class="rp-warn" tabindex="0" title="${esc(covNote(r))}" aria-label="${esc(covNote(r))}">⚠</span>` : '')], [R.scope.level === 'plant' ? 'Availability' : 'Uptime', r => pct(r.avail != null ? r.avail : r.uptime)], ['Speed', r => pct(r.perf)], ['Good', r => pct(r.quality)], ['Running', r => hrs(r.run)], ['Avg P/m', r => n1(r.ppmAvg)]]),
       ['Down', r => hrs(r.down)], ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'], ['QC pass', r => pct(r.qcPass)],
       ...(T.aq ? [['Vision pass', r => pct(r.aqPass)]] : []), ['MOs done', r => n0(r.mos)], ...(L ? [['Wages', r => money(r.laborCost, 0)], ['$ / filter', r => money(r.laborPerUnit, 4)]] : [])];
     const table = R.rows.length ? `<div class="card"><h2>By ${childName.toLowerCase()}</h2><div class="tw"><table class="rt"><thead><tr><th>${childName}</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
@@ -145,10 +147,20 @@
     };
   }
 
+  // the period each quick button picks (Today, This week, This month, This year)
+  function quick(q) {
+    const d = new Date();
+    return q === 'year' ? `year:${d.getFullYear()}` : q === 'month' ? `month:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : `${q}:${iso(d)}`;
+  }
+  // why an OEE has a ⚠: the readings cover too little of the planned time to trust it
+  function covNote(r) {
+    return `Incomplete machine data: readings for ${pct(r.coverage)} of the ${hrs(r.planned)} planned (under ${R.coverageMin || 90}%). `
+      + 'Minutes with no readings count as not running, so this OEE is too low. Check the machine data connection (Admin › Connections).';
+  }
   function csv() {
     if (!R) return;
-    const head = ['Name', 'Filters', 'OEE %', 'Uptime %', 'Performance %', 'Quality %', 'Speed loss min', 'Running min', 'Observed min', 'Avg P/m', 'Down min', 'Top reason', 'QC checks', 'QC fails', 'Vision measured', 'Vision fails', 'MOs done', ...(R.labor && R.lead ? ['Crew wages', '$ per filter'] : [])];
-    const line = r => [r.label, r.units, r.oee, r.uptime, r.perf, r.quality, r.speedLossMin, r.run, r.obs, r.ppmAvg, r.down, r.reasons && r.reasons[0] ? r.reasons[0].reason : '', r.qc, r.qcFail, r.aq, r.aqFail, r.mos,
+    const head = ['Name', 'Filters', 'OEE %', 'Uptime %', 'Speed %', 'Throughput %', 'Filters per running min', 'Quality %', 'Speed loss min', 'Running min', 'Observed min', 'Avg P/m', 'Down min', 'Top reason', 'QC checks', 'QC fails', 'Vision measured', 'Vision fails', 'MOs done', ...(R.labor && R.lead ? ['Crew wages', '$ per filter'] : [])];
+    const line = r => [r.label, r.units, r.oee, r.uptime, r.perf, r.tput, r.fpm, r.quality, r.speedLossMin, r.run, r.obs, r.ppmAvg, r.down, r.reasons && r.reasons[0] ? r.reasons[0].reason : '', r.qc, r.qcFail, r.aq, r.aqFail, r.mos,
       ...(R.labor && R.lead ? [r.laborCost, r.laborPerUnit] : [])];
     const rows = [head, ...R.rows.map(line), line({ ...R.total, label: 'Total' })];
     const text = rows.map(r => r.map(v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\r\n');
@@ -166,10 +178,7 @@
     if (t.dataset.by != null) { e.preventDefault(); go(null, null, { by: t.dataset.by }); return; }
     if (t.dataset.scope) { e.preventDefault(); if (t.closest('tr') && !(R && R.drill.rows)) return; go(t.dataset.scope, null); return; }
     if (t.dataset.period) { e.preventDefault(); go(null, t.dataset.period); return; }
-    if (t.dataset.q) {
-      const d = new Date(); const q = t.dataset.q;
-      go(null, q === 'year' ? `year:${d.getFullYear()}` : q === 'month' ? `month:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : `${q}:${iso(d)}`); return;
-    }
+    if (t.dataset.q) { go(null, quick(t.dataset.q)); return; }
     if (t.id === 'prev' || t.id === 'next') { go(null, shift(state().period, t.id === 'next' ? 1 : -1)); return; }
     if (t.id === 'csv') { csv(); return; }
     if (t.id === 'gpick') { openPicker(); }

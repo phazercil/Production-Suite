@@ -1,3 +1,35 @@
+## What's new in 1.9.29
+
+**OEE uses throughput, with speed beside it.** Performance now has two parts, shown side by side in Reports (the OEE box, a *Throughput* column next to *Speed*, and the CSV) and on the wall screen:
+- **Speed %:** how fast the machine ran while running, against its rated speed (as before).
+- **Throughput %:** filters made while running, against what the rated speed makes of each filter. That's its pleats per filter (pleats per minute), or its mm per part (mm per second). At 300 P/m, a 20-pleat filter's ideal is 15 a minute and a 30-pleat filter's is 10, so more pleats isn't counted as a loss.
+
+OEE now uses throughput. When it can't be worked out (no counter, or a part without a pleat count in Part data), OEE uses speed, and the OEE box says so.
+
+**Reading the two together:**
+- Both lower by the same amount: the machine was slowed on purpose.
+- Speed fine but throughput lower: filters didn't come out at the speed it ran.
+
+**Each filter can have its own speed.** Quality › Parts & specs has an *Own speed* column, in the machine's speed unit. Set it for a filter that's meant to run slower (or faster) than the machine's rated speed. It then sets that filter's:
+- Scheduler run time (instead of the rated speed or the cost sheet's speed);
+- Speed and Throughput targets, so a filter run at its own speed scores 100%.
+
+Leave it blank to use the machine's rated speed.
+
+**The machine's own pleat count.** Admin › Integrations › Connector builder has a new optional input, *Pleats per filter*, for a machine that reports its recipe's pleat count (e.g. `BARB_pleats_per_filter`). Each minute keeps it, and Throughput and counting filters from speed use it instead of Part data's pleat count. A machine that doesn't report it just leaves the input empty.
+
+**Filters per minute in Reports:** a *Filters/min* column (filters made per running minute), also in the CSV and under *Average speed*.
+
+**Split a stop on the kiosk.** On the Downtime page, maintenance and shift leads have a **Split** button on each stop. Use it when part of a stop had another cause (part changeover, part maintenance): pick the time the cause changed. The first part keeps its reason and the second part gets its own.
+
+**Reports:**
+- The picked period button (Today, This week, This month, This year) is highlighted.
+- Hovering or tapping the ⚠ next to an OEE explains it: the machine data covers too little of the planned time, so minutes with no readings counted as not running and the OEE reads too low.
+
+**Scrap in OEE's quality:**
+- Scrap logged during a run (QC checks, disapprovals) now counts in Reports before the run is closed.
+- A run closed by **End shift** now keeps its scrap. It was recorded with none, so that scrap never reached Reports.
+
 ## What's new in 1.9.28
 
 **Scheduled breaks and lunch no longer count toward a changeover.** A changeover's time now leaves out the breaks, lunch and authorized downtime scheduled during it, the same way stops already did. A changeover from 11:30 to 12:40 with lunch at 11:45–12:15 is 40 minutes, not 70.

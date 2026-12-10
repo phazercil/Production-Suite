@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from django.db.models import Avg, Count, Q, Sum
 from django.utils import timezone
 
-from hmi.models import AutoQC, Downtime, MoRun, PpmReading, QCCheck
+from hmi.models import AutoQC, Downtime, MoRun, PpmReading, QCCheck, ShiftRun
 from plant.models import Machine, PlantSettings, Shift
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -130,7 +130,7 @@ def _filters(sc):
 
 def _blank():
     return {"planned": 0.0, "obs": 0, "run": 0, "runPlan": 0, "units": 0, "ppmAvg": None, "down": 0.0, "qc": 0, "qcFail": 0, "aq": 0, "aqFail": 0, "mos": 0, "moQty": 0,
-            "moMin": 0.0, "laborCost": None, "reasons": {}, "speedSum": 0.0, "ratedSum": 0.0, "scrap": 0}
+            "moMin": 0.0, "laborCost": None, "reasons": {}, "speedSum": 0.0, "ratedSum": 0.0, "scrap": 0, "tpUnits": 0, "tpIdeal": 0.0}
 
 
 def _rated():
@@ -181,18 +181,81 @@ def planned_minutes(line, a, b):
 
 
 def oee_parts(x):
-    """Availability x Performance (speed while running against the rated speed) x Quality (good of made).
+    """Availability x Performance x Quality (good of made). Performance is throughput: filters made while running
+    against the filters the rated speed makes of each part (its pleats per filter, or mm per part); speed (the speed
+    while running against the rated speed) is shown beside it, so a slowed-down filter and a filter with more pleats
+    can be told apart. Where throughput can't be told (no counter, no pleat count), OEE uses speed and says so.
     Availability is running time against planned production time (the Schedule's shifts less breaks) where that is
     known (the plant and each line); otherwise it is the uptime of the minutes observed, and is labelled so.
     The speed loss is the running time the slow running cost: running minutes x (1 - performance)."""
     perf = min(150.0, 100 * x["speedSum"] / x["ratedSum"]) if x.get("ratedSum") else None
+    tput = min(150.0, 100 * x["tpUnits"] / x["tpIdeal"]) if x.get("tpIdeal") else None
     qual = 100 * max(0, x["units"] - x["scrap"]) / x["units"] if x.get("units") else None
     av = x.get("avail") if x.get("avail") is not None else x.get("uptime")
-    oee = av * perf * qual / 10000 if None not in (av, perf, qual) else None
+    p = tput if tput is not None else perf
+    oee = av * p * qual / 10000 if None not in (av, p, qual) else None
     return {"availBasis": "planned" if x.get("avail") is not None else "observed",
-            "perf": round(perf, 1) if perf is not None else None, "quality": round(qual, 1) if qual is not None else None,
+            "perf": round(perf, 1) if perf is not None else None, "tput": round(tput, 1) if tput is not None else None,
+            "oeeBasis": "throughput" if tput is not None else "speed",
+            "quality": round(qual, 1) if qual is not None else None,
             "oee": round(oee, 1) if oee is not None else None,
             "speedLossMin": round(x["run"] * max(0.0, 1 - perf / 100), 1) if perf is not None else None}
+
+
+def _live(g):
+    """The running shift logs with an MO, for the report's filters (written for records that reach the log through
+    shift__...; a log has those fields itself)."""
+    f = {(k[len("shift__"):] if k.startswith("shift__") else k): v for k, v in g.items() if k != "mo"}
+    if "mo" in g:
+        f["mo__number"] = g["mo"]
+    return ShiftRun.objects.filter(active=True, mo__isnull=False, **f).select_related("mo")
+
+
+def _runs(a, b, g):
+    """The MO runs in [a, b): (line, part, start, end, scrap), the finished ones (MoRun) and the ones under way (each
+    running log's MO since it started, with the scrap logged in it so far)."""
+    from hmi.commands.changeover import run_scrap
+    out = [(r["line"], r["item"], r["start_time"], r["end_time"], r["scrap"] or 0)
+           for r in MoRun.objects.filter(start_time__lt=b, end_time__gt=a, **g).values("line", "item", "start_time", "end_time", "scrap")]
+    upto = min(b, timezone.now())
+    for sh in _live(g):
+        s = sh.mo_start or sh.start
+        if s < upto:
+            out.append((sh.line, sh.mo.part, s, upto, run_scrap(sh, sh.mo)))
+    return out
+
+
+def _throughput(qs, a, b, g, grp, total, row):
+    """For each MO run: its target speed (the part's own speed in Part data, else the machine's rated speed), and
+    throughput, the filters made while running against the filters that speed makes of the part in the same running
+    minutes (speed ÷ speed-minutes per filter: the pleats the machine reported that minute, else the part's pleats in
+    Part data, or its mm per part). A part with its own speed also moves Speed's target for those minutes."""
+    from plant import units
+    from plant.util import part_spec
+    rated, specs, ms = _rated(), {}, {}
+    for line, part, s, e, _ in _runs(a, b, g):
+        m = ms.setdefault(line, Machine.objects.filter(name=line).first())
+        if not m or not rated.get(line):
+            continue
+        spec = specs.setdefault(part, part_spec(part))
+        target = float((spec or {}).get("speed") or 0) or rated[line]
+        run = qs.filter(run=True, line=line, t__gte=max(s, a), t__lt=min(e, b))
+        keys = ["pleats"] + ([grp] if grp and grp != "mo" else [])
+        for r in run.values(*keys).annotate(n=Count("id"), u=Sum("units")):
+            n = r["n"] or 0
+            parts = [total] + ([row(r[grp])] if grp and grp != "mo" else [])
+            if target != rated[line]:
+                for x in parts:
+                    x["ratedSum"] += n * (target - rated[line])   # Speed against this part's own speed
+            pl = r["pleats"] if r["pleats"] and units.unit(m) == "ppm" else None
+            if units.unit(m) == "ppm" and not (pl or (spec or {}).get("pleats")):
+                continue   # no pleat count: its ideal can't be told (left out, not guessed)
+            per = units.per_part(m, spec, pl)
+            if not per:
+                continue
+            for x in parts:
+                x["tpUnits"] += r["u"] or 0
+                x["tpIdeal"] += n * target / per   # filters per running minute at the target speed
 
 
 def _clip(a, b, s, e):
@@ -243,6 +306,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
                 x = row(r[grp])
                 x["speedSum"] += r["s"] or 0
                 x["ratedSum"] += rs
+        _throughput(qs, a, b, g, grp, total, row)
     # downtime, cut to the period
     for d in Downtime.objects.filter(start_time__lt=b, end_time__gt=a, **g).values("start_time", "end_time", "reason", *( [grp] if grp else [])):
         m = _clip(a, b, d["start_time"], d["end_time"])
@@ -275,6 +339,15 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
             x["moQty"] += (r["qty"] or 0) * share
             x["moMin"] += mins * share
             x["scrap"] += (r["scrap"] or 0) * share
+    # the runs under way: the scrap logged in them so far counts now, not only once the run is closed
+    if sc["level"] != "mo":
+        from hmi.commands.changeover import run_scrap
+        for sh in _live(g):
+            n = run_scrap(sh, sh.mo)
+            if n and (sh.mo_start or sh.start) < b and timezone.now() >= a:
+                total["scrap"] += n
+                if grp and grp != "mo":
+                    row(getattr(sh, grp[len("shift__"):] if grp.startswith("shift__") else grp, ""))["scrap"] += n
     if sc["level"] == "mo" or grp == "mo":
         # an MO's own filters made = what its runs recorded; its time = how long they ran
         if sc["level"] == "mo":
@@ -298,6 +371,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         x["moQty"] = round(x["moQty"])
         per_mo = sc["level"] == "mo" or (x is not total and grp == "mo")  # MOs have run time, not minute readings
         x["uptime"] = round(100 * x["run"] / x["obs"], 1) if x["obs"] and not per_mo else None
+        x["fpm"] = round(x["units"] / x["run"], 2) if x["run"] and not per_mo else None   # filters per running minute
         if x.get("planned"):
             x["avail"] = round(min(100.0, 100 * x["runPlan"] / x["planned"]), 1)
             x["runOut"] = max(0, x["run"] - x["runPlan"])   # running between shifts or through breaks: not in availability
@@ -308,7 +382,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
             x["lowCoverage"] = False
         x["qcPass"] = round(100 * (x["qc"] - x["qcFail"]) / x["qc"], 1) if x["qc"] else None
         x["aqPass"] = round(100 * (x["aq"] - x["aqFail"]) / x["aq"], 1) if x["aq"] else None
-        x.update(oee_parts(x) if not per_mo else {"perf": None, "quality": round(100 * max(0, x["units"] - x["scrap"]) / x["units"], 1)
+        x.update(oee_parts(x) if not per_mo else {"perf": None, "tput": None, "quality": round(100 * max(0, x["units"] - x["scrap"]) / x["units"], 1)
                                                   if x["units"] else None, "oee": None, "speedLossMin": None})
         x["reasons"] = sorted(({"reason": k, "min": round(v, 1)} for k, v in x["reasons"].items()), key=lambda r: -r["min"])[:5]
         if x["laborCost"] is not None:
@@ -448,7 +522,7 @@ def report(scope, period, lead=False, by=None, who=None):
             continue
         t, _ = summarize(sc, a, b, stop, False, None)
         buckets.append({"key": key, "label": label, "units": t["units"], "uptime": t["uptime"], "down": t["down"], "obs": t["obs"],
-                        "qcFail": t["qcFail"] + t["aqFail"], "oee": t["oee"], "perf": t["perf"]})
+                        "qcFail": t["qcFail"] + t["aqFail"], "oee": t["oee"], "perf": t["perf"], "tput": t["tput"]})
     if not lead:
         total.pop("laborCost", None)
         for r in out_rows:
@@ -468,7 +542,7 @@ def report(scope, period, lead=False, by=None, who=None):
 
 def _finish(x):
     x["uptime"] = None
-    x["perf"] = x["quality"] = x["oee"] = x["speedLossMin"] = None
+    x["perf"] = x["tput"] = x["quality"] = x["oee"] = x["speedLossMin"] = None
     x["laborPerUnit"] = None
     x["qcPass"] = x["aqPass"] = None
     x["reasons"] = []

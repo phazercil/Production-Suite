@@ -63,3 +63,5 @@ table.rt tfoot td{font-weight:700;border-top:2px solid var(--s-rule)}
 .rp-who{display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:2px 4px 2px 10px;border:1px solid var(--s-accent);border-radius:999px;font-size:13px}
 .rp-who .btn{padding:0 8px;min-height:26px}
 .rp-asof{margin:0 0 10px;font-size:13px;color:var(--s-ink-2)}
+.seg button[aria-pressed="true"]{background:var(--s-sel);color:var(--s-sel-ink)}
+.rp-warn{cursor:help;color:var(--s-warn,#F2B66D)}

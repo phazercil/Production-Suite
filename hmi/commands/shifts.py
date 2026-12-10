@@ -5,7 +5,7 @@ from django.db.models import Sum
 
 from hmi.commands import changeover
 from hmi import stagework
-from hmi.engine import Ctx, _carried, active_run, add_rolls, audit, claim, close_log, close_stop, cmd, co_piece, config, event, fmt_t, line_of, machine_window, need, to_number, no_floor_mo, notify, open_log, pick_order, queued_elsewhere, recipe_cut, running_elsewhere, shift_of, shift_stats, take_rolls, unattended, uptime_down
+from hmi.engine import Ctx, Need, _carried, active_run, add_rolls, audit, claim, close_log, close_stop, cmd, co_piece, config, event, fmt_t, line_of, machine_window, need, to_number, no_floor_mo, notify, open_log, pick_order, queued_elsewhere, recipe_cut, running_elsewhere, shift_of, shift_stats, take_rolls, unattended, uptime_down
 from hmi.models import ChangeoverPiece, Downtime, MoRun, Notice, PpmReading, ShiftNote, ShiftRun
 from plant import perms
 from plant.models import Machine, Person, STAGES
@@ -246,7 +246,9 @@ def end_shift(p, ctx):
     if sh.mo:
         rolls = take_rolls(p, sh.mo)
         add_rolls(sh.mo, rolls)
+        from .changeover import run_scrap
         MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, rolls=rolls, machine_qty=sh.mo_count,
+                             scrap=run_scrap(sh, sh.mo),   # the scrap logged in it (QC checks, disapprovals): it was left out
                              start_time=sh.mo_start or sh.start, end_time=ctx.now)
     close_stop(sh, ctx.now)
     from hmi import pm as _pm
@@ -301,6 +303,36 @@ def downtime_set(p, ctx):
         d.notes = str(p.get("notes") or "")
     d.save()
     event("downtime_update", {"id": d.id, "reason": d.reason, "notes": d.notes})
+
+
+@cmd("downtimeSplit", "downtime.reason")
+def downtime_split(p, ctx):
+    """The kiosk's Downtime page: split a stop in two at a time when part of it had another cause (part changeover,
+    part maintenance). The first part keeps its reason; the second part gets its own."""
+    from datetime import datetime as _dt
+
+    from django.utils import timezone as tz
+    d = Downtime.objects.filter(pk=p.get("id")).first()
+    need(d, "That stop is no longer on file.")
+    raw = str(p.get("at") or "").strip()
+    try:
+        hh, mm = (int(x) for x in raw.split(":")[:2])
+        start = tz.localtime(d.start_time)
+        at = tz.make_aware(_dt(start.year, start.month, start.day, hh, mm))
+        if at <= d.start_time:   # a stop over midnight: the time is on the next day
+            at += timedelta(days=1)
+    except (ValueError, TypeError):
+        raise Need("Pick the time to split at.")
+    need(d.start_time + timedelta(minutes=1) <= at <= d.end_time - timedelta(minutes=1),
+         f"Pick a time between {fmt_t(d.start_time)} and {fmt_t(d.end_time)}, at least a minute from each end.")
+    end = d.end_time
+    d.end_time, d.minutes = at, max(1, round((at - d.start_time).total_seconds() / 60))
+    d.save(update_fields=["end_time", "minutes"])
+    y = Downtime.objects.create(shift=d.shift, line=d.line, mo=d.mo, start_time=at, end_time=end,
+                                minutes=max(1, round((end - at).total_seconds() / 60)))
+    audit(ctx, f"Downtime on {d.line} split at {fmt_t(at)}: {d.minutes} min{' (' + d.reason + ')' if d.reason else ''} and {y.minutes} min")
+    event("downtime_update", {"id": d.id})
+    return {"msg": f"Split into {d.minutes} and {y.minutes} min. Give the second part its reason."}
 
 
 @cmd("ackNotices", "none")

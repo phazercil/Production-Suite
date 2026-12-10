@@ -14,6 +14,32 @@ from suite.svg import speed_chart
 STATE_PILL = {"running": ("ok", "Running"), "changeover": ("warn", "Changeover"), "stopped": ("bad", "Stopped")}
 
 
+
+def target_speed(m, mo):
+    """The running filter's own speed (Part data), else the machine's rated speed."""
+    from plant.util import part_spec
+    return float((part_spec(mo.part) or {}).get("speed") or 0) or float(m.ppm or 0) if mo else float(m.ppm or 0)
+
+
+def throughput(m, sh, mo):
+    """The running MO's filters made per running minute against what its target speed makes of that part (the pleats
+    the machine reported, else Part data's; or mm per part), as a %: None when it can't be told."""
+    from plant import units
+    from plant.util import part_spec
+    if not (mo and sh and m.ppm):
+        return None
+    spec, speed = part_spec(mo.part), target_speed(m, mo)
+    made = ideal = 0.0
+    for r in PpmReading.objects.filter(shift=sh, run=True, t__gte=sh.mo_start or sh.start).values("pleats").annotate(u=Sum("units"), n=Count("id")):
+        pl = r["pleats"] if r["pleats"] and units.unit(m) == "ppm" else None
+        if units.unit(m) == "ppm" and not (pl or (spec or {}).get("pleats")):
+            continue
+        per = units.per_part(m, spec, pl)
+        if per:
+            made += r["u"] or 0
+            ideal += r["n"] * speed / per
+    return min(150.0, 100 * made / ideal) if ideal else None
+
 def grafana(settings):
     g = settings.get("grafana") or {}
     return g if g.get("on") and g.get("url") and g.get("uid") else None
@@ -85,14 +111,16 @@ def line_card(name):
     no_data = bool(on and feed.get("t") and not feed.get("ok"))
     if no_data:
         pill = ("warn", "Not reporting")   # not the same as stopped: the machine's data isn't coming in
-    perf = oee = None
+    perf = tput = oee = None
     if on and m.ppm:
         agg = PpmReading.objects.filter(shift=sh, run=True).aggregate(s=Sum("ppm"), n=Count("id"))
         if agg["n"]:
-            perf = min(150.0, 100 * (agg["s"] or 0) / (agg["n"] * m.ppm))
+            perf = min(150.0, 100 * (agg["s"] or 0) / (agg["n"] * target_speed(m, mo)))   # against the filter's own speed
+            tput = throughput(m, sh, mo)
             qual = 100 * good / mo.produced if mo and mo.produced else 100.0 if not (mo and mo.scrap) else None
+            p = tput if tput is not None else perf
             if st and qual is not None:
-                oee = st["uptime"] * perf * qual / 10000
+                oee = st["uptime"] * p * qual / 10000
     return {
         "name": m.name, "color": m.color, "rated": int(m.ppm), "on": on, "pill": pill,
         "speed": pts[-1][1] if pts else 0,
@@ -104,7 +132,7 @@ def line_card(name):
         "uptimeBad": bool(st and st["uptime"] < 80), "downBad": bool(st and st["down"] > 30),
         "who": sh.user_name if on else "", "since": timezone.localtime(sh.start) if on else None,
         "lockout": f"Maintenance request #{lock.pk}: {lock.type} · {lock.lockout_by}" if lock else "",
-        "noData": no_data, "perf": round(perf) if perf is not None else None, "oee": round(oee) if oee is not None else None,
+        "noData": no_data, "perf": round(perf) if perf is not None else None, "tput": round(tput) if tput is not None else None, "oee": round(oee) if oee is not None else None,
         "oeeBad": bool(oee is not None and oee < 60),
         "chart": speed_chart(pts, m.ppm, label=f"Speed of {m.name}", **unit_words(m)),
     }

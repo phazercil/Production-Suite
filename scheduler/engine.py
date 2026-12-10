@@ -157,6 +157,21 @@ def ms_from_date(d):
 
 
 # ------------------------------------------------------------------ rates
+_OWN = {"t": 0.0, "d": {}}
+
+
+def own_speed(part):
+    """A filter's own speed from Part data (0: none set), read once every 30 seconds for the whole board."""
+    import time
+
+    from plant.models import PartSpec
+    from plant.util import part_key
+    if time.monotonic() - _OWN["t"] > 30:
+        _OWN["d"] = dict(PartSpec.objects.filter(speed__gt=0).values_list("key", "speed"))
+        _OWN["t"] = time.monotonic()
+    return float(_OWN["d"].get(part_key(part)) or 0)
+
+
 def rate_for(m, item, mo):
     st = m["stage"]
     if st == "s1":
@@ -168,16 +183,20 @@ def rate_for(m, item, mo):
         else:
             ppm = m["ppm"]
         from plant import units
+        own = own_speed(mo.get("part") or "")   # the filter's own speed (Part data) overrides the rest
+        note = " (this filter's own speed)" if own else ""
         if units.unit(m) != "ppm":   # speed in mm/s or parts per minute: the machine's own speed, per part
             from plant.util import part_spec
             spec = part_spec(mo.get("part") or "")
+            speed = own or m["ppm"]
             per = units.per_part(m, spec, pleats or None)
             if not per:
                 return 0, units.basis(m, spec)
-            return m["ppm"] * 60 / per, f"{fmt_n(m['ppm'])} {units.short(m)}: " + units.basis(m, spec, pleats or None)
+            return speed * 60 / per, f"{fmt_n(speed)} {units.short(m)}{note}: " + units.basis(m, spec, pleats or None)
+        ppm = own or ppm
         if not pleats:
             return 0, "No pleat count for this part"
-        return ppm * 60 / pleats, f"{fmt_n(ppm)} PPM × 60 ÷ {fmt_n(pleats)} pleats"
+        return ppm * 60 / pleats, f"{fmt_n(ppm)} PPM{note} × 60 ÷ {fmt_n(pleats)} pleats"
     r = float(m["rate"] or 0)
     basis = f"Fixed {fmt_n(r)}/hr"
     if st == "eb" and m["mode"] == "sheet" and item and item.get("s2"):

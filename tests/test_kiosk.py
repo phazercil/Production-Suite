@@ -353,3 +353,36 @@ class LineTicketsTests(TestCase):
         h = c.get("/kiosk/v/maintenance").content.decode()
         self.assertIn("Jam", h)
         self.assertNotIn("Air / pneumatics", h)
+
+
+class DowntimeSplitTests(TestCase):
+    """The Downtime page: maintenance or a shift lead splits a stop when part of it had another cause."""
+    def test_split_a_stop(self):
+        import json
+        from datetime import datetime
+
+        from django.core.cache import cache
+        from django.test import Client
+        from django.utils import timezone
+
+        from hmi.models import Downtime, ShiftRun
+        from plant.demo import seed_demo
+        cache.clear()
+        seed_demo(reset=True)
+        sh = ShiftRun.objects.get(line="Barbara", active=True)
+        y = timezone.localdate()
+        at = lambda h, m: timezone.make_aware(datetime(y.year, y.month, y.day, h, m))
+        d = Downtime.objects.create(shift=sh, line="Barbara", start_time=at(10, 27), end_time=at(11, 15), minutes=48, reason="Changeover")
+        op = Client(HTTP_HX_REQUEST="true")
+        op.post("/kiosk/do/station", {"line": "Barbara"})
+        op.post("/kiosk/do/login", {"pin": "1111"})
+        self.assertIn("Maintenance or a shift lead can split", op.get(f"/kiosk/m/dsplit?id={d.pk}").content.decode())
+        lead = Client(HTTP_HX_REQUEST="true")
+        lead.post("/kiosk/do/station", {"line": "Barbara"})
+        lead.post("/kiosk/do/login", {"pin": "9999"})
+        self.assertIn("Split</button>", lead.get("/kiosk/v/downtime").content.decode())
+        self.assertIn("Pick a time between", lead.post("/kiosk/do/downtimeSplit", {"id": d.pk, "at": "11:20"}).content.decode())
+        lead.post("/kiosk/do/downtimeSplit", {"id": d.pk, "at": "10:50"})
+        rows = [(timezone.localtime(x.start_time).strftime("%H:%M"), timezone.localtime(x.end_time).strftime("%H:%M"), x.minutes, x.reason)
+                for x in Downtime.objects.filter(shift=sh, start_time__gte=at(10, 27), end_time__lte=at(11, 15)).order_by("start_time")]
+        self.assertEqual(rows, [("10:27", "10:50", 23, "Changeover"), ("10:50", "11:15", 25, None)])

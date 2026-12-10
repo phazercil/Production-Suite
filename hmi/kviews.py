@@ -569,6 +569,18 @@ def m_qissue(request, s):
     return modal_response(request, "hmi/k/m_qissue.html", **ctx_for(s, issues=issues, features=QI_FEATURES, mo=s.cur_mo, limit=kscreen.PHOTO_LIMIT))
 
 
+@modal("dsplit", login=True)
+def m_dsplit(request, s):
+    """Split a stop in two (part of it had another cause): pick the time."""
+    from .models import Downtime
+    d = Downtime.objects.filter(pk=request.GET.get("id")).first() if str(request.GET.get("id") or "").isdigit() else None
+    if not d:
+        return err_in_modal("That stop is no longer on file.")
+    if not s.can("downtime.reason"):
+        return err_in_modal("Maintenance or a shift lead can split a stop.")
+    return modal_response(request, "hmi/k/m_dsplit.html", **ctx_for(s, d=d))
+
+
 @modal("photo")
 def m_photo(request, s):
     from .models import TicketPhoto
@@ -1372,6 +1384,14 @@ def a_snooze(request, s, p):
     """The "Why did the line stop?" dialog was put off: ask again in 5 minutes."""
     request.session["down_snooze"] = ms(now()) + 5 * 60000
     return thin.done(close=True, changed=False)
+
+
+@action("downtimeSplit")
+def a_downtime_split(request, s, p):
+    r = run(request, s, "downtimeSplit", {"id": p.get("id"), "at": p.get("at")})
+    if not r["ok"]:
+        return err_in_modal(r["error"])
+    return thin.done(toast=r.get("msg") or "Split.", changed=True, close=True)
 
 
 @action("downtimeSet")
