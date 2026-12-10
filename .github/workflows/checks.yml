@@ -20,7 +20,7 @@ jobs:
     name: Tests
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35   # the suite takes a little over 20 min on one runner; a run stopped at the limit gives no result
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
