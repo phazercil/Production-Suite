@@ -505,7 +505,9 @@ def m_qc(request, s):
     items = [{**it, "target": qc.target(it, p), "tolTxt": qc.fmt_tol(qc.item_spec(it), p, tols) if it["type"] == "measure" else qc.fmt_fv_tol(it) if it["type"] == "fv" else "",
               "v": vals.get(it["key"])} for it in qc.items_for(stage, s.cfg)]
     late = 0 if edit else s.qc_late()
-    return modal_response(request, "hmi/k/m_qc.html", **ctx_for(s, p=p, items=items, edit=edit, late=late,
+    by = (edit.values or {}).get("scrapBy") or {} if edit else {}
+    scrap_by = [(i, r, by.get(r, 0)) for i, r in enumerate(s.cfg.get("scrapReasons") or [])]   # Quality › QC checks › Scrap reasons
+    return modal_response(request, "hmi/k/m_qc.html", **ctx_for(s, p=p, items=items, edit=edit, late=late, scrapBy=scrap_by,
                                                                  afterCo=bool(not edit and s.shift and s.shift.qc_after_co),
                                                                  recheck=None if edit else (s.qc_recheck() or [None])[0]))
 

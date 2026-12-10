@@ -151,3 +151,25 @@ def roll_tag_reset(p, ctx):
     st.save(update_fields=["config"])
     audit(ctx, "Roll tag reading settings back to the standard ones")
     return {"msg": "Roll tag reading is back to the standard labels."}
+
+
+@cmd("scrapReasonsSet", PERM)
+def scrap_reasons_set(p, ctx):
+    """Quality › QC checks › Scrap reasons: what scrap is sorted into on a QC check, one per line. Empty: the check
+    asks for one scrap count, as before. "Other" is always kept at the end."""
+    import re
+    raw = p.get("reasons")
+    lines = raw if isinstance(raw, list) else str(raw or "").splitlines()
+    out = []
+    for x in lines:
+        x = re.sub(r"\s+", " ", str(x)).strip()[:60]
+        if x and x.lower() != "other" and x.lower() not in [o.lower() for o in out]:
+            out.append(x)
+    need(len(out) <= 30, "That's a lot of reasons: keep it to 30 or fewer.")
+    if out:
+        out.append("Other")
+    st = settings_obj()
+    st.config = {**st.config, "scrapReasons": out}
+    st.save(update_fields=["config"])
+    audit(ctx, "Scrap reasons: " + (", ".join(out) or "none (one scrap count)"))
+    return {"msg": "Scrap reasons saved." if out else "Scrap reasons cleared: QC checks ask for one scrap count."}

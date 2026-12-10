@@ -267,6 +267,31 @@ class KioskTests(TestCase):
         self.assertIsNotNone(sh, "the demo has a shift running on Barbara")
         return sh
 
+    def test_scrap_by_reason_on_the_qc_check(self):
+        import json
+
+        from django.test import Client
+
+        from hmi import engine
+        from hmi.models import QCCheck
+        sh = self.qc_shift()
+        q = Client()
+        q.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        q.post("/quality/", {"action": "scrapReasonsSet", "reasons": "Glue skip\nBad pleats\nglue skip"})
+        self.assertEqual(engine.config()["scrapReasons"], ["Glue skip", "Bad pleats", "Other"])
+        self.do("login", pin="1111")
+        h = self.c.get("/kiosk/m/qc").content.decode()
+        self.assertIn('name="scrapBy1"', h)
+        self.assertNotIn('name="scrap"', h)
+        spec = engine.spec_for(sh.mo.part)
+        good = {"len": spec["len"], "wid": spec["wid"], "ph": spec["ph"], "sbl": spec["sb"], "sbr": spec["sb"], "glue": "Pass", "cut": "Pass"}
+        self.do("qcSave", lateReason="test", scrapBy0="3", scrapBy1="", scrapBy2="2", **good)
+        c = QCCheck.objects.filter(shift=sh).latest("id")
+        self.assertEqual((c.scrap, c.values["scrapBy"]), (5, {"Glue skip": 3, "Other": 2}))
+        h = q.get("/quality/").content.decode()
+        self.assertIn("Scrap by reason", h)
+        self.assertIn("Glue skip", h)
+
     def test_qc_items_per_stage(self):
         from hmi import qc
         self.do("login", pin="4444")

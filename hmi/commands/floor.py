@@ -10,6 +10,25 @@ from hmi.models import QCCheck, RollTag, Ticket
 from plant.models import Machine, MO
 
 
+def scrap_by(p, items, vals):
+    """Scrap sorted by reason (Quality › QC checks › Scrap reasons): each reason's count (scrapBy0, scrapBy1…) is kept
+    in the check's values, and the scrap is their total."""
+    reasons = config().get("scrapReasons") or []
+    if not reasons or not any(it["key"] == "scrap" for it in items) or not any(f"scrapBy{i}" in p for i in range(len(reasons))):
+        return
+    by = {}
+    for i, r in enumerate(reasons):
+        raw = str(p.get(f"scrapBy{i}") if p.get(f"scrapBy{i}") is not None else "").strip()
+        if raw in ("", "0"):
+            continue
+        n = to_number(raw)
+        need(n is not None and n >= 0 and n == int(n) and n <= 1_000_000, f"Scrap for {r}: enter a whole number (0 for none).")
+        if n:
+            by[r] = int(n)
+    vals["scrapBy"] = by
+    vals["scrap"] = sum(by.values())
+
+
 def _qc_values(sh, p):
     """The stage's QC items (Quality › QC checks), the values submitted for them, and the part's spec."""
     from hmi import qc
@@ -23,6 +42,7 @@ def _qc_values(sh, p):
         vals = qc.parse(items, p)
     except ValueError as e:
         raise Need(str(e))
+    scrap_by(p, items, vals)
     ok, fails = qc.judge(items, vals, P)
     cols = {k: vals.get(k) for k in ("len", "wid", "ph", "sbl", "sbr")}
     cols.update(glue=vals.get("glue", ""), cut=vals.get("cut", ""), scrap=int(vals.get("scrap") or 0))
@@ -70,6 +90,7 @@ def qc_edit(p, ctx):
         vals = qc.parse(items, p)
     except ValueError as e:
         raise Need(str(e))
+    scrap_by(p, items, vals)
     need(q.item, "This check has no part, so it can't be judged. Correct its part in Supervisor › History › Edit.")
     parts.refresh_part(q.item, force=True)
     P = {**spec_for(q.item), "item": q.item}

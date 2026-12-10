@@ -20,6 +20,11 @@ Leave it blank to use the machine's rated speed.
 
 **Filters per minute in Reports:** a *Filters/min* column (filters made per running minute), also in the CSV and under *Average speed*.
 
+**Scrap by reason.** List your scrap reasons in **Quality › QC checks › Scrap reasons** (e.g. Glue skip, Bad pleats, Media tear). "Other" is added at the end.
+- **QC check:** the scrap box becomes one count per reason. The check keeps the breakdown, and its scrap is the total, which still comes off the MO's good count as before. Correcting a check (QC Log › Edit) corrects the breakdown too.
+- **Quality report:** a new *Scrap by reason* summary for the period and line. Scrap logged before reasons were set, or with none, shows as "No reason given".
+- **No reasons listed:** the check asks for one scrap count, as before.
+
 **Split a stop on the kiosk.** On the Downtime page, maintenance and shift leads have a **Split** button on each stop. Use it when part of a stop had another cause (part changeover, part maintenance): pick the time the cause changed. The first part keeps its reason and the second part gets its own.
 
 **Reports:**
