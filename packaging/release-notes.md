@@ -1,3 +1,19 @@
+## What's new in 1.9.29
+
+**OEE uses throughput, with speed beside it.** Performance now has two parts, shown side by side in Reports (the OEE box, a *Throughput* column next to *Speed*, and the CSV) and on the wall screen:
+- **Speed %:** how fast the machine ran while running, against its rated speed (as before).
+- **Throughput %:** filters made while running, against what the rated speed makes of each filter. That's its pleats per filter (pleats per minute), or its mm per part (mm per second). At 300 P/m, a 20-pleat filter's ideal is 15 a minute and a 30-pleat filter's is 10, so more pleats isn't counted as a loss.
+
+OEE now uses throughput. When it can't be worked out (no counter, or a part without a pleat count in Part data), OEE uses speed, and the OEE box says so.
+
+**Reading the two together:**
+- Both lower by the same amount: the machine was slowed on purpose.
+- Speed fine but throughput lower: filters didn't come out at the speed it ran.
+
+**Scrap in OEE's quality:**
+- Scrap logged during a run (QC checks, disapprovals) now counts in Reports before the run is closed.
+- A run closed by **End shift** now keeps its scrap. It was recorded with none, so that scrap never reached Reports.
+
 ## What's new in 1.9.28
 
 **Scheduled breaks and lunch no longer count toward a changeover.** A changeover's time now leaves out the breaks, lunch and authorized downtime scheduled during it, the same way stops already did. A changeover from 11:30 to 12:40 with lunch at 11:45–12:15 is 40 minutes, not 70.

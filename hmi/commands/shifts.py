@@ -246,7 +246,9 @@ def end_shift(p, ctx):
     if sh.mo:
         rolls = take_rolls(p, sh.mo)
         add_rolls(sh.mo, rolls)
+        from .changeover import run_scrap
         MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, rolls=rolls, machine_qty=sh.mo_count,
+                             scrap=run_scrap(sh, sh.mo),   # the scrap logged in it (QC checks, disapprovals): it was left out
                              start_time=sh.mo_start or sh.start, end_time=ctx.now)
     close_stop(sh, ctx.now)
     from hmi import pm as _pm
