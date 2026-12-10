@@ -5,6 +5,8 @@
 - **Quality report:** a new *Scrap by reason* summary for the period and line. Scrap logged before reasons were set, or with none, shows as "No reason given".
 - **No reasons listed:** the check asks for one scrap count, as before.
 
+**Line rate chart: the goal line stands out more.** It's now a bolder green dashed line, with a label at its right end that reads like *Speed 172 – Goal 180*.
+
 **Admin › Connections › Machine data is laid out in four numbered sections:** 1 Where the readings are, 2 Values from the machine, 3 Uptime, 4 Errors and alarms.
 - **Shorter labels**, with the details in notes under each field.
 - **Each value shows its own filter** from the Connector builder (e.g. *rows where source = BARB_ppm*), so a tag-per-row set-up reads correctly on this page.
