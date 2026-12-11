@@ -485,11 +485,18 @@ class Screen:
             self._fgoal = filter_goal(sh, self.t) if sh and not is_stage(sh.machine) else None
         return self._fgoal
 
+    def count_why(self):
+        """Why the Filters made chart has nothing to show yet (shown in its place)."""
+        from .filtergoal import why_no_goal
+        from .stagework import is_stage
+        sh = self.shift
+        return "" if self.fgoal() or not sh or is_stage(sh.machine) else why_no_goal(sh)
+
     def count_chart(self):
         """The shift's filters made against the goal, minute by minute, under the speed chart on the same time axis."""
         g = self.fgoal()
         if not g or not g.get("series"):
-            return ""
+            return None
         win = self.chart_window()
         if not win:
             return count_chart(g["series"], label=f"Filters made on {self.station}")
@@ -554,7 +561,8 @@ class Screen:
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
-               "countChart": self.count_chart() if sh else "",
+               "countChart": self.count_chart() if sh else None,
+               "countWhy": self.count_why() if sh else "",
                "unitName": unit_words(self.machine)["unit_name"],
                "chartDay": self.is_lead,
                "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),

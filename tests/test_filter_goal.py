@@ -99,3 +99,32 @@ class FilterGoalTests(TestCase):
         self.assertNotContains(r, "<br>QTY")                     # the speed chart's callout is speed only
         g = filter_goal(self.sh, self.now)
         self.assertEqual([(m, round(x)) for _, m, x in g["series"]][-3:], [(580, 580), (580, 590), (580, 600)])
+
+
+class NoMoGoalTests(FilterGoalTests.__bases__[0]):
+    """Running with no MO is still production: the shift's goal is counted at the pleats per filter the machine
+    reports; without them the kiosk says why there's no goal."""
+    def setUp(self):
+        FilterGoalTests.setUp(self)
+        self.sh.mo, self.sh.mo_start = None, None
+        self.sh.save()
+
+    def minutes(self, n, units, start=0, **kw):
+        FilterGoalTests.minutes(self, n, units, start, **kw)
+
+    def test_the_machines_pleats_count_with_no_mo(self):
+        self.minutes(58, 10, pleats=30)
+        self.minutes(2, 0, start=58)                       # stopped (no pleats sent while stopped): still downtime
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual((g["made"], g["goal"], g["moGoal"]), (580, 600, 0))
+
+    def test_why_when_there_is_no_goal(self):
+        from django.test import Client
+
+        from hmi.filtergoal import why_no_goal
+        self.minutes(10, 10)                                # no pleats from the machine, no MO
+        self.assertIsNone(filter_goal(self.sh, self.now))
+        self.assertIn("scan an MO, or have the machine send its pleats per filter", why_no_goal(self.sh))
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/kiosk/do/station", {"line": "Barbara"})
+        self.assertContains(c.get("/kiosk/v/controls"), "No goal yet: scan an MO")

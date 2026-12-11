@@ -14,6 +14,11 @@
   - Data Kiosk is now **Live Production Board**.
   - Their addresses haven't changed.
 - **Feature inventory:** `docs/feature-inventory.md` lists every page, who changes it, what overlapped, and the order of the next steps.
+
+**Filters made chart with no MO:** a line making filters without an MO is still producing.
+- **Its shift goal counts every minute,** at the pleats per filter the machine sends. Stops count as downtime.
+- **When no goal can be worked out,** the chart's panel says why (no MO and no pleats from the machine, or no rated speed) instead of not showing.
+
 ## What's new in 1.9.33
 
 **Changeovers: every filter counted goes to an MO, and two trackers decide where the count switches.**
