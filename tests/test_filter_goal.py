@@ -124,6 +124,22 @@ class NoMoGoalTests(FilterGoalTests.__bases__[0]):
         self.minutes(60, 10)                               # nothing sent this shift
         self.assertEqual(filter_goal(self.sh, self.now)["goal"], 600)
 
+    def test_why_during_start_up(self):
+        """The first minutes of a shift are start-up (planned time): no goal yet, and the kiosk says so, not 'scan an MO'."""
+        from unittest import mock
+
+        from django.utils import timezone
+
+        from hmi.filtergoal import why_no_goal
+        self.minutes(5, 10, pleats=30, planned=True)
+        self.assertIsNone(filter_goal(self.sh, self.now))
+        end = timezone.now() + timedelta(minutes=10)
+        with mock.patch("hmi.engine.planned_for_tick", return_value=[(self.a, end, "Start-up")]):
+            why = why_no_goal(self.sh)
+        self.assertIn("Start-up until", why)
+        self.assertIn("the goal starts counting then", why)
+        self.assertNotIn("scan an MO", why)
+
     def test_why_when_the_machine_never_sends_pleats(self):
         from hmi.filtergoal import why_no_goal
         self.minutes(10, 10)

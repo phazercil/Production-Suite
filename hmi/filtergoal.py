@@ -95,6 +95,18 @@ def why_no_goal(sh):
     m = sh.machine
     if not (m and m.ppm):
         return f"No goal: {sh.line} has no rated speed (Admin › Machines)."
+    readings = PpmReading.objects.filter(shift=sh)
+    if readings.exists() and not readings.filter(planned=False).exists():   # nothing but planned time so far (start-up)
+        from django.utils import timezone
+
+        from hmi.engine import planned_for_tick
+        from plant.util import local
+        now = timezone.now()
+        w = next(((b, k) for a, b, k in planned_for_tick(sh, now) if a <= now <= b), None)
+        if w:
+            return (f"{w[1]} until {local(w[0]):%-I:%M %p}: planned time, so the goal starts counting then. "
+                    "Filters made during it aren't counted against the goal.")
+        return "Planned time so far this shift (start-up, break): the goal starts counting once it ends."
     if not sh.mo and not MoRun.objects.filter(shift=sh).exists():
         if not PpmReading.objects.filter(machine=m, pleats__isnull=False).exists():
             return (f"No goal yet: scan an MO. {sh.line} doesn't send its pleats per filter, so there's no goal without an MO "
