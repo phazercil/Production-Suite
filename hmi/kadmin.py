@@ -35,7 +35,7 @@ GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above th
           ("system", "System", ["network", "updates", "backup"])]
 DESC = {"overview": "How the suite is doing right now: what needs a look, each part's status, and quick actions.",
         "machines": "The machines: name, S2K code, rated speed, speed unit, in service and each machine's screen address.",
-        "shifts": "Each machine's shifts, breaks and lunches, and the plant calendar.",
+        "shifts": "Each machine's shifts, breaks and lunches at a glance: edited on the Plant Calendar.",
         "codata": "Where filter dimensions come from, and the asset-database lookups for part specs, drawings, tooling and 3D data.",
         "reasons": "The downtime reasons operators pick from when the line stops.",
         "checklists": "Safety, shift PM, end-of-order, changeover and inkjet checklists.",

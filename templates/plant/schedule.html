@@ -1,9 +1,9 @@
 {% extends "base.html" %}{% load static suite %}
-{% block title %}Schedule{% endblock %}
+{% block title %}Plant Calendar{% endblock %}
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
 {% block content %}<div class="sv sch-page">
-  <div class="sv-head"><h1>Schedule</h1><span class="muted">The plant's shifts and calendar. The kiosks, the Scheduler and Reports all follow it, so a change here (even for today) is picked up at once.</span></div>
+  <div class="sv-head"><h1>Plant Calendar</h1><span class="muted">The plant's shifts and calendar, and the one place they're edited. The kiosks, the Scheduler and Reports all follow it, so a change here (even for today) is picked up at once.</span></div>
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}{% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
   {% if not can %}<p class="note">Looking needs no sign-in. Changing it needs "Change the schedule" (Admin › Permissions).</p>{% endif %}
   <div class="sch-grid">
@@ -15,10 +15,27 @@
         <div class="sch-days" role="group" aria-label="Days worked">{% for i, d in dows %}<label class="dchip"><input type="checkbox" name="days" value="{{ i }}" {% if i in s.days %}checked{% endif %} {% if not can %}disabled{% endif %}><span>{{ d }}</span></label>{% endfor %}</div>
         <div class="sch-breaks"><div class="note">Breaks and lunch (not downtime)</div>
           {% for b in s.breaks.all %}<div class="row"><input name="bLabel" value="{{ b.label }}" aria-label="Break name" {% if not can %}disabled{% endif %}><input type="time" name="bStart" value="{{ b.start }}" aria-label="Break start" {% if not can %}disabled{% endif %}><input type="time" name="bEnd" value="{{ b.end }}" aria-label="Break end" {% if not can %}disabled{% endif %}></div>{% endfor %}
-          {% if can %}<div class="row"><input name="bLabel" placeholder="Add a break" aria-label="New break name"><input type="time" name="bStart" aria-label="New break start"><input type="time" name="bEnd" aria-label="New break end"></div><p class="note">Clear a break's times to remove it.</p>{% endif %}</div>
+          {% if can %}<div class="row"><input name="bLabel" placeholder="Add a break" aria-label="New break name"><input type="time" name="bStart" aria-label="New break start"><input type="time" name="bEnd" aria-label="New break end"></div><p class="note">Clear a break's times to remove it. Start-up and shut-down are <b>authorized downtime</b>: a stop in them isn't downtime.</p>
+          <div class="row" style="gap:6px;flex-wrap:wrap">{% if not s.lunch %}<button class="btn ghost sm" formaction="/schedule/do/breakAdd" name="kind" value="lunch">+ Lunch</button>{% endif %}
+            <button class="btn ghost sm" formaction="/schedule/do/breakAdd" name="kind" value="startup" title="Authorized downtime at the start of the shift">+ Start-up</button>
+            <button class="btn ghost sm" formaction="/schedule/do/breakAdd" name="kind" value="shutdown" title="Authorized downtime before the end, e.g. cleaning the machines out">+ Shut-down</button>
+            <button class="btn ghost sm" formaction="/schedule/do/breakAdd" name="kind" value="break">+ Break</button>
+            <button class="btn ghost sm" formaction="/schedule/do/varAdd" title="A copy of this shift for a range of dates (e.g. an extra hour in July), changed without touching its main schedule">+ Seasonal variant</button></div>{% endif %}</div>
         {% if can %}<div class="row" style="gap:8px;margin-top:8px"><button class="btn go">Save {{ s.name }}</button><span class="grow"></span>
           <button class="btn ghost sm" formaction="/schedule/do/shiftRetire" data-confirm="Remove {{ s.name }} from today on? The days before keep it.">Remove</button></div>{% endif %}
-      </form>{% endfor %}
+      </form>
+      {% for y in s.vars %}<form method="post" action="/schedule/do/var" class="card sch-shift sch-var">{% csrf_token %}<input type="hidden" name="v_id" value="{{ y.v.id }}"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+        <div class="row"><span class="pill {% if y.state == 'now' %}ok{% elif y.state == 'ended' %}idle{% else %}warn{% endif %}">Seasonal variant of {{ s.name }} · {% if y.state == 'now' %}in use now{% elif y.state == 'ended' %}ended{% else %}coming{% endif %}</span><span class="note">{{ y.hours }} h worked a day</span></div>
+        <input name="name" value="{{ y.v.name }}" class="sch-name" aria-label="Variant name" {% if not can %}disabled{% endif %}>
+        <div class="row sch-times"><label>From<input type="date" name="from" value="{{ y.v.date_from|date:'Y-m-d' }}" required {% if not can %}disabled{% endif %}></label><label>To<input type="date" name="to" value="{{ y.v.date_to|date:'Y-m-d' }}" required {% if not can %}disabled{% endif %}></label>
+          <label>Starts<input type="time" name="start" value="{{ y.v.start }}" required {% if not can %}disabled{% endif %}></label><label>Ends<input type="time" name="end" value="{{ y.v.end }}" required {% if not can %}disabled{% endif %}></label></div>
+        <div class="sch-days" role="group" aria-label="Days worked">{% for i, d in dows %}<label class="dchip"><input type="checkbox" name="days" value="{{ i }}" {% if i in y.v.days %}checked{% endif %} {% if not can %}disabled{% endif %}><span>{{ d }}</span></label>{% endfor %}</div>
+        <div class="sch-breaks"><div class="note">Breaks, lunch and authorized downtime</div>
+          {% for b in y.breaks %}<div class="row"><input name="bLabel" value="{{ b.label }}" placeholder="Add a break" aria-label="Break name" {% if not can %}disabled{% endif %}><input type="time" name="bStart" value="{{ b.start }}" aria-label="Break start" {% if not can %}disabled{% endif %}><input type="time" name="bEnd" value="{{ b.end }}" aria-label="Break end" {% if not can %}disabled{% endif %}></div>{% endfor %}
+          {% if can %}<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost sm" formaction="/schedule/do/varBreak" name="kind" value="lunch">+ Lunch</button><button class="btn ghost sm" formaction="/schedule/do/varBreak" name="kind" value="startup">+ Start-up</button><button class="btn ghost sm" formaction="/schedule/do/varBreak" name="kind" value="shutdown">+ Shut-down</button></div>{% endif %}</div>
+        {% if can %}<div class="row" style="gap:8px;margin-top:8px"><button class="btn go">Save {{ y.v.name }}</button><span class="grow"></span>
+          <button class="btn ghost sm" formaction="/schedule/do/varDel" data-confirm="Remove the seasonal variant {{ y.v.name }}?">Remove</button></div>{% endif %}
+      </form>{% endfor %}{% endfor %}
       <p class="note">Which lines run each shift is set in Scheduler › Lines &amp; Shifts. A change to a shift applies from today; the days before keep the times they were worked at.</p>
     </section>
     <section>

@@ -92,8 +92,11 @@ class ShiftHistoryTests(TestCase):
         c = Client(HTTP_HX_REQUEST="true")
         c.get("/station/Barbara/")
         c.post("/kiosk/do/login", {"pin": "9999"}, HTTP_X_CSRFTOKEN=c.cookies["csrftoken"].value)
-        r = c.get("/kiosk/v/admin?tab=shifts").content.decode()
-        for txt in ("Add seasonal variant", "Seasonal variant ·", ">Mon<", ">Sun<"):
+        r = c.get("/kiosk/v/admin?tab=shifts").content.decode()   # Admin: at a glance
+        for txt in ("Seasonal variant", "Edit on the Plant Calendar", "Mon "):
+            self.assertIn(txt, r)
+        r = c.get("/schedule/").content.decode()                    # the Plant Calendar: where it's edited
+        for txt in ("Seasonal variant of 2nd shift", "+ Seasonal variant", "+ Shut-down", ">Mon<", ">Sun<"):
             self.assertIn(txt, r)
 
 

@@ -19,7 +19,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
 from . import perms
-from .models import Machine, PlantDay, PlantSettings, Shift, ShiftBreak
+from .models import Machine, PlantDay, PlantSettings, Shift, ShiftBreak, ShiftVariant
 from .schedule import book, forget
 
 PERM = "schedule.edit"
@@ -138,6 +138,11 @@ def page(request):
         day_edit = {"d": sel, "pd": pd, "rows": rows, "kind": pd.kind if pd else ""}
     for s in shifts:
         s.hours = round((_mins(s.start, s.end) - sum(_mins(b.start, b.end) for b in s.breaks.all())) / 60, 2)
+        s.lunch = any("lunch" in b.label.lower() for b in s.breaks.all())
+        s.vars = [{"v": v, "breaks": list(v.breaks or []) + [{"label": "", "start": "", "end": ""}],
+                   "hours": round((_mins(v.start, v.end) - sum(_mins(b["start"], b["end"]) for b in v.breaks or [])) / 60, 2),
+                   "state": "now" if v.date_from <= today <= v.date_to else "ended" if v.date_to < today else "coming"}
+                  for v in s.variants.order_by("date_from")]
     return render(request, "plant/schedule.html", {
         "mode": "schedule", "me": me, "can": perms.can(me, PERM), "shifts": shifts, "dows": list(enumerate(DOW)),
         "weeks": month_grid(y, m, today), "month": first, "prev": prev.strftime("%Y-%m"), "next": nxt.strftime("%Y-%m"),
@@ -178,12 +183,64 @@ def do(request, name):
             return _day_save(request, me, p)
         if name == "copyLabor":
             return _copy_labor(request, me)
-    except (ValueError, Shift.DoesNotExist) as e:
+        if name in ("breakAdd", "varAdd"):   # (the shift's own form: what was typed in it is saved first)
+            s = _shift_apply(me, p)
+            idx = [x.pk for x in Shift.objects.all()].index(s.pk)   # the commands find a shift by its place in the list
+            return _run(request, me, name, {"s": idx, "kind": p.get("kind") or ""})
+        if name == "var":
+            return _var_save(request, me, p)
+        if name in ("varBreak", "varDel"):
+            if name == "varBreak":
+                _var_apply(me, p)
+            return _run(request, me, name, {"v_id": p.get("v_id"), "kind": p.get("kind") or ""})
+    except (ValueError, TypeError, Shift.DoesNotExist, ShiftVariant.DoesNotExist) as e:
         return _back(request, err=str(e) or "That didn't save.")
     return _back(request, err="Unknown action.")
 
 
+def _run(request, me, name, args):
+    """One of the suite's schedule commands (hmi/commands/calendar.py: the same checks, audit and re-plan)."""
+    from hmi import engine
+    r = engine.execute(name, args, engine.Ctx(user=me))
+    forget()
+    return _back(request, **({"msg": r.get("msg") or "Saved."} if r.get("ok") else {"err": r.get("error") or "That didn't save."}))
+
+
 def _shift_save(request, me, p):
+    s = _shift_apply(me, p)
+    return _back(request, msg=f"{s.name} saved. It applies from today; the days before keep the times they had.")
+
+
+def _var_breaks(p, name):
+    out = []
+    for lab, a, b in zip(p.getlist("bLabel"), p.getlist("bStart"), p.getlist("bEnd")):
+        if a or b:
+            out.append({"label": str(lab or "Break").strip()[:60] or "Break", "start": _hhmm(a, f"{name} break start"), "end": _hhmm(b, f"{name} break end")})
+    return out
+
+
+def _var_apply(me, p):
+    """A seasonal variant as its form has it: name, dates, times, days and breaks."""
+    v = ShiftVariant.objects.select_related("shift").get(pk=int(p.get("v_id")), shift__retired_on__isnull=True)
+    name = str(p.get("name") or "").strip()[:60] or v.name
+    a, b = date.fromisoformat(str(p.get("from"))), date.fromisoformat(str(p.get("to")))
+    if a > b:
+        raise ValueError(f"{name}: the end date is before the start date.")
+    v.name, v.date_from, v.date_to = name, a, b
+    v.start, v.end = _hhmm(p.get("start"), f"{name} start"), _hhmm(p.get("end"), f"{name} end")
+    v.days = sorted({int(d) for d in p.getlist("days") if str(d).isdigit() and 0 <= int(d) <= 6})
+    v.breaks = _var_breaks(p, name)
+    v.save()
+    _changed(me, f"seasonal variant {name}: {a:%m/%d/%Y}–{b:%m/%d/%Y}, {v.start}–{v.end}, {len(v.breaks)} break(s)")
+    return v
+
+
+def _var_save(request, me, p):
+    v = _var_apply(me, p)
+    return _back(request, msg=f"{v.name} saved.")
+
+
+def _shift_apply(me, p):
     s = Shift.objects.get(pk=int(p.get("id")))
     name = str(p.get("name") or "").strip()[:60] or s.name
     start, end = _hhmm(p.get("start"), f"{name} start"), _hhmm(p.get("end"), f"{name} end")
@@ -199,7 +256,7 @@ def _shift_save(request, me, p):
     for lab, a, b in breaks:
         ShiftBreak.objects.create(shift=s, label=lab, start=a, end=b)
     _changed(me, f"{name}: {start}–{end}, " + (", ".join(DOW[d] for d in days) or "no days") + f", {len(breaks)} break(s)")
-    return _back(request, msg=f"{name} saved. It applies from today; the days before keep the times they had.")
+    return s
 
 
 def _day_save(request, me, p):
