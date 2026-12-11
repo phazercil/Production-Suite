@@ -66,6 +66,31 @@ def list_move(p, ctx):
     audit(ctx, f"Reordered {_lname(p)}")
 
 
+MAINT_LISTS = {"issueTypes": "Issue types", "equipment": "Other equipment", "failureCodes": "Failure codes", "causeCodes": "Root causes",
+               "remedyCodes": "Remedies"}
+
+
+@cmd("listReplace", "lists.edit")
+def list_replace(p, ctx):
+    """Maintenance › Maintenance setup: a whole maintenance list from one item per line (blank lines and repeats left
+    out). Records that used an item keep its text."""
+    k = p.get("k")
+    need(k in MAINT_LISTS, "That list isn't one of the maintenance lists.")
+    items = list(dict.fromkeys(x.strip()[:120] for x in str(p.get("items") or "").splitlines() if x.strip()))
+    need(items or k == "equipment", f"Keep at least one item in {MAINT_LISTS[k]}.")
+    need(len(items) <= 300, "That's more than 300 items: keep the list to the ones people pick from.")
+    st = settings_obj()
+    old = list(st.config.get(k) or [])
+    if old == items:
+        return {"msg": "Nothing changed."}
+    st.config[k] = items
+    st.save(update_fields=["config"])
+    gone, new = [x for x in old if x not in items], [x for x in items if x not in old]
+    audit(ctx, f"{MAINT_LISTS[k]}: " + "; ".join(x for x in (f"added {', '.join(new)}" if new else "", f"removed {', '.join(gone)}" if gone else "",
+                                                             "reordered" if not new and not gone else "") if x))
+    return {"msg": f"{MAINT_LISTS[k]} saved: {len(items)} item{'s' if len(items) != 1 else ''}."}
+
+
 @cmd("listSet", "lists.edit")
 def list_set(p, ctx):
     st, L = _list(p.get("k"), str(p.get("m") or ""))

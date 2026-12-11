@@ -39,7 +39,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
         "codata": "Where filter dimensions come from, and the asset-database lookups for part specs, drawings, tooling and 3D data.",
         "reasons": "The downtime reasons operators pick from when the line stops.",
         "checklists": "Safety, shift PM, end-of-order, changeover and inkjet checklists.",
-        "maintenance": "Issue types, other equipment, and failure, cause and remedy codes for maintenance requests.",
+        "maintenance": "Issue types, other equipment, and failure, cause and remedy codes: edited in Maintenance › Maintenance setup.",
         "rules": "How the plant runs: stop speed, short stops, changeover times, QC timing, idle sign-out and more.",
         "connections": "Machine data, databases and accounts, S2K, Paycom, Grafana, the people list and copying records out.",
         "connector": "Wire database columns to what the suite needs, by dragging.",

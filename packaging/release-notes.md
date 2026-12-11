@@ -1,3 +1,12 @@
+## What's new in 1.9.35
+
+**Maintenance, organized.**
+- **Grouped tab bar:** Work (work orders, board, workload, completed), Preventive (PM schedule, PM history, windows), Equipment (assets, meters & readings, calibration, error log), Parts (inventory, parts by machine), Reliability, and Setup.
+- **Maintenance setup (new tab):** the lists people pick from on requests and work orders. That's issue types, other equipment, and failure, cause and remedy codes, one item per line.
+  - These used to be in Admin › Maintenance lists, which now shows them and links here.
+  - Same lists, same permission (Day-to-day lists). Records that used an item keep its text.
+- **Procedures renamed *Repair guides*,** so they aren't confused with Quality's controlled work instructions.
+
 ## What's new in 1.9.34
 
 **One home for each setting.** Machines and shifts are each edited in one place now, and shown read-only elsewhere with a link to it.

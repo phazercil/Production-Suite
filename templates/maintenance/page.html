@@ -5,7 +5,7 @@
 {% block content %}<div class="sv">
   <div class="sv-head"><h1>Maintenance</h1><span class="muted">Requests from the lines, their status and the parts used · planned maintenance · the inventory</span><span class="grow"></span><span class="who">{{ me.name }}</span><button type="button" class="btn ghost" id="sv-logout">Log out</button></div>
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}{% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
-  <nav class="sv-tabs" aria-label="Maintenance">{% for k, label in tabs %}<a href="?{{ tabq|get:k }}" {% if tab == k %}aria-current="page"{% endif %}>{{ label }}{% if k == "requests" %} ({{ counts.open|add:counts.work|add:counts.parts }}){% endif %}</a>{% endfor %}</nav>
+  <nav class="sv-tabs mt-groups" aria-label="Maintenance">{% for g, items in tabGroups %}<div class="mt-grp"><span class="mt-glabel">{{ g }}</span>{% for k, label in items %}<a href="?{{ tabq|get:k }}" {% if tab == k %}aria-current="page"{% endif %}>{{ label }}{% if k == "requests" %} ({{ counts.open|add:counts.work|add:counts.parts }}){% endif %}</a>{% endfor %}</div>{% endfor %}</nav>
 
   {% if tab == "requests" or tab == "done" %}
   {% if tab == "requests" %}<div class="sv-kpis"><div class="kpi"><span>Open</span><b>{{ counts.open }}</b></div><div class="kpi"><span>Reviewed / in progress</span><b>{{ counts.work }}</b></div><div class="kpi"><span>Waiting on parts</span><b>{{ counts.parts }}</b></div><div class="kpi"><span>Completed (7 days)</span><b>{{ counts.done }}</b></div></div>{% endif %}
@@ -144,6 +144,13 @@
   {% elif tab == "errors" %}{% include "maintenance/_errors.html" %}
   {% elif tab == "board" %}{% include "maintenance/_board.html" %}
   {% elif tab == "procedures" %}{% include "maintenance/_procedures.html" %}
+  {% elif tab == "setup" %}
+  <p class="muted">The lists people pick from on maintenance requests and work orders. One item per line; the order here is the order they're shown in.{% if not canLists %} Changing them needs <b>Day-to-day lists</b> (Admin › Permissions).{% endif %}</p>
+  <div class="mt-setup">{% for L in lists %}<form method="post" action="/maintenance/do/listReplace" class="card sv-form">{% csrf_token %}<input type="hidden" name="k" value="{{ L.k }}"><input type="hidden" name="back" value="/maintenance/?tab=setup"><input type="hidden" name="anchor" value="ml-{{ L.k }}">
+    <h2 id="ml-{{ L.k }}">{{ L.title }} <span class="note">{{ L.items|length }} item{{ L.items|length|pluralize }}</span></h2><p class="note">{{ L.help }}</p>
+    <label class="fld"><span>One per line</span><textarea name="items" rows="{% if L.items|length > 12 %}14{% else %}{{ L.items|length|add:3 }}{% endif %}" {% if not canLists %}disabled{% endif %}>{{ L.text }}</textarea></label>
+    {% if canLists %}<div class="row"><button class="btn go">Save {{ L.title|lower }}</button></div>{% endif %}
+  </form>{% endfor %}</div>
   {% elif tab == "reliability" %}
   <form class="sv-filter" method="get"><input type="hidden" name="tab" value="reliability">
     <label>Machine<select name="machine"><option value="">All</option>{% for m in machines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
