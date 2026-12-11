@@ -217,3 +217,6 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .sv-grp>.sv-form{padding:0 16px 16px}
 .sch-var{margin-left:22px;border-left:3px solid var(--warn,#F2B66D)}
 .sch-var .sch-times{flex-wrap:wrap}
+.sv-charts .chartbox{height:170px}
+.sv-charts h2{margin-bottom:2px}
+@media print{.sv-charts .chartbox{height:130px}}

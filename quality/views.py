@@ -24,7 +24,7 @@ PERM = "section.quality"
 TOL_PERM = "quality.tolerances"
 TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"), ("checks", "QC checks"), ("parts", "Filter catalog"), ("tol", "Tolerances"),
         ("viewer", "3D viewer"), ("wi", "Work instructions")]
-ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "scrapReasonsSet": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
+ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "scrapReasonsSet": "checks", "listReplace": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
 PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("speed", "Own speed", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
@@ -374,6 +374,8 @@ def page(request):
         ctx["fvGroups"] = list(groups.items())
         ctx["issues"] = "\n".join(x for x in cfg.get("qualityIssues") or [] if x != "Other")
         ctx["scrapReasons"] = "\n".join(x for x in cfg.get("scrapReasons") or [] if x != "Other")
+        ctx["safety"] = "\n".join(cfg.get("safety") or [])   # the QC and safety checklist (Start shift)
+        ctx["canLists"] = perms.can(me, "lists.edit")
         return render(request, "quality/page.html", ctx)
     if f["tab"] == "parts":
         from hmi import integrations

@@ -431,10 +431,37 @@ def log(request, pk):
     back = request.GET.get("back") or ""
     back = back if back.startswith("tab=") or not back else ""
     from .models import HistoryEdit
+    P["charts"] = shift_charts(sh)
     return render(request, "supervisor/log.html", {"mode": "supervisor", "me": me, "P": P, "back": back, "nobody": NOBODY,
                                                    "canEdit": perms.can(me, EDIT_PERM), "here": f"/supervisor/log/{sh.pk}/" + (f"?back={quote(back)}" if back else ""),
                                                    "msg": request.GET.get("msg", "")[:200],
                                                    "edits": HistoryEdit.objects.filter(kind="log", obj_id=sh.pk)[:50]})
+
+
+def shift_charts(sh):
+    """The shift report's two charts, for reference: the speed against the rated speed (Speed – Goal) and the filters
+    made against the goal (QTY – Goal), over the log's own time, the same charts as the Operator Kiosk's."""
+    import math
+
+    from hmi.filtergoal import filter_goal, why_no_goal
+    from hmi.kscreen import unit_words
+    from hmi.models import PpmReading
+    from suite.svg import count_chart, speed_chart
+    rows = list(PpmReading.objects.filter(shift=sh).order_by("t").values_list("t", "ppm"))
+    end = sh.end or max(rows[-1][0] if rows else timezone.now(), sh.start + timedelta(hours=1))   # running: up to its last reading
+    if len(rows) > 1000:   # (averaged into at most ~1,000 points, as on the kiosk)
+        k = math.ceil(len(rows) / 1000)
+        rows = [(rows[i][0], round(sum(v for _, v in rows[i:i + k]) / len(rows[i:i + k]))) for i in range(0, len(rows), k)]
+    m = sh.machine
+    kw = {"start": sh.start, "end": end, "now": None if sh.end else end, "marks": [(sh.start, sh.shift_name)]}
+    out = {"speed": speed_chart(rows, m.ppm if m else 0, empty="No machine readings on this log", label=f"Speed of {sh.line}, {sh.shift_name}",
+                                **kw, **unit_words(m))}
+    g = filter_goal(sh, end)
+    if g and g.get("series"):
+        out["count"] = count_chart(g["series"], label=f"Filters made on {sh.line}, {sh.shift_name}", **kw)
+    else:
+        out["countWhy"] = why_no_goal(sh)
+    return out
 
 
 # ------------------------------------------------------------------ corrections

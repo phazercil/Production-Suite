@@ -128,3 +128,23 @@ class NoMoGoalTests(FilterGoalTests.__bases__[0]):
         c = Client(HTTP_HX_REQUEST="true")
         c.post("/kiosk/do/station", {"line": "Barbara"})
         self.assertContains(c.get("/kiosk/v/controls"), "No goal yet: scan an MO")
+
+
+class ShiftReportChartsTests(FilterGoalTests.__bases__[0]):
+    """Supervisor › shift report: the line rate and filters made charts, for reference."""
+    def setUp(self):
+        FilterGoalTests.setUp(self)
+
+    def test_on_the_report(self):
+        import json
+
+        from django.test import Client
+        FilterGoalTests.minutes(self, 58, 10)
+        FilterGoalTests.minutes(self, 2, 0, start=58)
+        ShiftRun.objects.filter(pk=self.sh.pk).update(active=False, end=self.now)
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "4444", "perm": "section.supervisor"}), content_type="application/json")
+        r = c.get(f"/supervisor/log/{self.sh.pk}/")
+        self.assertContains(r, "Line rate")
+        self.assertContains(r, "Speed 0 – Goal 300")         # the last minute stopped
+        self.assertContains(r, "QTY 580 – Goal 600")
