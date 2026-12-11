@@ -324,6 +324,14 @@ def inkjet_set(p, ctx):
         s["low"] = max(0.0, min(100.0, float(p.get("low") or 15)))
     except ValueError:
         raise Need("Low level warning: a number (percent).")
+    raw = str(p.get("transit") or "").strip()
+    if raw:   # filters between the cutter and the inkjet: the misprint alert's allowance (blank: no alert)
+        try:
+            s["transit"] = int(raw)
+        except ValueError:
+            raise Need("Filters between the cutter and the inkjet: a whole number.")
+        need(0 <= s["transit"] <= 200, "Filters between the cutter and the inkjet: 0 to 200.")
+        need("count" in s["cols"], "The misprint alert needs the inkjet's print count: pick its column.")
     all_[line] = s
     st.save(update_fields=["config"])
     r = inkjet.read(line, st.config, fresh=True)

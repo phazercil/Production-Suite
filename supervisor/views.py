@@ -22,9 +22,19 @@ from plant.util import local
 PERM = "section.supervisor"
 EDIT_PERM = "history.edit"   # Correct history: change, split or delete past records (supervisor/edit.py)
 PER_PAGE = 100
-TABS = [("status", "Line status"), ("review", "Review & approve"), ("flags", "Red flags"), ("logs", "Shift logs"), ("qc", "QC checks"), ("down", "Downtime"), ("co", "Changeovers"), ("morun", "MO runs"),
+TABS = [("status", "Line status"), ("review", "Review & approve"), ("flags", "Red flags"), ("logs", "Shift logs"), ("qc", "QC records"), ("down", "Downtime"), ("co", "Changeovers"), ("morun", "MO runs"),
         ("events", "Timeline")]
+TAB_GROUPS = [("Now", ["status", "review", "flags", "events"]), ("Shift history", ["logs", "qc", "down", "co", "morun", "build"])]
 NOBODY = "Nobody logged in"
+
+
+def _tabs(f):
+    """The tab links, and the tab bar in groups: what's going on now, and the shift history (with the History builder,
+    where any of it is corrected)."""
+    from suite.nav import tab_groups
+    tabq = {k: _query(f, tab=k, result="", page="") for k, _ in TABS}
+    return {"tabq": tabq, "tabgroups": tab_groups(TAB_GROUPS, TABS + [("build", "History builder")], f["tab"],
+                                                  lambda k: "/supervisor/build/" if k == "build" else "?" + tabq[k])}
 
 
 def _gate(request):
@@ -340,7 +350,7 @@ def page(request):
         cards, totals = line_status()
         return render(request, "supervisor/page.html", {
             "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "cards": cards, "totals": totals, "now": timezone.now(), "openCo": open_changeovers(),
-            "tabq": {k: _query(f, tab=k, result="", page="") for k, _ in TABS}, "nobody": NOBODY, "msg": request.GET.get("msg", "")[:200]})
+            **_tabs(f), "nobody": NOBODY, "msg": request.GET.get("msg", "")[:200]})
     if f["tab"] == "events":
         from . import timeline
         cut = {}
@@ -364,7 +374,7 @@ def page(request):
             "first": first + 1 if n else 0, "last": min(n, first + PER_PAGE),
             "prev": _query(f, page=f["page"] - 1) if f["page"] > 1 else None,
             "next": _query(f, page=f["page"] + 1) if first + PER_PAGE < n else None,
-            "csv": _query(f, csv="1"), "here": _query(f), "tabq": {k: _query(f, tab=k, result="", page="") for k, _ in TABS},
+            "csv": _query(f, csv="1"), "here": _query(f), **_tabs(f),
             "nobody": NOBODY, "canEdit": perms.can(me, EDIT_PERM), "msg": request.GET.get("msg", "")[:200]})
     if f["tab"] in ("review", "flags"):
         from . import review
@@ -373,7 +383,7 @@ def page(request):
         return render(request, "supervisor/page.html", {
             "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "lines": lines, "totals": totals, "openCo": open_changeovers(),
             "R": data if f["tab"] == "flags" else None, "rows": data if f["tab"] == "review" else [], "n": 0,
-            "here": _query(f), "backq": quote("/supervisor/?" + _query(f), safe=""), "tabq": {k: _query(f, tab=k, result="", page="") for k, _ in TABS},
+            "here": _query(f), "backq": quote("/supervisor/?" + _query(f), safe=""), **_tabs(f),
             "nobody": NOBODY, "canEdit": perms.can(me, EDIT_PERM), "msg": request.GET.get("msg", "")[:200], "err": request.GET.get("err", "")[:200]})
     qs, totals = LISTS[f["tab"]](f)
     if request.GET.get("csv") == "1":
@@ -410,7 +420,7 @@ def page(request):
         "first": first + 1 if n else 0, "last": min(n, first + PER_PAGE),
         "prev": _query(f, page=f["page"] - 1) if f["page"] > 1 else None,
         "next": _query(f, page=f["page"] + 1) if first + PER_PAGE < n else None,
-        "csv": _query(f, csv="1"), "here": _query(f), "backq": quote("/supervisor/?" + _query(f), safe=""), "tabq": {k: _query(f, tab=k, result="", page="") for k, _ in TABS},
+        "csv": _query(f, csv="1"), "here": _query(f), "backq": quote("/supervisor/?" + _query(f), safe=""), **_tabs(f),
         "nobody": NOBODY, "canEdit": perms.can(me, EDIT_PERM), "msg": request.GET.get("msg", "")[:200], "err": request.GET.get("err", "")[:200]})
 
 
@@ -754,6 +764,7 @@ def build_list(request):
     lines = sorted({m.name for m in Machine.objects.all()} | ({f["line"]} if f["line"] else set()))
     return render(request, "supervisor/build_list.html", {
         "mode": "supervisor", "me": me, "f": f, "need": want, "rows": rows, "n": n, "lines": lines, "nobody": NOBODY, "can": perms.can(me, EDIT_PERM),
+        **_tabs({**f, "tab": "build"}),
         "totals": {"Logs": n, "No operator": sum(1 for v in needs.values() if v == "operator"), "No parts": sum(1 for v in needs.values() if v == "parts")},
         "msg": request.GET.get("msg", "")[:200]})
 

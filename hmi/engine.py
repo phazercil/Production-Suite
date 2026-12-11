@@ -738,6 +738,11 @@ def tick(machine, sample, t):
             if sh.qc_after_co and not sh.qc_due_at:   # first running minute after a changeover: QC is due now
                 sh.qc_due_at = t - timedelta(minutes=1)
     sh.save(update_fields=["count", "mo_count", "acc", "last_count", "stop_start", "state", "qc_due_at", "qc_after_co", "stop_what", "co", "rx"])
+    try:   # the misprint indicator: the machine's count against the inkjet's (never stops the minute)
+        from . import inkjet
+        inkjet.watch(sh, config(), t)
+    except Exception:  # noqa: BLE001
+        log.exception("inkjet misprint check")
 
 
 def co_units(sh, units, recipe, t):

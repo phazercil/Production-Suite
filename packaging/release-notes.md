@@ -1,3 +1,15 @@
+## What's new in 1.9.37
+
+**Quality and Supervisor tabs in groups**, like Maintenance's.
+- **Quality:** Performance (Quality report, SPC, Traceability), Inspection setup (QC check setup, Tolerances), Product & specs (Filter catalog, 3D viewer), Documentation (Work instructions).
+- **Supervisor:** Now (Line status, Review & approve, Red flags, Timeline) and Shift history (Shift logs, QC records, Downtime, Changeovers, MO runs, History builder).
+- **New names:** Quality's *QC checks* is now *QC check setup* (where checks are set up), and Supervisor's is now *QC records* (the checks that were done).
+
+**Misprint indicator from the inkjet's count.** For a line whose inkjet print count is connected, set *Misprint alert: filters between the cutter and the inkjet* (Admin › Machines › Inkjet).
+- **What it watches:** whether the machine counts more filters than the inkjet prints, beyond that number.
+- **When it alerts:** if that lasts 2 minutes, the line is told, e.g. *2 filters counted but not printed by the inkjet since 10:42*, so someone can check for unprinted filters or ones pulled off in a jam.
+- **It's an indicator only:** no count moves. Blank turns it off.
+
 ## What's new in 1.9.36
 
 **Charts on the shift report.** The End of Shift report (Supervisor) now shows the shift's **Line rate** (*Speed – Goal*) and **Filters made** (*QTY – Goal*) charts for reference, the same as on the Operator Kiosk, over that shift's own time.
