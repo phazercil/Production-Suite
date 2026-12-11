@@ -118,13 +118,68 @@ class NoMoGoalTests(FilterGoalTests.__bases__[0]):
         g = filter_goal(self.sh, self.now)
         self.assertEqual((g["made"], g["goal"], g["moGoal"]), (580, 600, 0))
 
+    def test_pleats_sent_last_shift_still_hold(self):
+        """A machine that sends its pleats per filter only when it changes: a new shift starts with the last count."""
+        PpmReading.objects.create(machine=self.m, line="Barbara", t=self.a - timedelta(hours=3), ppm=300, units=10, pleats=30)
+        self.minutes(60, 10)                               # nothing sent this shift
+        self.assertEqual(filter_goal(self.sh, self.now)["goal"], 600)
+
+    def test_why_during_start_up(self):
+        """The first minutes of a shift are start-up (planned time): no goal yet, and the kiosk says so, not 'scan an MO'."""
+        from unittest import mock
+
+        from django.utils import timezone
+
+        from hmi.filtergoal import why_no_goal
+        self.minutes(5, 10, pleats=30, planned=True)
+        self.assertIsNone(filter_goal(self.sh, self.now))
+        end = timezone.now() + timedelta(minutes=10)
+        with mock.patch("hmi.engine.planned_for_tick", return_value=[(self.a, end, "Start-up")]):
+            why = why_no_goal(self.sh)
+        self.assertIn("Start-up until", why)
+        self.assertIn("the goal starts counting then", why)
+        self.assertNotIn("scan an MO", why)
+
+    def test_running_in_start_up_counts_and_is_reported(self):
+        """Running during start-up: those filters count towards the goal as normal, and the shift report says how
+        many start-up minutes the line ran. A stopped start-up minute still isn't downtime or goal."""
+        from hmi import startup
+        from hmi.models import PlannedTime
+        PlannedTime.objects.create(shift=self.sh, line="Barbara", start=self.a, end=self.a + timedelta(minutes=15), kind="Start-up")
+        self.minutes(10, 10, pleats=30, planned=True)            # ran 10 of the 15 start-up minutes
+        self.minutes(5, 0, start=10, planned=True)               # stopped for the rest: planned, not counted
+        self.minutes(45, 10, start=15, pleats=30)
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual((g["made"], g["goal"]), (550, 550))
+        s = startup.summary(self.sh)
+        self.assertEqual(s, {"ran": 10, "of": 15, "made": 100})
+        self.assertIn("Ran 10 of the 15 start-up minutes, making 100 filters", startup.words(s))
+        from django.utils import timezone
+
+        from reports import engine as reports
+        d = timezone.localdate(self.a)
+        T = reports.report("plant", f"month:{d.year}-{d.month:02d}")["total"]
+        self.assertGreaterEqual(T["runStart"], 10)                # the Reports page: minutes run during start-up
+
+    def test_a_running_break_minute_still_isnt_counted(self):
+        from hmi.models import PlannedTime
+        PlannedTime.objects.create(shift=self.sh, line="Barbara", start=self.a, end=self.a + timedelta(minutes=10), kind="Break")
+        self.minutes(10, 10, pleats=30, planned=True)
+        self.minutes(50, 10, start=10, pleats=30)
+        self.assertEqual(filter_goal(self.sh, self.now)["goal"], 500)
+
+    def test_why_when_the_machine_never_sends_pleats(self):
+        from hmi.filtergoal import why_no_goal
+        self.minutes(10, 10)
+        self.assertIn("Barbara doesn't send its pleats per filter", why_no_goal(self.sh))
+
     def test_why_when_there_is_no_goal(self):
         from django.test import Client
 
         from hmi.filtergoal import why_no_goal
         self.minutes(10, 10)                                # no pleats from the machine, no MO
         self.assertIsNone(filter_goal(self.sh, self.now))
-        self.assertIn("scan an MO, or have the machine send its pleats per filter", why_no_goal(self.sh))
+        self.assertIn("No goal yet: scan an MO", why_no_goal(self.sh))
         c = Client(HTTP_HX_REQUEST="true")
         c.post("/kiosk/do/station", {"line": "Barbara"})
         self.assertContains(c.get("/kiosk/v/controls"), "No goal yet: scan an MO")

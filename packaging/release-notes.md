@@ -1,3 +1,27 @@
+## What's new in 1.9.37
+
+**Quality and Supervisor tabs in groups**, like Maintenance's.
+- **Quality:** Performance (Quality report, SPC, Traceability), Inspection setup (QC check setup, Tolerances), Product & specs (Filter catalog, 3D viewer), Documentation (Work instructions).
+- **Supervisor:** Now (Line status, Review & approve, Red flags, Timeline) and Shift history (Shift logs, QC records, Downtime, Changeovers, MO runs, History builder).
+- **New names:** Quality's *QC checks* is now *QC check setup* (where checks are set up), and Supervisor's is now *QC records* (the checks that were done).
+
+**Misprint indicator from the inkjet's count.** For a line whose inkjet print count is connected, set *Misprint alert: filters between the cutter and the inkjet* (Admin › Machines › Inkjet).
+- **What it watches:** whether the machine counts more filters than the inkjet prints, beyond that number.
+- **When it alerts:** if that lasts 2 minutes, the line is told, e.g. *2 filters counted but not printed by the inkjet since 10:42*, so someone can check for unprinted filters or ones pulled off in a jam.
+- **It's an indicator only:** no count moves. Blank turns it off.
+
+**Charts: the goal stays off the data, and each shows its efficiency.** On the Operator Kiosk, the Live Production Board and the shift report, the green *Speed – Goal* and *QTY – Goal* callouts now sit in a strip above the chart, top right, next to the chart's **Efficiency**.
+- **Line rate:** the average speed while running this shift, against the goal speed. Stopped minutes count as downtime, not slow running.
+- **Filters made:** filters made against the goal so far.
+
+**Running during start-up counts, and is reported.** Start-up is still planned time, so a stop in it isn't downtime.
+- **Counted as normal:** when a line runs during its start-up, those minutes and the filters made in them count towards the filters goal.
+- **Reported:** the shift report says how many start-up minutes the line ran, e.g. *Ran 10 of the 15 start-up minutes, making 100 filters*. Reports shows the start-up minutes run under Availability and a **Ran in start-up** column by line, shift or day.
+- **Before the line runs:** the Filters made card says *Start-up until 4:15 pm: planned time, so the goal starts counting then, or as soon as the line runs*. Before, it wrongly said to scan an MO.
+- **Pleats per filter carries over:** a machine that sends its pleats per filter only when it changes now keeps its last count into the next shift. A line that never sends one is told so: scan an MO to get a goal.
+
+**Breaks can be removed on a phone.** Each break, lunch, start-up and shut-down in the Plant Calendar now has a **✕** to remove it. Before, it needed its times cleared, which a phone's time list can't do.
+
 ## What's new in 1.9.36
 
 **Charts on the shift report.** The End of Shift report (Supervisor) now shows the shift's **Line rate** (*Speed – Goal*) and **Filters made** (*QTY – Goal*) charts for reference, the same as on the Operator Kiosk, over that shift's own time.

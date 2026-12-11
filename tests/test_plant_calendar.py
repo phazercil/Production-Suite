@@ -32,6 +32,17 @@ class PlantCalendarTests(TestCase):
         self.c.post("/schedule/do/breakAdd", self.shift_form(end="00:00", kind="startup"))
         self.assertTrue(Shift.objects.get(pk=self.s.pk).breaks.filter(label="Start-up").exists())
 
+    def test_the_x_removes_a_break(self):
+        """Each break row has a ✕: a phone's time list has no blank to clear the times with."""
+        self.c.post("/schedule/do/breakAdd", self.shift_form(kind="startup"))
+        self.s.refresh_from_db()
+        labels = [b.label for b in self.s.breaks.all()]
+        page = self.c.get("/schedule/").content.decode()
+        self.assertIn('aria-label="Remove Start-up"', page)
+        r = self.c.post("/schedule/do/shift", self.shift_form(drop=str(labels.index("Start-up"))))
+        self.assertIn("msg=", r["Location"])
+        self.assertEqual([b.label for b in Shift.objects.get(pk=self.s.pk).breaks.all()], [x for x in labels if x != "Start-up"])
+
     def test_seasonal_variant_added_saved_and_removed(self):
         self.c.post("/schedule/do/varAdd", self.shift_form())
         v = ShiftVariant.objects.get(shift=self.s)

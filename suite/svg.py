@@ -38,6 +38,13 @@ def _hover(points, X, Y, span, unit="P/m"):
     return f' data-hover="{escape(json.dumps(pts, separators=(",", ":")))}" data-gap="{gap}"'
 
 
+def _head(goal, eff, how):
+    """The strip above a chart's plot, top right: its goal callout (Speed 179 – Goal 180) and its efficiency, so
+    neither sits on the data."""
+    return (f'<div class="c-head"><span class="c-goal">{escape(goal)}</span>'
+            f'<span class="c-eff" title="Efficiency: {escape(how)}">Efficiency <b>{escape(eff)}</b></span></div>')
+
+
 def _frame(t0, t1, span, X, Y, top, marks, now, shade):
     """The plot's background: the previous shift shaded, the value grid, a line at every hour and a dotted line at
     every half hour, the marks (shift starts) with their labels, and the line at now. Returns (svg parts, labels)."""
@@ -124,12 +131,15 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
         return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {escape(empty)}">'
                 f'<div class="plot">{"".join(svg)}{"".join(labels)}<span class="c-empty">{escape(empty)}</span></div></div>')
     lt, lv = points[-1]
-    if rated:   # the goal line's callout at its right end: below the line when the goal is near the top
-        labels.append(f'<span class="c-goal{" lo" if Y(rated) < 14 else ""}" style="top:{Y(rated):.2f}%">'
-                      f'Speed {int(round(lv)):,} – Goal {int(rated):,}</span>')
+    if rated:   # the goal callout and the efficiency, in the strip above the plot (not on the data)
+        run = [v for t, v in points if v > 0 and (not shade or t >= shade[1])]   # running minutes, this shift
+        eff = f"{sum(run) / len(run) / rated * 100:.0f}%" if run else "—"
+        head = _head(f"Speed {int(round(lv)):,} – Goal {int(rated):,}", eff, "average running speed ÷ goal, this shift")
+    else:
+        head = ""
     dot = f'<i class="c-dot" style="left:{X(lt) / 10:.2f}%;top:{Y(lv):.2f}%"></i>'
-    return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {int(lv):,} {escape(unit_name)} now, rated {int(rated or 0)}">'
-            f'<div class="plot"{_hover(points, X, Y, span, unit)}>{"".join(svg)}{dot}{"".join(labels)}</div></div>')
+    return (f'<div class="chartbox{" has-head" if head else ""}" role="img" aria-label="{escape(label)}: {int(lv):,} {escape(unit_name)} now, rated {int(rated or 0)}">'
+            f'{head}<div class="plot"{_hover(points, X, Y, span, unit)}>{"".join(svg)}{dot}{"".join(labels)}</div></div>')
 
 
 def as_points(hist):
@@ -171,9 +181,8 @@ def count_chart(series, empty="No filters counted yet", label="Filters made", st
         return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {escape(empty)}">'
                 f'<div class="plot">{"".join(svg)}{"".join(labels)}<span class="c-empty">{escape(empty)}</span></div></div>')
     lt, lm, lg = series[-1]
-    y = min(Y(lm), Y(lg))
-    labels.append(f'<span class="c-goal{" lo" if y < 14 else ""}" style="top:{y:.2f}%">QTY {int(lm):,} – Goal {int(lg):,}</span>')
+    head = _head(f"QTY {int(lm):,} – Goal {int(lg):,}", f"{lm / lg * 100:.0f}%" if lg else "—", "filters made ÷ goal so far")
     dot = f'<i class="c-dot" style="left:{X(lt) / 10:.2f}%;top:{Y(lm):.2f}%"></i>'
     hover = _hover([(t, m) for t, m, _ in series], X, Y, span, "made")
-    return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {int(lm):,} made, goal {int(lg):,}">'
-            f'<div class="plot"{hover}>{dot}{"".join(svg)}{"".join(labels)}</div></div>')
+    return (f'<div class="chartbox has-head" role="img" aria-label="{escape(label)}: {int(lm):,} made, goal {int(lg):,}">'
+            f'{head}<div class="plot"{hover}>{dot}{"".join(svg)}{"".join(labels)}</div></div>')

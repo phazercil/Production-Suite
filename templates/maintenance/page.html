@@ -5,7 +5,7 @@
 {% block content %}<div class="sv">
   <div class="sv-head"><h1>Maintenance</h1><span class="muted">Requests from the lines, their status and the parts used · planned maintenance · the inventory</span><span class="grow"></span><span class="who">{{ me.name }}</span><button type="button" class="btn ghost" id="sv-logout">Log out</button></div>
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}{% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
-  <nav class="sv-tabs mt-groups" aria-label="Maintenance">{% for g, items in tabGroups %}<div class="mt-grp"><span class="mt-glabel">{{ g }}</span>{% for k, label in items %}<a href="?{{ tabq|get:k }}" {% if tab == k %}aria-current="page"{% endif %}>{{ label }}{% if k == "requests" %} ({{ counts.open|add:counts.work|add:counts.parts }}){% endif %}</a>{% endfor %}</div>{% endfor %}</nav>
+  {% include "suite/_tabgroups.html" with aria="Maintenance" %}
 
   {% if tab == "requests" or tab == "done" %}
   {% if tab == "requests" %}<div class="sv-kpis"><div class="kpi"><span>Open</span><b>{{ counts.open }}</b></div><div class="kpi"><span>Reviewed / in progress</span><b>{{ counts.work }}</b></div><div class="kpi"><span>Waiting on parts</span><b>{{ counts.parts }}</b></div><div class="kpi"><span>Completed (7 days)</span><b>{{ counts.done }}</b></div></div>{% endif %}

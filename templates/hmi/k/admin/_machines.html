@@ -39,6 +39,7 @@
       <label>Right side up when it reads<input name="up" value="{{ r.s.up|default:'' }}" placeholder="e.g. 0, Normal"></label>
       <label>Upside down when it reads<input name="down" value="{{ r.s.down|default:'' }}" placeholder="e.g. 1, Inverted"></label>
       <label>Low ink / makeup warning at (%)<input name="low" type="number" min="0" max="100" value="{{ r.s.low }}"></label>
+      <label>Misprint alert: filters between the cutter and the inkjet<input name="transit" type="number" min="0" max="200" value="{{ r.s.transit|default_if_none:'' }}" placeholder="blank: off"><small class="note">When the machine counts more filters than the inkjet prints, beyond these, for 2 minutes, the line is told some may not have been printed.</small></label>
       <div class="row"><button class="btn go" {% if not S.perms.machines_edit %}disabled{% endif %}>Save and read</button>
         {% if r.on %}<button class="btn ghost" name="off" value="1" {% if not S.perms.machines_edit %}disabled{% endif %}>Stop reading it</button>{% endif %}</div>
     </form>

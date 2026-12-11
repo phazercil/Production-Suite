@@ -365,8 +365,9 @@ def page(request):
                                  .annotate(n=Sum("qty"), last=Max("t"), times=Count("id")).order_by("-last"))
             ctx["uses"] = list(InventoryMove.objects.filter(kind="used", machine=sel).select_related("item", "ticket")[:200])
     ctx["tabq"] = {k: urlencode({"tab": k}) for k, _ in TABS}
-    label = dict(TABS)
-    ctx["tabGroups"] = [(g, [(k, label[k]) for k in ks]) for g, ks in TAB_GROUPS]
+    from suite.nav import tab_groups
+    ctx["tabgroups"] = tab_groups(TAB_GROUPS, TABS, tab, lambda k: "?" + ctx["tabq"][k],
+                                  {"requests": ctx["counts"]["open"] + ctx["counts"]["work"] + ctx["counts"]["parts"]} if ctx.get("counts") else None)
     if tab in ("pm", "history"):
         ctx["pmq"] = {k: urlencode({"tab": k, **({"machine": mach} if mach else {})}) for k in ("pm", "history")}
     return render(request, "maintenance/page.html", ctx)
