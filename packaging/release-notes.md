@@ -16,7 +16,10 @@
   - If the machine is on a different recipe, the changeover screen says so.
   - The line gets an alert at Finish, and the record notes it.
 
-**Line rate chart:** the goal line's label also shows the shift's filters against the goal, such as *QTY 1,250 – Goal 1,300*, under *Speed 172 – Goal 180*.
+**Filters made chart on the Operator Kiosk:** a second chart under *Line rate*, on the same time axis.
+- **It shows the shift's filters made climbing against the goal**, drawn as the same bold green dashed line.
+- **Its label reads like *QTY 1,250 – Goal 1,300*,** next to the speed chart's *Speed 172 – Goal 180*.
+- **Stops show as the gap opening between the two lines.**
 
 **Filters vs goal:** a minute making filters always counts.
 - **Inkjet changeover:** its time is part of the new MO's run.

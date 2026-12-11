@@ -87,10 +87,15 @@ class FilterGoalTests(TestCase):
         self.assertContains(r, "Goal 10.0 / min")
         self.assertContains(r, "Shift goal")
 
-    def test_the_chart_callout_shows_the_quantity_too(self):
+    def test_the_filters_made_chart(self):
         from django.test import Client
         self.minutes(58, 10)
         self.minutes(2, 0, start=58)
         c = Client(HTTP_HX_REQUEST="true")
         c.post("/kiosk/do/station", {"line": "Barbara"})
-        self.assertContains(c.get("/kiosk/v/controls"), "QTY 580 – Goal 600")
+        r = c.get("/kiosk/v/controls")
+        self.assertContains(r, "QTY 580 – Goal 600")            # the filters-made chart's callout
+        self.assertContains(r, "Filters made · this shift")
+        self.assertNotContains(r, "<br>QTY")                     # the speed chart's callout is speed only
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual([(m, round(x)) for _, m, x in g["series"]][-3:], [(580, 580), (580, 590), (580, 600)])

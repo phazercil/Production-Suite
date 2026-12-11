@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from plant.models import MO, STAGES, Machine, PartSpec, Person, PlantSettings, part_key
 from plant.util import Catalog, from_ms, local, ms, now, part_spec, shift_at
-from suite.svg import speed_chart
+from suite.svg import count_chart, speed_chart
 
 from . import integrations
 from .engine import fmt_t, shift_stats
@@ -485,17 +485,26 @@ class Screen:
             self._fgoal = filter_goal(sh, self.t) if sh and not is_stage(sh.machine) else None
         return self._fgoal
 
-    def speed_chart(self, empty="No readings yet"):
+    def count_chart(self):
+        """The shift's filters made against the goal, minute by minute, under the speed chart on the same time axis."""
         g = self.fgoal()
-        qty = (g["made"], g["goal"]) if g else None   # the shift's filters made against the goal, in the goal line's callout
+        if not g or not g.get("series"):
+            return ""
+        win = self.chart_window()
+        if not win:
+            return count_chart(g["series"], label=f"Filters made on {self.station}")
+        start, end, marks, shade = win
+        return count_chart(g["series"], start=start, end=end, now=self.t, marks=marks, shade=shade, label=f"Filters made on {self.station}, this shift")
+
+    def speed_chart(self, empty="No readings yet"):
         win = self.chart_window()
         rated = self.machine.ppm if self.machine else 0
         u = unit_words(self.machine)
         if not win:
-            return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", qty=qty, **u)
+            return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", **u)
         start, end, marks, shade = win
         return speed_chart(self.history(start, end), rated, empty=empty, start=start, end=end, now=self.t, marks=marks, shade=shade,
-                           label=f"Speed of {self.station}, {'today' if self.is_lead else 'this shift'}", qty=qty, **u)
+                           label=f"Speed of {self.station}, {'today' if self.is_lead else 'this shift'}", **u)
 
     def up_next(self, line=None):
         """Open MOs planned for the line in order, and whether each one needs a changeover first."""
@@ -545,6 +554,7 @@ class Screen:
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
+               "countChart": self.count_chart() if sh else "",
                "unitName": unit_words(self.machine)["unit_name"],
                "chartDay": self.is_lead,
                "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),

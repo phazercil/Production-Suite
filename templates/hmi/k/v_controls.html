@@ -63,6 +63,8 @@
   {% endwith %}{% endif %}
   <div class="panel chartpanel"><div class="row"><span class="eyebrow">Line rate · {% if R.chartDay %}today{% else %}this shift{% endif %}</span><span class="small">{% if R.grafana %}Grafana panel{% else %}{{ R.unitName }}{% endif %}</span></div>
     <div class="chartcard {% if R.alert %}alert{% endif %}">{% if R.grafana %}<iframe src="{{ R.grafana }}" title="Pleater speed (Grafana)" loading="lazy" id="gf-ppm"></iframe><span class="src">Grafana</span>{% else %}{{ R.chart|safe }}{% endif %}</div></div>
+  {% if R.countChart %}<div class="panel chartpanel"><div class="row"><span class="eyebrow">Filters made · this shift</span><span class="small">against the goal (target speed ÷ pleats per filter)</span></div>
+    <div class="chartcard">{{ R.countChart|safe }}</div></div>{% endif %}
 </div>
 <aside class="panel upnext"><div class="row"><span class="eyebrow">Up next</span><span class="small">from planner{% if R.planAt %} · {{ R.planAt|clock }}{% endif %}</span></div>
   {% if R.nextCo %}<div class="job nextco"><div class="t"><b>MO {{ R.nextCo.m.floor_number }}</b><span>next changeover</span></div><div class="p">{{ R.nextCo.m.part }} · {{ R.nextCo.left|num }} pcs</div>
