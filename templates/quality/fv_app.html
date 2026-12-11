@@ -1328,7 +1328,7 @@ $('b_stl').onclick = async () => {
 
 // ---------- filter info sheet ----------
 const SHEET_ROWS = [
-  ['part','Part number'], ['base','Base number'], ['prod','Production number'], ['aq','AirQualitee #'], ['cust','Customer / OE #'],
+  ['part','Part number'], ['base','Base number'], ['prod','Production number'], ['aq','AirQualitee #'], ['cust','Customer / OE #'], ['recipe','Machine recipe'],
   ['media','Media material #'], ['mtype','Media type'], ['sband','Side band material #'], ['eband','End band material #'],
   ['foam','Foam material #'], ['glue','Glue'], ['screw','Screw #'], ['helix','Helix #'],
   ['tol_len','Tolerance – length'], ['tol_wid','Tolerance – width'], ['tol_fh','Tolerance – filter height'],
@@ -1439,6 +1439,7 @@ const ATTRS = [
   { k:'part',  l:'Part number',        t:'text', al:['pn','part'],          g:(v,d)=>v.part },
   { k:'base',  l:'Base number',        t:'text', al:['base','aq'],          g:v=>v.info?.base },
   { k:'oe',    l:'Customer / OE #',    t:'text', al:['oe','cust','customer'], g:v=>v.info?.cust },
+  { k:'recipe',l:'Machine recipe',     t:'text', al:['recipe','rx'],         g:v=>v.info?.recipe },
   { k:'mtype', l:'Media type',         t:'text', al:['media','mtype','type'], g:v=>v.info?.mtype },
   { k:'mnum',  l:'Media material #',   t:'text', al:['mediano','mnum'],     g:v=>v.info?.media },
   { k:'sband', l:'Side band material #', t:'text', al:['sband'],            g:v=>v.info?.sband },

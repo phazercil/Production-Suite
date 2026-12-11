@@ -388,7 +388,8 @@ def loop(stop=None, interval=5):
                         log.exception("live video")
             elif not waiting:
                 waiting = True
-                log.warning("another plant ticker is already running; this one is standing by")
+                # not a fault: after an update or restart the new server waits while the old one hands over
+                log.info("another plant ticker is already running; this one is standing by")
         except Exception:  # keep ticking; one bad minute should not stop the plant clock
             log.exception("ticker error")
         time.sleep(interval)

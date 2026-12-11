@@ -823,3 +823,8 @@ table.aud th,table.aud td{text-align:left}
 .metric.fgoal b small{font:600 14px var(--f-ui,inherit);color:var(--ink-2)}
 .metric.fgoal.warn b small{color:var(--warn)}
 .metric.fgoal .note{font-size:12px;color:var(--ink-2)}
+
+/* Changeover: the count check (the tap and the machine recipe) */
+.co-count{display:flex;flex-direction:column;gap:6px}
+.co-count.bad{border-color:var(--bad)}
+.co-count p.bad{color:var(--bad);margin:0}
