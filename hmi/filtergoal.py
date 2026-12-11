@@ -4,10 +4,13 @@ The goal is what the target speed makes of the part in every minute of productio
 (Quality › Parts & specs) or else the machine's rated speed (Admin › Machines), divided by the speed-minutes one filter
 takes (the pleats per filter the machine reported that minute, else the part's pleats; parts per minute and mm/s
 machines as in plant/units.py). A minute stopped still counts towards the goal, so downtime and slow running both show
-as filters behind; a planned minute (break, lunch, start-up, not scheduled) doesn't. A stopped changeover minute doesn't
+as filters behind; a planned minute (break, lunch, start-up, not scheduled) doesn't, unless the line ran in its
+start-up (hmi/startup.py). A stopped changeover minute doesn't
 count (the changeover has its own goal), but a minute making filters always does: an inkjet changeover is part of the
 new MO's run, and filters made between runs of a full changeover count in the shift's goal. And a minute whose pleats per filter can't be told is left out, not guessed: the same
 rules as throughput in the reports (reports/engine.py _throughput)."""
+from django.db.models import Q
+
 from plant import units
 from plant.util import part_spec
 
@@ -44,7 +47,9 @@ def filter_goal(sh, now):
     since = min([a for a, _, _, _ in runs] or [sh.start])
     if ppm and m:   # a machine that sends its pleats per filter only when it changes: the count it sent last still holds
         seen = last_pleats(m, since)
-    for r in PpmReading.objects.filter(shift=sh, planned=False, t__gt=since).order_by("t").values("t", "units", "pleats"):
+    from .startup import ran_in_startup
+    qs = PpmReading.objects.filter(shift=sh, t__gt=since)
+    for r in qs.filter(Q(planned=False) | ran_in_startup()).order_by("t").values("t", "units", "pleats"):   # running in start-up counts
         if r["pleats"] and ppm:
             seen = r["pleats"]   # the pleats per filter the machine reported last (a stopped minute keeps it)
         hit = next((x for x in runs if x[0] < r["t"] <= x[1]), None)
@@ -104,8 +109,8 @@ def why_no_goal(sh):
         now = timezone.now()
         w = next(((b, k) for a, b, k in planned_for_tick(sh, now) if a <= now <= b), None)
         if w:
-            return (f"{w[1]} until {local(w[0]):%-I:%M %p}: planned time, so the goal starts counting then. "
-                    "Filters made during it aren't counted against the goal.")
+            return (f"{w[1]} until {local(w[0]):%-I:%M %p}: planned time, so the goal starts counting then, "
+                    "or as soon as the line runs.")
         return "Planned time so far this shift (start-up, break): the goal starts counting once it ends."
     if not sh.mo and not MoRun.objects.filter(shift=sh).exists():
         if not PpmReading.objects.filter(machine=m, pleats__isnull=False).exists():

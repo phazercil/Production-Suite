@@ -14,9 +14,11 @@
 - **Line rate:** the average speed while running this shift, against the goal speed. Stopped minutes count as downtime, not slow running.
 - **Filters made:** filters made against the goal so far.
 
-**Filters made at the start of a shift.** During a shift's start-up (planned time), the Filters made card now says *Start-up until 4:15 pm: planned time, so the goal starts counting then*. Before, it wrongly said to scan an MO.
-- **Pleats per filter carries over:** a machine that sends its pleats per filter only when it changes now keeps its last count into the next shift.
-- **A line that never sends one** is told so: scan an MO to get a goal.
+**Running during start-up counts, and is reported.** Start-up is still planned time, so a stop in it isn't downtime.
+- **Counted as normal:** when a line runs during its start-up, those minutes and the filters made in them count towards the filters goal.
+- **Reported:** the shift report says how many start-up minutes the line ran, e.g. *Ran 10 of the 15 start-up minutes, making 100 filters*. Reports shows the start-up minutes run under Availability and a **Ran in start-up** column by line, shift or day.
+- **Before the line runs:** the Filters made card says *Start-up until 4:15 pm: planned time, so the goal starts counting then, or as soon as the line runs*. Before, it wrongly said to scan an MO.
+- **Pleats per filter carries over:** a machine that sends its pleats per filter only when it changes now keeps its last count into the next shift. A line that never sends one is told so: scan an MO to get a goal.
 
 **Breaks can be removed on a phone.** Each break, lunch, start-up and shut-down in the Plant Calendar now has a **✕** to remove it. Before, it needed its times cleared, which a phone's time list can't do.
 

@@ -471,6 +471,8 @@ def shift_charts(sh):
         out["count"] = count_chart(g["series"], label=f"Filters made on {sh.line}, {sh.shift_name}", **kw)
     else:
         out["countWhy"] = why_no_goal(sh)
+    from hmi import startup
+    out["startup"] = startup.words(startup.summary(sh))
     return out
 
 

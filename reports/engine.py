@@ -129,7 +129,7 @@ def _filters(sc):
 
 
 def _blank():
-    return {"planned": 0.0, "obs": 0, "run": 0, "runPlan": 0, "units": 0, "ppmAvg": None, "down": 0.0, "qc": 0, "qcFail": 0, "aq": 0, "aqFail": 0, "mos": 0, "moQty": 0,
+    return {"planned": 0.0, "obs": 0, "run": 0, "runPlan": 0, "runStart": 0, "units": 0, "ppmAvg": None, "down": 0.0, "qc": 0, "qcFail": 0, "aq": 0, "aqFail": 0, "mos": 0, "moQty": 0,
             "moMin": 0.0, "laborCost": None, "reasons": {}, "speedSum": 0.0, "ratedSum": 0.0, "scrap": 0, "tpUnits": 0, "tpIdeal": 0.0}
 
 
@@ -282,18 +282,20 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         # availability counts only the running minutes inside planned time: not between shifts (No shift) and not
         # through a break or lunch, which planned time leaves out
         from hmi.engine import NO_SHIFT
+        from hmi.startup import ran_in_startup
         ann = dict(obs=Count("id", filter=Q(run=True) | Q(planned=False)), runMins=Count("id", filter=Q(run=True)), units=Sum("units"),
                    runPlan=Count("id", filter=Q(run=True, planned=False) & ~Q(shift__shift_name=NO_SHIFT)),
+                   runStart=Count("id", filter=ran_in_startup()),   # running during start-up (planned time)
                    ppmAvg=Avg("ppm", filter=Q(run=True)))
         tot = qs.aggregate(**ann)
         tot["run"] = tot.pop("runMins")
-        for k in ("obs", "run", "runPlan", "units"):
+        for k in ("obs", "run", "runPlan", "runStart", "units"):
             total[k] = tot[k] or 0
         total["ppmAvg"] = round(tot["ppmAvg"], 1) if tot["ppmAvg"] is not None else None
         if grp and grp != "mo":
             for r in qs.values(grp).annotate(**ann):
                 x = row(r[grp])
-                x.update(obs=r["obs"] or 0, run=r["runMins"] or 0, runPlan=r["runPlan"] or 0, units=r["units"] or 0,
+                x.update(obs=r["obs"] or 0, run=r["runMins"] or 0, runPlan=r["runPlan"] or 0, runStart=r["runStart"] or 0, units=r["units"] or 0,
                          ppmAvg=round(r["ppmAvg"], 1) if r["ppmAvg"] is not None else None)
         # performance: the speed each running minute ran at, against that line's rated speed
         rated = _rated()
