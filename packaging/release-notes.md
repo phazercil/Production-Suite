@@ -19,6 +19,9 @@
 - **Its shift goal counts every minute,** at the pleats per filter the machine sends. Stops count as downtime.
 - **When no goal can be worked out,** the chart's panel says why (no MO and no pleats from the machine, or no rated speed) instead of not showing.
 
+**Reports follow a corrected count.** Correcting a shift log's Units (History builder) also corrects the minute readings the reports, charts and hour-by-hour tables add up, keeping their shape across the hours (0 clears them).
+- **Logs corrected before this update are fixed once** when it installs, such as a lifetime counter read as filters made. Their reports will show the corrected count.
+
 ## What's new in 1.9.33
 
 **Changeovers: every filter counted goes to an MO, and two trackers decide where the count switches.**

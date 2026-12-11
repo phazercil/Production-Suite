@@ -200,3 +200,55 @@ class NotScheduledTests(TestCase):
         r = engine.execute("logNotScheduled", {"id": running.pk}, self.lead)
         self.assertFalse(r["ok"])
         self.assertIn("still running", r["error"])
+
+
+class CorrectedCountTests(TestCase):
+    """Correcting a log's Units: the minute readings the reports add up follow it, keeping their shape."""
+    def setUp(self):
+        from hmi.models import PpmReading
+        seed_demo(reset=True)
+        self.lead = engine.Ctx(user=Person.objects.get(name="S. Lead"))
+        m = Machine.objects.get(name="Salvatore")
+        d = timezone.localdate() - timedelta(days=20)
+        self.t0 = timezone.make_aware(datetime(d.year, d.month, d.day, 6, 0))
+        self.sh = ShiftRun.objects.create(machine=m, line=m.name, shift_name="1st shift", start=self.t0, end=self.t0 + timedelta(hours=2),
+                                          active=False, state="idle", count=1_000_000)
+        PpmReading.objects.bulk_create([PpmReading(machine=m, line=m.name, shift=self.sh, t=self.t0 + timedelta(minutes=i + 1), ppm=200,
+                                                   units=(999_970 if i == 0 else 1) if i < 31 else 0, run=True) for i in range(120)])
+
+    def total(self):
+        from django.db.models import Sum
+
+        from hmi.models import PpmReading
+        return PpmReading.objects.filter(shift=self.sh).aggregate(n=Sum("units"))["n"] or 0
+
+    def save(self, count):
+        p = {f["name"]: f["value"] for f in _fields("log", self.sh)}
+        p.update(kind="log", id=self.sh.pk, count=str(count), why="lifetime counter read as made")
+        r = engine.execute("histEdit", p, self.lead)
+        self.assertTrue(r["ok"], r)
+        self.sh.refresh_from_db()
+
+    def test_the_readings_follow_the_corrected_count(self):
+        from hmi.models import PpmReading
+        self.assertEqual(self.total(), 1_000_000)
+        self.save(500)
+        self.assertEqual(self.total(), 500)                                   # exact, shape kept
+        self.assertTrue(HistoryEdit.objects.filter(kind="log", obj_id=self.sh.pk, field="Minute readings' total (reports)", old="1000000", new="500").exists())
+        self.save(0)
+        self.assertEqual(self.total(), 0)
+        self.assertFalse(PpmReading.objects.filter(shift=self.sh, units__gt=0).exists())
+        from reports import engine as rep
+        rep._windows_cache.clear()
+        tot, _ = rep.summarize({"level": "line", "line": "Salvatore"}, self.sh.start, self.sh.end, 10, with_rows=False)
+        self.assertEqual(tot["units"], 0)                                     # the report shows the corrected count
+
+    def test_logs_corrected_before_are_fixed_by_the_migration(self):
+        import importlib
+
+        from django.apps import apps
+        mig = importlib.import_module("supervisor.migrations.0004_match_corrected_counts")
+        ShiftRun.objects.filter(pk=self.sh.pk).update(count=0)                # corrected before the readings followed
+        HistoryEdit.objects.create(t=timezone.now(), by="x", kind="log", obj_id=self.sh.pk, line="Salvatore", field="Units", old="1000000", new="0")
+        mig.match(apps, None)
+        self.assertEqual(self.total(), 0)

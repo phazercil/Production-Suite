@@ -55,6 +55,31 @@ def log_of(kind, x):
     return getattr(x, "shift", None)
 
 
+def match_readings(sh, count):
+    """Scale a log's minute readings (what the reports, charts and hour-by-hour tables add up) so they total its
+    corrected count, keeping their shape across the hours: zero clears them; otherwise each minute keeps its share
+    (largest remainders first, so the total is exact). Returns the old total when it changed, else None."""
+    from hmi.models import PpmReading
+    if not sh.pk:
+        return None
+    rows = list(PpmReading.objects.filter(shift=sh, units__gt=0).only("id", "units"))
+    total = sum(r.units for r in rows)
+    if total == count or (not rows and count):
+        return None   # (no readings to scale: nothing to show the count against)
+    if count == 0:
+        for r in rows:
+            r.units = 0
+    else:
+        exact = [(r, r.units * count / total) for r in rows]
+        for r, e in exact:
+            r.units = int(e)
+        left = count - sum(r.units for r, _ in exact)
+        for r, e in sorted(exact, key=lambda x: x[1] - int(x[1]), reverse=True)[:left]:
+            r.units += 1
+    PpmReading.objects.bulk_update(rows, ["units"], batch_size=500)
+    return total
+
+
 def restat(sh):
     """A closed log's stored downtime and uptime follow its downtime entries after a correction."""
     if not sh or sh.active:
@@ -125,6 +150,9 @@ def edit_log(x, p, ch):
         raise Need("Type the units as a number.")
     need(count >= 0, "Units can't be below 0.")
     setf(x, ch, "count", "Units", count)
+    was = match_readings(x, count)   # the reports add up the minute readings: they follow the corrected count
+    if was is not None:
+        ch.append(("Minute readings' total (reports)", was, count))
     a = keep(p.get("start"), x.start, "start")
     setf(x, ch, "start", "Start", a)
     if not x.active:
