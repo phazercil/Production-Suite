@@ -21,7 +21,7 @@ from . import engine, integrations
 
 LEAD_TABS = {"shifts", "reasons", "checklists", "maintenance", "parts", "rules"}   # a shift lead can change these; the rest need an Admin
 TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Connections"), ("connector", "Connector builder"), ("codata", "Part data"), ("shifts", "Machine schedule"),
-        ("reasons", "Downtime reasons"), ("checklists", "Checklists"), ("maintenance", "Maintenance lists"),
+        ("reasons", "Downtime reasons"), ("checklists", "Changeover steps"), ("maintenance", "Maintenance lists"),
         ("rules", "Rules"), ("health", "Health"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
         ("permissions", "Permissions"), ("audit", "Audit log")]
 # The Admin sidebar: the tabs by what they're for (every tab is in one group), with a line on each for the page and
@@ -38,7 +38,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
         "shifts": "Each machine's shifts, breaks and lunches at a glance: edited on the Plant Calendar.",
         "codata": "Where filter dimensions come from, and the asset-database lookups for part specs, drawings, tooling and 3D data.",
         "reasons": "The downtime reasons operators pick from when the line stops.",
-        "checklists": "Safety, shift PM, end-of-order, changeover and inkjet checklists.",
+        "checklists": "End-of-order, changeover and inkjet-only changeover steps (each machine can have its own). QC and safety checklist: Quality › QC checks; shift PM: Maintenance › Maintenance setup.",
         "maintenance": "Issue types, other equipment, and failure, cause and remedy codes: edited in Maintenance › Maintenance setup.",
         "rules": "How the plant runs: stop speed, short stops, changeover times, QC timing, idle sign-out and more.",
         "connections": "Machine data, databases and accounts, S2K, Paycom, Grafana, the people list and copying records out.",
@@ -148,7 +148,10 @@ def columns_of(t, table):
 def tab_data(s, tab, request):
     cfg = s.cfg
     if tab in LISTS:
-        out = {"lists": [{"k": k, "title": t, "help": h, "items": cfg.get(k, [])} for k, t, h in LISTS[tab] if k not in engine.PER_MACHINE]}
+        from .commands.settings import LINE_LISTS
+        # (the plant-wide checklists and maintenance lists are edited where they're used: shown here with a link)
+        out = {"lists": [{"k": k, "title": t, "help": h, "items": cfg.get(k, [])} for k, t, h in LISTS[tab] if k not in engine.PER_MACHINE and k not in LINE_LISTS],
+               "moved": [{"k": k, "title": t, "items": cfg.get(k, [])} for k, t, h in LISTS[tab] if k in LINE_LISTS and tab == "checklists"]}
         if tab == "checklists":   # each machine can have its own end-of-order, changeover and inkjet checklists
             from .kviews import page_option
             names = [m.name for m in Machine.objects.filter(Machine.kiosk_q()).order_by("sort", "id")]

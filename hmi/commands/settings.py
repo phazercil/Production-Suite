@@ -67,17 +67,21 @@ def list_move(p, ctx):
 
 
 MAINT_LISTS = {"issueTypes": "Issue types", "equipment": "Other equipment", "failureCodes": "Failure codes", "causeCodes": "Root causes",
-               "remedyCodes": "Remedies"}
+               "remedyCodes": "Remedies", "pm": "Shift PM checklist"}
+# the plant-wide checklists and lists edited one item per line where they're used (Day-to-day lists): the maintenance
+# lists and the shift PM checklist in Maintenance › Maintenance setup, the QC and safety checklist in Quality › QC checks
+LINE_LISTS = {**MAINT_LISTS, "safety": "QC and safety checklist"}
+MAY_BE_EMPTY = {"equipment", "pm", "safety"}
 
 
 @cmd("listReplace", "lists.edit")
 def list_replace(p, ctx):
-    """Maintenance › Maintenance setup: a whole maintenance list from one item per line (blank lines and repeats left
-    out). Records that used an item keep its text."""
+    """A whole plant-wide list or checklist from one item per line (blank lines and repeats left out), edited where it's
+    used: Maintenance › Maintenance setup, Quality › QC checks. Records that used an item keep its text."""
     k = p.get("k")
-    need(k in MAINT_LISTS, "That list isn't one of the maintenance lists.")
-    items = list(dict.fromkeys(x.strip()[:120] for x in str(p.get("items") or "").splitlines() if x.strip()))
-    need(items or k == "equipment", f"Keep at least one item in {MAINT_LISTS[k]}.")
+    need(k in LINE_LISTS, "That list isn't edited here.")
+    items = list(dict.fromkeys(x.strip()[:200] for x in str(p.get("items") or "").splitlines() if x.strip()))
+    need(items or k in MAY_BE_EMPTY, f"Keep at least one item in {LINE_LISTS[k]}.")
     need(len(items) <= 300, "That's more than 300 items: keep the list to the ones people pick from.")
     st = settings_obj()
     old = list(st.config.get(k) or [])
@@ -86,9 +90,9 @@ def list_replace(p, ctx):
     st.config[k] = items
     st.save(update_fields=["config"])
     gone, new = [x for x in old if x not in items], [x for x in items if x not in old]
-    audit(ctx, f"{MAINT_LISTS[k]}: " + "; ".join(x for x in (f"added {', '.join(new)}" if new else "", f"removed {', '.join(gone)}" if gone else "",
+    audit(ctx, f"{LINE_LISTS[k]}: " + "; ".join(x for x in (f"added {', '.join(new)}" if new else "", f"removed {', '.join(gone)}" if gone else "",
                                                              "reordered" if not new and not gone else "") if x))
-    return {"msg": f"{MAINT_LISTS[k]} saved: {len(items)} item{'s' if len(items) != 1 else ''}."}
+    return {"msg": f"{LINE_LISTS[k]} saved: {len(items)} item{'s' if len(items) != 1 else ''}."}
 
 
 @cmd("listSet", "lists.edit")

@@ -1,3 +1,10 @@
+## What's new in 1.9.36
+
+**Checklists are kept with the people who use them.** Same checklists, same permission (Day-to-day lists).
+- **QC and safety checklist** (ticked at Start shift): now in **Quality › QC checks**, next to the scrap reasons and quality issues.
+- **Shift PM checklist:** now in **Maintenance › Maintenance setup**.
+- **Admin › Checklists** is renamed **Changeover steps**. It keeps the end-of-order, changeover and inkjet-only changeover steps (each machine can have its own) and links to the two above.
+
 ## What's new in 1.9.35
 
 **Maintenance, organized.**

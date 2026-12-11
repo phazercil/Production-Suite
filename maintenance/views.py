@@ -298,7 +298,7 @@ def page(request):
         from hmi.kadmin import LISTS
         cfg = engine.config()
         ctx["lists"] = [{"k": k, "title": t, "help": h, "items": cfg.get(k) or [], "text": "\n".join(cfg.get(k) or [])}
-                        for k, t, h in LISTS["maintenance"] if k in MAINT_LISTS]
+                        for k, t, h in LISTS["maintenance"] + LISTS["checklists"] if k in MAINT_LISTS]
         ctx["canLists"] = perms.can(me, "lists.edit")
     elif tab == "reliability":
         from . import cmms, reliability

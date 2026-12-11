@@ -136,6 +136,12 @@
     <label class="fld" style="grid-column:1/-1"><span>Reasons</span><textarea name="reasons" rows="8" placeholder="e.g. Glue skip&#10;Bad pleats&#10;Media tear&#10;Wrong size" {% if not canTol %}disabled{% endif %}>{{ scrapReasons }}</textarea></label>
     {% if canTol %}<div class="row"><button class="btn go" type="submit">Save reasons</button></div>{% endif %}
   </form>
+  <form class="card sv-form sv-narrow" method="post" style="margin-top:14px" id="safety">{% csrf_token %}<input type="hidden" name="action" value="listReplace"><input type="hidden" name="k" value="safety">
+    <h2>QC and safety checklist</h2>
+    <p class="muted">Checked at Start shift on the Operator Kiosk: every item must be ticked before the line can start. One per line.{% if not canLists %} Changing it needs <b>Day-to-day lists</b> (Admin › Permissions).{% endif %}</p>
+    <label class="fld" style="grid-column:1/-1"><span>Items</span><textarea name="items" rows="8" {% if not canLists %}disabled{% endif %}>{{ safety }}</textarea></label>
+    {% if canLists %}<div class="row"><button class="btn go" type="submit">Save checklist</button></div>{% endif %}
+  </form>
 {% elif f.tab == "parts" %}
   <div class="fc" id="fc" data-can-edit="{{ canModel|yesno:'1,0' }}" data-open="{{ catOpen }}" data-q="{{ q }}">
     <div class="fc-head">
