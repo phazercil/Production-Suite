@@ -13,9 +13,12 @@ from hmi.models import Downtime, PpmReading, ShiftRun
 from plant.demo import seed_demo
 from plant.models import Machine, Person
 
+from .test_suite import no_planned_time
+
 
 class ChangeoverLiveTests(TestCase):
     def setUp(self):
+        no_planned_time(self)   # no break clipping the stop, whatever time the tests run (the demo plant has 08:30–08:45)
         cache.clear()
         seed_demo(reset=True)
         self.m = Machine.objects.get(name="Barbara")
