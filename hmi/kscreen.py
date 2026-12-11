@@ -565,6 +565,10 @@ class Screen:
             else:
                 rate = f"{last_ppm / per:.1f}" if per else "—"
             out.update(mo=mo, p=p, good=good, goal=goal, pct=min(100, good / goal * 100) if goal else 0, rate=rate, eta=self.eta())
+        from .stagework import is_stage
+        if sh and not is_stage(sh.machine):   # (a stage machine's goal is its share of the order, shown above)
+            from .filtergoal import filter_goal
+            out["fgoal"] = filter_goal(sh, self.t)   # filters made against the goal (e.g. 580 / 600)
         from . import runinfo
         use_db = bool(self.settings.get("useDb"))
         from .engine import machine_params

@@ -28,11 +28,12 @@
       <div class="metric"><span>Rate (pcs/min)</span><b class="num">{{ R.rate }} <small>{{ R.lastPpm }} {{ R.unit|default:"P/m" }}</small></b></div>
       <div class="metric {% if R.mo.scrap %}bad{% endif %}"><span>Scrap</span><b class="num">{{ R.mo.scrap|num }}</b></div>
       <div class="metric"><span>Est. finish</span><b class="num">{% if R.eta %}{{ R.eta|plan:S.t }}{% else %}—{% endif %}</b></div>
+      {% if R.fgoal.moGoal %}<div class="metric fgoal {% if R.fgoal.moBehind %}warn{% endif %}"><span>Filters vs goal</span><b class="num">{{ R.fgoal.moMade|num }} / {{ R.fgoal.moGoal|num }}{% if R.fgoal.moBehind %} <small>{{ R.fgoal.moBehind|num }} behind</small>{% endif %}</b>{% if R.fgoal.perMin %}<small class="note">Goal {{ R.fgoal.perMin }} / min</small>{% endif %}</div>{% endif %}
     </div>
     {% else %}
     <div class="mo"><b>{% if R.sh.state == "changeover" %}Setting up{% else %}No MO{% endif %}</b></div><div class="desc">{% if R.sh.state == "changeover" %}Finish the changeover steps to start the next MO.{% else %}Scan an MO from Change Over to start counting parts against it.{% endif %}</div>
     {% endif %}
-    <div class="shiftline"><span>Shift count <b>{{ R.sh.count|num }}</b></span><span>Uptime <b>{% if R.stats.mins %}{{ R.stats.uptime }}%{% else %}—{% endif %}</b></span><span>Down <b>{% if R.stats.mins %}{{ R.stats.down }} min{% else %}—{% endif %}</b></span>{% if R.recipe %}<span>Recipe <b>{{ R.recipe }}</b></span>{% endif %}<span>{% if R.sh.state == "changeover" %}Changeover{% else %}MO{% endif %} timer <b {% if R.timerSince %}data-since="{{ R.timerSince }}"{% endif %}>0:00:00</b></span></div>
+    <div class="shiftline"><span>Shift count <b>{{ R.sh.count|num }}</b></span>{% if R.fgoal %}<span>Shift goal <b>{{ R.fgoal.made|num }} / {{ R.fgoal.goal|num }}</b></span>{% endif %}<span>Uptime <b>{% if R.stats.mins %}{{ R.stats.uptime }}%{% else %}—{% endif %}</b></span><span>Down <b>{% if R.stats.mins %}{{ R.stats.down }} min{% else %}—{% endif %}</b></span>{% if R.recipe %}<span>Recipe <b>{{ R.recipe }}</b></span>{% endif %}<span>{% if R.sh.state == "changeover" %}Changeover{% else %}MO{% endif %} timer <b {% if R.timerSince %}data-since="{{ R.timerSince }}"{% endif %}>0:00:00</b></span></div>
     {% if R.mo %}    {% if R.tool %}<div class="subsec"><span class="eyebrow">Tooling</span>{% include "hmi/k/_tooling.html" with groups=R.tool.groups tool=R.tool %}</div>{% endif %}
     <div class="subsec"><span class="eyebrow">How {{ R.mo.part }} has run</span>
     {% if R.avg.here or R.avg.all %}<div class="tblwrap"><table class="avgtbl"><thead><tr><th></th><th>Scrap rate</th><th>Good pcs / hr</th><th>Avg speed</th><th>Downtime</th></tr></thead><tbody>

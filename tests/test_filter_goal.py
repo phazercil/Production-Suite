@@ -1,0 +1,88 @@
+"""Operator Kiosk › run screen: filters made against the goal. 300 P/m at 30 pleats per filter is 10 filters a minute,
+so an hour is a goal of 600; lose 20 and it shows 580 / 600."""
+from datetime import timedelta
+
+from django.core.cache import cache
+from django.test import TestCase
+from django.utils import timezone
+
+from hmi.filtergoal import filter_goal
+from hmi.models import MoRun, PpmReading, ShiftRun
+from plant.demo import seed_demo
+from plant.models import MO, Machine, PartSpec
+
+
+class FilterGoalTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+        self.m = Machine.objects.get(name="Barbara")
+        Machine.objects.filter(pk=self.m.pk).update(ppm=300, speed_unit="ppm")
+        self.m.refresh_from_db()
+        PartSpec.objects.update_or_create(key="FG30", defaults={"pleats": 30})
+        self.now = timezone.now().replace(second=0, microsecond=0)
+        self.a = self.now - timedelta(hours=1)
+        mo = MO.objects.create(number="777001", part="FG30", qty=5000, line=self.m)
+        ShiftRun.objects.filter(line="Barbara", active=True).delete()
+        self.sh = ShiftRun.objects.create(machine=self.m, line="Barbara", shift_name="1st shift", start=self.a, active=True, state="running",
+                                          mo=mo, mo_start=self.a)
+
+    def minutes(self, n, units, start=0, **kw):
+        PpmReading.objects.bulk_create([PpmReading(machine=self.m, line="Barbara", shift=self.sh, t=self.a + timedelta(minutes=start + i + 1),
+                                                   ppm=300 if units else 0, units=units, run=bool(units), **kw) for i in range(n)])
+
+    def test_an_hour_two_minutes_stopped(self):
+        self.minutes(58, 10)
+        self.minutes(2, 0, start=58)              # 2 minutes stopped: 20 filters lost
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual((g["moMade"], g["moGoal"], g["moBehind"], g["perMin"]), (580, 600, 20, 10.0))
+        self.assertEqual((g["made"], g["goal"]), (580, 600))
+
+    def test_the_machines_pleats_and_planned_time(self):
+        self.minutes(30, 10, pleats=30)
+        self.minutes(30, 0, start=30, planned=True)   # a break: no goal
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual(g["moGoal"], 300)
+        PpmReading.objects.all().delete()
+        self.minutes(60, 8, pleats=37.5)               # the machine says 37.5 pleats: 300 / 37.5 = 8 a minute
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual((g["moMade"], g["moGoal"], g["perMin"]), (480, 480, 8.0))
+
+    def test_the_parts_own_speed_and_earlier_runs(self):
+        PartSpec.objects.filter(key="FG30").update(speed=240)   # 240 / 30 = 8 a minute
+        self.minutes(60, 8)
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual((g["moGoal"], g["perMin"]), (480, 8.0))
+        # an earlier run on this log counts towards the shift's goal, not this MO's
+        PartSpec.objects.update_or_create(key="FG20", defaults={"pleats": 20})
+        early = self.a - timedelta(minutes=30)
+        self.sh.start = early
+        self.sh.save()
+        MoRun.objects.create(shift=self.sh, line="Barbara", mo="777000", item="FG20", qty=0, start_time=early, end_time=self.a)
+        PpmReading.objects.bulk_create([PpmReading(machine=self.m, line="Barbara", shift=self.sh, t=early + timedelta(minutes=i + 1), ppm=300, units=15, run=True)
+                                        for i in range(30)])
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual((g["goal"], g["made"], g["moGoal"]), (480 + 450, 480 + 450, 480))
+
+    def test_no_goal_without_a_rated_speed_or_pleats(self):
+        self.minutes(10, 10)
+        Machine.objects.filter(pk=self.m.pk).update(ppm=0)
+        self.sh.machine.refresh_from_db()
+        self.assertIsNone(filter_goal(self.sh, self.now))
+        Machine.objects.filter(pk=self.m.pk).update(ppm=300)
+        self.sh.machine.refresh_from_db()
+        PartSpec.objects.filter(key="FG30").update(pleats=None)
+        self.assertIsNone(filter_goal(self.sh, self.now))        # no pleat count: not guessed
+
+    def test_shown_on_the_run_screen(self):
+        from django.test import Client
+        self.minutes(58, 10)
+        self.minutes(2, 0, start=58)
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/kiosk/do/station", {"line": "Barbara"})
+        r = c.get("/kiosk/v/controls")
+        self.assertContains(r, "Filters vs goal")
+        self.assertContains(r, "580 / 600")
+        self.assertContains(r, "20 behind")
+        self.assertContains(r, "Goal 10.0 / min")
+        self.assertContains(r, "Shift goal")
