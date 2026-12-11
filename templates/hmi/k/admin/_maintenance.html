@@ -1,1 +1,2 @@
-{% include "hmi/k/admin/_lists.html" %}
+<div class="panel"><div class="row"><p class="sub grow">Issue types, other equipment, and failure, cause and remedy codes are kept with the rest of maintenance now: <b>Maintenance › Maintenance setup</b>. Same lists, same permission (Day-to-day lists).</p><a class="btn primary" href="/maintenance/?tab=setup">Open Maintenance setup</a></div>
+{% for L in A.lists %}<p class="note"><b>{{ L.title }}</b> · {{ L.items|length }} item{{ L.items|length|pluralize }}{% if L.items %}: {{ L.items|slice:":8"|join:", " }}{% if L.items|length > 8 %}, …{% endif %}{% endif %}</p>{% endfor %}</div>

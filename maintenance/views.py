@@ -29,12 +29,17 @@ from .models import InventoryItem, InventoryMove
 
 PERM = "section.maintenance"
 TABS = [("requests", "Work orders"), ("board", "Board"), ("workload", "Workload"), ("done", "Completed"), ("pm", "PM schedule"), ("history", "PM history"),
-        ("windows", "Windows"), ("assets", "Assets"), ("meters", "Meters & readings"), ("calibration", "Calibration"), ("inventory", "Inventory"),
-        ("machines", "Parts by machine"), ("procedures", "Procedures"), ("reliability", "Reliability"), ("errors", "Error log")]
+        ("windows", "Windows"), ("assets", "Assets"), ("meters", "Meters & readings"), ("calibration", "Calibration"), ("errors", "Error log"),
+        ("inventory", "Inventory"), ("machines", "Parts by machine"), ("reliability", "Reliability"), ("procedures", "Repair guides"),
+        ("setup", "Maintenance setup")]
+# the tab bar in groups, by what the work is (every tab in one group)
+TAB_GROUPS = [("Work", ["requests", "board", "workload", "done"]), ("Preventive", ["pm", "history", "windows"]),
+              ("Equipment", ["assets", "meters", "calibration", "errors"]), ("Parts", ["inventory", "machines"]),
+              ("Reliability", ["reliability"]), ("Setup", ["procedures", "setup"])]
 PM_ACTIONS = {"pmSave", "pmDelete", "pmDone", "pmOpenNow"}   # posted to the page itself, so a refused PM task form keeps what was typed
 STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn", "DUE SOON"), "ok": ("ok", "OK"), "off": ("idle", "PAUSED")}
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
-POSTS = {"ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
+POSTS = {"listReplace", "ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
          "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink", "assetNumbers", "procDelete", "woProcedure"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
@@ -288,6 +293,13 @@ def page(request):
                    form={**{k: "" for k in ("machine", "title", "every", "unit", "priority", "steps", "operator_at")}, "shifts": [], **(form or {})})
     elif tab == "history":
         ctx["hist"] = pm_history(now, mach)
+    elif tab == "setup":   # the maintenance lists (the same ones operators and technicians pick from)
+        from hmi.commands.settings import MAINT_LISTS
+        from hmi.kadmin import LISTS
+        cfg = engine.config()
+        ctx["lists"] = [{"k": k, "title": t, "help": h, "items": cfg.get(k) or [], "text": "\n".join(cfg.get(k) or [])}
+                        for k, t, h in LISTS["maintenance"] if k in MAINT_LISTS]
+        ctx["canLists"] = perms.can(me, "lists.edit")
     elif tab == "reliability":
         from . import cmms, reliability
         days = _int(q.get("days")) if _int(q.get("days")) in (30, 90, 180, 365) else 90
@@ -353,6 +365,8 @@ def page(request):
                                  .annotate(n=Sum("qty"), last=Max("t"), times=Count("id")).order_by("-last"))
             ctx["uses"] = list(InventoryMove.objects.filter(kind="used", machine=sel).select_related("item", "ticket")[:200])
     ctx["tabq"] = {k: urlencode({"tab": k}) for k, _ in TABS}
+    label = dict(TABS)
+    ctx["tabGroups"] = [(g, [(k, label[k]) for k in ks]) for g, ks in TAB_GROUPS]
     if tab in ("pm", "history"):
         ctx["pmq"] = {k: urlencode({"tab": k, **({"machine": mach} if mach else {})}) for k in ("pm", "history")}
     return render(request, "maintenance/page.html", ctx)
