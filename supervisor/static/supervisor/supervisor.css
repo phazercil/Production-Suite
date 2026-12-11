@@ -227,3 +227,4 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .tg:first-child{padding-left:0;border-left:0}
 .tg-label{flex-basis:100%;font:600 11px var(--s-disp);letter-spacing:.08em;text-transform:uppercase;color:var(--s-ink-2);opacity:.75;padding:4px 10px 0}
 .tg a{padding:6px 10px 10px;font-size:14px}
+.sch-breaks .row:has(input[name=bLabel]){grid-template-columns:minmax(0,1fr) 118px 118px 44px}.sch-breaks .sch-x{min-width:44px;padding:0;justify-content:center}

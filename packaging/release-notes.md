@@ -10,6 +10,12 @@
 - **When it alerts:** if that lasts 2 minutes, the line is told, e.g. *2 filters counted but not printed by the inkjet since 10:42*, so someone can check for unprinted filters or ones pulled off in a jam.
 - **It's an indicator only:** no count moves. Blank turns it off.
 
+**Charts: the goal stays off the data, and each shows its efficiency.** On the Operator Kiosk, the Live Production Board and the shift report, the green *Speed – Goal* and *QTY – Goal* callouts now sit in a strip above the chart, top right, next to the chart's **Efficiency**.
+- **Line rate:** the average speed while running this shift, against the goal speed. Stopped minutes count as downtime, not slow running.
+- **Filters made:** filters made against the goal so far.
+
+**Breaks can be removed on a phone.** Each break, lunch, start-up and shut-down in the Plant Calendar now has a **✕** to remove it. Before, it needed its times cleared, which a phone's time list can't do.
+
 ## What's new in 1.9.36
 
 **Charts on the shift report.** The End of Shift report (Supervisor) now shows the shift's **Line rate** (*Speed – Goal*) and **Filters made** (*QTY – Goal*) charts for reference, the same as on the Operator Kiosk, over that shift's own time.
