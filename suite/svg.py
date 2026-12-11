@@ -1,6 +1,7 @@
 """Charts drawn on the server, so screens only display them.
 
-speed_chart: pleats per minute over the shift, with the rated speed, a line at every hour and a dotted line at every
+speed_chart: pleats per minute over the shift, with the rated speed (count_chart: filters made against the goal, on
+the same time axis), a line at every hour and a dotted line at every
 half hour, and the latest reading. The plot is
 an SVG stretched to its box (lines keep their width at any size) and the labels are ordinary text placed by
 percentage, so the chart reads the same on a phone and on a wall screen. Every piece of text is escaped.
@@ -37,6 +38,48 @@ def _hover(points, X, Y, span, unit="P/m"):
     return f' data-hover="{escape(json.dumps(pts, separators=(",", ":")))}" data-gap="{gap}"'
 
 
+def _frame(t0, t1, span, X, Y, top, marks, now, shade):
+    """The plot's background: the previous shift shaded, the value grid, a line at every hour and a dotted line at
+    every half hour, the marks (shift starts) with their labels, and the line at now. Returns (svg parts, labels)."""
+    svg = ['<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">']
+    if shade and shade[1] > t0:
+        svg.append(f'<rect class="c-shade" x="{X(shade[0]):.1f}" y="0" width="{X(shade[1]) - X(shade[0]):.1f}" height="100"/>')
+    for i in range(5):
+        y = Y(top * i / 4)
+        svg.append(f'<line class="c-grid" x1="0" x2="1000" y1="{y:.2f}" y2="{y:.2f}"/>')
+    tg = timezone.localtime(t0).replace(minute=0, second=0, microsecond=0)
+    if tg < t0:
+        tg += timedelta(minutes=30)
+    while tg < t1:
+        if tg > t0:
+            cls = "c-hour" if timezone.localtime(tg).minute == 0 else "c-half"
+            svg.append(f'<line class="{cls}" x1="{X(tg):.1f}" x2="{X(tg):.1f}" y1="0" y2="100"/>')
+        tg += timedelta(minutes=30)
+    labels = []
+    for t, text in marks:
+        if t0 < t < t1:
+            svg.append(f'<line class="c-mark" x1="{X(t):.1f}" x2="{X(t):.1f}" y1="0" y2="100"/>')
+            right = X(t) > 880   # near the right edge: the label goes on the line's left
+            labels.append(f'<span class="c-mlab{" r" if right else ""}" style="left:{X(t) / 10:.2f}%">{escape(text)}</span>')
+    if now and t0 < now < t1:
+        svg.append(f'<line class="c-now" x1="{X(now):.1f}" x2="{X(now):.1f}" y1="0" y2="100"/>')
+    return svg, labels
+
+
+def _ticks(t0, t1, span, X, Y, top):
+    """The value labels up the side and the hour labels along the bottom."""
+    out = [f'<span class="c-y" style="top:{Y(top * i / 4):.2f}%">{int(round(top * i / 4)):,}</span>' for i in range(5)]
+    hours = span / 3600
+    step = 1 if hours <= 14 else 2 if hours <= 26 else 4
+    tk = timezone.localtime(t0).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    while tk.hour % step:
+        tk += timedelta(hours=1)
+    while tk < t1:
+        out.append(f'<span class="c-x" style="left:{X(tk) / 10:.2f}%">{hour_label(timezone.localtime(tk))}</span>')
+        tk += timedelta(hours=step)
+    return out
+
+
 def speed_chart(points, rated, empty="No readings this shift", label="Pleater speed", start=None, end=None, now=None, marks=(), shade=None,
                 unit="P/m", unit_name="pleats per minute"):
     """points: [(aware datetime, ppm)], oldest first. Returns safe HTML (str).
@@ -60,31 +103,9 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
 
     def Y(v):  # 0..100 down the plot
         return (1 - min(v, top) / top) * 100
-    svg = ['<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">']
-    if shade and shade[1] > t0:
-        svg.append(f'<rect class="c-shade" x="{X(shade[0]):.1f}" y="0" width="{X(shade[1]) - X(shade[0]):.1f}" height="100"/>')
-    for i in range(5):
-        y = Y(top * i / 4)
-        svg.append(f'<line class="c-grid" x1="0" x2="1000" y1="{y:.2f}" y2="{y:.2f}"/>')
-    # a line at every hour and a dotted line at every half hour
-    tg = timezone.localtime(t0).replace(minute=0, second=0, microsecond=0)
-    if tg < t0:
-        tg += timedelta(minutes=30)
-    while tg < t1:
-        if tg > t0:
-            cls = "c-hour" if timezone.localtime(tg).minute == 0 else "c-half"
-            svg.append(f'<line class="{cls}" x1="{X(tg):.1f}" x2="{X(tg):.1f}" y1="0" y2="100"/>')
-        tg += timedelta(minutes=30)
+    svg, labels = _frame(t0, t1, span, X, Y, top, marks, now, shade)
     if rated:
         svg.append(f'<line class="c-rated" x1="0" x2="1000" y1="{Y(rated):.2f}" y2="{Y(rated):.2f}"/>')
-    labels = []
-    for t, text in marks:
-        if t0 < t < t1:
-            svg.append(f'<line class="c-mark" x1="{X(t):.1f}" x2="{X(t):.1f}" y1="0" y2="100"/>')
-            right = X(t) > 880   # near the right edge: the label goes on the line's left
-            labels.append(f'<span class="c-mlab{" r" if right else ""}" style="left:{X(t) / 10:.2f}%">{escape(text)}</span>')
-    if now and t0 < now < t1:
-        svg.append(f'<line class="c-now" x1="{X(now):.1f}" x2="{X(now):.1f}" y1="0" y2="100"/>')
     runs, cur = [], []
     for t, v in points:   # a gap with no readings (machine off, no shift) is left empty, not joined across
         if cur and (t - cur[-1][0]) > timedelta(minutes=5):
@@ -98,15 +119,7 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
         svg.append(f'<polygon class="c-area" points="{X(run[0][0]):.1f},100 {line} {X(run[-1][0]):.1f},100"/>')
         svg.append(f'<polyline class="c-line" points="{line}"/>')
     svg.append("</svg>")
-    labels += [f'<span class="c-y" style="top:{Y(top * i / 4):.2f}%">{int(round(top * i / 4))}</span>' for i in range(5)]
-    hours = span / 3600
-    step = 1 if hours <= 14 else 2 if hours <= 26 else 4
-    tk = timezone.localtime(t0).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
-    while tk.hour % step:
-        tk += timedelta(hours=1)
-    while tk < t1:
-        labels.append(f'<span class="c-x" style="left:{X(tk) / 10:.2f}%">{hour_label(timezone.localtime(tk))}</span>')
-        tk += timedelta(hours=step)
+    labels += _ticks(t0, t1, span, X, Y, top)
     if not points:
         return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {escape(empty)}">'
                 f'<div class="plot">{"".join(svg)}{"".join(labels)}<span class="c-empty">{escape(empty)}</span></div></div>')
@@ -123,3 +136,44 @@ def as_points(hist):
     """[{"t": ms, "ppm": n}] from a snapshot -> [(datetime, ppm)]."""
     tz = timezone.get_current_timezone()
     return [(datetime.fromtimestamp(h["t"] / 1000, tz), h["ppm"]) for h in hist]
+
+
+def count_chart(series, empty="No filters counted yet", label="Filters made", start=None, end=None, now=None, marks=(), shade=None):
+    """series: [(aware datetime, filters made so far, goal so far)], oldest first (hmi/filtergoal.py). The filters
+    made climb as an area; the goal is the bold dashed line it's measured against, with its callout at the right end
+    (QTY 1,250 – Goal 1,300). Same time axis as speed_chart, so the two stack."""
+    if start and end:
+        series = [x for x in series if start <= x[0] <= end]
+    if not series and not (start and end):
+        return f'<div class="chartbox empty" role="img" aria-label="{escape(label)}"><span>{escape(empty)}</span></div>'
+    t0 = start or series[0][0]
+    t1 = end or max(series[-1][0], t0 + timedelta(hours=6))
+    span = (t1 - t0).total_seconds() or 1
+    hi = max([1] + [max(m, g) for _, m, g in series]) * 1.1 / 4   # 4 even steps of a round size
+    mag = 10 ** math.floor(math.log10(hi))
+    top = 4 * next(k * mag for k in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if k * mag >= hi and float(k * mag).is_integer())
+
+    def X(t):
+        return min(1000.0, max(0.0, (t - t0).total_seconds() / span * 1000))
+
+    def Y(v):
+        return (1 - min(v, top) / top) * 100
+    svg, labels = _frame(t0, t1, span, X, Y, top, marks, now, shade)
+    if series:
+        made = " ".join(f"{X(t):.1f},{Y(m):.2f}" for t, m, _ in series)
+        goal = " ".join(f"{X(t):.1f},{Y(g):.2f}" for t, _, g in series)
+        svg.append(f'<polygon class="c-area" points="{X(series[0][0]):.1f},100 {made} {X(series[-1][0]):.1f},100"/>')
+        svg.append(f'<polyline class="c-line" points="{made}"/>')
+        svg.append(f'<polyline class="c-rated c-goalline" points="{goal}"/>')
+    svg.append("</svg>")
+    labels += _ticks(t0, t1, span, X, Y, top)
+    if not series:
+        return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {escape(empty)}">'
+                f'<div class="plot">{"".join(svg)}{"".join(labels)}<span class="c-empty">{escape(empty)}</span></div></div>')
+    lt, lm, lg = series[-1]
+    y = min(Y(lm), Y(lg))
+    labels.append(f'<span class="c-goal{" lo" if y < 14 else ""}" style="top:{y:.2f}%">QTY {int(lm):,} – Goal {int(lg):,}</span>')
+    dot = f'<i class="c-dot" style="left:{X(lt) / 10:.2f}%;top:{Y(lm):.2f}%"></i>'
+    hover = _hover([(t, m) for t, m, _ in series], X, Y, span, "made")
+    return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {int(lm):,} made, goal {int(lg):,}">'
+            f'<div class="plot"{hover}>{dot}{"".join(svg)}{"".join(labels)}</div></div>')

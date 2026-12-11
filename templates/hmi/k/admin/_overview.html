@@ -35,8 +35,8 @@
       {% if H.sensors %}<b class="ov-big">{% if H.sensors.alarms %}! {{ H.sensors.alarms }} alarm{{ H.sensors.alarms|pluralize }} open{% elif H.sensors.fault %}! {{ H.sensors.fault }} faulty{% elif H.sensors.n %}✓ {{ H.sensors.n }} sensor{{ H.sensors.n|pluralize }} OK{% else %}No sensors set up{% endif %}</b>{% else %}<b class="ov-big">Not available</b>{% endif %}
       <p class="note">{% if H.sensors %}{{ H.sensors.n }} on · {{ H.sensors.fault }} faulty · {{ H.sensors.alarms }} alarm{{ H.sensors.alarms|pluralize }} open. {% endif %}Cameras: {{ H.cameras.n }} on, {{ H.cameras.live }} live{% if H.cameras.live %} (video {% if H.cameras.video.fresh %}running{% elif H.cameras.video.supported %}not running{% else %}not available here{% endif %}){% endif %}.</p></section>
 
-    <section class="panel ov-card {% if O.errs24 %}warn{% endif %}"><h3>Server errors · last 24 h</h3>
-      <b class="ov-big">{% if O.errs24 %}! {{ O.errs24|length }}{% else %}✓ None{% endif %}</b>
+    <section class="panel ov-card {% if O.errs24 %}warn{% endif %}"><div class="row"><h3 class="grow">Server errors · last 24 h</h3>{% if O.errs24 and O.can.health %}<button type="button" class="btn sm ghost" hx-post="/kiosk/do/run" hx-vals='{"c": "errorsClear"}' hx-params="c">Clear</button>{% endif %}</div>
+      <b class="ov-big">{% if O.errs24 %}{{ O.errs24|length }} Error{{ O.errs24|length|pluralize }}!{% else %}✓ None{% endif %}</b>
       {% if O.errsShown %}<ul class="ov-errs">{% for e in O.errsShown %}<li><span class="num note">{{ e.at|clock }}</span> {{ e.msg|truncatechars:140 }}</li>{% endfor %}</ul>{% else %}<p class="note">Warnings and errors the web server and ticker logged.</p>{% endif %}</section>
 
     <section class="panel ov-card {% for d in H.disks %}{% if d.low or d.err %}bad{% endif %}{% endfor %}"><h3>Disk space</h3>

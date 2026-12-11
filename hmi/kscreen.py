@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from plant.models import MO, STAGES, Machine, PartSpec, Person, PlantSettings, part_key
 from plant.util import Catalog, from_ms, local, ms, now, part_spec, shift_at
-from suite.svg import speed_chart
+from suite.svg import count_chart, speed_chart
 
 from . import integrations
 from .engine import fmt_t, shift_stats
@@ -476,6 +476,26 @@ class Screen:
             marks.append((prev["e"], "No shift"))
         return start, w["e"], marks, (start, w["s"])
 
+    def fgoal(self):
+        """Filters made against the goal on the running log (hmi/filtergoal.py), worked out once per screen."""
+        if not hasattr(self, "_fgoal"):
+            from .filtergoal import filter_goal
+            from .stagework import is_stage
+            sh = self.shift if self.shift_on else None
+            self._fgoal = filter_goal(sh, self.t) if sh and not is_stage(sh.machine) else None
+        return self._fgoal
+
+    def count_chart(self):
+        """The shift's filters made against the goal, minute by minute, under the speed chart on the same time axis."""
+        g = self.fgoal()
+        if not g or not g.get("series"):
+            return ""
+        win = self.chart_window()
+        if not win:
+            return count_chart(g["series"], label=f"Filters made on {self.station}")
+        start, end, marks, shade = win
+        return count_chart(g["series"], start=start, end=end, now=self.t, marks=marks, shade=shade, label=f"Filters made on {self.station}, this shift")
+
     def speed_chart(self, empty="No readings yet"):
         win = self.chart_window()
         rated = self.machine.ppm if self.machine else 0
@@ -534,6 +554,7 @@ class Screen:
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
+               "countChart": self.count_chart() if sh else "",
                "unitName": unit_words(self.machine)["unit_name"],
                "chartDay": self.is_lead,
                "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),
@@ -565,10 +586,7 @@ class Screen:
             else:
                 rate = f"{last_ppm / per:.1f}" if per else "—"
             out.update(mo=mo, p=p, good=good, goal=goal, pct=min(100, good / goal * 100) if goal else 0, rate=rate, eta=self.eta())
-        from .stagework import is_stage
-        if sh and not is_stage(sh.machine):   # (a stage machine's goal is its share of the order, shown above)
-            from .filtergoal import filter_goal
-            out["fgoal"] = filter_goal(sh, self.t)   # filters made against the goal (e.g. 580 / 600)
+        out["fgoal"] = self.fgoal()   # filters made against the goal (e.g. 580 / 600); a stage machine's is its share of the order
         from . import runinfo
         use_db = bool(self.settings.get("useDb"))
         from .engine import machine_params

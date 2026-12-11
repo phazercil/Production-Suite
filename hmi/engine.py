@@ -257,7 +257,7 @@ def co_piece(sh, end, ended, note=""):
             last = ChangeoverPiece.objects.filter(co_id=co["id"]).order_by("-end", "-id").first()
             if last:
                 last.ended = "finished"
-                last.note = (last.note + " · " if last.note else "") + "finalized later; time ends when the machine ran"
+                last.note = " · ".join(x for x in (last.note, "finalized later; time ends when the machine ran", note) if x)
                 last.save(update_fields=["ended", "note"])
         return
     if not (sh.state == "changeover" and co and co.get("start")):
@@ -696,24 +696,12 @@ def tick(machine, sample, t):
         elif sh.mo:
             stagework.add_made(sh.machine, sh.mo_id, units)
             sh.mo_count += units
-        elif sh.co and sh.co.get("ranAt"):
-            if sh.co.get("newMo"):
-                stagework.add_made(sh.machine, sh.co["newMo"], units)
-                sh.co = {**sh.co, "made": int(sh.co.get("made") or 0) + units}
-            else:
-                sh.co = {**sh.co, "pending": int(sh.co.get("pending") or 0) + units}   # given to the MO picked at Finish
-        elif co and sh.co and not sh.co.get("inkjet") and sh.co.get("stopped"):
-            sh.co = {**sh.co, "runUnits": int(sh.co.get("runUnits") or 0) + units}   # if this run ends the changeover: the new MO's
-        elif co and sh.co and sh.co.get("inkjet") and sh.co.get("newMo"):
-            # an inkjet-only changeover: the line keeps running, already making the new MO
-            stagework.add_made(sh.machine, sh.co["newMo"], units)
-            sh.co = {**sh.co, "made": int(sh.co.get("made") or 0) + units}
-            ShiftRun.objects.filter(pk=sh.pk).update(co=sh.co)
+        elif sh.co and sh.co.get("step", 0) >= 2:
+            co_units(sh, units, recipe, t)   # during a changeover: every filter counted goes to an MO
     if not running:
         if co and sh.co and (sh.co.get("runSince") or not sh.co.get("stopped")):
             sh.co = {**sh.co, "stopped": True}   # stopped to change over: from now on, running again means it's done
-            sh.co.pop("runSince", None)   # a short test run: the changeover goes on (its parts were test parts)
-            sh.co.pop("runUnits", None)
+            sh.co.pop("runSince", None)   # a short run: the changeover goes on (its filters were counted all the same)
         if not sh.stop_start:
             sh.stop_start = t - timedelta(minutes=1)
             sh.stop_what = " and ".join(stopped)[:120]
@@ -739,14 +727,7 @@ def tick(machine, sample, t):
                 # (not when someone gets to Finish), and stops from here on are ordinary downtime with a reason.
                 ran = from_ms(since)
                 co_piece(sh, ran, "machine ran")
-                run_units = int(sh.co.pop("runUnits", 0) or 0)   # made since it started running: the new MO's
                 sh.co = {**sh.co, "ranAt": since}
-                if run_units:
-                    if sh.co.get("newMo"):
-                        stagework.add_made(sh.machine, sh.co["newMo"], run_units)
-                        sh.co["made"] = int(sh.co.get("made") or 0) + run_units
-                    else:
-                        sh.co["pending"] = int(sh.co.get("pending") or 0) + run_units
                 sh.state, co = "running", False
                 sh.qc_after_co, sh.qc_due_at = True, ran
                 event("co_ran", {"line": sh.line, "at": since})
@@ -759,6 +740,44 @@ def tick(machine, sample, t):
     sh.save(update_fields=["count", "mo_count", "acc", "last_count", "stop_start", "state", "qc_due_at", "qc_after_co", "stop_what", "co", "rx"])
 
 
+def co_units(sh, units, recipe, t):
+    """Filters counted during a changeover (after End order). Every one goes to an MO; nothing is a test piece.
+    - Inkjet-only changeover (same filter, the line keeps running): the new MO's, from the tap on changeover.
+    - Full changeover: the machine's recipe decides. On the old MO's recipe it's still the old filter (running out):
+      the old MO's. On any other recipe it's the new filter: the new MO's. With no recipe reported, the tap decides:
+      the new MO's.
+    Before the next MO is picked, whether it's an inkjet changeover isn't known yet: filters on the old recipe are
+    kept aside ("sameRx") and settled at Finish; the new MO's are held ("pending") and given to it at Finish."""
+    co = dict(sh.co)
+    old_rx = co.get("oldRecipe")
+    same = bool(recipe and old_rx and recipe == old_rx)
+    if co.get("newMo"):
+        if co.get("inkjet") or not same:
+            stagework.add_made(sh.machine, co["newMo"], units)
+            co["made"] = int(co.get("made") or 0) + units
+        else:
+            co_to_old(sh, co, units, t)
+    elif same:
+        co["sameRx"] = int(co.get("sameRx") or 0) + units
+    else:
+        co["pending"] = int(co.get("pending") or 0) + units
+    sh.co = co
+
+
+def co_to_old(sh, co, units, t):
+    """Filters the old MO's recipe made after End order (a full changeover running out the old filter): the old MO's,
+    on its run's record too."""
+    from plant.models import MO
+    old = MO.objects.filter(pk=co.get("oldMo")).first() if co.get("oldMo") else None
+    if not old or units <= 0:
+        return
+    stagework.add_made(sh.machine, old.pk, units)
+    run = MoRun.objects.filter(shift=sh, mo=old.number).order_by("-end_time", "-id").first()
+    if run:
+        MoRun.objects.filter(pk=run.pk).update(qty=F("qty") + units, machine_qty=F("machine_qty") + units, end_time=max(run.end_time, t))
+    co["oldMade"] = int(co.get("oldMade") or 0) + units
+
+
 RECIPE_CONFIRM = 2   # minutes in a row on another recipe before the MO is taken to have ended
 
 
@@ -768,7 +787,12 @@ def recipe_watch(sh, recipe, t, units):
     being made any more: the MO's time ends at the change, and what is made from then on is held for the next MO
     (given to it when it's scanned or the changeover finishes). An inkjet-only change keeps the recipe, so it's
     timed as before. Returns True when this minute's units are held."""
-    if not recipe or not sh.mo_id or sh.co:
+    if sh.co:   # during a changeover: when the machine left the old filter's recipe (the full changeover's switch)
+        co = sh.co
+        if recipe and co.get("step", 0) >= 2 and co.get("oldRecipe") and recipe != co["oldRecipe"] and not co.get("recipeAt"):
+            sh.co = {**co, "recipeAt": ms(t - timedelta(minutes=1))}
+        return False
+    if not recipe or not sh.mo_id:
         return False
     rx = dict(sh.rx or {})
     if rx.get("mo") != sh.mo_id:

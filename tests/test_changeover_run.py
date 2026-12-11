@@ -42,7 +42,7 @@ class ChangeoverEndsWhenItRuns(TestCase):
     def test_running_ends_the_changeover_time_and_later_stops_are_ordinary(self):
         for i in range(1, 6):
             self.minute(i, False, 1000)          # stopped: the changeover itself
-        self.minute(6, True, 1010)                # one minute of running: a test run, still in changeover
+        self.minute(6, True, 1010)                # one minute of running: still in changeover, but its 10 filters count
         self.minute(7, False, 1010)
         self.assertEqual(self.sh().state, "changeover")
         for i, c in zip(range(8, 12), (1020, 1040, 1060, 1080)):
@@ -69,7 +69,7 @@ class ChangeoverEndsWhenItRuns(TestCase):
         piece.refresh_from_db()
         self.assertEqual((piece.ended, piece.end), ("finished", self.t + timedelta(minutes=7)))
         self.assertEqual(ChangeoverPiece.objects.filter(co_id=piece.co_id).count(), 1)
-        self.assertEqual(MO.objects.get(number="306785").produced - before, 90)   # 1100 − 1010: made since it started running
+        self.assertEqual(MO.objects.get(number="306785").produced - before, 100)  # 1100 − 1000: every filter counted (no test pieces)
 
     def test_it_carries_into_the_next_log_as_running(self):
         self.minute(1, False, 1000)
