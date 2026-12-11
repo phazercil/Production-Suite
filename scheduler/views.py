@@ -7,11 +7,10 @@ from django.conf import settings
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import render
-from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
-from plant.models import MO, SPEED_MODES, STAGE_ORDER, CostItem, Machine, PlantSettings, Shift, ShiftBreak, PALETTE
+from plant.models import MO, SPEED_MODES, STAGE_ORDER, CostItem, Machine, PlantSettings, Shift
 from plant.util import Catalog, from_ms, ms, now
 
 from hmi.views import current_person, touch
@@ -418,26 +417,21 @@ def del_mo(request):
 @json_api
 @mutate
 def save_config(request):
-    """The Lines & Shifts page sends the whole set of machines and shifts. Everything is checked before
-    anything is written; any problem rejects the whole save and nothing changes."""
+    """Lines & Shifts saves the Scheduler's planning settings for each line: its stage, speed basis, rate per hour
+    (later stages), planning scrap % and downtime %, which shifts it runs and through which lunches, and the
+    changeover options. Each line's name, rated speed and changeover minutes are edited in Admin › Machines, where
+    lines are also added and removed, and the shifts on the Plant Calendar (/schedule/): this save leaves them as they are.
+    Everything is checked before anything is written; any problem rejects the whole save and nothing changes."""
     from hmi.models import ShiftRun
     p = body(request)
-    shifts_in, machines_in = p.get("shifts"), p.get("machines")
-    if not isinstance(shifts_in, list) or not isinstance(machines_in, list):
-        raise BadRequest("The lines and shifts didn't come through. Reload the page and try again.")
+    machines_in = p.get("machines")
+    if not isinstance(machines_in, list):
+        raise BadRequest("The lines didn't come through. Reload the page and try again.")
     if not machines_in:
         raise BadRequest("Keep at least one line.")
-    if not shifts_in:
-        raise BadRequest("Keep at least one shift.")
     if p.get("cfgSig") != config_sig(load_world(jobs_override={})["cfg"]):
         return JsonResponse({"ok": False, "stale": True, "error": "Lines or shifts were changed on another screen. The page has reloaded "
                              "with the latest version; make your change again."}, status=409)
-
-    def hhmm(v, what):
-        v = str(v or "").strip()
-        if not TIME_RE.match(v):
-            raise BadRequest(f"{what} needs a time like 06:00.")
-        return f"{int(v.split(':')[0]):02d}:{v.split(':')[1]}"
 
     def num(v, what, lo=0, hi=1e7):
         try:
@@ -448,98 +442,38 @@ def save_config(request):
             raise BadRequest(f"{what} must be between {lo:g} and {hi:g}.")
         return f
 
-    labor = False   # the lines are the suite's own (the Labor Budget only starts new ones; Lines & Shifts shows where it differs)
     st = PlantSettings.load()
     bases = p.get("inkjetBases") if isinstance(p.get("inkjetBases"), list) else st.planner.get("inkjetBases", ["AQ"])
     bases = [b for b in dict.fromkeys(re.sub(r"[^A-Z]", "", str(x).upper())[:6] for x in bases[:20]) if b]
-    st.planner = {"coSamePart": bool(p.get("coSamePart")), "coFirst": p.get("coFirst") is not False,
-                  "useLabor": p.get("useLabor") is not False, "inkjetBases": bases, "coHistory": bool(p.get("coHistory", st.planner.get("coHistory"))),
-                  "inkjetMin": num(p.get("inkjetMin", st.planner.get("inkjetMin", 0)), "Inkjet changeover minutes", 0, 240)}
-    st.save(update_fields=["planner"])
-    keep_s, sid_map = [], {}
-    for i, sh in enumerate(shifts_in):   # the shifts are the machine schedule's (Admin › Machine schedule), also with the Labor Budget on
-        if not isinstance(sh, dict):
-            raise BadRequest("A shift didn't come through. Reload the page and try again.")
-        name = str(sh.get("name") or "").strip()[:60] or f"Shift {i + 1}"
-        start, end = hhmm(sh.get("start"), f"{name} start"), hhmm(sh.get("end"), f"{name} end")
-        try:
-            days = sorted({int(d) for d in sh.get("days") or [] if 0 <= int(d) <= 6})
-        except (TypeError, ValueError):
-            raise BadRequest(f"{name}: pick the days again.")
-        obj = Shift.objects.filter(pk=sh.get("id")).first() if isinstance(sh.get("id"), int) else None
-        obj = obj or Shift(created_on=timezone.localdate())   # a new shift isn't worked on the days before it
-        obj.name, obj.start, obj.end, obj.days, obj.sort = name, start, end, days, i
-        obj.save()
-        sid_map[sh.get("id")] = obj.id
-        keep_s.append(obj.id)
-        obj.breaks.all().delete()
-        for b in sh.get("breaks") or []:
-            if not isinstance(b, dict):
-                raise BadRequest(f"{name}: a break didn't come through. Reload the page and try again.")
-            ShiftBreak.objects.create(shift=obj, label=str(b.get("label") or "Break").strip()[:60] or "Break",
-                                      start=hhmm(b.get("start"), f"{name} break start"), end=hhmm(b.get("end"), f"{name} break end"))
-    # Delete only what this planner removed. Lines or shifts added meanwhile from another screen are kept.
-    removed_s = [x for x in p.get("removedShifts") or [] if isinstance(x, int) and x not in keep_s]
-    Shift.objects.filter(id__in=removed_s).update(retired_on=timezone.localdate())   # kept for the days before (plant/schedule.py)
-    from plant.schedule import forget
-    forget()
-    if not Shift.objects.exists():
-        raise BadRequest("Keep at least one shift.")
-    orig_names = dict(Machine.objects.values_list("id", "name"))
-    keep_m, names, renames = [], set(), []
-    for i, m in enumerate(machines_in):
+    planner = {"coSamePart": bool(p.get("coSamePart")), "coFirst": p.get("coFirst") is not False,
+               "useLabor": p.get("useLabor") is not False, "inkjetBases": bases, "coHistory": bool(p.get("coHistory", st.planner.get("coHistory"))),
+               "inkjetMin": num(p.get("inkjetMin", st.planner.get("inkjetMin", 0)), "Inkjet changeover minutes", 0, 240)}
+    shift_ids = set(Shift.objects.values_list("id", flat=True))
+    rows = []
+    for m in machines_in:   # check every line first: nothing is written if one is wrong
         if not isinstance(m, dict):
             raise BadRequest("A line didn't come through. Reload the page and try again.")
         obj = Machine.objects.filter(pk=m.get("id")).first() if isinstance(m.get("id"), int) else None
         if not obj:
-            obj = Machine(color=PALETTE[Machine.objects.count() % len(PALETTE)])
-        name = obj.name if labor else (str(m.get("name") or "").strip()[:60] or f"Line {i + 1}")
-        if name.lower() in names:
-            raise BadRequest(f"Two lines are called {name}. Give each line its own name.")
-        names.add(name.lower())
-        stage = obj.stage if labor else (m.get("stage") if m.get("stage") in STAGE_ORDER else "s1")
-        if obj.pk and obj.stage != stage and ShiftRun.objects.filter(machine=obj, active=True).exists():
+            raise BadRequest("Lines are added and removed in Admin › Machines. Reload the page.")
+        stage = m.get("stage") if m.get("stage") in STAGE_ORDER else obj.stage
+        if obj.stage != stage and ShiftRun.objects.filter(machine=obj, active=True).exists():
             raise BadRequest(f"{obj.name} has a shift running, so its stage can't change. End the shift on the Operator Kiosk first.")
         modes = [x for x, _ in SPEED_MODES[stage]]
-        if obj.pk and orig_names.get(obj.pk) != name:
-            renames.append((obj.pk, orig_names.get(obj.pk), name))
-        obj.name, obj.stage = name, stage
-        if not labor:
-            obj.sort = i
-        obj.speed_mode = m.get("mode") if m.get("mode") in modes else modes[0]
-        obj.ppm = num(m.get("ppm"), f"{name} speed (PPM)", 0, 5000)
-        obj.rate = num(m.get("rate"), f"{name} speed (/hr)", 0, 100000)
-        obj.scrap_pct = num(m.get("scrap"), f"{name} scrap %", 0, 90)
-        obj.downtime_pct = num(m.get("downtime"), f"{name} downtime %", 0, 90)
-        obj.changeover_min = num(m.get("changeover"), f"{name} changeover minutes", 0, 1440)
-        lunch_in = [x for x in m.get("lunchShifts") or [] if x in sid_map]
-        if Machine.objects.filter(name__iexact=name).exclude(pk=obj.pk).exclude(pk__in=[x.get("id") for x in machines_in if isinstance(x.get("id"), int)]).exists():
-            raise BadRequest(f"There is already a line called {name}.")
-        # free the name if another line in this save is taking it over (renames that swap names)
-        clash = Machine.objects.filter(name=name).exclude(pk=obj.pk).first()
-        if clash:
-            clash.name = f"{clash.name}~{clash.pk}"
-            clash.save(update_fields=["name"])
-        obj.save()
-        if not labor:
-            runs = [sid_map[x] for x in m.get("shifts") or [] if x in sid_map]
-            obj.shifts.set(runs)
-            obj.lunch_shifts = sorted({sid_map[x] for x in lunch_in} & set(runs))   # runs through lunch, per shift it runs
-            obj.save(update_fields=["lunch_shifts"])
-        keep_m.append(obj.id)
-    removed = Machine.objects.filter(id__in=[x for x in p.get("removedMachines") or [] if isinstance(x, int) and x not in keep_m])
-    busy = [r.name for r in removed if ShiftRun.objects.filter(machine=r, active=True).exists()]
-    if busy:
-        raise BadRequest(f"{', '.join(busy)} has a shift running, so it can't be removed. End the shift on the Operator Kiosk first.")
-    removed.delete()  # history stays: records keep the line name
-    if not Machine.objects.exists():
-        raise BadRequest("Keep at least one line.")
-    # Carry kiosk records over to renamed lines (two steps, so lines that swap names don't collide).
-    from hmi.engine import rename_machine_records
-    for pk, old, new in renames:
-        rename_machine_records(old, f"~renaming~{pk}")
-    for pk, old, new in renames:
-        rename_machine_records(f"~renaming~{pk}", new)
+        runs = [x for x in m.get("shifts") or [] if x in shift_ids]
+        rows.append((obj, {"stage": stage, "speed_mode": m.get("mode") if m.get("mode") in modes else modes[0],
+                           "rate": num(m.get("rate"), f"{obj.name} speed (/hr)", 0, 100000),
+                           "scrap_pct": num(m.get("scrap"), f"{obj.name} scrap %", 0, 90),
+                           "downtime_pct": num(m.get("downtime"), f"{obj.name} downtime %", 0, 90),
+                           "lunch_shifts": sorted({x for x in m.get("lunchShifts") or [] if x in shift_ids} & set(runs))}, runs))
+    st.planner = planner
+    st.save(update_fields=["planner"])
+    for i, (obj, fields, runs) in enumerate(rows):
+        for k, v in fields.items():
+            setattr(obj, k, v)
+        obj.sort = i
+        obj.save(update_fields=[*fields, "sort"])
+        obj.shifts.set(runs)
     return ok()
 
 

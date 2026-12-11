@@ -55,6 +55,96 @@ def log_of(kind, x):
     return getattr(x, "shift", None)
 
 
+def snap(kind, x):
+    """What a record adds to the totals the reports, the MOs and the log keep (for follow)."""
+    if kind == "qc":
+        return {"mo": x.mo, "t": x.t, "scrap": x.scrap or 0, "shift": x.shift_id, "line": x.line}
+    if kind == "morun":
+        return {"mo": x.mo, "qty": x.qty or 0, "scrap": x.scrap or 0, "a": x.start_time, "b": x.end_time, "shift": x.shift_id, "line": x.line}
+    if kind == "downtime":
+        return {"a": x.start_time, "b": x.end_time, "shift": x.shift_id, "line": x.line}
+    return None
+
+
+def follow(kind, old, new):
+    """A record corrected, added or deleted: everything that adds it up follows, so the reports, the MO's totals and
+    the log agree with it. old/new are snap()s (None when it's added / deleted).
+    - QC check scrap: the MO's scrap, and the finished MO run the check is in (the reports read the runs' scrap).
+    - MO run qty and scrap: the MO's produced and scrap; a qty change also scales the run's minute readings (what
+      the reports add up) and moves the log's count by the same amount.
+    - Downtime: minutes no longer in a stop count as running in the reports, minutes newly in one as stopped."""
+    from django.db.models import F, Sum
+    from django.db.models.functions import Greatest
+
+    from hmi.models import PpmReading
+    from plant.models import MO
+    if kind == "qc":
+        for s, sign in ((old, -1), (new, 1)):
+            if s and s["scrap"] and s["mo"]:
+                MO.objects.filter(number=s["mo"]).update(scrap=Greatest(F("scrap") + sign * s["scrap"], 0))
+                MoRun.objects.filter(shift_id=s["shift"], mo=s["mo"], start_time__lt=s["t"], end_time__gte=s["t"]).update(
+                    scrap=Greatest(F("scrap") + sign * s["scrap"], 0))
+    elif kind == "morun":
+        for s, sign in ((old, -1), (new, 1)):
+            if s and s["mo"]:
+                MO.objects.filter(number=s["mo"]).update(produced=Greatest(F("produced") + sign * s["qty"], 0),
+                                                         scrap=Greatest(F("scrap") + sign * s["scrap"], 0))
+        if old and new and new["qty"] != old["qty"] and new["shift"]:
+            qs = PpmReading.objects.filter(shift_id=new["shift"], t__gt=new["a"], t__lte=new["b"])
+            have = qs.aggregate(n=Sum("units"))["n"] or 0
+            if have:
+                scale_units(qs, max(0, have + new["qty"] - old["qty"]))
+                ShiftRun.objects.filter(pk=new["shift"]).update(count=Greatest(F("count") + new["qty"] - old["qty"], 0))
+    elif kind == "downtime":
+        sid = (new or old)["shift"]
+        if not sid:
+            return
+        if old:   # minutes it no longer covers, and no other stop does: running
+            for r in PpmReading.objects.filter(shift_id=sid, t__gt=old["a"], t__lte=old["b"], run=False):
+                if new and new["a"] < r.t <= new["b"]:
+                    continue
+                if not Downtime.objects.filter(shift_id=sid, start_time__lt=r.t, end_time__gte=r.t).exclude(
+                        start_time=old["a"], end_time=old["b"]).exists():
+                    PpmReading.objects.filter(pk=r.pk).update(run=True)
+        if new:
+            PpmReading.objects.filter(shift_id=sid, t__gt=new["a"], t__lte=new["b"]).update(run=False)
+
+
+def scale_units(qs, count):
+    """Scale minute readings' units to total count, keeping their shape (largest remainders first, so it's exact)."""
+    rows = list(qs.filter(units__gt=0).only("id", "units"))
+    total = sum(r.units for r in rows)
+    if not rows or total == count:
+        return
+    if count == 0:
+        for r in rows:
+            r.units = 0
+    else:
+        exact = [(r, r.units * count / total) for r in rows]
+        for r, e in exact:
+            r.units = int(e)
+        left = count - sum(r.units for r, _ in exact)
+        for r, e in sorted(exact, key=lambda x: x[1] - int(x[1]), reverse=True)[:left]:
+            r.units += 1
+    from hmi.models import PpmReading
+    PpmReading.objects.bulk_update(rows, ["units"], batch_size=500)
+
+
+def match_readings(sh, count):
+    """Scale a log's minute readings (what the reports, charts and hour-by-hour tables add up) so they total its
+    corrected count, keeping their shape across the hours: zero clears them; otherwise each minute keeps its share
+    (largest remainders first, so the total is exact). Returns the old total when it changed, else None."""
+    from hmi.models import PpmReading
+    if not sh.pk:
+        return None
+    qs = PpmReading.objects.filter(shift=sh)
+    total = sum(qs.filter(units__gt=0).values_list("units", flat=True))
+    if total == count or not total:
+        return None   # (no readings to scale: nothing to show the count against)
+    scale_units(qs, count)
+    return total
+
+
 def restat(sh):
     """A closed log's stored downtime and uptime follow its downtime entries after a correction."""
     if not sh or sh.active:
@@ -125,6 +215,9 @@ def edit_log(x, p, ch):
         raise Need("Type the units as a number.")
     need(count >= 0, "Units can't be below 0.")
     setf(x, ch, "count", "Units", count)
+    was = match_readings(x, count)   # the reports add up the minute readings: they follow the corrected count
+    if was is not None:
+        ch.append(("Minute readings' total (reports)", was, count))
     a = keep(p.get("start"), x.start, "start")
     setf(x, ch, "start", "Start", a)
     if not x.active:
@@ -268,6 +361,7 @@ def hist_new(p, ctx):
     if kind == "morun":
         need(x.mo or x.item, "Enter the MO number (or the part).")
     x.save()
+    follow(kind, None, snap(kind, x))
     why = str(p.get("why") or "").strip()
     HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind=kind, obj_id=x.pk, line=sh.line, field="Added", old="", new=summary(kind, x), why=why)
     audit(ctx, f"Added {LABEL[kind].lower()} #{x.pk} to {sh.line} log #{sh.pk} by hand: {summary(kind, x)}" + (f" ({why})" if why else ""))
@@ -279,11 +373,13 @@ def hist_new(p, ctx):
 def hist_edit(p, ctx):
     kind = p.get("kind")
     x = get(kind, p.get("id"))
+    before = snap(kind, x)
     ch = []
     EDIT[kind](x, p, ch)
     if not ch:
         return {"msg": "Nothing changed."}
     x.save()
+    follow(kind, before, snap(kind, x))
     note(ctx, kind, x, ch, str(p.get("why") or "").strip())
     if kind == "log" and any(c[0] in ("Start", "End") for c in ch):
         from .build import planned_rebuild
@@ -312,6 +408,7 @@ def hist_delete(p, ctx):
             d.reason = None
             d.save(update_fields=["reason"])
             cleared += 1
+    follow(kind, snap(kind, x), None)
     x.delete()
     if kind != "log":
         restat(sh)

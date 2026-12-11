@@ -281,10 +281,9 @@ class RegressionTests(TestCase):
         st = self.c.get("/api/scheduler/state").json()
         cfg = {**st["cfg"], "cfgSig": st["cfgSig"]}
         for bad in ({**cfg, "machines": []},
-                    {**cfg, "shifts": [{**cfg["shifts"][0], "start": "25:99"}] + cfg["shifts"][1:]},
                     {**cfg, "machines": [{**cfg["machines"][0], "scrap": "lots"}] + cfg["machines"][1:]},
-                    {**cfg, "machines": [{**cfg["machines"][0], "ppm": float("inf")}] + cfg["machines"][1:]} if False else {**cfg, "machines": [{**cfg["machines"][0], "ppm": 1e9}] + cfg["machines"][1:]},
-                    {**cfg, "machines": cfg["machines"] + [{**cfg["machines"][0], "id": "new-x"}]}):  # duplicate name
+                    {**cfg, "machines": [{**cfg["machines"][0], "rate": 1e9}] + cfg["machines"][1:]},
+                    {**cfg, "machines": cfg["machines"] + [{**cfg["machines"][0], "id": "new-x"}]}):  # a new line: added in Admin
             r = self.post("/api/scheduler/config", bad)
             self.assertEqual(r.status_code, 400, r.content)
         self.assertEqual(Machine.objects.count(), n)
@@ -431,18 +430,24 @@ class ReviewerFindingTests(TestCase):
                 engine.apply_paycom(engine.Ctx(), bad)
         self.assertTrue(Person.objects.get(pin="1111").active)
 
-    def test_rename_from_scheduler_carries_kiosk_records(self):
+    def test_scheduler_leaves_name_speed_changeover_and_shifts_to_their_home(self):
+        """Admin › Machines is the one editor of a line's name, rated speed and changeover minutes, and the Plant
+        Calendar of the shifts: a Lines & Shifts save leaves them as they are and saves its planning fields."""
+        from plant.models import Shift
         self.lead()
         st = self.c.get("/api/scheduler/state").json()
         cfg = {**st["cfg"], "cfgSig": st["cfgSig"]}
+        before = list(Shift.objects.values_list("name", "start", "end"))
         for m in cfg["machines"]:
             if m["name"] == "Barbara":
-                m["name"] = "Barb 2"
+                m.update(name="Barb 2", ppm=999, changeover=99, scrap=7)
+        cfg["shifts"][0]["start"] = "01:00"
         r = self.post("/api/scheduler/config", cfg).json()
         self.assertTrue(r["ok"], r)
-        self.assertEqual(ShiftRun.objects.get(pk=self.sh.pk).line, "Barb 2")
-        from hmi.models import PpmReading
-        self.assertFalse(PpmReading.objects.filter(line="Barbara").exists())
+        b = Machine.objects.get(pk=self.bar.pk)
+        self.assertEqual((b.name, b.scrap_pct), ("Barbara", 7))
+        self.assertNotEqual((b.ppm, b.changeover_min), (999, 99))
+        self.assertEqual(list(Shift.objects.values_list("name", "start", "end")), before)
 
     def test_runs_through_lunch_is_saved_from_the_scheduler(self):
         from plant.models import Machine
@@ -464,14 +469,14 @@ class ReviewerFindingTests(TestCase):
         self.assertEqual(r.status_code, 409)                                         # refused, nothing lost
         self.assertEqual(Machine.objects.count(), n)
 
-    def test_removed_line_is_deleted_only_when_asked(self):
+    def test_lines_are_not_removed_from_the_scheduler(self):
         self.lead()
         st = self.c.get("/api/scheduler/state").json()
         cfg = {**st["cfg"], "cfgSig": st["cfgSig"]}
         gb = next(m for m in cfg["machines"] if m["name"] == "Glue Bead")
         cfg["machines"] = [m for m in cfg["machines"] if m is not gb]
         self.assertTrue(self.post("/api/scheduler/config", {**cfg, "removedMachines": [gb["id"]]}).json()["ok"])
-        self.assertFalse(Machine.objects.filter(name="Glue Bead").exists())
+        self.assertTrue(Machine.objects.filter(name="Glue Bead").exists())   # removed in Admin › Machines only
 
     def test_import_does_not_touch_closed_orders(self):
         self.lead()

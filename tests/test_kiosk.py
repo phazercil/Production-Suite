@@ -397,6 +397,8 @@ class DowntimeSplitTests(TestCase):
         sh = ShiftRun.objects.get(line="Barbara", active=True)
         y = timezone.localdate()
         at = lambda h, m: timezone.make_aware(datetime(y.year, y.month, y.day, h, m))
+        # (the demo plant's own stops up to now can fall in this window, depending on the time the tests run)
+        Downtime.objects.filter(line="Barbara", start_time__lt=at(11, 15), end_time__gt=at(10, 27)).delete()
         d = Downtime.objects.create(shift=sh, line="Barbara", start_time=at(10, 27), end_time=at(11, 15), minutes=48, reason="Changeover")
         op = Client(HTTP_HX_REQUEST="true")
         op.post("/kiosk/do/station", {"line": "Barbara"})

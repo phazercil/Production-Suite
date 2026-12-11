@@ -1,3 +1,30 @@
+## What's new in 1.9.34
+
+**One home for each setting.** Machines and shifts are each edited in one place now, and shown read-only elsewhere with a link to it.
+- **Machines: Admin › Machines.** It's the one place for a line's name, rated speed and changeover minutes, and for adding or removing a line.
+  - Scheduler › Lines & Shifts shows those values. It keeps what's about planning: stage, speed basis, rate per hour for later stages, planning scrap % and downtime %, which shifts a line runs and through which lunches, and the changeover options.
+  - Before, anyone on the plant network could rename a line or change its rated speed there.
+- **Shifts: the Plant Calendar** (the Schedule page). It's the one place for shift times, days, breaks and lunch.
+  - **New on it:** + Lunch, + Start-up and + Shut-down (authorized downtime), + Break, and **seasonal variants** (a shift's own times for a range of dates). These used to be only in Admin.
+  - Admin › Machine schedule and the Scheduler show the shifts at a glance and link there.
+  - Shift edits need **Change the schedule** (they used to need Day-to-day lists in Admin).
+- **New names in the menu:**
+  - Schedule is now **Plant Calendar**.
+  - Scheduler is now **Production Scheduler**.
+  - Data Kiosk is now **Live Production Board**.
+  - Their addresses haven't changed.
+- **Feature inventory:** `docs/feature-inventory.md` lists every page, who changes it, what overlapped, and the order of the next steps.
+
+**Filters made chart with no MO:** a line making filters without an MO is still producing.
+- **Its shift goal counts every minute,** at the pleats per filter the machine sends. Stops count as downtime.
+- **When no goal can be worked out,** the chart's panel says why (no MO and no pleats from the machine, or no rated speed) instead of not showing.
+
+**Corrections show everywhere.** A correction in the History builder now carries through to the reports, the MO and the shift log.
+- **Shift log Units:** the minute readings the reports, charts and hour-by-hour tables add up are scaled to the corrected count, keeping their shape across the hours (0 clears them). Logs corrected before this update are fixed once when it installs, such as a lifetime counter read as filters made.
+- **MO run quantity and scrap:** the MO's produced and scrap totals follow. A quantity change also scales that run's minute readings and moves the log's count by the same amount.
+- **QC check scrap (corrected, added or deleted):** the MO's scrap, and the finished run the check belongs to, follow. The reports read that run's scrap.
+- **Downtime (added, moved, shortened or deleted):** minutes no longer in a stop count as running in the reports' uptime and availability, and minutes newly in a stop count as stopped.
+
 ## What's new in 1.9.33
 
 **Changeovers: every filter counted goes to an MO, and two trackers decide where the count switches.**

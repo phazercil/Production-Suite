@@ -21,7 +21,6 @@ const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=o=>JSON.parse(JSON.stringify(o));
-const uid=p=>p+Math.random().toString(36).slice(2,9);
 const fmtN=n=>Math.round(n).toLocaleString("en-US");
 const fmtS=n=>n>=1000?(n/1000).toFixed(n>=10000?0:1).replace(/\.0$/,"")+"k":String(Math.round(n));
 const fmtK=n=>n>=100000?Math.round(n/1000)+"k":n>=10000?(n/1000).toFixed(1).replace(/\.0$/,"")+"k":fmtN(n);
@@ -71,11 +70,8 @@ function poll(){clearTimeout(pollT);pollT=setTimeout(async()=>{
 function setSync(ok){const d=$("#syncdot"),t=$("#synctext");if(!d)return;d.className="dot "+(ok?"live":"local");t.textContent=ok?(S.saving?"Saving…":"Shared plan · live"):"Server not answering"}
 async function guard(p){S.saving=true;setSync(true);const r=await p;S.saving=false;setSync(r.ok!==false);return r}
 let saveTimer=null;
-// Lines and shifts the planner removed on this screen; the server deletes only these.
-const REMOVED={machines:new Set(),shifts:new Set()};
 function saveCfg(){clearTimeout(saveTimer);saveTimer=setTimeout(async()=>{saveTimer=null;
-  const r=await guard(api("/api/scheduler/config",Object.assign({},S.cfg,{cfgSig:S.cfgSig,removedMachines:[...REMOVED.machines],removedShifts:[...REMOVED.shifts]})));
-  if(r.ok||r.stale){REMOVED.machines.clear();REMOVED.shifts.clear()}
+  await guard(api("/api/scheduler/config",Object.assign({},S.cfg,{cfgSig:S.cfgSig})));
   await load(true)},600)}
 async function putJob(j){const r=await guard(api("/api/scheduler/job",j));await load();return r}
 async function delJob(key,cascade){await guard(api("/api/scheduler/job/delete",{key,cascade:!!cascade}));await load()}
@@ -690,65 +686,47 @@ function renderLines(){
   const rows=c.machines.map((m,i)=>{
     const wk=weeklyMinutes(m),diff=(S.labor&&S.labor.diff||{})[m.id]||[];
     return `<tr data-i="${i}">
-      <td><input type="text" id="mn-${m.id}" data-f="name" value="${esc(m.name)}" aria-label="Line name">${diff.length?`<div class="budget-diff" title="The Labor Budget plans this line differently. This page is what the suite runs; change the budget to match if it should.">⚠ ${diff.map(esc).join("<br>")}</div>`:""}</td>
+      <td><b>${esc(m.name)}</b>${diff.length?`<div class="budget-diff" title="The Labor Budget plans this line differently. This page is what the suite runs; change the budget to match if it should.">⚠ ${diff.map(esc).join("<br>")}</div>`:""}</td>
       <td><select data-f="stage" id="ms-${m.id}" aria-label="Stage">${STAGE_ORDER.map(s=>`<option value="${s}" ${m.stage===s?"selected":""}>${STAGES[s].name}</option>`).join("")}</select></td>
       <td><select data-f="mode" id="mm-${m.id}" aria-label="Speed basis">${(S.modes[m.stage]||[]).map(([v,l])=>`<option value="${v}" ${m.mode===v?"selected":""}>${l}</option>`).join("")}</select></td>
-      <td class="n">${m.stage==="s1"?`<input type="number" min="1" step="1" data-f="ppm" id="mp-${m.id}" value="${m.ppm}" aria-label="Rated speed"> <span class="muted small">${({ppm:"PPM",mms:"mm/s",pcs:"parts/min"})[m.unit]||"PPM"}</span>`:`<input type="number" min="1" step="1" data-f="rate" id="mr-${m.id}" value="${m.rate}" aria-label="Filters per hour"> <span class="muted small">/hr</span>`}</td>
+      <td class="n">${m.stage==="s1"?`<span class="num">${m.ppm}</span> <span class="muted small">${({ppm:"PPM",mms:"mm/s",pcs:"parts/min"})[m.unit]||"PPM"}</span>`:`<input type="number" min="1" step="1" data-f="rate" id="mr-${m.id}" value="${m.rate}" aria-label="Filters per hour"> <span class="muted small">/hr</span>`}</td>
       <td class="n"><input type="number" min="0" max="90" step="0.1" data-f="scrap" id="msc-${m.id}" value="${m.scrap}" aria-label="Scrap percent"></td>
       <td class="n"><input type="number" min="0" max="90" step="0.1" data-f="downtime" id="mdt-${m.id}" value="${m.downtime}" aria-label="Downtime percent"></td>
-      <td class="n"><input type="number" min="0" step="1" data-f="changeover" id="mco-${m.id}" value="${m.changeover}" aria-label="Changeover minutes"></td>
+      <td class="n num">${m.changeover} min</td>
       <td><div class="shifts-cell">${c.shifts.map(sh=>{const on=(m.shifts||[]).includes(sh.id);return `<div class="shiftpick"><label><input type="checkbox" data-shift="${esc(sh.id)}" ${on?"checked":""}>${esc(sh.name)}</label>${on&&hasLunch(sh)?`<label class="thru" title="Relief cover keeps this line running during ${esc(sh.name)}'s lunch, so runs don't pause for it"><input type="checkbox" data-lunch="${esc(sh.id)}" ${thruLunch(m,sh)?"checked":""}>through lunch</label>`:""}</div>`}).join("")||`<span class="muted small">No shifts</span>`}</div></td>
-      <td class="n num">${(wk/60).toFixed(1)} h<br><span class="muted small">${(wk/60*(1-m.downtime/100)).toFixed(1)} h net</span></td>
-      <td><button class="btn sm danger" data-del="${i}">Remove</button></td></tr>`}).join("");
+      <td class="n num">${(wk/60).toFixed(1)} h<br><span class="muted small">${(wk/60*(1-m.downtime/100)).toFixed(1)} h net</span></td></tr>`}).join("");
   const shifts=c.shifts.map((sh,i)=>{
     const s0=hm(sh.start);let L=(hm(sh.end)-s0+1440)%1440||1440;
     const brs=(sh.breaks||[]).map(b=>{const o=(hm(b.start)-s0+1440)%1440,l=(hm(b.end)-hm(b.start)+1440)%1440;return `<i style="left:${o/L*100}%;width:${l/L*100}%;background:repeating-linear-gradient(135deg,var(--off-stripe) 0 3px,var(--line) 3px 6px)"></i>`}).join("");
-    return `<div class="card shift" data-si="${i}">
-      <div class="hd"><input type="text" id="sn-${sh.id}" data-sf="name" value="${esc(sh.name)}" aria-label="Shift name"><button class="btn sm danger" data-sdel="${i}">Remove</button></div>
-      <div class="fieldrow"><label>Start<input type="time" id="sst-${sh.id}" data-sf="start" value="${esc(sh.start)}"></label><label>End<input type="time" id="sen-${sh.id}" data-sf="end" value="${esc(sh.end)}"></label>
-        <label>Days<div class="days">${DOW.map((d,k)=>`<button type="button" data-day="${k}" aria-pressed="${(sh.days||[]).includes(k)}" aria-label="${d}">${d[0]}</button>`).join("")}</div></label></div>
+    return `<div class="card shift">
+      <div class="hd"><b>${esc(sh.name)}</b></div>
+      <div class="small">${esc(sh.start)} – ${esc(sh.end)} · ${DOW.filter((d,k)=>(sh.days||[]).includes(k)).join(", ")||"no days"}</div>
       <div class="timeline" aria-hidden="true"><i style="left:0;right:0;background:var(--accent-soft)"></i>${brs}</div>
       <div class="small muted">${(L/60).toFixed(2).replace(/\.?0+$/,"")} h on site · <b class="num" style="color:var(--fg)">${(shiftWorkMin(sh)/60).toFixed(2).replace(/\.?0+$/,"")} h</b> running</div>
-      <div class="stack" style="gap:6px">${(sh.breaks||[]).map((b,j)=>`<div class="brk" data-bi="${j}"><input type="text" id="bl-${sh.id}-${j}" data-bf="label" value="${esc(b.label)}" aria-label="Break name"><input type="time" id="bs-${sh.id}-${j}" data-bf="start" value="${esc(b.start)}" aria-label="Break start"><input type="time" id="be-${sh.id}-${j}" data-bf="end" value="${esc(b.end)}" aria-label="Break end"><button class="btn sm ghost danger" data-bdel="${j}" aria-label="Remove break">✕</button></div>`).join("")}
-      <div><button class="btn sm" data-badd>+ Add break or lunch</button></div></div></div>`}).join("");
+      <div class="small muted">${(sh.breaks||[]).map(b=>`${esc(b.label)} ${esc(b.start)}–${esc(b.end)}`).join(" · ")||"No breaks"}</div></div>`}).join("");
   $("#main").innerHTML=`
   <div class="page-head"><div><h2>Lines &amp; Shifts</h2><p class="sub">Machine speeds, scrap, downtime and changeovers drive every run length on the schedule. Stage 1 speed comes from the cost sheet's pleats per minute divided by the part's pleat count. Stage 1 lines are the pleaters with an Operator Kiosk; their feeds, colors and training are set in the kiosk's Admin page.</p></div>
-  <button class="btn primary" id="addm">+ Add line</button></div>
+  <a class="btn" href="/admin/machines/">Machines in Admin</a></div>
+  <p class="small muted" style="margin:-6px 0 12px">Each line's name, rated speed and changeover minutes, and adding or removing a line, are in <a href="/admin/machines/">Admin › Machines</a>. The shifts are on the <a href="/schedule/">Plant Calendar</a>. This page sets how the Scheduler plans each line.</p>
   <div class="tablewrap"><table><thead><tr><th>Line</th><th>Stage</th><th>Speed basis</th><th class="n">Speed / fallback</th><th class="n">Scrap %</th><th class="n">Downtime %</th><th class="n">Changeover min</th><th title="Tick the shifts a line runs; on each, tick through lunch if relief cover keeps it running during that shift's lunch">Shifts · through lunch</th><th class="n">Hours / week</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
   <p class="small muted" style="margin:8px 0 22px">Sheet-based lines fall back to the speed shown when a part has no rate on the cost sheet. Scrap adds extra pieces to every run; downtime slows the effective speed.</p>
   <div class="stack" style="gap:6px;margin-bottom:22px"><label class="check"><input type="checkbox" id="cofirst" ${c.coFirst!==false?"checked":""}> Include a changeover before the first run on each line</label><label class="check"><input type="checkbox" id="cosame" ${c.coSamePart?"checked":""}> Apply changeover time even when the next run is the same part</label><label class="check" title="For each line and part-to-part change with 3 or more finished changeovers in the last 180 days, plan the median of how long they really took (Supervisor › Changeovers › Report)"><input type="checkbox" id="cohist" ${c.coHistory?"checked":""}> Use how long changeovers really took (each line's part-to-part history, when there is enough)</label>
     <div class="row small" style="gap:8px;align-items:center;flex-wrap:wrap"><span>Inkjet-only changeover between filters with the same base part, for part numbers starting</span><input type="text" id="inkbases" value="${esc((c.inkjetBases||[]).join(", "))}" style="width:120px" aria-label="Base part prefixes" placeholder="AQ"><span>(e.g. AQ1278 → AQ1278C):</span><input type="number" id="inkmin" min="0" max="240" value="${c.inkjetMin||0}" style="width:70px" aria-label="Inkjet changeover minutes"><span>min</span></div></div>
   ${SHOW_LABOR?laborSection(c):""}
-  <div class="page-head"><div><h3>Shift schedule</h3><p class="sub">These shifts are shared with the Operator Kiosk. End Band, Arts &amp; Crafts and Glue Bead runs start as soon as Stage 1 is producing and their changeover is done. When a later stage runs faster than Stage 1, its start is held back just enough that it never runs out of parts. Breaks and lunches are removed from available run time; a run pauses through them and resumes after, except lunch on a shift a line runs <b>through lunch</b>.</p></div><button class="btn" id="adds">+ Add shift</button></div>
+  <div class="page-head"><div><h3>Shift schedule</h3><p class="sub">Edited on the <a href="/schedule/">Plant Calendar</a> and shared with the Operator Kiosk. End Band, Arts &amp; Crafts and Glue Bead runs start as soon as Stage 1 is producing and their changeover is done. When a later stage runs faster than Stage 1, its start is held back just enough that it never runs out of parts. Breaks and lunches are removed from available run time; a run pauses through them and resumes after, except lunch on a shift a line runs <b>through lunch</b>.</p></div><a class="btn" href="/schedule/">Edit shifts</a></div>
   <div class="shift-grid">${shifts}</div>`;
   if(S.labor&&S.labor.on)$("#main").querySelector(".page-head").insertAdjacentHTML("afterend",`<div class="card" style="border-left:4px solid var(--accent);margin-bottom:14px"><b>These are the lines the suite runs.</b> A line added in the <a href="/labor/">Labor Budget</a> starts here with the budget's shifts and lunch; after that this page is its own, and <span class="budget-diff" style="display:inline">⚠</span> marks where the budget plans a line differently.</div>`);
   const tb=$("tbody");
   tb.oninput=tb.onchange=e=>{const c=S.cfg;const tr=e.target.closest("tr");if(!tr)return;const m=c.machines[+tr.dataset.i];if(!m)return;
-    if(e.target.dataset.f){const f=e.target.dataset.f;let v=e.target.type==="checkbox"?e.target.checked:e.target.value;if(["ppm","rate","scrap","downtime","changeover"].includes(f))v=Number(v)||0;m[f]=v;
+    if(e.target.dataset.f){const f=e.target.dataset.f;let v=e.target.type==="checkbox"?e.target.checked:e.target.value;if(["rate","scrap","downtime"].includes(f))v=Number(v)||0;m[f]=v;
       if(f==="stage"){m.mode=(S.modes[v]||[["fixed"]])[0][0];if(v!=="s1"&&!m.rate)m.rate=300;if(v==="s1"&&!m.ppm)m.ppm=180}
       saveCfg();if(e.type==="change"&&(f==="stage"||f==="mode"||f==="downtime"))renderLines()}
     if(e.target.dataset.lunch&&e.type==="change"){const id=isNaN(+e.target.dataset.lunch)?e.target.dataset.lunch:+e.target.dataset.lunch;m.lunchShifts=(m.lunchShifts||[]).filter(x=>x!==id);if(e.target.checked)m.lunchShifts.push(id);saveCfg();renderLines()}
     if(e.target.dataset.shift&&e.type==="change"){const id=isNaN(+e.target.dataset.shift)?e.target.dataset.shift:+e.target.dataset.shift;m.shifts=m.shifts||[];if(e.target.checked){if(!m.shifts.includes(id))m.shifts.push(id)}else{m.shifts=m.shifts.filter(x=>x!==id);m.lunchShifts=(m.lunchShifts||[]).filter(x=>x!==id)}saveCfg();renderLines()}};
-  tb.onclick=e=>{const c=S.cfg;const b=e.target.closest("[data-del]");if(!b)return;const i=+b.dataset.del,m=c.machines[i];
-    const n=Object.values(S.jobs).filter(j=>j.machineId===m.id).length;
-    if(!b.dataset.sure){b.dataset.sure="1";b.textContent=n?`Remove + unschedule ${n}?`:"Click again to remove";return}
-    if(typeof m.id==="number")REMOVED.machines.add(m.id);c.machines.splice(i,1);saveCfg();renderLines()};
-  $("#addm").onclick=()=>{const c=S.cfg;c.machines.push({id:uid("new-"),name:`New line ${c.machines.length+1}`,stage:"s1",mode:"fixed",ppm:180,rate:0,scrap:5,downtime:10,changeover:30,shifts:c.shifts.map(s=>s.id).slice(0,1)});saveCfg();renderLines()};
   if($("#uselabor"))$("#uselabor").onchange=e=>{S.cfg.useLabor=e.target.checked;saveCfg()};
   $("#cosame").onchange=e=>{S.cfg.coSamePart=e.target.checked;saveCfg()};
   $("#cohist").onchange=e=>{S.cfg.coHistory=e.target.checked;saveCfg()};
   $("#inkbases").onchange=e=>{S.cfg.inkjetBases=e.target.value.split(/[,\s]+/).filter(Boolean);saveCfg()};$("#inkmin").onchange=e=>{S.cfg.inkjetMin=Math.max(0,Number(e.target.value)||0);saveCfg()};$("#cofirst").onchange=e=>{S.cfg.coFirst=e.target.checked;saveCfg()};
-  $("#adds").onclick=()=>{const c=S.cfg;c.shifts.push({id:uid("new-"),name:`Shift ${c.shifts.length+1}`,start:"23:00",end:"06:00",days:[1,2,3,4,5],breaks:[{label:"Lunch",start:"03:00",end:"03:30"}]});saveCfg();renderLines()};
-  $$(".shift").forEach(card=>{const SH=()=>S.cfg.shifts[+card.dataset.si];
-    card.oninput=card.onchange=e=>{const sh=SH();if(!sh)return;const t=e.target;
-      if(t.dataset.sf){sh[t.dataset.sf]=t.value;saveCfg();if(e.type==="change"&&t.dataset.sf!=="name")renderLines()}
-      if(t.dataset.bf){sh.breaks[+t.closest("[data-bi]").dataset.bi][t.dataset.bf]=t.value;saveCfg();if(e.type==="change"&&t.dataset.bf!=="label")renderLines()}};
-    card.onclick=e=>{const c=S.cfg,sh=SH();const t=e.target.closest("button");if(!t||!sh)return;
-      if(t.dataset.day!=null){const d=+t.dataset.day;sh.days=sh.days.includes(d)?sh.days.filter(x=>x!==d):[...sh.days,d].sort();saveCfg();renderLines()}
-      if(t.dataset.bdel!=null){sh.breaks.splice(+t.dataset.bdel,1);saveCfg();renderLines()}
-      if(t.hasAttribute("data-badd")){sh.breaks.push({label:"Break",start:sh.start,end:sh.start.replace(/:(\d\d)$/,(x,mm)=>":"+String(Math.min(59,+mm+15)).padStart(2,"0"))});saveCfg();renderLines()}
-      if(t.dataset.sdel!=null){if(!t.dataset.sure){t.dataset.sure="1";t.textContent="Click again to remove";return}c.machines.forEach(m=>m.shifts=(m.shifts||[]).filter(x=>x!==sh.id));if(typeof sh.id==="number")REMOVED.shifts.add(sh.id);c.shifts.splice(+t.dataset.sdel,1);saveCfg();renderLines()}};
-  });
 }
 
 /* ---------- orders page ---------- */

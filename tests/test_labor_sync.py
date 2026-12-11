@@ -201,9 +201,10 @@ class MachineScheduleTests(TestCase):
         s2 = Shift.objects.get(name="2nd shift")
         self.assertEqual(s2.end, "00:00")
         self.assertTrue(s2.breaks.filter(label="Shut-down", start="23:45", end="00:00").exists())
-        r = self.c.get("/kiosk/v/admin?tab=shifts")
+        r = self.c.get("/kiosk/v/admin?tab=shifts")   # Admin shows the schedule; it's edited on the Plant Calendar
         self.assertContains(r, "Machine schedule")
-        self.assertContains(r, "Add shut-down")
+        self.assertContains(r, "Edit on the Plant Calendar")
+        self.assertContains(r, "Shut-down 23:45")
 
     def test_lunch_of_another_shift_and_hours_with_no_shift_are_not_downtime(self):
         from datetime import datetime, timedelta

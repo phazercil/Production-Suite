@@ -11,7 +11,7 @@ def _shift(i):
     return sh[int(i)]
 
 
-@cmd("shiftAdd", "lists.edit")
+@cmd("shiftAdd", "schedule.edit")
 def shift_add(p, ctx):
     from django.utils import timezone as _tz
     s = Shift.objects.create(name=f"Shift {Shift.objects.count() + 1}", start="23:00", end="06:00", days=[1, 2, 3, 4, 5], sort=Shift.objects.count(),
@@ -21,7 +21,7 @@ def shift_add(p, ctx):
     audit(ctx, "Added a shift")
 
 
-@cmd("shiftSet", "lists.edit")
+@cmd("shiftSet", "schedule.edit")
 def shift_set(p, ctx):
     s = _shift(p.get("s"))
     f, v = p.get("f"), str(p.get("v") or "").strip()
@@ -47,7 +47,7 @@ def shift_set(p, ctx):
         refresh_schedule("a shift change")
 
 
-@cmd("shiftDel", "lists.edit")
+@cmd("shiftDel", "schedule.edit")
 def shift_del(p, ctx):
     need(Shift.objects.count() > 1, "Keep at least one shift.")
     s = _shift(p.get("s"))
@@ -73,7 +73,7 @@ def _variant(p):
     return v
 
 
-@cmd("varAdd", "lists.edit")
+@cmd("varAdd", "schedule.edit")
 def var_add(p, ctx):
     """Add a seasonal variant: a copy of the shift (times, days, breaks) for a date range, changed there without
     touching the main schedule."""
@@ -92,7 +92,7 @@ def var_add(p, ctx):
     refresh_schedule("a shift change")
 
 
-@cmd("varSet", "lists.edit")
+@cmd("varSet", "schedule.edit")
 def var_set(p, ctx):
     from plant.util import hm
     v = _variant(p)
@@ -138,7 +138,7 @@ def var_set(p, ctx):
     refresh_schedule("a shift change")
 
 
-@cmd("varBreak", "lists.edit")
+@cmd("varBreak", "schedule.edit")
 def var_break(p, ctx):
     """Add (kind: lunch / startup / shutdown / break) or remove (del: index) a break in a seasonal variant."""
     from plant.util import hm
@@ -170,7 +170,7 @@ def var_break(p, ctx):
     refresh_schedule("a break change")
 
 
-@cmd("varDel", "lists.edit")
+@cmd("varDel", "schedule.edit")
 def var_del(p, ctx):
     v = _variant(p)
     name = v.name
@@ -184,7 +184,7 @@ def _mins_to_hm(mins):
     return f"{mins // 60:02d}:{mins % 60:02d}"
 
 
-@cmd("breakAdd", "lists.edit")
+@cmd("breakAdd", "schedule.edit")
 def break_add(p, ctx):
     """Add a break, a lunch, or an authorized downtime (start-up at the shift's start, shut-down just before its end,
     e.g. cleaning the machines out): all of them are planned time, so a stop in them isn't downtime."""
@@ -206,7 +206,7 @@ def break_add(p, ctx):
     refresh_schedule("a break change")
 
 
-@cmd("breakSet", "lists.edit")
+@cmd("breakSet", "schedule.edit")
 def break_set(p, ctx):
     from plant.util import hm
     s = _shift(p.get("s"))
@@ -232,7 +232,7 @@ def break_set(p, ctx):
     refresh_schedule("a break change")
 
 
-@cmd("breakDel", "lists.edit")
+@cmd("breakDel", "schedule.edit")
 def break_del(p, ctx):
     s = _shift(p.get("s"))
     brs = list(s.breaks.all())

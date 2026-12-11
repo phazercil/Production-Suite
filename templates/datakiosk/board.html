@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% load static %}
-{% block title %}{% if L.focus %}{{ L.focus }} · {% endif %}Data Kiosk{% endblock %}
+{% block title %}{% if L.focus %}{{ L.focus }} · {% endif %}Live Production Board{% endblock %}
 {% block body_attrs %}data-watch="/thin/watch?scope=data" data-every="5000" data-awake="1" data-now="{{ now_ms }}"{% endblock %}
 {% block body_class %}dkpage{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'datakiosk/datakiosk.css' %}">{% endblock %}

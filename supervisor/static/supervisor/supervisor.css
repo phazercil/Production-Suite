@@ -215,3 +215,5 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .sv-recform>.row,.sv-recform>.note,.sv-recform>p{grid-column:1/-1;display:flex;gap:10px;align-items:center}
 .sv-none{padding:4px 6px 10px}
 .sv-grp>.sv-form{padding:0 16px 16px}
+.sch-var{margin-left:22px;border-left:3px solid var(--warn,#F2B66D)}
+.sch-var .sch-times{flex-wrap:wrap}

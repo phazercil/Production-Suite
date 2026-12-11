@@ -16,7 +16,9 @@ from .models import MoRun, PpmReading
 
 def filter_goal(sh, now):
     """{"made", "goal", "behind", "moMade", "moGoal", "moBehind", "perMin", "series"} for a running shift log (None when there's
-    no rated speed or nothing to measure yet). perMin is the current MO's goal in filters per minute."""
+    no rated speed or nothing to measure yet: see why_no_goal). perMin is the current MO's goal in filters per minute.
+    With no MO all shift the line is still producing: the shift's goal is counted at the pleats per filter the machine
+    reports."""
     m = sh.machine
     rated = float(m.ppm or 0) if m else 0.0
     if not rated:
@@ -24,31 +26,34 @@ def filter_goal(sh, now):
     runs = [(r.start_time, r.end_time, r.item, False) for r in MoRun.objects.filter(shift=sh)]
     if sh.mo:
         runs.append((sh.mo_start or sh.start, now, sh.mo.part, True))
-    if not runs:
-        return None
+    no_mo = not runs and not sh.co   # running with no MO all shift: still production, counted at the machine's pleats
     try:
         override = float((sh.override or {}).get("pleats") or 0) or None   # pleats per filter typed on the kiosk for this run
     except (TypeError, ValueError):
         override = None
     ppm = units.unit(m) == "ppm"
-    specs, out, last = {}, {"made": 0, "goal": 0.0, "moMade": 0, "moGoal": 0.0, "perMin": None, "series": []}, None
+    specs, out, last, seen = {}, {"made": 0, "goal": 0.0, "moMade": 0, "moGoal": 0.0, "perMin": None, "series": []}, None, None
 
     def per_min(part, pleats):
-        spec = specs.setdefault(part, part_spec(part) or {})
+        spec = specs.setdefault(part, (part_spec(part) if part else None) or {})
         if ppm and not (pleats or spec.get("pleats")):
             return None   # no pleat count: no goal for this minute
         per = units.per_part(m, spec, pleats)
         return (float(spec.get("speed") or 0) or rated) / per if per else None
 
-    for r in PpmReading.objects.filter(shift=sh, planned=False, t__gt=min(a for a, _, _, _ in runs)).order_by("t").values("t", "units", "pleats"):
+    since = min([a for a, _, _, _ in runs] or [sh.start])
+    for r in PpmReading.objects.filter(shift=sh, planned=False, t__gt=since).order_by("t").values("t", "units", "pleats"):
+        if r["pleats"] and ppm:
+            seen = r["pleats"]   # the pleats per filter the machine reported last (a stopped minute keeps it)
         hit = next((x for x in runs if x[0] < r["t"] <= x[1]), None)
         if not hit:
-            if not r["units"]:
+            if not r["units"] and not no_mo:
                 continue   # a stopped changeover minute: the changeover has its own goal
-            # filters made between two runs (running out the old filter, or the new one before Finish): they're
-            # counted to an MO, so the shift's goal counts the minute too, at the rate of the nearest run's part
-            near = min(runs, key=lambda x: min(abs((x[0] - r["t"]).total_seconds()), abs((x[1] - r["t"]).total_seconds())))
-            g = per_min(near[2], r["pleats"] if ppm else None)
+            # filters made between two runs (running out the old filter, or the new one before Finish), or running
+            # with no MO: they're production, so the shift's goal counts the minute too, at the nearest run's part
+            # (with no MO, at the pleats per filter the machine reports; a stopped minute then counts as downtime)
+            near = min(runs, key=lambda x: min(abs((x[0] - r["t"]).total_seconds()), abs((x[1] - r["t"]).total_seconds()))) if runs else None
+            g = per_min(near[2] if near else None, (r["pleats"] or seen) if ppm else None)
             if g is not None:
                 out["goal"] += g
                 out["made"] += r["units"]
@@ -76,3 +81,14 @@ def filter_goal(sh, now):
     out["moBehind"] = max(0, out["moGoal"] - out["moMade"])
     out["perMin"] = round(out["perMin"], 1) if out["perMin"] else None
     return out
+
+
+def why_no_goal(sh):
+    """Why there's no goal to show yet, in the operator's words."""
+    m = sh.machine
+    if not (m and m.ppm):
+        return f"No goal: {sh.line} has no rated speed (Admin › Machines)."
+    if not sh.mo and not MoRun.objects.filter(shift=sh).exists():
+        return ("No goal yet: scan an MO, or have the machine send its pleats per filter "
+                "(Admin › Connections › Machine data) so the goal can be counted without one.")
+    return "No goal yet: the filter has no pleats per filter (Quality › Filter catalog), and the machine doesn't send it."
