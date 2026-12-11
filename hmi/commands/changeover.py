@@ -554,7 +554,7 @@ def count_view(sh, co, new):
          "expectedHow": "3D filter builder" if how == "set" else "its last run" if how == "learned" else "",
          "wrong": bool(exp and now_rx and now_rx != exp)}
     if co.get("inkjet"):
-        v["how"] = (f"Inkjet changeover: the count switched when you tapped changeover"
+        v["how"] = ("Inkjet changeover: the count switched when you tapped changeover"
                     + (f" at {fmt_t(from_ms(co['endAt']))}" if co.get("endAt") else "") + ". "
                     + (f"MO {v['oldMo']} keeps your count; " if v["oldMo"] else "")
                     + f"everything since, and {surplus:,} the machine counted beyond your count, goes to MO {v['newMo']}.")
