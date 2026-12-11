@@ -252,3 +252,69 @@ class CorrectedCountTests(TestCase):
         HistoryEdit.objects.create(t=timezone.now(), by="x", kind="log", obj_id=self.sh.pk, line="Salvatore", field="Units", old="1000000", new="0")
         mig.match(apps, None)
         self.assertEqual(self.total(), 0)
+
+
+class CorrectionsFollowThroughTests(TestCase):
+    """Everything in unison: a correction in the History builder shows in the reports, the MO and the log."""
+    def setUp(self):
+        from hmi.models import PpmReading
+        seed_demo(reset=True)
+        self.lead = engine.Ctx(user=Person.objects.get(name="S. Lead"))
+        self.m = Machine.objects.get(name="Salvatore")
+        d = timezone.localdate() - timedelta(days=20)
+        self.t0 = timezone.make_aware(datetime(d.year, d.month, d.day, 6, 0))
+        self.sh = ShiftRun.objects.create(machine=self.m, line=self.m.name, shift_name="1st shift", start=self.t0, end=self.t0 + timedelta(hours=2),
+                                          active=False, state="idle", count=1200)
+        PpmReading.objects.bulk_create([PpmReading(machine=self.m, line=self.m.name, shift=self.sh, t=self.t0 + timedelta(minutes=i + 1), ppm=200,
+                                                   units=10, run=True) for i in range(120)])
+        self.mo = MO.objects.create(number="888001", part="MG4062HP", qty=5000, produced=1200, scrap=20)
+        self.run = MoRun.objects.create(shift=self.sh, line=self.m.name, mo="888001", item="MG4062HP", qty=1200, scrap=20,
+                                        start_time=self.t0, end_time=self.t0 + timedelta(hours=2))
+
+    def ok(self, name, p):
+        r = engine.execute(name, p, self.lead)
+        self.assertTrue(r["ok"], r)
+
+    def units(self, a=None, b=None):
+        from django.db.models import Sum
+
+        from hmi.models import PpmReading
+        qs = PpmReading.objects.filter(shift=self.sh)
+        return qs.aggregate(n=Sum("units"))["n"] or 0
+
+    def test_mo_run_qty_and_scrap(self):
+        p = {f["name"]: f["value"] for f in _fields("morun", self.run)}
+        p.update(kind="morun", id=self.run.pk, qty="1000", scrap="50")
+        self.ok("histEdit", p)
+        self.mo.refresh_from_db()
+        self.sh.refresh_from_db()
+        self.assertEqual((self.mo.produced, self.mo.scrap), (1000, 50))   # the MO follows
+        self.assertEqual((self.units(), self.sh.count), (1000, 1000))      # the reports and the log follow
+
+    def test_qc_scrap(self):
+        q = QCCheck.objects.create(shift=self.sh, line=self.m.name, mo="888001", item="MG4062HP", by="x", t=self.t0 + timedelta(minutes=30),
+                                   passed=True, scrap=5)
+        p = {f["name"]: (f["options"][0][0] if f["type"] == "select" else "1" if f["type"] == "number" else f["value"]) for f in _fields("qc", q)}
+        p.update(kind="qc", id=q.pk, scrap="12")
+        self.ok("histEdit", p)
+        self.mo.refresh_from_db()
+        self.run.refresh_from_db()
+        self.assertEqual((self.mo.scrap, self.run.scrap), (27, 27))         # +7 on the MO and its run (the reports' scrap)
+        self.ok("histDelete", {"kind": "qc", "id": q.pk, "sure": "1"})
+        self.mo.refresh_from_db()
+        self.run.refresh_from_db()
+        self.assertEqual((self.mo.scrap, self.run.scrap), (15, 15))
+
+    def test_downtime_minutes_follow(self):
+        from hmi.models import PpmReading
+        a = self.t0 + timedelta(minutes=10)
+        r = engine.execute("histNew", {"kind": "downtime", "shift": self.sh.pk, "start": loc(a), "end": loc(a + timedelta(minutes=20))}, self.lead)
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(PpmReading.objects.filter(shift=self.sh, run=False).count(), 20)   # stopped in the reports
+        d = Downtime.objects.get(pk=r["data"]["id"])
+        p = {f["name"]: f["value"] for f in _fields("downtime", d)}
+        p.update(kind="downtime", id=d.pk, end=loc(a + timedelta(minutes=5)))
+        self.ok("histEdit", p)
+        self.assertEqual(PpmReading.objects.filter(shift=self.sh, run=False).count(), 5)    # shortened: the rest runs
+        self.ok("histDelete", {"kind": "downtime", "id": d.pk, "sure": "1"})
+        self.assertEqual(PpmReading.objects.filter(shift=self.sh, run=False).count(), 0)

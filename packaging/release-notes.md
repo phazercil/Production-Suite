@@ -19,8 +19,11 @@
 - **Its shift goal counts every minute,** at the pleats per filter the machine sends. Stops count as downtime.
 - **When no goal can be worked out,** the chart's panel says why (no MO and no pleats from the machine, or no rated speed) instead of not showing.
 
-**Reports follow a corrected count.** Correcting a shift log's Units (History builder) also corrects the minute readings the reports, charts and hour-by-hour tables add up, keeping their shape across the hours (0 clears them).
-- **Logs corrected before this update are fixed once** when it installs, such as a lifetime counter read as filters made. Their reports will show the corrected count.
+**Corrections show everywhere.** A correction in the History builder now carries through to the reports, the MO and the shift log.
+- **Shift log Units:** the minute readings the reports, charts and hour-by-hour tables add up are scaled to the corrected count, keeping their shape across the hours (0 clears them). Logs corrected before this update are fixed once when it installs, such as a lifetime counter read as filters made.
+- **MO run quantity and scrap:** the MO's produced and scrap totals follow. A quantity change also scales that run's minute readings and moves the log's count by the same amount.
+- **QC check scrap (corrected, added or deleted):** the MO's scrap, and the finished run the check belongs to, follow. The reports read that run's scrap.
+- **Downtime (added, moved, shortened or deleted):** minutes no longer in a stop count as running in the reports' uptime and availability, and minutes newly in a stop count as stopped.
 
 ## What's new in 1.9.33
 
