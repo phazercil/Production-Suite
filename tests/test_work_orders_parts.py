@@ -79,7 +79,7 @@ class Procedures(Base):
         h = self.c.get(f"/maintenance/?tab=requests&wo={self.t.pk}").content.decode()
         self.assertIn('value="78.5"', h)
         self.assertIn("Bander: air pressure low", h)
-        self.assertIn("Procedures", self.c.get(f"/maintenance/?tab=procedures&p={p.pk}").content.decode())
+        self.assertIn("Repair guides", self.c.get(f"/maintenance/?tab=procedures&p={p.pk}").content.decode())
 
 
 class Parts(Base):
