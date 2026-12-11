@@ -1,3 +1,30 @@
+## What's new in 1.9.33
+
+**Changeovers: every filter counted goes to an MO, and two trackers decide where the count switches.**
+- **Full changeover:** the machine's recipe decides.
+  - Filters on the old recipe after End order (running out the old filter) go to the old MO and its run record.
+  - Filters on the new recipe go to the new MO, and its time starts when the recipe changed.
+  - If the machine doesn't report a recipe, End order decides.
+  - Short runs during a changeover now count too. They used to be thrown away as test pieces.
+- **Inkjet changeover:** the tap decides (the line keeps running, on the same recipe).
+  - The old MO gets the count the operator types at End order.
+  - Anything the machine counted beyond that, and everything made since, goes to the new MO.
+  - The new MO's time and goal start at the tap.
+- **Count check on the changeover screen:** what each MO has so far, the recipe the machine is on, and how the count switched.
+- **Count check kept with the changeover's record:** for example *Count switched by the machine's recipe change R12 → R15 at 10:42 am. MO 309215 1,270; MO 306785 50 before Finish.*
+- **Right-recipe check:** each filter's recipe comes from its new **Machine recipe** row in the 3D filter builder (info sheet, batch sheet and search). Without one, it's the recipe the filter ran on last time on that line.
+  - If the machine is on a different recipe, the changeover screen says so.
+  - The line gets an alert at Finish, and the record notes it.
+
+**Line rate chart:** the goal line's label also shows the shift's filters against the goal, such as *QTY 1,250 – Goal 1,300*, under *Speed 172 – Goal 180*.
+
+**Filters vs goal:** a minute making filters always counts.
+- **Inkjet changeover:** its time is part of the new MO's run.
+- **Full changeover:** filters made between End order and Finish count in the shift's goal.
+
+**Admin › Overview:** the server errors card reads like *4 Errors!* and has a **Clear** button.
+- **Updates no longer add an error:** the "another plant ticker is already running" line was the new server waiting for the old one to hand over. It's no longer logged as a warning.
+
 ## What's new in 1.9.32
 
 **Filters vs goal on the Operator Kiosk.** The run screen shows the filters made on this MO against the goal so far, such as *580 / 600 · 20 behind*, with the goal per minute. The shift line has the same for the whole shift (*Shift goal*).

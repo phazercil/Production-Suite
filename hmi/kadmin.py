@@ -107,9 +107,9 @@ S2K_ROLES = [("mo", "MO number", True), ("item", "Item / part number", True), ("
 # (which line runs an MO is set in the Scheduler, not taken from S2K)
 # Commands a field or button can run as they are (the engine checks the person and every value)
 PASSTHROUGH = {"inkjetSet", "listAdd", "listDel", "listMove", "listSet", "lineAdd", "lineSet", "lineDel", "shiftAdd", "shiftSet", "shiftDel", "breakAdd",
-               "breakSet", "breakDel", "listReset", "tagSysAdd", "tagSysDel", "varAdd", "varSet", "varBreak", "varDel", "ruleSet", "targetSet", "settingSet", "configReset", "dataReset", "testAll",
+               "breakSet", "breakDel", "listReset", "tagSysAdd", "tagSysDel", "varAdd", "varSet", "varBreak", "varDel", "partAdd", "partSet", "partDel", "ruleSet", "targetSet", "settingSet", "configReset", "dataReset", "testAll",
                "s2kPull", "peoplePull", "paycomImport", "networkFirewallSync", "srcDelete", "alertContactDelete", "updCancel", "updGoBack",
-               "updFolder", "updWhen", "permRole", "permPerson", "permReset", "errorsClear"}
+               "updFolder", "updWhen", "permRole", "permPerson", "permReset", "qcItemAdd", "qcItemDel", "qcItemMove", "errorsClear"}
 _tables_cache = {}
 
 

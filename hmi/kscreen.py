@@ -476,15 +476,26 @@ class Screen:
             marks.append((prev["e"], "No shift"))
         return start, w["e"], marks, (start, w["s"])
 
+    def fgoal(self):
+        """Filters made against the goal on the running log (hmi/filtergoal.py), worked out once per screen."""
+        if not hasattr(self, "_fgoal"):
+            from .filtergoal import filter_goal
+            from .stagework import is_stage
+            sh = self.shift if self.shift_on else None
+            self._fgoal = filter_goal(sh, self.t) if sh and not is_stage(sh.machine) else None
+        return self._fgoal
+
     def speed_chart(self, empty="No readings yet"):
+        g = self.fgoal()
+        qty = (g["made"], g["goal"]) if g else None   # the shift's filters made against the goal, in the goal line's callout
         win = self.chart_window()
         rated = self.machine.ppm if self.machine else 0
         u = unit_words(self.machine)
         if not win:
-            return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", **u)
+            return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", qty=qty, **u)
         start, end, marks, shade = win
         return speed_chart(self.history(start, end), rated, empty=empty, start=start, end=end, now=self.t, marks=marks, shade=shade,
-                           label=f"Speed of {self.station}, {'today' if self.is_lead else 'this shift'}", **u)
+                           label=f"Speed of {self.station}, {'today' if self.is_lead else 'this shift'}", qty=qty, **u)
 
     def up_next(self, line=None):
         """Open MOs planned for the line in order, and whether each one needs a changeover first."""
@@ -565,10 +576,7 @@ class Screen:
             else:
                 rate = f"{last_ppm / per:.1f}" if per else "—"
             out.update(mo=mo, p=p, good=good, goal=goal, pct=min(100, good / goal * 100) if goal else 0, rate=rate, eta=self.eta())
-        from .stagework import is_stage
-        if sh and not is_stage(sh.machine):   # (a stage machine's goal is its share of the order, shown above)
-            from .filtergoal import filter_goal
-            out["fgoal"] = filter_goal(sh, self.t)   # filters made against the goal (e.g. 580 / 600)
+        out["fgoal"] = self.fgoal()   # filters made against the goal (e.g. 580 / 600); a stage machine's is its share of the order
         from . import runinfo
         use_db = bool(self.settings.get("useDb"))
         from .engine import machine_params

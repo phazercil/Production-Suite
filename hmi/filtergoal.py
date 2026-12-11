@@ -4,8 +4,9 @@ The goal is what the target speed makes of the part in every minute of productio
 (Quality › Parts & specs) or else the machine's rated speed (Admin › Machines), divided by the speed-minutes one filter
 takes (the pleats per filter the machine reported that minute, else the part's pleats; parts per minute and mm/s
 machines as in plant/units.py). A minute stopped still counts towards the goal, so downtime and slow running both show
-as filters behind; a planned minute (break, lunch, start-up, not scheduled) doesn't. Only minutes inside an MO run count
-(a changeover has its own goal), and a minute whose pleats per filter can't be told is left out, not guessed: the same
+as filters behind; a planned minute (break, lunch, start-up, not scheduled) doesn't. A stopped changeover minute doesn't
+count (the changeover has its own goal), but a minute making filters always does: an inkjet changeover is part of the
+new MO's run, and filters made between runs of a full changeover count in the shift's goal. And a minute whose pleats per filter can't be told is left out, not guessed: the same
 rules as throughput in the reports (reports/engine.py _throughput)."""
 from plant import units
 from plant.util import part_spec
@@ -42,6 +43,15 @@ def filter_goal(sh, now):
     for r in PpmReading.objects.filter(shift=sh, planned=False, t__gt=min(a for a, _, _, _ in runs)).values("t", "units", "pleats"):
         hit = next((x for x in runs if x[0] < r["t"] <= x[1]), None)
         if not hit:
+            if not r["units"]:
+                continue   # a stopped changeover minute: the changeover has its own goal
+            # filters made between two runs (running out the old filter, or the new one before Finish): they're
+            # counted to an MO, so the shift's goal counts the minute too, at the rate of the nearest run's part
+            near = min(runs, key=lambda x: min(abs((x[0] - r["t"]).total_seconds()), abs((x[1] - r["t"]).total_seconds())))
+            g = per_min(near[2], r["pleats"] if ppm else None)
+            if g is not None:
+                out["goal"] += g
+                out["made"] += r["units"]
             continue
         pleats = (override if hit[3] else None) or (r["pleats"] if ppm else None)
         if hit[3]:

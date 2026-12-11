@@ -38,12 +38,13 @@ def _hover(points, X, Y, span, unit="P/m"):
 
 
 def speed_chart(points, rated, empty="No readings this shift", label="Pleater speed", start=None, end=None, now=None, marks=(), shade=None,
-                unit="P/m", unit_name="pleats per minute"):
+                unit="P/m", unit_name="pleats per minute", qty=None):
     """points: [(aware datetime, ppm)], oldest first. Returns safe HTML (str).
 
     start/end fix the time axis (a whole shift, or a whole day) instead of fitting it to the readings; `now` draws a
     line at the current time; `marks` are [(datetime, label)] lines such as shift starts; `shade` is a (from, to)
-    stretch drawn dimmer (the previous shift). Gaps of more than 5 minutes between readings break the line."""
+    stretch drawn dimmer (the previous shift). Gaps of more than 5 minutes between readings break the line. `qty`
+    (made, goal) adds the filters made against the goal under the speed in the goal line's callout."""
     if start and end:
         points = [(t, v) for t, v in points if start <= t <= end]
     if not points and not (start and end):
@@ -112,8 +113,9 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
                 f'<div class="plot">{"".join(svg)}{"".join(labels)}<span class="c-empty">{escape(empty)}</span></div></div>')
     lt, lv = points[-1]
     if rated:   # the goal line's callout at its right end: below the line when the goal is near the top
-        labels.append(f'<span class="c-goal{" lo" if Y(rated) < 14 else ""}" style="top:{Y(rated):.2f}%">'
-                      f'Speed {int(round(lv)):,} – Goal {int(rated):,}</span>')
+        labels.append(f'<span class="c-goal{" lo" if Y(rated) < 14 else ""}{" two" if qty else ""}" style="top:{Y(rated):.2f}%">'
+                      f'Speed {int(round(lv)):,} – Goal {int(rated):,}'
+                      + (f'<br>QTY {int(qty[0]):,} – Goal {int(qty[1]):,}' if qty else "") + '</span>')
     dot = f'<i class="c-dot" style="left:{X(lt) / 10:.2f}%;top:{Y(lv):.2f}%"></i>'
     return (f'<div class="chartbox" role="img" aria-label="{escape(label)}: {int(lv):,} {escape(unit_name)} now, rated {int(rated or 0)}">'
             f'<div class="plot"{_hover(points, X, Y, span, unit)}>{"".join(svg)}{dot}{"".join(labels)}</div></div>')

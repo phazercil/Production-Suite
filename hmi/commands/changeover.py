@@ -67,6 +67,11 @@ def co_end(p, ctx):
         if cut:   # the machine changed recipe before End order: what it made since is the next MO's
             co["pending"] = int(co.get("pending") or 0) + held
             co["recipeAt"] = ms(cut)
+        # the operator's count is the old MO's. What the machine counted beyond it (made while they read the
+        # counter and typed) is the new MO's on an inkjet changeover, settled at Finish once that's known
+        co["surplus"] = max(0, sh.mo_count - q - held)
+        co["oldRecipe"] = (sh.rx or {}).get("recipe") or ""   # the old filter's recipe: filters on it after now are the old MO's
+        co["endAt"] = ms(ctx.now)
         event("mo_end", {"mo": mo.number, "qty": q, "scrap": sc, "rolls": rolls, "closed": mo.status == "CLOSE",
                          **({"stage": sh.machine.stage, "stageDone": bool(p.get("close"))} if stage else {})})
         co["ended"] = {"mo": mo.number, "qty": q, "scrap": sc, "rolls": rolls, "by": ctx.by, "t": ms(ctx.now), "checks": n}
@@ -504,6 +509,84 @@ def co_answer(p, ctx):
     sh.save(update_fields=["co"])
 
 
+def settle_count(sh, co, new, t):
+    """At Finish, what was kept aside is given out: on an inkjet changeover the machine's count beyond the operator's
+    count and what the old recipe made go to the new MO (the line never stopped making it); on a full changeover
+    the old recipe's filters were the old filter's: the old MO's. Returns the count check kept with the changeover:
+    where the count switched, by the tap and by the machine's recipe, and how many went to each MO."""
+    from hmi.engine import co_to_old, fmt_t
+    same, surplus = int(co.pop("sameRx", 0) or 0), int(co.get("surplus") or 0)
+    if co.get("inkjet"):
+        moved = same + surplus
+        if moved:
+            co["pending"] = int(co.get("pending") or 0) + moved
+    elif same:
+        co_to_old(sh, co, same, t)
+    old = MO.objects.filter(pk=co.get("oldMo")).first() if co.get("oldMo") else None
+    ended = co.get("ended") or {}
+    rx_to = current_recipe(sh)
+    check = {"tap": fmt_t(from_ms(co["endAt"])) if co.get("endAt") else "", "recipeAt": fmt_t(from_ms(co["recipeAt"])) if co.get("recipeAt") else "",
+             "recipeFrom": co.get("oldRecipe") or "", "recipeTo": rx_to, "inkjet": bool(co.get("inkjet")),
+             "oldMo": old.number if old else "", "oldCount": int(ended.get("qty") or 0) + int(co.get("oldMade") or 0),
+             "newMo": new.number, "newBefore": int(co.get("made") or 0) + int(co.get("pending") or 0)}
+    from hmi.recipes import recipe_for
+    check["expected"], check["newPart"] = recipe_for(new.part, sh.line)[0], new.part
+    check["note"] = count_note(check)
+    if check["expected"] and rx_to and rx_to != check["expected"]:
+        notify(f"{sh.line} started MO {new.number} ({new.part}) on recipe {rx_to}, but {new.part} runs on {check['expected']}. "
+               "Check the machine's recipe.", "co", lines=[sh.line])
+    return check
+
+
+def count_view(sh, co, new):
+    """The changeover screen's count check, as it stands: where the count switched (the tap, the machine's recipe),
+    how many each MO has, and whether the machine is on the new filter's recipe."""
+    from hmi.engine import fmt_t
+    from hmi.recipes import recipe_for
+    old = MO.objects.filter(pk=co.get("oldMo")).first() if co.get("oldMo") else None
+    ended = co.get("ended") or {}
+    same, surplus = int(co.get("sameRx") or 0), int(co.get("surplus") or 0)
+    now_rx, from_rx = current_recipe(sh), co.get("oldRecipe") or ""
+    exp, how = recipe_for(new.part, sh.line) if new else ("", "")
+    v = {"oldMo": old.number if old else "", "oldCount": int(ended.get("qty") or 0) + int(co.get("oldMade") or 0),
+         "newMo": new.number if new else "", "newCount": int(co.get("made") or 0) + int(co.get("pending") or 0),
+         "aside": same + surplus, "rxFrom": from_rx, "rxNow": now_rx, "expected": exp,
+         "expectedHow": "3D filter builder" if how == "set" else "its last run" if how == "learned" else "",
+         "wrong": bool(exp and now_rx and now_rx != exp)}
+    if co.get("inkjet"):
+        v["how"] = (f"Inkjet changeover: the count switched when you tapped changeover"
+                    + (f" at {fmt_t(from_ms(co['endAt']))}" if co.get("endAt") else "") + ". "
+                    + (f"MO {v['oldMo']} keeps your count; " if v["oldMo"] else "")
+                    + f"everything since, and {surplus:,} the machine counted beyond your count, goes to MO {v['newMo']}.")
+    elif co.get("recipeAt"):
+        v["how"] = f"The machine changed recipe {from_rx or '?'} → {now_rx or '?'} at {fmt_t(from_ms(co['recipeAt']))}: filters from then on go to the new MO."
+    elif from_rx:
+        v["how"] = f"Waiting for the machine to change recipe from {from_rx}: filters on {from_rx} still go to " + (f"MO {v['oldMo']}." if v["oldMo"] else "the old MO.")
+    else:
+        v["how"] = "The machine doesn't report its recipe: the count switched at End order."
+    return v
+
+
+def current_recipe(sh):
+    """The recipe the machine reported last on this log ("" when it doesn't report one)."""
+    from hmi.models import PpmReading
+    return (PpmReading.objects.filter(shift=sh).exclude(recipe="").order_by("-t").values_list("recipe", flat=True).first() or "")
+
+
+def count_note(c):
+    """The count check in words, for the changeover's record and the kiosk."""
+    how = ("by the tap on changeover (inkjet changeover: the recipe stays)" if c["inkjet"] else
+           f"by the machine's recipe change {c['recipeFrom'] or '?'} → {c['recipeTo'] or '?'} at {c['recipeAt']}" if c["recipeAt"] else
+           f"by the tap on End order at {c['tap']} (the machine didn't report a recipe change)")
+    old = f"MO {c['oldMo']} {c['oldCount']:,}" if c["oldMo"] else "no previous MO"
+    out = f"Count switched {how}. {old}; MO {c['newMo']} {c['newBefore']:,} before Finish."
+    if not c["inkjet"] and c["recipeFrom"] and c["recipeTo"] == c["recipeFrom"]:
+        out += f" Check: the machine is still on {c['recipeTo']}, the old filter's recipe."
+    if c.get("expected") and c["recipeTo"] and c["recipeTo"] != c["expected"]:
+        out += f" Check: {c['newPart']} runs on {c['expected']}, the machine is on {c['recipeTo']}."
+    return out
+
+
 @cmd("coFinish")
 def co_finish(p, ctx):
     sh = shift_of(p, ctx)
@@ -519,15 +602,18 @@ def co_finish(p, ctx):
     need(m, "That MO was closed or removed while you were setting up. Pick the next MO again.")
     need(not running_elsewhere(m, sh.machine), f"MO {m.number} started running on another machine. Pick a different MO.")
     claim(m, sh.machine, ctx.by, ctx.now)
-    co_piece(sh, ctx.now, "finished")
+    split = settle_count(sh, co, m, ctx.now)
+    co_piece(sh, ctx.now, "finished", note=split["note"])   # the count check, kept with the changeover
     from instructions.cmds import ack_from_changeover
     ack_from_changeover(co, ctx.user, sh.line, ctx.now)   # finishing it from a work instruction counts as reading it
-    pending = int(co.get("pending") or 0)   # made after the machine ran, before an MO was picked: this MO's
+    pending = int(co.get("pending") or 0)   # made before this MO was picked: this MO's
     if pending:
         stagework.add_made(sh.machine, m.pk, pending)
-    made = int(co.get("made") or 0) + pending   # filters made during an inkjet-only changeover are already this MO's
-    # the new MO's time starts when the machine changed to its recipe, if it reported that before Finish
-    began = from_ms(co["recipeAt"]) if co.get("recipeAt") else ctx.now
+    made = int(co.get("made") or 0) + pending   # filters already given to this MO during the changeover
+    # the new MO's time starts at the tap on changeover for an inkjet changeover (the line never stopped), else when
+    # the machine changed to its recipe, if it reported that before Finish
+    began = (from_ms(co["endAt"]) if co.get("inkjet") and co.get("endAt") else
+             from_ms(co["recipeAt"]) if co.get("recipeAt") else ctx.now)
     sh.mo, sh.mo_start, sh.mo_count, sh.state, sh.co, sh.rx = m, began, made, "running", None, None
     sh.qc_after_co, sh.qc_due_at = True, None   # a QC check is due as soon as the machine runs on the new MO
     sh.save()

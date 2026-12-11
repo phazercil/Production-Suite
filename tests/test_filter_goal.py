@@ -86,3 +86,11 @@ class FilterGoalTests(TestCase):
         self.assertContains(r, "20 behind")
         self.assertContains(r, "Goal 10.0 / min")
         self.assertContains(r, "Shift goal")
+
+    def test_the_chart_callout_shows_the_quantity_too(self):
+        from django.test import Client
+        self.minutes(58, 10)
+        self.minutes(2, 0, start=58)
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/kiosk/do/station", {"line": "Barbara"})
+        self.assertContains(c.get("/kiosk/v/controls"), "QTY 580 – Goal 600")
