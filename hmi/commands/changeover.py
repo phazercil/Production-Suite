@@ -288,6 +288,36 @@ def co_pick_part(p, ctx):
     return {"msg": f"Running {part} as {number}."}
 
 
+def move_records(f, m, ctx):
+    """Everything made under MO f moves to MO m: its counts, MO runs, QC checks, downtime, roll tags, quality issues,
+    pallet tags and changeovers, and a shift running f (or changing over to it) runs m from now on. Returns those lines.
+    Used when a run without an MO, or a Pending MO, gets its real MO."""
+    m.produced, m.scrap = m.produced + f.produced, m.scrap + f.scrap
+    m.rolls_used = (m.rolls_used or 0) + (f.rolls_used or 0)
+    m.save(update_fields=["produced", "scrap", "rolls_used"])
+    from hmi.models import AutoQC, QualityIssue
+    from packkiosk.models import PalletTag
+    for model in (MoRun, QCCheck, Downtime, RollTag, AutoQC, QualityIssue, PalletTag):
+        model.objects.filter(mo=f.number).update(mo=m.number)
+    MoRun.objects.filter(mo=m.number, item=f.part).update(item=m.part)
+    ChangeoverPiece.objects.filter(new_mo=f.number).update(new_mo=m.number)
+    ChangeoverPiece.objects.filter(old_mo=f.number).update(old_mo=m.number)
+    lines = []
+    for sh in ShiftRun.objects.select_for_update().filter(active=True, mo=f):   # still running it: it's the MO from now on
+        sh.mo = m
+        sh.rx = None
+        sh.save(update_fields=["mo", "rx"])
+        claim(m, sh.machine, ctx.by, ctx.now)
+        lines.append(sh.line)
+    ShiftRun.objects.filter(active=False, mo=f).update(mo=m)   # ended shifts' logs name it too
+    for sh in ShiftRun.objects.filter(active=True).exclude(co=None):   # a changeover heading to it
+        co = sh.co or {}
+        if co.get("newMo") == f.pk:
+            sh.co = {**co, "newMo": m.pk}
+            sh.save(update_fields=["co"])
+    return lines
+
+
 @cmd("floorAssign", "runs.nomo")
 def floor_assign(p, ctx):
     """A supervisor assigns the real MO to a run by filter number (NOMO-…), while it runs or after: what it made
@@ -306,29 +336,7 @@ def floor_assign(p, ctx):
     need(not ShiftRun.objects.filter(active=True, mo=m, machine__stage="s1").exclude(mo=f).exists(),
          f"MO {m.number} is running on another line right now. Assign it once that run ends.")
     n = f.produced
-    m.produced, m.scrap = m.produced + f.produced, m.scrap + f.scrap
-    m.rolls_used = (m.rolls_used or 0) + (f.rolls_used or 0)
-    m.save(update_fields=["produced", "scrap", "rolls_used"])
-    for model, fields in ((MoRun, ("mo",)), (QCCheck, ("mo",)), (Downtime, ("mo",)), (RollTag, ("mo",))):
-        for fld in fields:
-            model.objects.filter(**{fld: f.number}).update(**{fld: m.number})
-    from hmi.models import AutoQC
-    AutoQC.objects.filter(mo=f.number).update(mo=m.number)
-    MoRun.objects.filter(mo=m.number, item=f.part).update(item=m.part)
-    ChangeoverPiece.objects.filter(new_mo=f.number).update(new_mo=m.number)
-    ChangeoverPiece.objects.filter(old_mo=f.number).update(old_mo=m.number)
-    lines = []
-    for sh in ShiftRun.objects.select_for_update().filter(active=True, mo=f):   # still running it: it's the MO from now on
-        sh.mo = m
-        sh.rx = None
-        sh.save(update_fields=["mo", "rx"])
-        claim(m, sh.machine, ctx.by, ctx.now)
-        lines.append(sh.line)
-    for sh in ShiftRun.objects.filter(active=True).exclude(co=None):   # a changeover heading to it
-        co = sh.co or {}
-        if co.get("newMo") == f.pk:
-            sh.co = {**co, "newMo": m.pk}
-            sh.save(update_fields=["co"])
+    lines = move_records(f, m, ctx)
     MO.objects.filter(pk=f.pk).update(status="CLOSE", line=None, seq=0, produced=0, scrap=0, rolls_used=0)
     Job.objects.filter(mo=f).delete()
     audit(ctx, f"{f.number} ({f.part}) assigned to MO {m.number} ({m.part}): {n:,} made moved to it"
