@@ -1,3 +1,12 @@
+## What's new in 1.9.32
+
+**Filters vs goal on the Operator Kiosk.** The run screen shows the filters made on this MO against the goal so far, such as *580 / 600 · 20 behind*, with the goal per minute. The shift line has the same for the whole shift (*Shift goal*).
+- **The goal is the target speed ÷ pleats per filter:** 300 P/m at 30 pleats is 10 filters a minute, or 600 an hour.
+- **Target speed:** the part's own speed (Quality › Parts & specs), or else the machine's rated speed (Admin › Machines).
+- **Pleats per filter:** what the machine reports each minute when it's connected. Otherwise it's the part's pleats, or the number typed on the kiosk for the run.
+- **Stopped minutes count towards the goal,** so downtime and slow running both show as filters behind. Breaks, lunch, start-up and other planned time don't count, and neither does a changeover, which has its own goal.
+- **No guessing:** a minute with no pleat count is left out, and a machine with no rated speed shows no goal.
+
 ## What's new in 1.9.31
 
 **One place to check and correct a shift log: the History builder.** Open any shift log (Supervisor › History builder, or Open on Review & approve) and everything on it is on one page.

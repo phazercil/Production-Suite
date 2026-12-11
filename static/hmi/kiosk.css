@@ -817,3 +817,9 @@ table.aud th,table.aud td{text-align:left}
 .mc-own{display:block;font-size:12px;font-family:var(--f-mono);color:var(--accent,#5B9BD5);margin-top:3px}
 .mc-ro{min-height:40px;display:flex;align-items:center;padding:0 10px;border:1px dashed var(--rule);border-radius:8px;font-family:var(--f-mono);font-size:13px;color:var(--muted,#9aa4b2)}
 .mc-rof{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2);min-width:0}
+
+/* Run screen: filters made against the goal */
+.metric.fgoal{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:16px}
+.metric.fgoal b small{font:600 14px var(--f-ui,inherit);color:var(--ink-2)}
+.metric.fgoal.warn b small{color:var(--warn)}
+.metric.fgoal .note{font-size:12px;color:var(--ink-2)}

@@ -1,0 +1,66 @@
+"""Filters made against the goal, for the Operator Kiosk's run screen (e.g. 580 / 600).
+
+The goal is what the target speed makes of the part in every minute of production time so far: the part's own speed
+(Quality › Parts & specs) or else the machine's rated speed (Admin › Machines), divided by the speed-minutes one filter
+takes (the pleats per filter the machine reported that minute, else the part's pleats; parts per minute and mm/s
+machines as in plant/units.py). A minute stopped still counts towards the goal, so downtime and slow running both show
+as filters behind; a planned minute (break, lunch, start-up, not scheduled) doesn't. Only minutes inside an MO run count
+(a changeover has its own goal), and a minute whose pleats per filter can't be told is left out, not guessed: the same
+rules as throughput in the reports (reports/engine.py _throughput)."""
+from plant import units
+from plant.util import part_spec
+
+from .models import MoRun, PpmReading
+
+
+def filter_goal(sh, now):
+    """{"made", "goal", "behind", "moMade", "moGoal", "moBehind", "perMin"} for a running shift log (None when there's
+    no rated speed or nothing to measure yet). perMin is the current MO's goal in filters per minute."""
+    m = sh.machine
+    rated = float(m.ppm or 0) if m else 0.0
+    if not rated:
+        return None
+    runs = [(r.start_time, r.end_time, r.item, False) for r in MoRun.objects.filter(shift=sh)]
+    if sh.mo:
+        runs.append((sh.mo_start or sh.start, now, sh.mo.part, True))
+    if not runs:
+        return None
+    try:
+        override = float((sh.override or {}).get("pleats") or 0) or None   # pleats per filter typed on the kiosk for this run
+    except (TypeError, ValueError):
+        override = None
+    ppm = units.unit(m) == "ppm"
+    specs, out, last = {}, {"made": 0, "goal": 0.0, "moMade": 0, "moGoal": 0.0, "perMin": None}, None
+
+    def per_min(part, pleats):
+        spec = specs.setdefault(part, part_spec(part) or {})
+        if ppm and not (pleats or spec.get("pleats")):
+            return None   # no pleat count: no goal for this minute
+        per = units.per_part(m, spec, pleats)
+        return (float(spec.get("speed") or 0) or rated) / per if per else None
+
+    for r in PpmReading.objects.filter(shift=sh, planned=False, t__gt=min(a for a, _, _, _ in runs)).values("t", "units", "pleats"):
+        hit = next((x for x in runs if x[0] < r["t"] <= x[1]), None)
+        if not hit:
+            continue
+        pleats = (override if hit[3] else None) or (r["pleats"] if ppm else None)
+        if hit[3]:
+            last = pleats
+        g = per_min(hit[2], pleats)
+        if g is None:
+            continue
+        out["goal"] += g
+        out["made"] += r["units"] or 0
+        if hit[3]:
+            out["moGoal"] += g
+            out["moMade"] += r["units"] or 0
+    if sh.mo:
+        out["perMin"] = per_min(sh.mo.part, override or last)   # at the pleats per filter it's running now
+    if not out["goal"]:
+        return None
+    for k in ("goal", "moGoal"):
+        out[k] = int(round(out[k]))
+    out["behind"] = max(0, out["goal"] - out["made"])
+    out["moBehind"] = max(0, out["moGoal"] - out["moMade"])
+    out["perMin"] = round(out["perMin"], 1) if out["perMin"] else None
+    return out
