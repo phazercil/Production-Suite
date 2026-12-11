@@ -118,13 +118,24 @@ class NoMoGoalTests(FilterGoalTests.__bases__[0]):
         g = filter_goal(self.sh, self.now)
         self.assertEqual((g["made"], g["goal"], g["moGoal"]), (580, 600, 0))
 
+    def test_pleats_sent_last_shift_still_hold(self):
+        """A machine that sends its pleats per filter only when it changes: a new shift starts with the last count."""
+        PpmReading.objects.create(machine=self.m, line="Barbara", t=self.a - timedelta(hours=3), ppm=300, units=10, pleats=30)
+        self.minutes(60, 10)                               # nothing sent this shift
+        self.assertEqual(filter_goal(self.sh, self.now)["goal"], 600)
+
+    def test_why_when_the_machine_never_sends_pleats(self):
+        from hmi.filtergoal import why_no_goal
+        self.minutes(10, 10)
+        self.assertIn("Barbara doesn't send its pleats per filter", why_no_goal(self.sh))
+
     def test_why_when_there_is_no_goal(self):
         from django.test import Client
 
         from hmi.filtergoal import why_no_goal
         self.minutes(10, 10)                                # no pleats from the machine, no MO
         self.assertIsNone(filter_goal(self.sh, self.now))
-        self.assertIn("scan an MO, or have the machine send its pleats per filter", why_no_goal(self.sh))
+        self.assertIn("No goal yet: scan an MO", why_no_goal(self.sh))
         c = Client(HTTP_HX_REQUEST="true")
         c.post("/kiosk/do/station", {"line": "Barbara"})
         self.assertContains(c.get("/kiosk/v/controls"), "No goal yet: scan an MO")

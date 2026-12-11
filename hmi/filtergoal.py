@@ -42,6 +42,8 @@ def filter_goal(sh, now):
         return (float(spec.get("speed") or 0) or rated) / per if per else None
 
     since = min([a for a, _, _, _ in runs] or [sh.start])
+    if ppm and m:   # a machine that sends its pleats per filter only when it changes: the count it sent last still holds
+        seen = last_pleats(m, since)
     for r in PpmReading.objects.filter(shift=sh, planned=False, t__gt=since).order_by("t").values("t", "units", "pleats"):
         if r["pleats"] and ppm:
             seen = r["pleats"]   # the pleats per filter the machine reported last (a stopped minute keeps it)
@@ -83,12 +85,20 @@ def filter_goal(sh, now):
     return out
 
 
+def last_pleats(m, before):
+    """The pleats per filter the machine reported last before a time (None when it never has)."""
+    return PpmReading.objects.filter(machine=m, pleats__isnull=False, t__lte=before).order_by("-t").values_list("pleats", flat=True).first()
+
+
 def why_no_goal(sh):
     """Why there's no goal to show yet, in the operator's words."""
     m = sh.machine
     if not (m and m.ppm):
         return f"No goal: {sh.line} has no rated speed (Admin › Machines)."
     if not sh.mo and not MoRun.objects.filter(shift=sh).exists():
+        if not PpmReading.objects.filter(machine=m, pleats__isnull=False).exists():
+            return (f"No goal yet: scan an MO. {sh.line} doesn't send its pleats per filter, so there's no goal without an MO "
+                    "(map its pleats in Admin › Connections › Machine data to count one).")
         return ("No goal yet: scan an MO, or have the machine send its pleats per filter "
                 "(Admin › Connections › Machine data) so the goal can be counted without one.")
     return "No goal yet: the filter has no pleats per filter (Quality › Filter catalog), and the machine doesn't send it."
