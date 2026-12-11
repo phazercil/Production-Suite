@@ -107,9 +107,9 @@ S2K_ROLES = [("mo", "MO number", True), ("item", "Item / part number", True), ("
 # (which line runs an MO is set in the Scheduler, not taken from S2K)
 # Commands a field or button can run as they are (the engine checks the person and every value)
 PASSTHROUGH = {"inkjetSet", "listAdd", "listDel", "listMove", "listSet", "lineAdd", "lineSet", "lineDel", "shiftAdd", "shiftSet", "shiftDel", "breakAdd",
-               "breakSet", "breakDel", "listReset", "tagSysAdd", "tagSysDel", "varAdd", "varSet", "varBreak", "varDel", "partAdd", "partSet", "partDel", "ruleSet", "targetSet", "settingSet", "configReset", "dataReset", "testAll",
+               "breakSet", "breakDel", "listReset", "tagSysAdd", "tagSysDel", "varAdd", "varSet", "varBreak", "varDel", "ruleSet", "targetSet", "settingSet", "configReset", "dataReset", "testAll",
                "s2kPull", "peoplePull", "paycomImport", "networkFirewallSync", "srcDelete", "alertContactDelete", "updCancel", "updGoBack",
-               "updFolder", "updWhen", "permRole", "permPerson", "permReset", "qcItemAdd", "qcItemDel", "qcItemMove"}
+               "updFolder", "updWhen", "permRole", "permPerson", "permReset", "errorsClear"}
 _tables_cache = {}
 
 
@@ -1657,7 +1657,8 @@ def overview(s):
     errs = [e for e in H["errors"] if e["at"] >= now - timedelta(hours=24)]
     from .models import AuditLog
     can = {k: s.can(p) for k, p in (("machines", "machines.edit"), ("connections", "connections.edit"), ("permissions", "permissions.manage"),
-                                     ("backup", "backup.manage"), ("alerts", "alerts.edit"), ("updates", "updates.install"), ("sensors", "sensors.edit"))}
+                                     ("backup", "backup.manage"), ("alerts", "alerts.edit"), ("updates", "updates.install"), ("sensors", "sensors.edit"),
+                                     ("health", "connections.edit"))}
     return {"H": H, "todo": todo, "upd": upd, "errs24": errs, "errsShown": errs[:4], "can": can,
             "machines": [{**m, "feedLabel": feeds.get(m["feed"] or "none", m["feed"] or "Not connected"),
                           "ago": health.ago_text((now - m["last"]).total_seconds()) if m["last"] else None} for m in H["machines"]],

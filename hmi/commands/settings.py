@@ -123,6 +123,19 @@ SETTINGS = {"autoQC": "b", "dimsMm": "b", "qcEvery": "n", "s2kUrl": "s", "s2kSou
 LEAD_SETTINGS = {"autoQC", "qcEvery", "dimsMm"}   # floor settings (day-to-day lists); the rest are connection settings
 
 
+@cmd("errorsClear", "connections.edit")
+def errors_clear(p, ctx):
+    """Admin › Overview and Health: clear the list of warnings and errors the server logged (they come back if the
+    fault does)."""
+    from django.core.cache import cache
+
+    from plant.health import KEY
+    n = len(cache.get(KEY) or [])
+    cache.set(KEY, [], 7 * 86400)
+    audit(ctx, f"Cleared the server error list ({n})")
+    return {"msg": f"Cleared {n} server warning{'s' if n != 1 else ''} and error{'s' if n != 1 else ''}."}
+
+
 @cmd("settingSet", "user")
 def setting_set(p, ctx):
     k = p.get("k")
