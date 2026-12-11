@@ -1,5 +1,7 @@
 ## What's new in 1.9.36
 
+**Charts on the shift report.** The End of Shift report (Supervisor) now shows the shift's **Line rate** (*Speed – Goal*) and **Filters made** (*QTY – Goal*) charts for reference, the same as on the Operator Kiosk, over that shift's own time.
+
 **Checklists are kept with the people who use them.** Same checklists, same permission (Day-to-day lists).
 - **QC and safety checklist** (ticked at Start shift): now in **Quality › QC checks**, next to the scrap reasons and quality issues.
 - **Shift PM checklist:** now in **Maintenance › Maintenance setup**.
