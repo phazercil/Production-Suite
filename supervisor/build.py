@@ -21,7 +21,7 @@ from hmi.models import (AutoQC, ChangeoverPiece, Downtime, MoRun, PlannedTime, P
 from plant.models import MO, Machine, Person
 from plant.util import local
 
-from .edit import PERM, restat, show
+from .edit import PERM, restat, show, summary
 from .models import HistoryEdit
 
 MAX_ROWS = 20
@@ -264,6 +264,79 @@ def hist_add(p, ctx):
     pieces, made = fill(sh, rows, ctx, why, units_by_hand=True)
     return {"msg": f"Log added for {m.name}" + (f" ({len(pieces)} operators)" if len(pieces) > 1 else "") + f": {made} MO run"
                    f"{'s' if made != 1 else ''}.", "data": {"ids": [x.pk for x in pieces]}}
+
+
+# ------------------------------------------------------------------ not scheduled to run
+NOT_SCHEDULED = "Not scheduled to run"
+
+
+def not_scheduled(sh):
+    """The 'not scheduled to run' planned time put over this log, if it has one (an extra break on its machine)."""
+    from plant.models import ExtraBreak
+    if not sh.machine_id:
+        return None
+    day = local(sh.start).date()
+    return (ExtraBreak.objects.filter(machines=sh.machine, label__startswith=NOT_SCHEDULED, day=day, start=local(sh.start).strftime("%H:%M"))
+            .order_by("-id").first())
+
+
+def replan(sh):
+    """Its minute readings follow its planned time (stopped minutes in it are planned, not downtime), and its
+    planned time for Grafana and its uptime and downtime are worked out again."""
+    win = engine.planned_windows(sh)
+    for r in PpmReading.objects.filter(shift=sh, run=False):
+        p = any(a < r.t <= b for a, b in win)
+        if r.planned != p:
+            r.planned = p
+            r.save(update_fields=["planned"])
+    planned_rebuild(sh)
+    restat(sh)
+
+
+@cmd("logNotScheduled", PERM)
+def log_not_scheduled(p, ctx):
+    """A finished log on a day its machine wasn't scheduled to run (shut down, no orders, no people): its whole time
+    becomes planned time, the same as time outside the shift schedule. Its stops aren't downtime any more (each one
+    is removed and kept in the history), and uptime, OEE, the reports and Grafana leave the time out."""
+    from plant.models import ExtraBreak
+    sh = ShiftRun.objects.select_related("machine").filter(pk=p.get("id")).first()
+    need(sh, "That shift log is no longer on file.")
+    need(not sh.active and sh.end, "That log is still running: it can be marked once its shift has ended.")
+    need(sh.machine_id, "That log has no machine, so there's no schedule to take it off.")
+    need(not not_scheduled(sh), "It's already marked as not scheduled to run.")
+    why = str(p.get("why") or "").strip()[:200]
+    reason = " ".join(str(p.get("reason") or "").split())[:60 - len(NOT_SCHEDULED) - 2]
+    label = NOT_SCHEDULED + (f": {reason}" if reason else "")
+    start = local(sh.start).replace(second=0, microsecond=0)
+    mins = -(-int((sh.end - start).total_seconds()) // 60)   # rounded up to the minute, so the whole log is covered
+    x = ExtraBreak.objects.create(day=start.date(), start=start.strftime("%H:%M"), minutes=mins, label=label, by=ctx.by, t=ctx.now)
+    x.machines.set([sh.machine])
+    gone = 0
+    for d in Downtime.objects.filter(shift=sh):
+        HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="downtime", obj_id=d.pk, line=d.line, field="Deleted",
+                                   old=summary("downtime", d), new="", why=f"{NOT_SCHEDULED.lower()}" + (f": {why}" if why else ""))
+        d.delete()
+        gone += 1
+    kept(ctx, "log", sh, NOT_SCHEDULED, None, label, why)
+    audit(ctx, f"{sh.line} log #{sh.pk} {fmt_t(sh.start)} – {fmt_t(sh.end)} marked {label.lower()}" + (f" ({why})" if why else ""))
+    replan(sh)
+    return {"msg": f"Marked {label.lower()}." + (f" {gone} stop{'s' if gone != 1 else ''} in it removed (kept in the history)." if gone else "")}
+
+
+@cmd("logScheduled", PERM)
+def log_scheduled(p, ctx):
+    """Take 'not scheduled to run' back off a log: its time is planned production time again. The stops it removed
+    don't come back: add any that matter by hand."""
+    sh = ShiftRun.objects.select_related("machine").filter(pk=p.get("id")).first()
+    need(sh, "That shift log is no longer on file.")
+    x = not_scheduled(sh)
+    need(x, "It isn't marked as not scheduled to run.")
+    label = x.label
+    x.delete()
+    kept(ctx, "log", sh, NOT_SCHEDULED, label, "taken back", str(p.get("why") or "").strip()[:200])
+    audit(ctx, f"{sh.line} log #{sh.pk}: {label.lower()} taken back")
+    replan(sh)
+    return {"msg": "Its time counts as scheduled again. Stops that were removed don't come back: add any that matter by hand."}
 
 
 # ------------------------------------------------------------------ what the pages show

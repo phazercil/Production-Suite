@@ -1,3 +1,20 @@
+## What's new in 1.9.31
+
+**One place to check and correct a shift log: the History builder.** Open any shift log (Supervisor › History builder, or Open on Review & approve) and everything on it is on one page.
+- **Each record opens into its form:** the log's details, MO runs and counts, downtime, QC checks and scrap (scrap by reason too), roll tags and changeovers. Change it, delete it, or (for a stop) split it.
+- **Add what the operator missed:** a stop, an MO run (its part comes from the MO), a QC check or a roll tag. Each is kept in the history as added, with who, when and why.
+- **Also on the page:** approve the log or take the approval back, fill it in from the paper log, see hour by hour what the machine recorded, and see every change to the log and its records.
+- **Counter at End shift:** the operator's reading can now be corrected on a finished log.
+- **The builder lists every log:** *Show* picks the ones missing an operator or parts, or waiting for approval.
+- **Edit opens the record on its log's page:** this applies to Supervisor's History tabs (Downtime, QC checks, MO runs, Changeovers, Shift logs), the shift report and the Quality report.
+- **Removed:** the tick-and-change bars on the Downtime and Shift logs tabs. Review & approve keeps its tick-and-approve bar.
+
+**Not scheduled to run.** For a machine that sat shut down for a whole shift (no orders, no people, a holiday), open its log in the History builder and choose *Not scheduled to run*.
+- **The whole log becomes planned time,** the same as time outside the shift schedule.
+- **Its stops are removed,** each kept in the history.
+- **Uptime, OEE, the reports and Grafana leave the time out.** The shift report lists it under *Breaks and planned time*.
+- **It can be taken back,** but the stops it removed don't come back.
+
 ## What's new in 1.9.30
 
 **Scrap by reason.** List your scrap reasons in **Quality › QC checks › Scrap reasons** (e.g. Glue skip, Bad pleats, Media tear). "Other" is added at the end.

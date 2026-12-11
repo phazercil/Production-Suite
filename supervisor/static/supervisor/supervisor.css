@@ -199,3 +199,19 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .sv-grp>summary:hover{background:rgba(255,255,255,.03)}
 .sv-grp>table{margin:0 8px 8px;width:calc(100% - 16px)}
 .sv-grp>.note{padding:0 16px 12px}
+
+/* History builder › a log's page: each record a line that opens into its form */
+.sv-recs{padding:0 12px 12px}
+.sv-rec{border-top:1px solid var(--s-rule)}
+.sv-rec>summary{display:flex;gap:16px;align-items:baseline;padding:9px 6px;cursor:pointer;list-style:none;font-variant-numeric:tabular-nums}
+.sv-rec>summary::-webkit-details-marker{display:none}
+.sv-rec>summary span:empty{display:none}
+.sv-rec>summary em{margin-left:auto;font-style:normal;font-weight:600;color:var(--s-accent)}
+.sv-rec>summary:hover{background:rgba(255,255,255,.03)}
+.sv-rec>summary .ok{color:var(--ok,#3fb950)}.sv-rec>summary .bad{color:var(--bad,#f85149)}
+.sv-rec[open]>summary{background:rgba(255,255,255,.04)}
+.sv-new>summary em{margin-left:0}
+.sv-recform{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 14px;padding:12px 6px 14px}
+.sv-recform>.row,.sv-recform>.note,.sv-recform>p{grid-column:1/-1;display:flex;gap:10px;align-items:center}
+.sv-none{padding:4px 6px 10px}
+.sv-grp>.sv-form{padding:0 16px 16px}

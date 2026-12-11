@@ -11,7 +11,6 @@ from hmi import engine
 from hmi.models import ChangeoverPiece, Downtime, ShiftRun
 from plant.demo import seed_demo
 from plant.models import MO, Machine
-from supervisor.models import HistoryEdit
 
 from .test_suite import no_planned_time
 
@@ -80,30 +79,6 @@ class ChangeoverEndsWhenItRuns(TestCase):
         engine.close_log(sh, self.t + timedelta(minutes=6), why="window")
         nxt = engine.open_log(self.bar, self.t + timedelta(minutes=7), co=dict(sh.co))
         self.assertEqual(nxt.state, "running")
-
-
-class BatchReasons(TestCase):
-    def setUp(self):
-        seed_demo(reset=True)
-
-    def test_batch_reason_change_keeps_history(self):
-        sh = ShiftRun.objects.filter(line="Barbara").first()
-        t = timezone.now() - timedelta(hours=3)
-        ds = [Downtime.objects.create(shift=sh, line="Barbara", start_time=t + timedelta(minutes=10 * i), end_time=t + timedelta(minutes=10 * i + 4),
-                                      minutes=4, reason="Changeover") for i in range(3)]
-        c = Client()
-        from .test_quality import sup_login
-        self.assertTrue(sup_login(c, "4444")["ok"])
-        page = c.get("/supervisor/?tab=down").content.decode()
-        self.assertIn('id="dbatch"', page)
-        r = c.post("/supervisor/down-batch", {"ids": [ds[0].pk, ds[1].pk], "reason": "Jam or misfeed", "why": "was running", "back": "tab=down"})
-        self.assertEqual(r.status_code, 302)
-        self.assertIn("2+stops+set", r["Location"])
-        self.assertEqual(sorted(Downtime.objects.filter(pk__in=[d.pk for d in ds]).values_list("reason", flat=True)),
-                         ["Changeover", "Jam or misfeed", "Jam or misfeed"])
-        self.assertEqual(HistoryEdit.objects.filter(kind="downtime", field="Reason", new="Jam or misfeed", why="was running").count(), 2)
-        r = c.post("/supervisor/down-batch", {"ids": [ds[0].pk], "reason": "", "back": "tab=down"})
-        self.assertIn("Pick+the+reason", r["Location"])
 
 
 class NightsAndCalendar(TestCase):

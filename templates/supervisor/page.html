@@ -3,7 +3,7 @@
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
 {% block content %}<div class="sv">
-  <div class="sv-head"><h1>{% if f.tab == "status" %}Line status{% else %}History{% endif %}</h1><span class="muted">{% if f.tab == "status" %}Every line right now · refreshes every 30 seconds{% else %}Every shift log, QC check, downtime entry, changeover and MO run{% if canEdit %} · Edit corrects a record, and every change is kept{% else %} · read only{% endif %}{% endif %}</span><span class="grow"></span><a class="btn ghost" href="/supervisor/build/">History builder</a><span class="who">{{ me.name }}</span><button type="button" class="btn ghost" id="sv-logout">Log out</button></div>
+  <div class="sv-head"><h1>{% if f.tab == "status" %}Line status{% else %}History{% endif %}</h1><span class="muted">{% if f.tab == "status" %}Every line right now · refreshes every 30 seconds{% else %}Every shift log, QC check, downtime entry, changeover and MO run{% if canEdit %} · Edit opens the record on its log in the History builder, and every change is kept{% else %} · read only{% endif %}{% endif %}</span><span class="grow"></span><a class="btn ghost" href="/supervisor/build/">History builder</a><span class="who">{{ me.name }}</span><button type="button" class="btn ghost" id="sv-logout">Log out</button></div>
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
   {% if openCo %}<div class="card" style="border-color:var(--warn,#F2B66D);margin-bottom:12px"><div class="sv-head" style="margin:0"><h2 style="margin:0">Changeovers open now</h2><span class="muted">End one nobody finished: its time stays on the record as changeover, with your name and why.</span></div>
@@ -62,7 +62,7 @@
   <div class="card"><div class="tblwrap">
   {% if f.tab == "review" %}
     {% if canEdit and rows %}<form method="post" action="/supervisor/down-batch" id="dbatch" class="sv-batch">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
-      <b><span id="dbn">0</span> ticked</b><span class="grow muted">Check the operator's numbers against the machine's; correct a log with Edit before approving it.</span>
+      <b><span id="dbn">0</span> ticked</b><span class="grow muted">Check the operator's numbers against the machine's. Open a log to correct anything on it (History builder) before approving it.</span>
       <button class="btn go" type="submit" id="dbgo" disabled>Approve them</button>
       {% if f.result == "done" or f.result == "all" %}<button class="btn ghost" type="submit" name="undo" value="1" id="dbdel" disabled>Take approval back</button>{% endif %}</form>{% endif %}
     <table class="st"><thead><tr>{% if canEdit %}<th><input type="checkbox" id="dball" aria-label="Tick every shift log on this page" form="dbatch"></th>{% endif %}<th>Line</th><th>Shift</th><th>Operator</th><th>Time</th><th class="n">Units</th><th class="n">Down</th><th>MO runs: operator's final count · machine's</th><th>Counter at End shift: operator · machine data</th><th>Approved</th><th></th></tr></thead><tbody>
@@ -73,7 +73,7 @@
       <td>{% for m in r.runs %}<div>MO {{ m.r.mo }}: <b>{{ m.r.qty|num }}</b> · {% if m.r.machine_qty is not None %}{{ m.r.machine_qty|num }}{% if m.diff %} <b class="bad">({% if m.diff > 0 %}+{% endif %}{{ m.diff|num }})</b>{% endif %}{% else %}<span class="muted">not kept</span>{% endif %}</div>{% empty %}<span class="muted">none</span>{% endfor %}</td>
       <td>{% if x.op_counter is not None %}<b>{{ x.op_counter|num }}</b> · {% if x.log_counter is not None %}{{ x.log_counter|num }}{% if r.counterDiff %} <b class="bad">({% if r.counterDiff > 0 %}+{% endif %}{{ r.counterDiff|num }})</b>{% endif %}{% else %}<span class="muted">no reading</span>{% endif %}{% else %}<span class="muted">not asked</span>{% endif %}</td>
       <td>{% if x.approved_at %}<span class="pill ok">approved</span><div class="note">{{ x.approved_by }} · {{ x.approved_at|day }} {{ x.approved_at|clock }}</div>{% else %}<span class="muted">waiting</span>{% endif %}</td>
-      <td class="nw"><a href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">Report</a>{% if canEdit %} · <a class="edit" href="/supervisor/edit/log/{{ x.pk }}/?back={{ backq }}">Edit</a>{% endif %}</td></tr>{% endwith %}
+      <td class="nw"><a href="/supervisor/build/{{ x.pk }}/">Open</a> · <a href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">Report</a></td></tr>{% endwith %}
     {% empty %}<tr><td colspan="11" class="empty">{% if f.result == "done" %}No approved logs for these filters.{% else %}Nothing waiting for approval for these filters.{% endif %}</td></tr>{% endfor %}</tbody></table>
     <p class="note">A difference in red: the operator's number isn't what the machine data has. The counter at End shift is asked on machines whose counter the suite reads.</p>
   {% elif f.tab == "flags" %}
@@ -86,20 +86,13 @@
         <td>{% if r.shift %}<a href="/supervisor/log/{{ r.shift }}/?back={{ here|urlencode }}">Shift</a>{% endif %}</td></tr>
       {% empty %}<tr><td colspan="5" class="empty">No red flags for these filters.</td></tr>{% endfor %}</tbody></table>{% endif %}
   {% elif f.tab == "logs" %}
-    {% if canEdit and rows %}<form method="post" action="/supervisor/down-batch" id="dbatch" class="sv-batch">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
-      <b><span id="dbn">0</span> ticked</b>
-      <label>Set the operator to<select name="operator"><option value="">Leave as is</option>{% for n in people %}<option>{{ n }}</option>{% endfor %}</select></label>
-      <label>Set the shift to<select name="shift_name"><option value="">Leave as is</option>{% for n in shiftNames %}<option>{{ n }}</option>{% endfor %}</select></label>
-      <label class="grow">Why (kept in each log's history)<input type="text" name="why" maxlength="300" placeholder="e.g. Machine 5 ran with no shift started; test data from setup"></label>
-      <button class="btn go" type="submit" id="dbgo" disabled>Change them</button>
-      <button class="btn bad" type="submit" name="action" value="delete" id="dbdel" disabled data-confirm="Delete the ticked shift logs? Each is removed from every report, and what it was stays in the history with why.">Delete them</button></form>{% endif %}
-    <table class="st"><thead><tr>{% if canEdit %}<th><input type="checkbox" id="dball" aria-label="Tick every shift log on this page" form="dbatch"></th>{% endif %}<th>Line</th><th>Shift</th><th>Operator</th><th>Start</th><th>End</th><th class="n">Units</th><th class="n">Uptime</th><th class="n">Down</th><th class="n">QC</th><th></th></tr></thead><tbody>
+    <table class="st"><thead><tr><th>Line</th><th>Shift</th><th>Operator</th><th>Start</th><th>End</th><th class="n">Units</th><th class="n">Uptime</th><th class="n">Down</th><th class="n">QC</th><th></th></tr></thead><tbody>
     {% for x in rows %}<tr class="go" data-href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">
-      {% if canEdit %}<td>{% if not x.active %}<input type="checkbox" name="ids" value="{{ x.pk }}" form="dbatch" aria-label="Tick this shift log">{% endif %}</td>{% endif %}<td>{{ x.line }}</td><td>{{ x.shift_name }}</td><td>{% if x.user_name %}{{ x.user_name }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}</td>
+      <td>{{ x.line }}</td><td>{{ x.shift_name }}</td><td>{% if x.user_name %}{{ x.user_name }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}</td>
       <td class="nw">{{ x.start|day }} {{ x.start|clock }}</td><td class="nw">{% if x.active %}<span class="pill ok">running</span>{% else %}{{ x.end|clock }}{% endif %}</td>
       <td class="n">{{ x.count|num }}</td><td class="n">{% if x.uptime is not None %}{{ x.uptime }}%{% else %}—{% endif %}</td><td class="n">{% if x.down_mins is not None %}{{ x.down_mins }} min{% else %}—{% endif %}</td>
       <td class="n">{{ x.qc_n }}{% if x.qc_fail %} <span class="bad">· {{ x.qc_fail }} fail</span>{% endif %}</td>
-      <td><a href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">Open report</a>{% if canEdit %} · <a class="edit" href="/supervisor/edit/log/{{ x.pk }}/?back={{ backq }}">Edit</a>{% endif %}</td></tr>
+      <td><a href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">Open report</a>{% if canEdit %} · <a class="edit" href="/supervisor/build/{{ x.pk }}/">Edit</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="11" class="empty">No shift logs for these filters.</td></tr>{% endfor %}</tbody></table>
   {% elif f.tab == "qc" %}
     <table class="st"><thead><tr><th>Time</th><th>Line</th><th>MO · item</th><th>By</th><th>Result</th><th>Values</th><th class="n">Scrap</th><th>Review</th><th></th></tr></thead><tbody>
@@ -109,23 +102,17 @@
       <td class="vals">{% for v in q.vals %}<span class="{% if v.bad %}bad{% endif %}">{{ v.k }} <b>{{ v.v }}</b></span>{% endfor %}</td>
       <td class="n">{{ q.scrap }}{% if q.scrapped %}<div class="note">{{ q.scrapped }} taken off</div>{% endif %}</td>
       <td>{% if q.issue %}<span class="pill bad">Processed out</span><div class="note">{{ q.scrapped }} · {{ q.issue }}{% if q.issue_note %}: {{ q.issue_note|truncatechars:60 }}{% endif %}</div>{% elif q.review %}<span class="pill {% if q.review == 'approved' %}ok{% elif q.review == 'pending' %}warn{% else %}bad{% endif %}">{{ q.review|capfirst }}</span>{% endif %}{% if q.reviewed_by %}<div class="note">{{ q.reviewed_by }}</div>{% endif %}{% include "quality/_recheck.html" with rs=q.recheck_status %}</td>
-      <td class="nw">{% if not q.passed %}<a class="btn go po" href="/supervisor/processout/{{ q.pk }}/?back={{ backq }}">{% if q.issue %}Change process out{% else %}Process out{% endif %}</a> {% endif %}{% if q.shift_id %}<a href="/supervisor/log/{{ q.shift_id }}/?back={{ here|urlencode }}">Shift</a>{% endif %}{% if canEdit %} · <a class="edit" href="/supervisor/edit/qc/{{ q.pk }}/?back={{ backq }}">Edit</a>{% endif %}</td></tr>
+      <td class="nw">{% if not q.passed %}<a class="btn go po" href="/supervisor/processout/{{ q.pk }}/?back={{ backq }}">{% if q.issue %}Change process out{% else %}Process out{% endif %}</a> {% endif %}{% if q.shift_id %}<a href="/supervisor/log/{{ q.shift_id }}/?back={{ here|urlencode }}">Shift</a>{% endif %}{% if canEdit %} · <a class="edit" href="{% if q.shift_id %}/supervisor/build/{{ q.shift_id }}/#rec-qc-{{ q.pk }}{% else %}/supervisor/edit/qc/{{ q.pk }}/?back={{ backq }}{% endif %}">Edit</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="9" class="empty">No QC checks for these filters.</td></tr>{% endfor %}</tbody></table>
   {% elif f.tab == "down" %}
-    {% if canEdit and rows %}<form method="post" action="/supervisor/down-batch" id="dbatch" class="sv-batch">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}">
-      <b><span id="dbn">0</span> ticked</b>
-      <label>Set their reason to<select name="reason"><option value="">Pick…</option>{% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select></label>
-      <label class="grow">Why (kept in each stop's history)<input type="text" name="why" maxlength="300" placeholder="e.g. tagged as changeover, but the line had been running"></label>
-      <button class="btn go" type="submit" id="dbgo" disabled>Change them</button>
-      <button class="btn bad" type="submit" name="action" value="delete" id="dbdel" disabled data-confirm="Delete the ticked stops? They stay in the history with why.">Delete them</button></form>{% endif %}
     {% for g in groups %}<details class="card sv-grp"{% if g.open %} open{% endif %}>
       <summary><b>{{ g.line }}</b><span>{{ g.n|num }} stop{{ g.n|pluralize }}</span><span>{{ g.mins|num }} min</span>{% if g.none %}<span class="warn">{{ g.none|num }} without a reason</span>{% else %}<span class="muted">every stop has a reason</span>{% endif %}</summary>
-      <table class="st"><thead><tr>{% if canEdit %}<th><input type="checkbox" class="dgall" aria-label="Tick every {{ g.line }} stop on this page" form="dbatch"></th>{% endif %}<th>Start</th><th>End</th><th class="n">Min</th><th>Reason</th><th>Notes</th><th>MO</th><th>Operator</th><th></th></tr></thead><tbody>
+      <table class="st"><thead><tr><th>Start</th><th>End</th><th class="n">Min</th><th>Reason</th><th>Notes</th><th>MO</th><th>Operator</th><th></th></tr></thead><tbody>
       {% for d in g.rows %}<tr>
-        {% if canEdit %}<td><input type="checkbox" name="ids" value="{{ d.pk }}" form="dbatch" aria-label="Tick this stop"></td>{% endif %}<td class="nw">{{ d.start_time|day }} {{ d.start_time|clock }}</td><td class="nw">{{ d.end_time|clock }}</td><td class="n">{{ d.minutes }}</td>
+        <td class="nw">{{ d.start_time|day }} {{ d.start_time|clock }}</td><td class="nw">{{ d.end_time|clock }}</td><td class="n">{{ d.minutes }}</td>
         <td>{% if d.reason %}{{ d.reason }}{% else %}<span class="warn">Not entered</span>{% endif %}</td><td>{{ d.notes }}</td><td>{{ d.mo }}</td>
         <td>{% if d.shift %}{% if d.shift.user_name %}{{ d.shift.user_name }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}<div class="note">{{ d.shift.shift_name }}</div>{% endif %}</td>
-        <td>{% if d.shift_id %}<a href="/supervisor/log/{{ d.shift_id }}/?back={{ here|urlencode }}">Shift</a>{% endif %}{% if canEdit %} · <a class="edit" href="/supervisor/edit/downtime/{{ d.pk }}/?back={{ backq }}">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody></table>
+        <td>{% if d.shift_id %}<a href="/supervisor/log/{{ d.shift_id }}/?back={{ here|urlencode }}">Shift</a>{% endif %}{% if canEdit %} · <a class="edit" href="{% if d.shift_id %}/supervisor/build/{{ d.shift_id }}/#rec-downtime-{{ d.pk }}{% else %}/supervisor/edit/downtime/{{ d.pk }}/?back={{ backq }}{% endif %}">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody></table>
       {% if g.rows|length < g.n %}<p class="note">{{ g.rows|length }} of {{ g.n }} on this page.</p>{% endif %}
     </details>
     {% empty %}<p class="empty">No downtime for these filters.</p>{% endfor %}
@@ -149,7 +136,7 @@
     {% for r in rows %}<tr><td>{{ r.line }}</td><td class="nw">{{ r.mo }} · {{ r.item }}</td><td class="n">{{ r.qty|num }}</td><td class="n">{{ r.scrap }}</td>
       <td class="nw">{{ r.start_time|day }} {{ r.start_time|clock }}</td><td class="nw">{{ r.end_time|clock }}</td>
       <td>{% if r.shift %}{% if r.shift.user_name %}{{ r.shift.user_name }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}<div class="note">{{ r.shift.shift_name }}</div>{% endif %}</td>
-      <td>{% if r.shift_id %}<a href="/supervisor/log/{{ r.shift_id }}/?back={{ here|urlencode }}">Shift</a>{% endif %}{% if canEdit %} · <a class="edit" href="/supervisor/edit/morun/{{ r.pk }}/?back={{ backq }}">Edit</a>{% endif %}</td></tr>
+      <td>{% if r.shift_id %}<a href="/supervisor/log/{{ r.shift_id }}/?back={{ here|urlencode }}">Shift</a>{% endif %}{% if canEdit %} · <a class="edit" href="{% if r.shift_id %}/supervisor/build/{{ r.shift_id }}/#rec-morun-{{ r.pk }}{% else %}/supervisor/edit/morun/{{ r.pk }}/?back={{ backq }}{% endif %}">Edit</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="8" class="empty">No MO runs for these filters.</td></tr>{% endfor %}</tbody></table>
   {% else %}
     <table class="st"><thead><tr><th>Line</th><th>Changeover</th><th>Who</th><th>Shift</th><th>Time</th><th class="n">Min</th><th>Steps they checked off</th><th>How it ended</th><th></th></tr></thead><tbody>
@@ -159,7 +146,7 @@
       <td class="nw">{{ c.start|day }} {{ c.start|clock }} – {{ c.end|clock }}</td><td class="n">{{ c.minutes }}</td>
       <td>{% if c.steps %}{{ c.steps|length }} of {{ c.steps_total }}<div class="note">{{ c.steps|join:"; " }}</div>{% else %}<span class="muted">none</span>{% endif %}</td>
       <td>{{ c.ended|capfirst }}{% if c.note %}<div class="note">“{{ c.note }}”</div>{% endif %}</td>
-      <td>{% if c.shift_id %}<a href="/supervisor/log/{{ c.shift_id }}/?back={{ here|urlencode }}">Shift</a>{% endif %}{% if canEdit %} · <a class="edit" href="/supervisor/edit/co/{{ c.pk }}/?back={{ backq }}">Edit</a>{% endif %}</td></tr>
+      <td>{% if c.shift_id %}<a href="/supervisor/log/{{ c.shift_id }}/?back={{ here|urlencode }}">Shift</a>{% endif %}{% if canEdit %} · <a class="edit" href="{% if c.shift_id %}/supervisor/build/{{ c.shift_id }}/#rec-co-{{ c.pk }}{% else %}/supervisor/edit/co/{{ c.pk }}/?back={{ backq }}{% endif %}">Edit</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="9" class="empty">No changeovers for these filters.</td></tr>{% endfor %}</tbody></table>
   {% endif %}
   </div>

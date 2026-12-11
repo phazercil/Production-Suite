@@ -1,21 +1,21 @@
-"""Corrections to past records from Supervisor › History: shift logs, downtime, QC checks, changeover pieces and MO
-runs. Each change is an engine command (permission "Correct history"), and every field changed is kept in
+"""Corrections to past records (Supervisor › History builder, one page per shift log): shift logs, downtime, QC checks,
+changeover pieces, MO runs and roll tags, and adding a stop, MO run, QC check or roll tag to a log by hand. Each change is an engine command (permission "Correct history"), and every field changed is kept in
 HistoryEdit with who, when, the old and new value and why."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.utils import timezone
 
 from hmi import engine
 from hmi.engine import Need, audit, cmd, fmt_t, need
-from hmi.models import ChangeoverPiece, Downtime, MoRun, QCCheck, ShiftRun
+from hmi.models import ChangeoverPiece, Downtime, MoRun, QCCheck, RollTag, ShiftRun
 from plant.models import Person
 from plant.util import local
 
 from .models import HistoryEdit
 
 PERM = "history.edit"
-KINDS = {"log": ShiftRun, "downtime": Downtime, "qc": QCCheck, "co": ChangeoverPiece, "morun": MoRun}
-LABEL = {"log": "Shift log", "downtime": "Downtime", "qc": "QC check", "co": "Changeover", "morun": "MO run"}
+KINDS = {"log": ShiftRun, "downtime": Downtime, "qc": QCCheck, "co": ChangeoverPiece, "morun": MoRun, "roll": RollTag}
+LABEL = {"log": "Shift log", "downtime": "Downtime", "qc": "QC check", "co": "Changeover", "morun": "MO run", "roll": "Roll tag"}
 
 
 def parse_dt(v, what):
@@ -62,7 +62,7 @@ def restat(sh):
     down = sum(d.minutes or 0 for d in Downtime.objects.filter(shift=sh))
     n = engine.shift_stats(sh)["mins"]
     sh.down_mins = down
-    sh.uptime = max(0, min(100, round((n - down) / n * 100))) if n else 100
+    sh.uptime = max(0, min(100, round((n - down) / n * 100))) if n else None   # no minutes to count: shown as —
     sh.save(update_fields=["down_mins", "uptime"])
 
 
@@ -132,20 +132,41 @@ def edit_log(x, p, ch):
         need(b > a, "The end is before the start.")
         need(b <= timezone.now(), "The end hasn't happened yet.")
         setf(x, ch, "end", "End", b)
+        if "op_counter" in p:
+            setf(x, ch, "op_counter", "Counter at End shift", whole(p.get("op_counter"), "counter at End shift", blank=True))
     setf(x, ch, "issues", "Start-of-shift issue", str(p.get("issues") or "").strip())
     setf(x, ch, "end_issues", "End-of-shift issue", str(p.get("end_issues") or "").strip())
+
+
+def whole(v, what, blank=False):
+    """A whole number of 0 or more from a form box (blank: None when `blank`, else 0)."""
+    v = str(v if v is not None else "").strip().replace(",", "")
+    if not v:
+        return None if blank else 0
+    try:
+        n = float(v)
+    except ValueError:
+        raise Need(f"Type the {what} as a whole number.")
+    need(n >= 0 and n == int(n), f"The {what} must be a whole number, 0 or more.")
+    return int(n)
 
 
 def edit_qc(x, p, ch):
     import re
 
     from hmi import qc
+    from hmi.commands.floor import scrap_by
     from plant.models import part_key
     items = qc.items_for(x.shift.machine.stage if x.shift and x.shift.machine else "s1")
     try:
         vals = qc.parse(items, p)
     except ValueError as e:
         raise Need(str(e))
+    scrap_by(p, items, vals)   # scrap by reason, when the plant sorts scrap by reason
+    if "t" in p:
+        setf(x, ch, "t", "Time", keep(p.get("t"), x.t, "check"))
+    if "mo" in p:
+        setf(x, ch, "mo", "MO", str(p.get("mo") or "").strip()[:40])
     item = re.sub(r"\s+", "", str(p.get("item") if p.get("item") is not None else x.item)).upper()[:40]
     need(item, "Enter the part (filter number) the check was for: it's judged against that part's drawing.")
     setf(x, ch, "item", "Part", item)
@@ -156,6 +177,9 @@ def edit_qc(x, p, ch):
         k = it["key"]
         if str(old_vals.get(k, "")) != str(vals.get(k, "")):
             ch.append((it["label"], old_vals.get(k, ""), vals.get(k, "")))
+    if (old_vals.get("scrapBy") or {}) != (vals.get("scrapBy") or {}) and "scrapBy" in vals:
+        ch.append(("Scrap by reason", ", ".join(f"{k} {v}" for k, v in (old_vals.get("scrapBy") or {}).items()),
+                   ", ".join(f"{k} {v}" for k, v in vals["scrapBy"].items())))
     for k in ("len", "wid", "ph", "sbl", "sbr"):
         setattr(x, k, vals.get(k))
     x.glue, x.cut = vals.get("glue", ""), vals.get("cut", "")
@@ -186,8 +210,10 @@ def edit_co(x, p, ch):
 
 
 def edit_morun(x, p, ch):
-    setf(x, ch, "mo", "MO", str(p.get("mo") or "").strip()[:40])
-    setf(x, ch, "item", "Item", str(p.get("item") or "").strip()[:40])
+    from .build import part_of
+    mo = str(p.get("mo") or "").strip()[:40]
+    setf(x, ch, "mo", "MO", mo)
+    setf(x, ch, "item", "Item", str(p.get("item") or "").strip()[:40] or part_of(mo))
     for f, lbl in (("qty", "Qty"), ("scrap", "Scrap")):
         try:
             n = int(float(p.get(f) or 0))
@@ -201,7 +227,52 @@ def edit_morun(x, p, ch):
     setf(x, ch, "end_time", "End", b)
 
 
-EDIT = {"downtime": edit_downtime, "log": edit_log, "qc": edit_qc, "co": edit_co, "morun": edit_morun}
+def edit_roll(x, p, ch):
+    roll = str(p.get("roll") or "").strip()[:80]
+    need(roll, "Enter the roll number from the tag.")
+    setf(x, ch, "roll", "Roll", roll)
+    for f, lbl, n in (("material", "Material", 120), ("lot", "Lot", 80), ("mo", "MO", 40), ("by", "Loaded by", 120)):
+        setf(x, ch, f, lbl, str(p.get(f) or "").strip()[:n])
+    setf(x, ch, "feet", "Feet", whole(p.get("feet"), "feet", blank=True))
+    a = keep(p.get("t"), x.t, "loaded")
+    setf(x, ch, "t", "Loaded", a)
+    off = keep(p.get("off_t"), x.off_t, "taken off") if str(p.get("off_t") or "").strip() else None
+    need(not off or off >= a, "It was taken off before it was loaded.")
+    setf(x, ch, "off_t", "Taken off", off)
+
+
+EDIT = {"downtime": edit_downtime, "log": edit_log, "qc": edit_qc, "co": edit_co, "morun": edit_morun, "roll": edit_roll}
+NEW = ("downtime", "morun", "qc", "roll")   # what can be added to a log by hand
+
+
+@cmd("histNew", PERM)
+def hist_new(p, ctx):
+    """Add a stop, MO run, QC check or roll tag to a shift log by hand (the operator missed it). It's kept in the
+    history as added, with who, when and why, and the log's downtime and uptime follow."""
+    kind = p.get("kind")
+    need(kind in NEW, "That can't be added by hand.")
+    sh = ShiftRun.objects.select_related("machine", "mo").filter(pk=p.get("shift")).first()
+    need(sh, "That shift log is no longer on file.")
+    base = {"shift": sh, "line": sh.line}
+    mo = sh.mo.number if sh.mo else ""
+    x = {"downtime": lambda: Downtime(**base, mo=mo, by=ctx.by, start_time=None, end_time=None, minutes=0),
+         "morun": lambda: MoRun(**base, mo="", item="", start_time=None, end_time=None),
+         "qc": lambda: QCCheck(**base, mo=mo, item=sh.mo.part if sh.mo else "", by=ctx.by, t=None, passed=True),
+         "roll": lambda: RollTag(**base, mo=mo, roll="", by="", t=None)}[kind]()
+    ch = []
+    EDIT[kind](x, p, ch)
+    when = x.t if kind in ("qc", "roll") else x.start_time
+    need(when, "Pick the time.")
+    end = sh.end or ctx.now
+    need(sh.start - timedelta(minutes=1) <= when <= end, f"Pick a time inside this log: {fmt_t(sh.start)} – {fmt_t(end)}.")
+    if kind == "morun":
+        need(x.mo or x.item, "Enter the MO number (or the part).")
+    x.save()
+    why = str(p.get("why") or "").strip()
+    HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind=kind, obj_id=x.pk, line=sh.line, field="Added", old="", new=summary(kind, x), why=why)
+    audit(ctx, f"Added {LABEL[kind].lower()} #{x.pk} to {sh.line} log #{sh.pk} by hand: {summary(kind, x)}" + (f" ({why})" if why else ""))
+    restat(sh)
+    return {"msg": f"{LABEL[kind]} added.", "data": {"id": x.pk}}
 
 
 @cmd("histEdit", PERM)
@@ -219,106 +290,6 @@ def hist_edit(p, ctx):
         planned_rebuild(x)          # its planned time (for Grafana) follows the new start and end
     restat(log_of(kind, x))
     return {"msg": f"{LABEL[kind]} corrected: {len(ch)} change{'s' if len(ch) != 1 else ''}."}
-
-
-BATCH_MAX = 500
-
-
-@cmd("downBatch", PERM)
-def down_batch(p, ctx):
-    """Supervisor › Downtime › Set the reason of every ticked stop at once. Each stop's change is kept in its history
-    (who, when, the old and new reason, why), the same as editing them one by one."""
-    ids = [int(x) for x in (p.get("ids") or []) if str(x).isdigit()][:BATCH_MAX]
-    need(ids, "Tick the stops to change first.")
-    reason = str(p.get("reason") or "").strip()[:120]
-    need(reason, "Pick the reason to give them.")
-    why = str(p.get("why") or "").strip()
-    changed, logs = 0, set()
-    for x in Downtime.objects.select_for_update().filter(pk__in=ids):
-        ch = []
-        setf(x, ch, "reason", "Reason", reason)
-        if ch:
-            x.save(update_fields=["reason"])
-            note(ctx, "downtime", x, ch, why)
-            changed += 1
-            logs.add(x.shift_id)
-    for sh in ShiftRun.objects.filter(pk__in=[i for i in logs if i]):
-        restat(sh)
-    return {"msg": f"{changed} stop{'s' if changed != 1 else ''} set to {reason}." + (f" ({len(ids) - changed} already had it.)" if changed < len(ids) else "")}
-
-
-@cmd("downBatchDelete", PERM)
-def down_batch_delete(p, ctx):
-    """Delete the ticked stops (e.g. time logged as downtime when no shift was scheduled); each one is kept in the
-    history with why."""
-    ids = [int(x) for x in (p.get("ids") or []) if str(x).isdigit()][:BATCH_MAX]
-    need(ids, "Tick the stops to delete first.")
-    why = str(p.get("why") or "").strip()
-    need(why, "Say why they're being deleted (kept in the history).")
-    logs, n = set(), 0
-    for x in Downtime.objects.select_for_update().filter(pk__in=ids):
-        HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="downtime", obj_id=x.pk, line=x.line or "", field="Deleted",
-                                   old=summary("downtime", x), new="", why=why)
-        logs.add(x.shift_id)
-        x.delete()
-        n += 1
-    audit(ctx, f"Deleted {n} downtime entries ({why})")
-    for sh in ShiftRun.objects.filter(pk__in=[i for i in logs if i]):
-        restat(sh)
-    return {"msg": f"{n} stop{'s' if n != 1 else ''} deleted."}
-
-
-@cmd("logBatch", PERM)
-def log_batch(p, ctx):
-    """History › Shift logs: give every ticked log the operator and/or shift picked. Each change is kept in that log's
-    history (who, when, old and new, why), the same as editing them one by one. A log still running is left alone:
-    its operator is whoever starts the shift at the kiosk."""
-    ids = [int(x) for x in (p.get("ids") or []) if str(x).isdigit()][:BATCH_MAX]
-    need(ids, "Tick the shift logs to change first.")
-    who = str(p.get("operator") or "").strip()[:120]
-    shift = str(p.get("shift_name") or "").strip()[:60]
-    need(who or shift, "Pick the operator or the shift to give them.")
-    person = Person.objects.filter(name=who).first() if who else None
-    need(not who or person, "Pick the operator from the list.")
-    need(not shift or shift in shift_names(), "Pick the shift from the list.")
-    why = str(p.get("why") or "").strip()
-    changed = running = 0
-    for x in ShiftRun.objects.select_for_update().filter(pk__in=ids):
-        if x.active:
-            running += 1
-            continue
-        ch = []
-        if who and who != (x.user_name or ""):
-            ch.append(("Operator", x.user_name, who))
-            x.user_name, x.person = who, person
-        if shift:
-            setf(x, ch, "shift_name", "Shift", shift)
-        if ch:
-            x.save(update_fields=["user_name", "person", "shift_name"])
-            note(ctx, "log", x, ch, why)
-            changed += 1
-    what = " and ".join([f"operator {who}"] * bool(who) + [f"shift {shift}"] * bool(shift))
-    return {"msg": f"{changed} shift log{'s' if changed != 1 else ''} given {what}."
-            + (f" {len(ids) - changed - running} already had it." if len(ids) - changed - running > 0 else "")
-            + (f" {running} still running left alone: its operator is whoever starts the shift." if running else "")}
-
-
-@cmd("logBatchDelete", PERM)
-def log_batch_delete(p, ctx):
-    """Delete the ticked shift logs (old or bad data), each kept in the history with why, the same as deleting them
-    one by one. A log still running is left alone."""
-    ids = [int(x) for x in (p.get("ids") or []) if str(x).isdigit()][:BATCH_MAX]
-    need(ids, "Tick the shift logs to delete first.")
-    why = str(p.get("why") or "").strip()
-    need(why, "Say why they're being deleted (kept in the history).")
-    n = running = 0
-    for x in ShiftRun.objects.select_for_update().filter(pk__in=ids):
-        if x.active:
-            running += 1
-            continue
-        hist_delete({"kind": "log", "id": x.pk, "why": why}, ctx)
-        n += 1
-    return {"msg": f"{n} shift log{'s' if n != 1 else ''} deleted." + (f" {running} still running left alone." if running else "")}
 
 
 @cmd("histDelete", PERM)
@@ -377,4 +348,6 @@ def summary(kind, x):
         return f"{show(x.t)} {x.mo} {x.item} by {x.by}, {'pass' if x.passed else 'fail'}"
     if kind == "co":
         return f"{x.by or 'nobody'} {show(x.start)} – {show(x.end)}, {x.minutes} min"
+    if kind == "roll":
+        return f"Roll {x.roll} {x.material} lot {x.lot or '—'} loaded {show(x.t)}" + (f", off {show(x.off_t)}" if x.off_t else "")
     return f"MO {x.mo} {x.item} {x.qty} pcs {show(x.start_time)} – {show(x.end_time)}"
