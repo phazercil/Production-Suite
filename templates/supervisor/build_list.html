@@ -3,7 +3,8 @@
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
 {% block content %}<div class="sv">
-  <div class="sv-head"><a class="btn ghost" href="/supervisor/?tab=logs">‹ History</a><h1>History builder</h1><span class="muted">Open a shift log to check, correct or add to anything on it, fill it in from the paper log, and approve it</span><span class="grow"></span><span class="who">{{ me.name }}</span>{% if can %}<a class="btn go" href="/supervisor/build/new/">Add a log by hand</a>{% endif %}</div>
+  <div class="sv-head"><h1>History builder</h1><span class="muted">Open a shift log to check, correct or add to anything on it, fill it in from the paper log, and approve it</span><span class="grow"></span><span class="who">{{ me.name }}</span>{% if can %}<a class="btn go" href="/supervisor/build/new/">Add a log by hand</a>{% endif %}</div>
+  {% include "suite/_tabgroups.html" with aria="What to look at" %}
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   {% if not can %}<div class="flash">You can look but not change anything: filling in history needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
   <form class="sv-filter" method="get">

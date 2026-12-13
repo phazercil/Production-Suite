@@ -42,7 +42,7 @@ class DataKioskTests(TestCase):
         self.assertContains(r, "htmx.min.js")
         self.assertNotContains(r, "datakiosk.js")
         self.assertContains(r, 'id="live-barbara"')
-        self.assertContains(r, "class=\"chartbox\"")
+        self.assertContains(r, "class=\"chartbox has-head\"")
         self.assertNotContains(r, "Grafana isn't connected")   # the setup note is only for people who can set it up
 
     def test_parts_follow_the_plant(self):
@@ -98,7 +98,7 @@ class ChartTests(TestCase):
     def test_speed_chart(self):
         t = now()
         html = svg.speed_chart([(t - timedelta(minutes=10 - i), 100 + i) for i in range(10)], 180, label="<b>x</b>")
-        self.assertIn('class="chartbox"', html)
+        self.assertIn('class="chartbox', html)
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
         self.assertIn("vector", open("static/suite/shell.css").read())
         self.assertIn("No readings", svg.speed_chart([], 180))

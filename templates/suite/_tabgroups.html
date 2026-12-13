@@ -1,0 +1,1 @@
+<nav class="sv-tabs tabgroups" aria-label="{{ aria }}">{% for g in tabgroups %}<div class="tg"><span class="tg-label">{{ g.label }}</span>{% for t in g.tabs %}<a href="{{ t.href }}" {% if t.on %}aria-current="page"{% endif %}>{{ t.label }}{% if t.extra is not None %} ({{ t.extra }}){% endif %}</a>{% endfor %}</div>{% endfor %}</nav>

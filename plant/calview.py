@@ -213,8 +213,8 @@ def _shift_save(request, me, p):
 
 def _var_breaks(p, name):
     out = []
-    for lab, a, b in zip(p.getlist("bLabel"), p.getlist("bStart"), p.getlist("bEnd")):
-        if a or b:
+    for i, (lab, a, b) in enumerate(zip(p.getlist("bLabel"), p.getlist("bStart"), p.getlist("bEnd"))):
+        if (a or b) and str(i) != p.get("drop"):   # not a cleared row, nor the one whose ✕ was tapped
             out.append({"label": str(lab or "Break").strip()[:60] or "Break", "start": _hhmm(a, f"{name} break start"), "end": _hhmm(b, f"{name} break end")})
     return out
 
@@ -246,8 +246,8 @@ def _shift_apply(me, p):
     start, end = _hhmm(p.get("start"), f"{name} start"), _hhmm(p.get("end"), f"{name} end")
     days = sorted({int(d) for d in p.getlist("days") if str(d).isdigit() and 0 <= int(d) <= 6})
     breaks = []
-    for lab, a, b in zip(p.getlist("bLabel"), p.getlist("bStart"), p.getlist("bEnd")):
-        if not (a or b):
+    for i, (lab, a, b) in enumerate(zip(p.getlist("bLabel"), p.getlist("bStart"), p.getlist("bEnd"))):
+        if not (a or b) or str(i) == p.get("drop"):   # a cleared row, or the one whose ✕ was tapped
             continue
         breaks.append((str(lab or "Break").strip()[:60] or "Break", _hhmm(a, f"{name} break start"), _hhmm(b, f"{name} break end")))
     s.name, s.start, s.end, s.days = name, start, end, days
