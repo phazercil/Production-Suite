@@ -356,6 +356,8 @@ class DowntimeTests(Base):
         self.sh = ShiftRun.objects.get(machine=self.bar, active=True)
 
     def put_in_first_shift(self, day):
+        from plant.models import Shift   # worked every day here, so the test runs on a weekend too
+        Shift.objects.filter(name="1st shift").update(days=[0, 1, 2, 3, 4, 5, 6])
         ShiftRun.objects.filter(pk=self.sh.pk).update(shift_name="1st shift", start=at(day.year, day.month, day.day, 6, 2))
         self.sh.refresh_from_db()
         engine._planned_cache.clear()

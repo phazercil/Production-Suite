@@ -19,17 +19,29 @@
       <label class="f">Tell them when a QC check is overdue by (min, 0 = don't)<input type="number" min="0" name="qcLate" value="{{ edit.qcLate|default:0 }}"></label>
       <label class="chk"><input type="checkbox" name="qcFail:b" value="1" {% if edit.qcFail %}checked{% endif %}> Tell them when a QC check fails</label>
       <label class="chk"><input type="checkbox" name="pmDue:b" value="1" {% if edit.pmDue %}checked{% endif %}> Tell them when planned maintenance falls due</label>
-      <label class="chk"><input type="checkbox" name="digest:b" value="1" {% if edit.digest %}checked{% endif %}> Email them the daily plant digest</label>
+      <label class="chk"><input type="checkbox" name="digest:b" value="1" {% if edit.digest %}checked{% endif %}> Email them the daily report</label>
       <label class="chk"><input type="checkbox" name="lowStock:b" value="1" {% if edit.lowStock %}checked{% endif %}> Tell them when a maintenance part reaches its reorder point</label></div>
     <div style="margin-top:8px"><span class="note">Lines (none ticked = every line):</span><div class="row" style="flex-wrap:wrap;gap:12px;margin-top:4px">{% for l in lines %}<label class="chk"><input type="checkbox" name="lines" value="{{ l }}" {% if l in edit.lines %}checked{% endif %}> {{ l }}</label>{% endfor %}</div></div>
     <div class="row" style="margin-top:10px"><button class="btn primary" type="submit">Save</button><button type="button" class="btn ghost" hx-post="/kiosk/do/alertCancel" hx-target="#alertspanel" hx-swap="outerHTML">Cancel</button>{% if err %}<span class="note" style="color:var(--bad)">{{ err }}</span>{% endif %}</div></form>{% endif %}
 </div>
-<form class="panel" hx-post="/kiosk/do/digestSet" hx-target="#alertspanel" hx-swap="outerHTML">
-  <div class="row"><h2 class="h2 grow">Daily digest</h2>{% if I.digestAt %}<span class="pill ok">AT {{ I.digestAt }}</span>{% else %}<span class="pill idle">OFF</span>{% endif %}</div>
-  <p class="sub" style="margin-top:4px">Once a day, an email to everyone ticked for it above: the last 24 hours (filters made, OEE, downtime and its top reasons, by line) and what needs attention now (failed QC checks waiting for review, high-priority maintenance requests, planned maintenance due, parts to reorder, lines not reporting).</p>
-  <div class="row" style="margin-top:8px;gap:10px"><label class="f">Send at (blank = off)<input type="text" name="at" value="{{ I.digestAt }}" placeholder="06:30" style="width:110px"></label>
-    <button class="btn primary" type="submit">Save</button><button type="button" class="btn ghost" hx-post="/kiosk/do/digestSend" hx-target="#alertspanel" hx-swap="outerHTML">Send it now</button></div>
-  {% if msgs.digest %}<p style="margin-top:6px;color:{% if msgs.digest.ok %}var(--ok){% else %}var(--bad){% endif %}">{{ msgs.digest.text }}</p>{% endif %}</form>
+{% with G=I.digest %}<form class="panel" hx-post="/kiosk/do/digestSet" hx-target="#alertspanel" hx-swap="outerHTML">
+  <div class="row"><h2 class="h2 grow">Daily report</h2>{% if G.at %}<span class="pill ok">AT {{ G.at }}</span>{% else %}<span class="pill idle">OFF</span>{% endif %}</div>
+  <p class="sub" style="margin-top:4px">Once a day, an email summary of what happened in the plant to everyone ticked for <b>Daily report</b> above. Choose what goes in it. The numbers are the same as in Reports.</p>
+  <div class="grid3" style="margin-top:8px">
+    <label class="f">Send at (blank = off)<input type="text" name="at" value="{{ G.at }}" placeholder="06:30" style="width:110px"></label>
+    <label class="f">It covers<select name="period">{% for v, l in G.periods %}<option value="{{ v }}" {% if G.period == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="f">Subject (blank: Plant report)<input type="text" name="subject" value="{{ G.subject }}" maxlength="120" placeholder="Plant report"></label>
+  </div>
+  <fieldset class="f" style="margin-top:10px;border:0;padding:0"><legend class="eyebrow">What's in it</legend>
+    {% for c in G.choices %}<label class="row" style="gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" name="sections" value="{{ c.k }}" {% if c.on %}checked{% endif %} style="margin-top:4px"><span><b>{{ c.name }}</b><br><span class="sub">{{ c.what }}</span></span></label>{% endfor %}
+  </fieldset>
+  <label class="f" style="margin-top:6px">Note at the top (optional)<textarea name="note" rows="2" maxlength="2000" placeholder="e.g. Reminder: inventory count Friday">{{ G.note }}</textarea></label>
+  <div class="row" style="margin-top:10px;gap:10px;flex-wrap:wrap"><button class="btn primary" type="submit">Save</button>
+    <a class="btn ghost" href="/alerts/report-preview" target="_blank" rel="noopener">Preview (saved settings)</a>
+    <button type="button" class="btn ghost" hx-post="/kiosk/do/digestSend" hx-vals='{"to": ""}' hx-target="#alertspanel" hx-swap="outerHTML">Send it now to everyone ticked</button></div>
+  <div class="row" style="margin-top:8px;gap:10px"><label class="f">Or send a test to<input type="email" name="to" placeholder="you@yourcompany.com" autocomplete="off"></label>
+    <button type="button" class="btn ghost" hx-post="/kiosk/do/digestSend" hx-include="closest form" hx-target="#alertspanel" hx-swap="outerHTML" style="align-self:flex-end">Send test</button></div>
+  {% if msgs.digest %}<p style="margin-top:6px;color:{% if msgs.digest.ok %}var(--ok){% else %}var(--bad){% endif %}">{{ msgs.digest.text }}</p>{% endif %}</form>{% endwith %}
 {% with mf=forms.smtp|default:I.smtp %}<form class="panel" hx-post="/kiosk/do/alertConfig" hx-target="#alertspanel" hx-swap="outerHTML"><input type="hidden" name="group" value="smtp">
   <div class="row"><h2 class="h2 grow">Email (your mail server)</h2>{% if I.smtp.on %}<span class="pill ok">SET UP</span>{% else %}<span class="pill idle">NOT SET UP</span>{% endif %}</div>
   <div class="grid3" style="margin-top:8px">

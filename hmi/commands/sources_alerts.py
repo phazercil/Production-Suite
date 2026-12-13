@@ -127,7 +127,7 @@ def alert_info(p, ctx):
     from hmi.models import AlertContact, AlertLog
     info = liveconfig.info()
     return {"data": {"contacts": [_contact_json(c) for c in AlertContact.objects.all()], "smtp": info["smtp"], "sms": info["sms"],
-                     "digestAt": str(((PlantSettings.load().settings or {}).get("digest") or {}).get("at") or ""),
+                     "digestAt": _digest()["at"], "digest": _digest(),
                      "log": [{"t": ms(x.t), "kind": x.kind, "line": x.line, "contact": x.contact, "channel": x.channel, "to": x.to, "ok": x.ok,
                               "msg": x.msg} for x in AlertLog.objects.exclude(channel="none")[:40]]}}
 
@@ -167,17 +167,39 @@ def alert_contact_save(p, ctx):
     return {"msg": f"{name} saved.", "data": _contact_json(c)}
 
 
+def _digest():
+    """The daily report settings and the choices, for Admin › Alerts."""
+    from hmi import digest as report
+    cfg = report.config()
+    return {**cfg, "choices": [{"k": k, "name": n, "what": w, "on": k in cfg["sections"]} for k, n, w in report.SECTIONS],
+            "periods": report.PERIODS}
+
+
 @cmd("digestSet", "alerts.edit")
 def digest_set(p, ctx):
-    """Admin › Alerts › Daily digest: the time it goes out (blank = off)."""
+    """Admin › Alerts › Daily report: when it goes out (blank = off), what's in it, the period it covers, its subject
+    and a note at the top."""
     import re
+
+    from hmi import digest as report
     at = str(p.get("at") or "").strip()
     need(not at or re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", at), "Type the time like 06:30.")
+    cfg = report.config()
+    if "sections" in p:   # the builder; a form with only the time keeps what's in it
+        secs = [k for k in report.KEYS if k in (p.get("sections") or [])]
+        need(secs, "Tick at least one section for the report.")
+        period = str(p.get("period") or "last24")
+        need(period in dict(report.PERIODS), "Pick the period the report covers.")
+        subject, note = str(p.get("subject") or "").strip(), str(p.get("note") or "").strip()
+        need(len(subject) <= 120, "Keep the subject under 120 characters.")
+        need(len(note) <= 2000, "Keep the note under 2,000 characters.")
+        cfg.update(sections=secs, period=period, subject=subject, note=note)
+    cfg["at"] = at
     st = PlantSettings.load()
-    st.settings = {**st.settings, "digest": {"at": at}}
+    st.settings = {**st.settings, "digest": cfg}
     st.save(update_fields=["settings"])
-    audit(ctx, f"Daily digest: {('at ' + at) if at else 'off'}")
-    return {"msg": f"The daily digest goes out at {at}." if at else "The daily digest is off."}
+    audit(ctx, f"Daily report: {('at ' + at) if at else 'off'}; {', '.join(cfg['sections'])}; {cfg['period']}")
+    return {"msg": f"Saved. The daily report goes out at {at}." if at else "Saved. The daily report is off (no send time)."}
 
 
 @cmd("digestSend", "alerts.edit")
@@ -186,12 +208,19 @@ def digest_send(p, ctx):
     from hmi import alerts
     from hmi.models import AlertContact
     people = list(AlertContact.objects.filter(active=True, digest=True).exclude(email=""))
-    need(people, "Nobody gets the digest yet: tick it for someone with an email address.")
+    need(people or p.get("to"), "Nobody gets the daily report yet: tick it for someone with an email address, or type an address to send a test to.")
     subject, body = alerts.digest(ctx.now)
+    to = str(p.get("to") or "").strip()
+    if to:   # just to one address, to see how it looks
+        need("@" in to and len(to) <= 200, "Type an email address to send the test to.")
+        res = alerts.deliver(ctx.by or "test", to, "", subject, body, "digest", stop_key=f"digest-test|{ms(ctx.now)}")
+        bad = [r for r in res if not r["ok"]]
+        need(not bad, f"Not sent: {bad[0]['msg']}" if bad else "")
+        return {"msg": f"Report sent to {to}."}
     res = [r for c in people for r in alerts.deliver(c.name, c.email, "", subject, body, "digest", stop_key=f"digest-test|{ms(ctx.now)}")]
     bad = [r for r in res if not r["ok"]]
     need(not bad, f"Not sent: {bad[0]['msg']}" if bad else "")
-    return {"msg": f"Digest sent to {len(res)} {'person' if len(res) == 1 else 'people'}."}
+    return {"msg": f"Report sent to {len(res)} {'person' if len(res) == 1 else 'people'}."}
 
 
 @cmd("alertContactDelete", "alerts.edit")
