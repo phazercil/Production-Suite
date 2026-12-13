@@ -43,7 +43,7 @@ def window(now, period):
         return a, midnight, f"{a:%A %b %-d}"
     if period == "today":
         return midnight, now, f"{loc:%A %b %-d}, to {loc:%-I:%M %p}"
-    return now - timedelta(hours=24), now, f"the 24 hours to {loc:%a %b %-d, %-I:%M %p}"
+    return now - timedelta(hours=24), now, f"The 24 hours to {loc:%a %b %-d, %-I:%M %p}"
 
 
 def _pct(v):
