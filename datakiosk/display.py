@@ -22,10 +22,12 @@ def _machine(line):
 
 def build(request, m):
     """What the screen shows for machine m: the MO the line is set up for (the next MO while a changeover is under
-    way, else the running one, else the first one queued) and that filter's model, tooling and dimensions."""
+    way, else the running one, else the first one queued) and that filter's model, tooling and dimensions. With no MO
+    at all, the filter the recipe loaded in the machine is for (hmi/recipes.py)."""
     from hmi import runinfo
     from hmi.engine import machine_params
     from hmi.kscreen import Screen, part_info
+    from hmi.recipes import part_for_recipe
     from hmi.stagework import queue
     s = Screen(request, lock=m.name)
     sh = s.shift
@@ -42,6 +44,16 @@ def build(request, m):
            "coTo": bool(changing and nxt), "mo": None, "upNext": [x for x in queued if not mo or x.pk != mo.pk][:2], "t": s.t}
     if changing and not nxt:
         out["note"] = "Changeover under way: the screen shows the next filter as soon as its MO is picked."
+    if not mo and not changing:   # no MO running or queued: the filter the recipe loaded in the machine is for
+        rx = str(s.feed.get("recipe") or "").strip()
+        part, how = part_for_recipe(rx, m.name) if rx else ("", "")
+        if part:
+            out.update(state="recipe", pill=("idle", "FROM RECIPE"), recipe={"rx": rx, "part": part, "how": how},
+                       P=part_info(s, part), tool=runinfo.tooling(part, m.name, machine_params(m), s.t, bool(s.settings.get("useDb"))))
+            out["mo"] = {"part": part}
+        elif rx:
+            out["note"] = f"No MO is scheduled. {m.name} has recipe {rx} loaded, which isn't matched to a filter yet."
+        return out
     if not mo:
         return out
     good = max(0, mo.produced - mo.scrap)

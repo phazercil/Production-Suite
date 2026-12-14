@@ -1,6 +1,6 @@
 {% load suite %}{% with M=D.mo P=D.P %}
 {% if D.state == "changeover" %}<div class="ld-banner warn" role="status">{% if D.coTo %}Changing over to <b>MO {{ M.number }}</b> · <b>{{ M.part }}</b>: set up from this screen{% else %}{{ D.note }}{% endif %}</div>{% endif %}
-{% if not M %}<div class="panel empty ld-empty">No MO is running or scheduled on {{ D.line }}. This screen shows the filter as soon as one is.</div>
+{% if not M %}<div class="panel empty ld-empty">{% if D.note and D.state != "changeover" %}{{ D.note }} {% else %}No MO is running or scheduled on {{ D.line }}. {% endif %}This screen shows the filter as soon as one is.</div>
 {% else %}
 <div class="ld-grid">
   <section class="panel ld-model" aria-label="The filter">
@@ -9,11 +9,16 @@
     {% else %}<div class="drawing">{% include "hmi/k/_drawing_svg.html" with p=P.p tolTxt=P.tolTxt pleat_xs=P.pleat_xs %}</div><p class="note">{{ M.part }} isn't in the 3D filter library (Quality › Filter catalog), so this is the drawing.</p>{% endif %}
   </section>
   <section class="panel ld-mo" aria-label="MO">
-    <span class="eyebrow">{% if D.coTo %}Next MO{% elif D.state == "next" %}Up next{% else %}Current MO{% endif %}</span>
+    {% if D.recipe %}<span class="eyebrow">Loaded in the machine</span>
+    <div class="ld-monum num">{{ M.part }}</div>
+    <p class="note">No MO is scheduled on {{ D.line }}, so this is the filter for the recipe loaded in the machine ({{ D.recipe.rx }}{% if D.recipe.how == "set" %}, the recipe on file for {{ M.part }}{% elif D.recipe.how == "learned" %}, last run with {{ M.part }} on this line{% endif %}).</p>
+    <dl class="kv"><dt>Filter</dt><dd>{{ M.part }}</dd><dt>Recipe loaded</dt><dd>{{ D.recipe.rx }}</dd>
+      <dt>Pleats per filter</dt><dd class="num">{{ P.p.pleats|default_if_none:"—" }}</dd><dt>Media</dt><dd>{{ P.p.media|default:"—" }}</dd><dt>Drawing rev</dt><dd>{{ P.p.rev|default:"—" }}</dd></dl>
+    {% else %}<span class="eyebrow">{% if D.coTo %}Next MO{% elif D.state == "next" %}Up next{% else %}Current MO{% endif %}</span>
     <div class="ld-monum num">MO {{ M.number }}{% if M.hot %} <span class="pill bad">HOT</span>{% endif %}</div>
     <dl class="kv"><dt>Filter</dt><dd>{{ M.part }}</dd><dt>Order qty</dt><dd class="num">{{ M.qty|num }}</dd><dt>Good so far</dt><dd class="num">{{ M.good|num }}</dd><dt>Left to make</dt><dd class="num">{{ M.left|num }}</dd><dt>Due</dt><dd>{{ M.due|date:"D n/j"|default:"—" }}</dd>
       <dt>Pleats per filter</dt><dd class="num">{{ P.p.pleats|default_if_none:"—" }}</dd><dt>Media</dt><dd>{{ P.p.media|default:"—" }}</dd><dt>Drawing rev</dt><dd>{{ P.p.rev|default:"—" }}</dd></dl>
-    <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ M.pct }}" aria-label="MO progress"><i style="width:{{ M.pct }}%"></i></div>
+    <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ M.pct }}" aria-label="MO progress"><i style="width:{{ M.pct }}%"></i></div>{% endif %}
     <span class="eyebrow" style="margin-top:14px;display:block">Tooling</span>
     {% include "hmi/k/_tooling.html" with groups=D.tool.groups tool=D.tool S=D %}
     {% if D.upNext %}<p class="note">Then: {% for x in D.upNext %}MO {{ x.floor_number }} · {{ x.part }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}

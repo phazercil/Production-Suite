@@ -1,5 +1,11 @@
 ## What's new in the next update
 
+**Line Display with no MO: the filter from the recipe.** When no MO is running or queued on a line, the Line Display now shows the filter for the recipe loaded in the machine, with a **FROM RECIPE** tag: its 3D model or drawing, the tooling and the dimensions.
+- **The recipe is the filter's part number** (an AQ number, or any part the 3D library, the specs or an MO knows): that filter.
+- **A recipe number:** the filter whose **Recipe** is set to it in the 3D filter builder's info sheet, else the filter of the last MO run on that line with that recipe loaded.
+- **Not matched to a filter:** the screen says which recipe is loaded and that it isn't matched yet.
+- A running, changing-over or queued MO still comes first.
+
 **End shift in four steps.** The **End shift** dialog now walks the operator through ending the shift, in order, then **Submit shift report and end shift**:
 1. **Finish logging downtime:** every stop this shift still without a reason is listed with what the machine reported, and a reason can be picked right there. One left blank shows as not entered on the report, as before.
 2. **The roll you left off on:** when the MO carries on into the next shift, the operator enters the roll on the machine (the roll tag scanned last is filled in). It's required while **Rolls logged** is on in Admin › Rules. The media rolls used and the roll pictures are here too.
@@ -7,6 +13,7 @@
 4. **Issues or notes:** anything the next shift or the supervisor should know.
 
 The End of Shift report and its copied text show the roll left off on.
+
 ## What's new in 1.9.40
 
 **Alarms from the Mec-Vil lines.** Wire them in Admin › Integrations › Connector builder (rows where `source =` …):
