@@ -230,8 +230,8 @@ def tab_data(s, tab, request):
         return {"export": json.dumps(exp, indent=1, default=str), "DB": {"list": dbbackup.listing(), "engine": dbbackup.engine(), "off": offsite.status(),
                                                                        "keep": dbbackup.KEEP, "name": settings.DATABASES["default"].get("NAME")}}
     if tab == "network":
-        from .snapshot import network_info
-        return {"N": network_info(s.st), "ip": request.META.get("REMOTE_ADDR", ""), "port": request.get_port()}
+        # the same list the panel shows after an edit, every range editable
+        return {**network_rows(s), "ip": request.META.get("REMOTE_ADDR", ""), "port": request.get_port()}
     if tab == "updates":
         try:
             from plant import updates
@@ -400,6 +400,9 @@ def machine_card(s, m, test=None):
            for k, v in ((src.get("slotWhere") or {}) if m.feed_type == "db" else {}).items()}   # each input's own filter (Connector builder)
     return {"m": m, "src": src, "up": up, "es": es, "db": m.feed_type == "db", "T": T, "cols": cols, "mixed": machinedata.mixed_inputs(m),
             "own": {k: v for k, v in own.items() if v}, "pleatsField": src.get("pleatsField", "") if m.feed_type == "db" else "",
+            "extra": [{"k": k, "label": machinedata.LABELS[k], "col": col, "own": own.get(k, "")}
+                      for k, col in (src.get("fields") or {}).items() if m.feed_type == "db" and k in machinedata.LABELS],
+            "belt": {"on": False, "minGap": 15, "maxGap": 20, "sizeTol": None, **(src.get("belt") or {})},
             "tables": [t["name"] for t in T["tables"]] if T else [], "UT": UT, "ucols": columns_of(UT, up.get("table")) if UT else [],
             "utables": [t["name"] for t in UT["tables"]] if UT else [], "ET": ET, "ecols": columns_of(ET, es.get("table")) if ET else [],
             "etables": [t["name"] for t in ET["tables"]] if ET else [], "live": live, "conn": conn, "test": test or {},
@@ -965,13 +968,16 @@ def a_alert_save(request, s, p):
 
 @action("digestSet")
 def a_digest_set(request, s, p):
-    r = run(request, s, "digestSet", {"at": p.get("at", "")})
+    q = {"at": p.get("at", "")}
+    if "period" in request.POST:   # the report builder (sections, period, subject, note)
+        q.update(sections=request.POST.getlist("sections"), period=p.get("period", ""), subject=p.get("subject", ""), note=p.get("note", ""))
+    r = run(request, s, "digestSet", q)
     return alerts_panel(request, s, msgs={"digest": {"ok": r["ok"], "text": r.get("msg") if r["ok"] else r["error"]}})
 
 
 @action("digestSend")
 def a_digest_send(request, s, p):
-    r = run(request, s, "digestSend", {})
+    r = run(request, s, "digestSend", {"to": p.get("to", "")})
     return alerts_panel(request, s, msgs={"digest": {"ok": r["ok"], "text": r.get("msg") if r["ok"] else r["error"]}})
 
 
@@ -1010,15 +1016,20 @@ def a_alert_config(request, s, p):
 
 
 # ---------------------------------------------------------------- network
-def network_panel(request, s, draft=None, err=None):
+def network_rows(s, draft=None):
+    """The plant networks as the panel lists them: the saved ones (or the list being edited), one editable row each."""
     from .snapshot import network_info
     N = network_info(s.st)
     saved = [a["range"] for a in N["allowed"]]
     draft = draft if draft is not None else saved
     desc = {a["range"]: a["desc"] for a in N["allowed"]}
-    return render_panel(request, "hmi/k/admin/_network_form.html", S=s, N=N, rows=[{"i": i, "r": r, "desc": desc.get(r, "")} for i, r in enumerate(draft)],
-                        changed=draft != saved, err=err, ip=request.META.get("REMOTE_ADDR", ""), port=request.get_port(),
-                        notDefault=draft != [N["default"]])
+    return {"N": N, "rows": [{"i": i, "r": r, "desc": desc.get(r, "")} for i, r in enumerate(draft)], "changed": draft != saved,
+            "notDefault": draft != [N["default"]]}
+
+
+def network_panel(request, s, draft=None, err=None):
+    return render_panel(request, "hmi/k/admin/_network_form.html", S=s, **network_rows(s, draft), err=err,
+                        ip=request.META.get("REMOTE_ADDR", ""), port=request.get_port())
 
 
 @action("netEdit")

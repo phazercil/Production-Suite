@@ -244,11 +244,31 @@ class Screen:
         """Errors still showing on a machine, plus alarm-log entries since its current stop began (or the last 10 min)."""
         line = line or self.station
         m = next((x for x in self.lines if x.name == line), None)
-        if not m or not (m.error_src or {}).get("type"):
+        from . import machinedata
+        if not m or not ((m.error_src or {}).get("type") or machinedata.slot_fields(m).keys() & {"alarm", "alarmOn", "alarmText", "gap"}):
             return []
         sh = self.shift if line == self.station else ShiftRun.objects.filter(machine=m, active=True).first()
         since = (sh.stop_start - timedelta(minutes=2)) if sh and sh.stop_start else self.t - timedelta(minutes=10)
-        return list(MachineError.objects.filter(line=line).filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
+        return list(MachineError.objects.filter(line=line).exclude(source="rate").filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
+
+    def recipe_mismatch(self):
+        """The recipe the machine has loaded doesn't match the running MO's filter: words for the operator, or ""."""
+        sh, rx = self.shift, str(self.feed.get("recipe") or "").strip()
+        if not (self.shift_on and sh and sh.mo and rx and not sh.co):
+            return ""
+        from plant.models import part_key
+
+        from .recipes import recipe_for
+        part = sh.mo.part
+        if rx.upper() in {part.upper(), part_key(part).upper()}:
+            return ""
+        want, _ = recipe_for(part, self.station)
+        if want and rx.upper() == want.upper():
+            return ""
+        if not want and rx.isdigit():
+            return ""   # a recipe number with no recipe on file for this filter: nothing to compare it with
+        return (f"{self.station} has recipe {rx} loaded, but MO {sh.mo.floor_number} is for {part}"
+                + (f" (recipe {want})" if want and want.upper() != part.upper() else "") + ". Check the recipe.")
 
     def inkjet(self):
         """This line's inkjet (if it's set up): its reading, and what doesn't match the running MO's filter yet."""
@@ -274,6 +294,20 @@ class Screen:
             a.append({"sev": "bad", "text": f"No machine data from {self.station}: {self.feed.get('err') or 'feed offline'}", "go": "status"})
         if self.shift_on and self.feed.get("error"):
             a.append({"sev": "warn", "text": f"{self.station} reports: {self.feed['error']}", "go": "downtime"})
+        al = self.feed.get("alarm") or {}
+        if al.get("since"):   # the line's alarm (hmi/alarms.py)
+            what = f"{al['code']}: {al['text']}" if al.get("code") and al.get("text") else al.get("code") or al.get("text")
+            a.append({"sev": "bad", "go": "downtime", "text": f"{self.station} is in alarm since {fmt_t(from_ms(al['since']))}: {what}"})
+        b = self.feed.get("belt") or {}
+        if b.get("warn"):   # a belt line's gap out of range, 5 filters or more in a row (hmi/belt.py)
+            a.append({"sev": "bad", "go": "status", "text": f"Gap {b['gap']:g} mm is outside {b['min']:g}–{b['max']:g} mm for "
+                      f"{b['outN']} filters in a row. Check the gap between filters."})
+        if b.get("sizeOff"):
+            a.append({"sev": "warn", "go": "status", "text": f"The recipe's filter size is {b['filterMm']:g} mm, but the belt measures about "
+                      f"{b['measured']} mm per filter (less the gap). Check the filter size in the recipe."})
+        rx = self.recipe_mismatch()
+        if rx:
+            a.append({"sev": "warn", "go": "status", "text": rx})
         ink = self.inkjet()
         if ink and ink["problems"]:
             a.append({"sev": "bad", "go": "status", "text": "Inkjet doesn't match the filter: "
@@ -559,6 +593,7 @@ class Screen:
         out = {"on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
+               "belt": self.feed.get("belt") or None, "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
                "countChart": self.count_chart() if sh else None,

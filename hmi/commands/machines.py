@@ -267,6 +267,27 @@ def line_set(p, ctx):
     elif f == "countKind":
         need(v in ("total", "lifetime", "minute"), "Pick what the counter value is.")
         m.count_kind = v   # (the running log starts its counting afresh: see the end)
+    elif f == "feed.utc":   # the report table's times are UTC with no zone (the Mec-Vil loggers)
+        m.feed_src = {**(m.feed_src or {}), "utc": bool(v) and str(v).lower() not in ("0", "false", "off")}
+    elif f == "belt":   # how the goal is worked out: pleats per minute (and pleats per filter), or a belt line
+        need(v in ("ppm", "belt"), "Pick pleats per minute or belt.")
+        src = dict(m.feed_src or {})
+        src["belt"] = {"minGap": 15, "maxGap": 20, **(src.get("belt") or {}), "on": v == "belt"}
+        m.feed_src = src
+    elif f in ("belt.minGap", "belt.maxGap", "belt.sizeTol"):
+        key = f.split(".")[1]
+        txt = str(v or "").strip()
+        try:
+            n = float(txt) if txt else None
+        except ValueError:
+            raise Need("Type the size in mm as a number.")
+        need(n is not None or key == "sizeTol", "Type the gap in mm.")
+        need(n is None or 0 <= n <= 5000, "Type a size from 0 to 5,000 mm.")
+        src = dict(m.feed_src or {})
+        b = {"on": False, "minGap": 15, "maxGap": 20, **(src.get("belt") or {}), key: n}
+        need(b["minGap"] <= b["maxGap"], "The minimum gap can't be more than the maximum.")
+        src["belt"] = b
+        m.feed_src = src
     elif f == "countFromSpeed":
         m.count_from_speed = bool(v) and str(v).lower() not in ("0", "false", "off")
     elif f == "feed.recipeField":
