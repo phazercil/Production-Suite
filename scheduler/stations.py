@@ -70,7 +70,8 @@ def page(request):
         request.session["stations.line"] = m.name
     done = list(Job.objects.filter(machine=m, wip_done__gte=timezone.now() - timedelta(days=1)).select_related("mo")
                 .order_by("-wip_done")[:20]) if m else []
-    return render(request, "scheduler/stations.html", {"mode": "stations", "me": me, "lines": lines, "m": m, "stage": dict(STAGES).get(m.stage) if m else "",
+    # thin: loads htmx and thin.js, so the queue below re-loads itself when the floor changes (data-watch)
+    return render(request, "scheduler/stations.html", {"mode": "stations", "thin": True, "me": me, "lines": lines, "m": m, "stage": dict(STAGES).get(m.stage) if m else "",
                                                        "q": queue(m) if m else [], "done": done, "msg": request.GET.get("msg", ""),
                                                        "err": request.GET.get("err", "")})
 
