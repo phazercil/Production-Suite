@@ -27,6 +27,8 @@
 
 **Plant network list stays on screen.** In Admin › Network, the allowed ranges disappeared from the list after saving or reopening the page, though they were still saved (the Firewall panel showed them). Every saved range is now listed, each one editable with its ✕.
 
+**Adding a person waits for Add.** In Team › Add person and Edit, tapping a PIN on the number pad no longer saves the person at the last digit: it waits for **Add** or **Save**. Signing in still goes in at the last digit.
+
 **Daily report email, your way.** The daily digest is now a report builder in **Admin › Alerts › Daily report**:
 - **Send at:** the time it goes out each day; blank is off.
 - **It covers:** the 24 hours before it's sent, yesterday (midnight to midnight), or today so far.
