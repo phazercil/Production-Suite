@@ -1,3 +1,11 @@
+## What's new in 1.9.39
+
+**Line Display: a screen at the line that follows its changeovers.** Each line has a page with the filter being run: its 3D model (or its drawing, when the filter isn't in the 3D library), the MO, the tooling and the dimensions.
+- **Open it** from the Live Production Board: pick a line, then **Line display**. The address is `/display/<line>/`, for example `/display/Barbara/`.
+- **Put it on a screen at the machine** with **TV / share › Copy link**. That's the view-only link, with no menu.
+- **It changes over by itself.** As soon as a changeover picks the next MO, the screen shows that filter, with a *Changing over to MO …* banner, so the setup can be done from it. Before the next MO is picked, it says the screen will switch once it is.
+- **When nothing is running,** it shows the first MO queued for the line as *Up next*. Under the tooling, it lists the next two MOs.
+
 ## What's new in 1.9.38
 
 **Pending MOs: schedule before S2K sends the real MO.** S2K only updates overnight, so production no longer has to wait until the next day.
