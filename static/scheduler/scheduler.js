@@ -51,7 +51,7 @@ async function api(path,body,isForm){
 }
 
 /* ---------- state ---------- */
-const S={cfg:null,modes:{},mos:{},jobs:{},res:{},byM:{},work:{},catalog:{},v:null,loaded:false,
+const S={cfg:null,modes:{},mos:{},pending:[],jobs:{},res:{},byM:{},work:{},catalog:{},v:null,loaded:false,
   view:Object.assign({scale:"week",anchor:Date.now(),q:"",showDone:true},lsGet("plp.view")||{})};
 let LAST=null;
 async function load(force){
@@ -59,10 +59,30 @@ async function load(force){
   const j=await api(`/api/scheduler/state?from=${a}&to=${b}`);
   if(!j.ok)return;
   S.me=j.me;S.editLocked=j.editLocked;renderWho();
-  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;
+  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
   LAST={res:S.res,byM:S.byM};
-  requestRender(force);
+  requestRender(force);showPending();
 }
+/* Pending MOs whose real MO came in from S2K: the server finds the matches, this asks whether to merge */
+let PEND_SEEN="";
+function showPending(force){
+  const sig=S.pending.map(p=>p.id+":"+p.mos.map(m=>m.id).join(",")).join(";");
+  if(!S.pending.length){if($("#pdlg"))closeDialog();return}
+  if(!force&&(sig===PEND_SEEN||$("#layer").firstChild))return;
+  $("#layer").innerHTML=`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pdt" id="pdlg" style="width:min(620px,100%)">
+    <div class="hd"><h2 id="pdt">New MOs from S2K for your Pending MOs</h2><button type="button" class="btn ghost" id="px" aria-label="Close">✕</button></div>
+    <p class="small" style="margin:0">Review each one. <b>Merge</b> moves the Pending MO's count, runs and place on the board to the S2K MO, and removes the Pending MO.</p>
+    ${S.pending.map(p=>`<div class="card stack" style="padding:10px"><b>Pending MO ${esc(p.number)} · ${esc(p.part)} × ${fmtN(p.qty)}${p.made?` · ${fmtN(p.made)} made so far`:""}</b>
+      ${p.mos.map(m=>`<div class="fieldrow" style="align-items:center"><span class="grow">MO <b class="mono">${esc(m.number)}</b> · ${esc(m.part)} × ${fmtN(m.qty)}${m.due?` · due ${esc(m.due)}`:""}</span>
+        <button class="btn ghost" data-pskip="${p.id}:${m.id}">Not this one</button><button class="btn primary" data-pmerge="${p.id}:${m.id}">Merge</button></div>`).join("")}</div>`).join("")}
+    <div class="foot"><span style="flex:1"></span><button type="button" class="btn" id="plater">Later</button></div></div></div>`;
+  const later=()=>{PEND_SEEN=sig;closeDialog()};
+  $("#px").onclick=later;$("#plater").onclick=later;
+  $("#pdlg").onclick=async e=>{const b=e.target.closest("[data-pmerge],[data-pskip]");if(!b)return;
+    const merge=!!b.dataset.pmerge,[id,mo]=(b.dataset.pmerge||b.dataset.pskip).split(":").map(Number);
+    if(merge&&!b.dataset.sure){b.dataset.sure="1";b.textContent="Click again to merge";return}
+    b.disabled=true;const j=await guard(api("/api/scheduler/mo/pending",{do:merge?"merge":"skip",id,mo}));
+    if(j.ok){toast(j.msg);closeDialog();PEND_SEEN="";await load(true)}else{b.disabled=false;if(j.login)openLogin(j.error,"schedule.edit")}}}
 let pollT=null;
 function poll(){clearTimeout(pollT);pollT=setTimeout(async()=>{
   if(!document.hidden&&!$("#layer").firstChild&&!saveTimer){const j=await api(`/api/scheduler/state?from=0&to=0`);if(j.ok&&j.v!==S.v)await load()}
@@ -740,7 +760,7 @@ function renderOrders(){
   const rows=mos.map(mo=>{const item=mo.item;const ms=mo.matches||[];
     const st=STAGE_ORDER.filter(o=>mo.ops&&mo.ops[o]).map(o=>{const r=S.res[jobKey(mo.id,o)];return r?`<span class="pill ${r.late?"bad":o}" title="${esc(machineById(r.machineId)?.name)}">${STAGES[o].tag} ${fmtDT(r.end).slice(4)}</span>`:`<span class="pill">${STAGES[o].tag} —</span>`}).join(" ");
     const kids=STAGE_ORDER.filter(o=>stageMo(mo,o)&&stageMo(mo,o).mo!==mo.mo).map(o=>`<div class="small muted" title="${esc(STAGES[o].name)}">${STAGES[o].tag} ${esc(stageMo(mo,o).mo)} · ${esc(stageMo(mo,o).part)} · ${fmtN(stageQty(mo,o))}</div>`).join("");
-    return `<tr data-id="${esc(mo.id)}"><td class="mono">${esc(mo.mo)}${kids}</td><td>${esc(mo.part)}${ms.length>1?`<br><select data-pick id="pk-${esc(mo.id)}" aria-label="Cost sheet match">${ms.map(it=>`<option value="${esc(it.uid)}" ${item&&item.uid===it.uid?"selected":""}>${esc(it.aq)} / ${esc(it.cust||"—")} · ${esc(it.cat)} · ${it.pleats} pl</option>`).join("")}</select>`:""}</td>
+    return `<tr data-id="${esc(mo.id)}"><td class="mono">${esc(mo.mo)}${mo.pending?` <span class="pill warn" title="A placeholder until S2K sends the real MO">Pending</span>`:""}${kids}</td><td>${esc(mo.part)}${ms.length>1?`<br><select data-pick id="pk-${esc(mo.id)}" aria-label="Cost sheet match">${ms.map(it=>`<option value="${esc(it.uid)}" ${item&&item.uid===it.uid?"selected":""}>${esc(it.aq)} / ${esc(it.cust||"—")} · ${esc(it.cat)} · ${it.pleats} pl</option>`).join("")}</select>`:""}</td>
       <td>${item?`${esc(item.cat)} · ${item.pleats} pl`:`<span class="pill bad">Not on cost sheet</span> <input type="number" min="1" data-pleats id="pl-${esc(mo.id)}" value="${mo.pleats||""}" placeholder="pleats" style="width:72px" aria-label="Pleats">`}</td>
       <td class="n"><input type="number" min="1" data-qty id="qt-${esc(mo.id)}" value="${mo.qty}" aria-label="Quantity"></td>
       <td class="n"><input type="number" min="0" step="1" data-rolls id="ro-${esc(mo.id)}" value="${mo.rollsPlan??""}" placeholder="—" style="width:72px" aria-label="Rolls planned">${rollsUsed(mo)}</td>
@@ -767,7 +787,7 @@ function renderOrders(){
       :`<p class="muted small" style="margin:0">After you load a file, pick which column holds the MO number, part, quantity and due date. Optional columns can force End Band, Arts &amp; Crafts or Glue Bead on or off; otherwise the cost sheet decides which stages a part needs.</p>`}
     </div>
   </div>
-  <div class="page-head" style="margin-top:24px"><div><h3>Open orders (${mos.length})</h3><p class="sub small">Toggle the stages an order needs. Stage 1 is always required and must be scheduled before EB, A&amp;C or GB. Orders with parts already made can't be deleted here; close them from the Operator Kiosk.</p></div><button class="btn" id="addmo">+ Add order by hand</button></div>
+  <div class="page-head" style="margin-top:24px"><div><h3>Open orders (${mos.length})</h3><p class="sub small">Toggle the stages an order needs. Stage 1 is always required and must be scheduled before EB, A&amp;C or GB. Orders with parts already made can't be deleted here; close them from the Operator Kiosk.</p></div><div class="fieldrow">${S.pending.length?`<button class="btn" id="pendrev">Review ${S.pending.length} Pending MO${S.pending.length>1?"s":""}</button>`:""}<button class="btn" id="addpend" title="A placeholder while S2K hasn't sent the real MO yet (it updates overnight). You'll be asked to merge when it comes in.">+ Create Pending MO</button><button class="btn" id="addmo">+ Add order by hand</button></div></div>
   <div id="addform"></div>
   <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th>Cost sheet</th><th class="n">Qty</th><th class="n" title="Media rolls planned for the order; operators log the rolls they use">Rolls</th><th>Due</th><th>Stages</th><th>Scheduled finish</th><th></th></tr></thead><tbody id="motb">${rows||`<tr><td colspan="9"><div class="empty"><b>No orders yet</b>Import an MO export above or add one by hand.</div></td></tr>`}</tbody></table></div>`;
   $("#main").insertAdjacentHTML("beforeend",`<details class="card" style="margin-top:20px"${S.closedOpen?" open":""} id="closedbox"><summary><b>Closed orders</b> <span class="muted small">(latest ${(S.closed||[]).length})</span></summary>
@@ -798,6 +818,14 @@ function renderOrders(){
     const ob=e.target.closest("[data-op]");if(ob){const ops=Object.assign({s1:true},S.mos[id].ops);ops[ob.dataset.op]=!ops[ob.dataset.op];await putMO({id,ops});return}
     if(e.target.closest("[data-close]")){openCloseDialog(id);return}
     const rm=e.target.closest("[data-rm]");if(rm){if(!rm.dataset.sure){rm.dataset.sure="1";rm.textContent="Confirm delete";return}await delMO(id)}};
+  if($("#pendrev"))$("#pendrev").onclick=()=>showPending(true);
+  $("#addpend").onclick=()=>{$("#addform").innerHTML=`<div class="card fieldrow" style="margin-bottom:12px">
+    <span class="small muted" style="flex-basis:100%">Pending MO: a placeholder number (PEND-…) until S2K sends the real MO overnight. Operators can run it; when the real MO comes in you'll be asked to merge, and what was made moves to it.</span>
+    <label>Part<input type="text" id="ppart" placeholder="MG3012 or AQ1031"></label><label>Qty<input type="number" id="pqty" min="1"></label><label>Rolls planned<input type="number" id="prolls" min="0" step="1" style="width:90px"></label><label>Due<input type="date" id="pdue"></label>
+    <button class="btn primary" id="psave" style="align-self:flex-end">Create Pending MO</button><button class="btn ghost" id="pcancel" style="align-self:flex-end">Cancel</button></div>`;
+    $("#ppart").focus();$("#pcancel").onclick=()=>$("#addform").innerHTML="";
+    $("#psave").onclick=async()=>{const j=await guard(api("/api/scheduler/mo/pending",{do:"add",part:$("#ppart").value.trim(),qty:$("#pqty").value,rollsPlan:$("#prolls").value,due:$("#pdue").value}));
+      if(j.ok){toast(j.matched?j.msg:j.msg+" That part isn't on the cost sheet, so enter its pleat count in the table.");await load(true)}else if(j.login)openLogin(j.error,"schedule.edit")}};
   $("#addmo").onclick=()=>{$("#addform").innerHTML=`<div class="card fieldrow" style="margin-bottom:12px">
     <label>MO number<input type="text" id="nmo"></label><label>Part<input type="text" id="npart" placeholder="MG3012 or AQ1031"></label><label>Qty<input type="number" id="nqty" min="1"></label><label>Rolls planned<input type="number" id="nrolls" min="0" step="1" style="width:90px"></label><label>Due<input type="date" id="ndue"></label>
     <button class="btn primary" id="nsave" style="align-self:flex-end">Add order</button><button class="btn ghost" id="ncancel" style="align-self:flex-end">Cancel</button></div>`;

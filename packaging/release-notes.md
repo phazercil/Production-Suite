@@ -1,3 +1,11 @@
+## What's new in 1.9.38
+
+**Pending MOs: schedule before S2K sends the real MO.** S2K only updates overnight, so production no longer has to wait until the next day.
+- **Create one:** Production Scheduler › Orders › **+ Create Pending MO**. Enter the part, how many, and optionally the rolls planned and the due date. It gets a placeholder number (PEND-1, PEND-2, …) and a **Pending** tag, and you can schedule it and run it like any order.
+- **When S2K sends the real MO:** after the nightly import, any new S2K order for the same part is offered as a match. The planner gets a notice, and the Scheduler asks *New MOs from S2K for your Pending MOs*.
+- **Merge** moves everything to the S2K MO: the filters made and scrapped, the MO runs, QC checks, downtime, roll tags, pallet tags, the shift logs, and its place on the board. The Pending MO is then removed. If a line is running the Pending MO, it carries on under the S2K MO.
+- **Not this one** stops offering that S2K MO for that Pending MO. **Later** closes the question; the **Review Pending MOs** button on the Orders tab brings it back.
+
 ## What's new in 1.9.37
 
 **Quality and Supervisor tabs in groups**, like Maintenance's.

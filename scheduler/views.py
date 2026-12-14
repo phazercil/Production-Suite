@@ -96,6 +96,11 @@ def mo_json(mo, cat):
     return {**mo, "item": item, "matches": ms_ if len(ms_) > 1 else []}
 
 
+def _pending_matches():
+    from hmi import engine
+    return engine.pending.matches_json()
+
+
 @json_api
 @require_GET
 def state(request):
@@ -121,7 +126,8 @@ def state(request):
               cfg=world["cfg"], cfgSig=config_sig(world["cfg"]), modes=SPEED_MODES, mos=[mo_json(m, cat) for m in world["mos"].values()],
               jobs=world["jobs"], res={k: result_json(r, lead) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
               labor=labor_json(world, lead, *( (a, b) if work else (None, None))),
-              catalog={"count": len(cat.items), **(st.catalog_source or {})}, v=st.version, now=ms(now()))
+              catalog={"count": len(cat.items), **(st.catalog_source or {})}, v=st.version, now=ms(now()),
+              pending=_pending_matches() if edit else [])
 
 
 def mutate(fn):
@@ -383,6 +389,22 @@ def close_info(request):
     return ok(mo=top.floor_number, part=top.part, status=top.status, run=run, heading=heading,
               jobs=Job.objects.filter(mo_id__in=ids).count(), can=perms.can(me, "orders.close"),
               me=me.name if me else None)
+
+
+@require_POST
+@json_api
+def pending_mo(request):
+    """Pending MOs: create one ("add"), merge one into its S2K MO ("merge") or say an S2K MO isn't it ("skip")."""
+    me, note, engine = _close_ctx(request)
+    if not me:
+        return JsonResponse({"ok": False, "login": True, "error": note or "Log in as someone who can change the schedule."}, status=403)
+    p = body(request)
+    name = {"add": "moPendingAdd", "merge": "moPendingMerge", "skip": "moPendingSkip"}.get(p.get("do"))
+    if not name:
+        return fail("Unknown action.")
+    r = engine.execute(name, {k: p.get(k) for k in ("id", "mo", "part", "qty", "due", "rollsPlan")}, engine.Ctx(user=me))
+    touch(request)
+    return JsonResponse(r, status=200 if r.get("ok") else 400)
 
 
 @require_POST

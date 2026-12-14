@@ -94,6 +94,7 @@ urlpatterns = [
     path("api/scheduler/mo/delete", sch.del_mo),
     path("api/scheduler/mo/close-info", sch.close_info),
     path("api/scheduler/mo/close", sch.close_mo),
+    path("api/scheduler/mo/pending", sch.pending_mo),
     path("api/scheduler/config", sch.save_config),
     path("api/scheduler/import/parse", sch.import_parse),
     path("api/scheduler/import/preview", sch.import_preview),

@@ -161,6 +161,8 @@ class ChartWindowTests(TestCase):
 
         from plant.demo import seed_demo
         seed_demo(reset=True)
+        from plant.models import Shift   # the demo's shifts run Monday to Friday: work today too, for a weekend run
+        Shift.objects.update(days=[0, 1, 2, 3, 4, 5, 6])
         c = Client(HTTP_HX_REQUEST="true")
         c.get("/station/Barbara/")
         c.post("/kiosk/do/login", {"pin": "1111"}, HTTP_X_CSRFTOKEN=c.cookies["csrftoken"].value)
