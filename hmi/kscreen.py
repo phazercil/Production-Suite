@@ -251,6 +251,24 @@ class Screen:
         since = (sh.stop_start - timedelta(minutes=2)) if sh and sh.stop_start else self.t - timedelta(minutes=10)
         return list(MachineError.objects.filter(line=line).exclude(source="rate").filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
 
+    def wi_alerts(self):
+        """Work instructions to point the operator to now (Quality › Work instructions): one on a timer that's due, and one
+        that lists an error code the machine is showing (Maintenance does it: ask them)."""
+        if not (self.shift_on and self.machine):
+            return []
+        from instructions.cmds import for_errors, timed_for
+        part = self.shift.mo.part if self.shift and self.shift.mo else ""
+        out = []
+        for d in timed_for(self.machine, part, self.shift, self.t):
+            out.append({"sev": "warn", "go": "instructions", "text": f"{d['x'].doc_no} {d['x'].title} is due (every {d['due']['every']} min). "
+                        "Do it and tap Done on Instructions."})
+        for h in for_errors(self.machine, part, [e.code for e in self.current_errors()]):
+            x = h["x"]
+            ask = x.kind == "maintenance" and (x.extra or {}).get("doer") == "request"
+            out.append({"sev": "bad", "go": "instructions", "text": f"Error {', '.join(h['codes'])} on {self.station}: see {x.doc_no} {x.title}"
+                        + (". Maintenance does it: request it on Instructions." if ask else ".")})
+        return out
+
     def setup_problems(self):
         """The setup checks that don't match the filter now (worked out by the ticker), less the verified ones."""
         if not self.shift_on:
@@ -315,6 +333,8 @@ class Screen:
         rx = self.recipe_mismatch()
         if rx:
             a.append({"sev": "warn", "go": "status", "text": rx})
+        for x in self.wi_alerts():   # work instructions due on their timer, or for an error the machine shows
+            a.append(x)
         for x in self.setup_problems():   # Admin › Setup checks (hmi/setupchecks.py)
             a.append({"sev": "bad" if x["action"] == "verify" else "warn", "go": "status",
                       "text": f"Setup check: {x['words']}." + (" Check it and tap Verified." if x["action"] == "verify" else "")})
