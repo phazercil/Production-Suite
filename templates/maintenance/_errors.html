@@ -3,8 +3,14 @@
   <label>Machine<select name="machine"><option value="">All</option>{% for m in machines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
   <label>Period<select name="days">{% for d in dayChoices %}<option value="{{ d }}" {% if d == days %}selected{% endif %}>Last {{ d }} days</option>{% endfor %}</select></label>
   <label>Code or text<input type="search" name="q" value="{{ fq }}" placeholder="e.g. E-204, jam"></label>
+  <label>Show<select name="view"><option value="">By code</option><option value="order" {% if view == "order" %}selected{% endif %}>In time order</option></select></label>
   <button class="btn go" type="submit">Show</button></form>
 <p class="note">Every error code the machines reported. Open one to see each time it showed, and reply with what you found and how you fixed it: the latest reply shows as the suggestion whenever that code comes up again, on any line.</p>
+{% if view == "order" %}<div class="card"><table class="st"><thead><tr><th>Time</th><th>Line</th><th>Code</th><th>Description</th><th class="num">How long</th></tr></thead><tbody>
+  {% for x in log %}<tr><td>{{ x.e.start|date:"n/j g:i:s a" }}</td><td>{{ x.e.line }}</td><td><a href="{{ x.href }}" class="mono">{{ x.key }}</a>{% if not x.e.end %} <span class="pill bad">NOW</span>{% endif %}</td>
+    <td>{{ x.text|default:"—" }}</td><td class="num">{% if x.mins is not None %}{{ x.mins }} min{% else %}—{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5" class="empty">Nothing reported{% if fmachine %} on {{ fmachine }}{% endif %} in the last {{ days }} days{% if fq %} matching “{{ fq }}”{% endif %}.</td></tr>{% endfor %}
+</tbody></table><p class="note">Alarm codes are the PLC's alarm word × 100 + bit; 0 is a real alarm. <b>In alarm</b> is how long the line sat in alarm; the codes inside that time say why.</p></div>{% else %}
 <div class="el-grid">
   <div class="card el-list"><table class="st"><thead><tr><th>Code</th><th class="num">Times</th><th>Lines</th><th>Last seen</th><th class="num">Time showing</th><th class="num">Replies</th></tr></thead><tbody>
     {% for r in codes %}<tr class="go{% if r.code == code %} sel{% endif %}" data-href="{{ r.href }}">
@@ -36,4 +42,4 @@
         <td>{% if x.fixes %}<span class="pill ok">replied</span>{% elif canReply %}<a href="{{ x.replyHref }}">Reply about this one</a>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>
   {% else %}<div class="card"><p class="muted">Pick a code on the left to see each time it showed and the fixes on file.</p></div>{% endif %}</div>
-</div>
+</div>{% endif %}

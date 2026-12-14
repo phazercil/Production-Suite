@@ -58,7 +58,7 @@ def events(f, kind="", q="", info=None):
             out.append(_ev(d.start_time, "down", d.line, d.by or (d.shift.user_name if d.shift else ""),
                            f"Stopped {d.minutes} min · {d.reason or 'no reason given'}", why=d.notes))
     if want("error"):
-        for e in take(by_line(MachineError.objects.filter(start__gte=A, start__lt=B)), "start", "Machine faults"):
+        for e in take(by_line(MachineError.objects.filter(start__gte=A, start__lt=B).exclude(source="rate")), "start", "Machine faults"):
             out.append(_ev(e.start, "error", e.line, "Machine", f"Error {e.code}" + (f": {e.text}" if getattr(e, "text", "") else "")))
     if want("qc"):
         for c in take(by_line(QCCheck.objects.filter(t__gte=A, t__lt=B, passed=False)), "t", "QC fails"):

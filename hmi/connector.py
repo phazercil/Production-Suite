@@ -22,7 +22,16 @@ MACHINE_SLOTS = [("orderCol", "Newest row (time stamp or ID)", True, "Which row 
                  ("run", "Run signal (High = running)", False, "Without it, running = speed above the stop speed"),
                  ("run2", "Second run signal (a machine running with it)", False, "Two machines running together: the line runs only while both do; name it below"),
                  ("errCode", "Error / alarm code", False, ""),
-                 ("errText", "Error / alarm text", False, "")]
+                 ("errText", "Error / alarm text", False, ""),
+                 # a table with one value per row (the Mec-Vil loggers): alarms on every line, and a belt line's inputs
+                 ("alarm", "Alarm active (1 = in alarm, 0 = clear)", False, "How long the line sat in alarm"),
+                 ("alarmOn", "Alarm code, a row each time one comes on", False, "Code 0 is a real alarm"),
+                 ("alarmText", "Alarm code and text, a row each time (\"1005: REPAIR OPEN\")", False, "When the machine sends a description"),
+                 ("setSpeed", "Belt: set speed (mm/s, from the recipe)", False, "Belt lines (Admin › Machines › Rate): the goal's speed"),
+                 ("filterMm", "Belt: filter size along the belt (mm)", False, "Belt lines: the goal is set speed ÷ (filter + maximum gap)"),
+                 ("gap", "Belt: gap between filters (mm, measured)", False, "Belt lines: warned when 5 or more in a row are out of range"),
+                 ("made", "Belt: filters made in each report", False, "Belt lines: counts gaps, and checks the filter size"),
+                 ("runSec", "Belt: seconds in cycle in each report", False, "Belt lines: checks the filter size")]
 
 
 def _q(name):
@@ -117,7 +126,8 @@ def groups():
                    "run": up.get("field", "") if up.get("type") == "feed" else "",
                    "run2": (src.get("run2") or {}).get("field", ""),
                    "errCode": err.get("field", "") if err.get("type") == "feed" else "",
-                   "errText": err.get("textField", "") if err.get("type") == "feed" else ""}
+                   "errText": err.get("textField", "") if err.get("type") == "feed" else "",
+                   **(src.get("fields") or {})}
         elif m.feed_type not in ("none", ""):
             other = dict(Machine._meta.get_field("feed_type").choices).get(m.feed_type, m.feed_type)
         out.append({"key": f"m:{m.pk}", "kind": "machine", "title": m.name, "sub": "Machine readings", "color": m.color,
@@ -158,7 +168,8 @@ def groups():
     return out
 
 
-SLOT_FILTERABLE = {"ppm", "count", "recipe", "pleats", "run", "run2", "errCode", "errText"}   # (not "Newest row")
+SLOT_FILTERABLE = {"ppm", "count", "recipe", "pleats", "run", "run2", "errCode", "errText",
+                   "alarm", "alarmOn", "alarmText", "setSpeed", "filterMm", "gap", "made", "runSec"}   # (not "Newest row")
 
 
 def query_filterable(name):
@@ -332,7 +343,8 @@ def test_data(g, card, mp, rows=5, slot_where=None):
                     feed_recipe_field=mp.get("recipe", ""),
                     feed_src={"db": db, "table": table, "orderCol": mp["orderCol"], "where": card.filters or [], "slotWhere": sw,
                               "run2": {"field": mp["run2"], "name": "Second run signal"} if mp.get("run2") else {},
-                              "pleatsField": mp.get("pleats", "")},
+                              "pleatsField": mp.get("pleats", ""),
+                              "fields": {k: mp[k] for k in machinedata.EXTRA if mp.get(k)}},
                     uptime_src={"type": "feed", "field": mp["run"]} if mp.get("run") else {},
                     error_src={"type": "feed", "field": mp.get("errCode", ""), "textField": mp.get("errText", "")}
                     if mp.get("errCode") or mp.get("errText") else {})

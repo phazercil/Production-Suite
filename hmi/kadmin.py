@@ -400,6 +400,9 @@ def machine_card(s, m, test=None):
            for k, v in ((src.get("slotWhere") or {}) if m.feed_type == "db" else {}).items()}   # each input's own filter (Connector builder)
     return {"m": m, "src": src, "up": up, "es": es, "db": m.feed_type == "db", "T": T, "cols": cols, "mixed": machinedata.mixed_inputs(m),
             "own": {k: v for k, v in own.items() if v}, "pleatsField": src.get("pleatsField", "") if m.feed_type == "db" else "",
+            "extra": [{"k": k, "label": machinedata.LABELS[k], "col": col, "own": own.get(k, "")}
+                      for k, col in (src.get("fields") or {}).items() if m.feed_type == "db" and k in machinedata.LABELS],
+            "belt": {"on": False, "minGap": 15, "maxGap": 20, "sizeTol": None, **(src.get("belt") or {})},
             "tables": [t["name"] for t in T["tables"]] if T else [], "UT": UT, "ucols": columns_of(UT, up.get("table")) if UT else [],
             "utables": [t["name"] for t in UT["tables"]] if UT else [], "ET": ET, "ecols": columns_of(ET, es.get("table")) if ET else [],
             "etables": [t["name"] for t in ET["tables"]] if ET else [], "live": live, "conn": conn, "test": test or {},

@@ -678,6 +678,11 @@ def tick(machine, sample, t):
         if sh.last_count is not None:
             # went down: the counter was reset (or rolled over), so what it reads now was made since then
             units = c - sh.last_count if c >= sh.last_count else c
+            cap = sample.get("countCap")
+            if cap is not None and units > cap:   # a belt line's counter jumped (hmi/belt.py): not filters made
+                notify(f"{machine.name}: the counter jumped from {sh.last_count:,} to {c:,}, far more than the line can make. "
+                       f"Not counted: counting goes on from {c:,}.", "machine")
+                units = 0
         sh.last_count = c
     elif not machine.count_from_speed:
         pass   # no counter, and counting from the speed is off for this machine (Admin › Machines)
