@@ -1,0 +1,22 @@
+{% load suite %}{% autoescape off %}{{ D.title }}: {{ D.period }}
+{% if D.note %}
+{{ D.note }}
+{% endif %}{% for k in D.order %}{% with x=D.sections|get:k %}
+{{ D.names|get:k|upper }}
+{% if k == "summary" or k == "quality" %}{% for n, v in x %}  {{ n }}: {{ v }}
+{% endfor %}{% elif k == "lines" %}{% for r in x %}  {{ r.name }}: {{ r.made|num }} made · OEE {{ r.oee }} · uptime {{ r.uptime }} · {{ r.down }} min down · {{ r.scrap|num }} scrap · {{ r.qcFail }} QC failed
+{% empty %}  No line ran in this period.
+{% endfor %}{% elif k == "shifts" %}{% for r in x %}  {{ r.line }}, {{ r.shift }}: {{ r.made|num }} made · OEE {{ r.oee }} · {{ r.down }} min down
+{% empty %}  No shifts ran in this period.
+{% endfor %}{% elif k == "downtime" %}{% for r in x.top %}  {{ r.reason }}: {{ r.min }} min ({{ r.n }} stop{{ r.n|pluralize }})
+{% empty %}  No downtime with a reason in this period.
+{% endfor %}{% if x.lost %}  Downtime cost about {{ x.lost|num }} filters.
+{% endif %}{% elif k == "mos" %}{% for r in x %}  {{ r.line }} · MO {{ r.mo }} · {{ r.part }}: {{ r.qty|num }} made, {{ r.scrap|num }} scrap
+{% empty %}  No MO runs ended in this period.
+{% endfor %}{% elif k == "startup" %}{% for r in x %}  {{ r.name }}: {{ r.min }} min run in start-up
+{% empty %}  No line ran during its start-up.
+{% endfor %}{% elif k == "attention" %}{% for n, c, items in x %}  {{ n }}: {{ c }}
+{% for it in items %}    {{ it }}
+{% endfor %}{% endfor %}{% endif %}{% endwith %}{% endfor %}
+Sent by Production Suite. Change what's in it in Admin › Alerts › Daily report.
+{% endautoescape %}

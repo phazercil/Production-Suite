@@ -1,0 +1,40 @@
+{% load suite %}<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{{ D.title }}</title></head>
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:Segoe UI,Arial,sans-serif;color:#111827">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px">
+<tr><td style="padding:20px 24px 8px"><div style="font-size:22px;font-weight:700">{{ D.title }}</div>
+  <div style="font-size:14px;color:#4b5563;margin-top:2px">{{ D.period }}</div>
+  {% if D.note %}<div style="margin-top:12px;padding:10px 12px;background:#eff6ff;border-left:4px solid #2563eb;font-size:14px;white-space:pre-line">{{ D.note }}</div>{% endif %}</td></tr>
+{% for k in D.order %}{% with x=D.sections|get:k %}
+<tr><td style="padding:14px 24px 4px"><div style="font-size:16px;font-weight:700;border-bottom:2px solid #e5e7eb;padding-bottom:4px">{{ D.names|get:k }}</div>
+{% if k == "summary" or k == "quality" %}
+  <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:8px;font-size:14px">{% for n, v in x %}<tr><td style="padding:3px 18px 3px 0;color:#4b5563">{{ n }}</td><td style="padding:3px 0;font-weight:700">{{ v }}</td></tr>{% endfor %}</table>
+{% elif k == "lines" %}
+  {% if x %}<table cellpadding="0" cellspacing="0" width="100%" style="margin-top:8px;font-size:13px;border-collapse:collapse">
+    <tr style="background:#f9fafb;color:#4b5563"><th align="left" style="padding:5px">Line</th><th align="right" style="padding:5px">Made</th><th align="right" style="padding:5px">OEE</th><th align="right" style="padding:5px">Uptime</th><th align="right" style="padding:5px">Down (min)</th><th align="right" style="padding:5px">Scrap</th><th align="right" style="padding:5px">QC failed</th></tr>
+    {% for r in x %}<tr style="border-top:1px solid #e5e7eb"><td style="padding:5px">{{ r.name }}</td><td align="right" style="padding:5px">{{ r.made|num }}</td><td align="right" style="padding:5px">{{ r.oee }}</td><td align="right" style="padding:5px">{{ r.uptime }}</td><td align="right" style="padding:5px">{{ r.down|num }}</td><td align="right" style="padding:5px">{{ r.scrap|num }}</td><td align="right" style="padding:5px">{{ r.qcFail|num }}</td></tr>{% endfor %}</table>
+  {% else %}<p style="font-size:14px;color:#4b5563">No line ran in this period.</p>{% endif %}
+{% elif k == "shifts" %}
+  {% if x %}<table cellpadding="0" cellspacing="0" width="100%" style="margin-top:8px;font-size:13px;border-collapse:collapse">
+    <tr style="background:#f9fafb;color:#4b5563"><th align="left" style="padding:5px">Line</th><th align="left" style="padding:5px">Shift</th><th align="right" style="padding:5px">Made</th><th align="right" style="padding:5px">OEE</th><th align="right" style="padding:5px">Down (min)</th></tr>
+    {% for r in x %}<tr style="border-top:1px solid #e5e7eb"><td style="padding:5px">{{ r.line }}</td><td style="padding:5px">{{ r.shift }}</td><td align="right" style="padding:5px">{{ r.made|num }}</td><td align="right" style="padding:5px">{{ r.oee }}</td><td align="right" style="padding:5px">{{ r.down|num }}</td></tr>{% endfor %}</table>
+  {% else %}<p style="font-size:14px;color:#4b5563">No shifts ran in this period.</p>{% endif %}
+{% elif k == "downtime" %}
+  {% if x.top %}<table cellpadding="0" cellspacing="0" style="margin-top:8px;font-size:14px">{% for r in x.top %}<tr><td style="padding:3px 18px 3px 0">{{ r.reason }}</td><td align="right" style="padding:3px 12px 3px 0;font-weight:700">{{ r.min }} min</td><td style="padding:3px 0;color:#4b5563">{{ r.n }} stop{{ r.n|pluralize }}</td></tr>{% endfor %}</table>
+  {% if x.lost %}<p style="font-size:13px;color:#4b5563;margin:6px 0 0">Downtime cost about {{ x.lost|num }} filters.</p>{% endif %}
+  {% else %}<p style="font-size:14px;color:#4b5563">No downtime with a reason in this period.</p>{% endif %}
+{% elif k == "mos" %}
+  {% if x %}<table cellpadding="0" cellspacing="0" width="100%" style="margin-top:8px;font-size:13px;border-collapse:collapse">
+    <tr style="background:#f9fafb;color:#4b5563"><th align="left" style="padding:5px">Line</th><th align="left" style="padding:5px">MO</th><th align="left" style="padding:5px">Filter</th><th align="right" style="padding:5px">Made</th><th align="right" style="padding:5px">Scrap</th></tr>
+    {% for r in x %}<tr style="border-top:1px solid #e5e7eb"><td style="padding:5px">{{ r.line }}</td><td style="padding:5px">{{ r.mo }}</td><td style="padding:5px">{{ r.part }}</td><td align="right" style="padding:5px">{{ r.qty|num }}</td><td align="right" style="padding:5px">{{ r.scrap|num }}</td></tr>{% endfor %}</table>
+  {% else %}<p style="font-size:14px;color:#4b5563">No MO runs ended in this period.</p>{% endif %}
+{% elif k == "startup" %}
+  {% if x %}<table cellpadding="0" cellspacing="0" style="margin-top:8px;font-size:14px">{% for r in x %}<tr><td style="padding:3px 18px 3px 0">{{ r.name }}</td><td style="padding:3px 0;font-weight:700">{{ r.min }} min run in start-up</td></tr>{% endfor %}</table>
+  {% else %}<p style="font-size:14px;color:#4b5563">No line ran during its start-up.</p>{% endif %}
+{% elif k == "attention" %}
+  <table cellpadding="0" cellspacing="0" style="margin-top:8px;font-size:14px">{% for n, c, items in x %}<tr><td style="padding:3px 18px 3px 0">{{ n }}</td><td style="padding:3px 0;font-weight:700;color:{% if c %}#b91c1c{% else %}#15803d{% endif %}">{{ c }}</td></tr>
+    {% for it in items %}<tr><td colspan="2" style="padding:0 0 2px 16px;font-size:13px;color:#4b5563">{{ it }}</td></tr>{% endfor %}{% endfor %}</table>
+{% endif %}</td></tr>{% endwith %}{% endfor %}
+<tr><td style="padding:16px 24px 20px;font-size:12px;color:#6b7280">Sent by Production Suite. Change what's in it in Admin › Alerts › Daily report.</td></tr>
+</table></td></tr></table></body></html>

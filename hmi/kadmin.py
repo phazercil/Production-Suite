@@ -968,13 +968,16 @@ def a_alert_save(request, s, p):
 
 @action("digestSet")
 def a_digest_set(request, s, p):
-    r = run(request, s, "digestSet", {"at": p.get("at", "")})
+    q = {"at": p.get("at", "")}
+    if "period" in request.POST:   # the report builder (sections, period, subject, note)
+        q.update(sections=request.POST.getlist("sections"), period=p.get("period", ""), subject=p.get("subject", ""), note=p.get("note", ""))
+    r = run(request, s, "digestSet", q)
     return alerts_panel(request, s, msgs={"digest": {"ok": r["ok"], "text": r.get("msg") if r["ok"] else r["error"]}})
 
 
 @action("digestSend")
 def a_digest_send(request, s, p):
-    r = run(request, s, "digestSend", {})
+    r = run(request, s, "digestSend", {"to": p.get("to", "")})
     return alerts_panel(request, s, msgs={"digest": {"ok": r["ok"], "text": r.get("msg") if r["ok"] else r["error"]}})
 
 
