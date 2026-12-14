@@ -1480,6 +1480,13 @@ def a_inkjet_verify(request, s, p):
     return thin.done(toast=r.get("msg") if r["ok"] else r["error"], changed=True)
 
 
+@action("setupVerify")
+def a_setup_verify(request, s, p):
+    """The operator checked a setup check against the filter (Admin › Setup checks)."""
+    r = run(request, s, "setupVerify", {"line": s.station, "id": p.get("id", "")})
+    return thin.done(toast=r.get("msg") if r["ok"] else r["error"], changed=True)
+
+
 @action("carryOn")
 def a_carry_on(request, s, p):
     r = engine.execute("carryOn", {"id": p.get("id"), "yes": p.get("yes") == "1"}, engine.Ctx(line=s.station))

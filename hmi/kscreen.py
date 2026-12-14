@@ -251,6 +251,13 @@ class Screen:
         since = (sh.stop_start - timedelta(minutes=2)) if sh and sh.stop_start else self.t - timedelta(minutes=10)
         return list(MachineError.objects.filter(line=line).exclude(source="rate").filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
 
+    def setup_problems(self):
+        """The setup checks that don't match the filter now (worked out by the ticker), less the verified ones."""
+        if not self.shift_on:
+            return []
+        from .setupchecks import to_show
+        return to_show(self.station, self.feed.get("setup"))
+
     def recipe_mismatch(self):
         """The recipe the machine has loaded doesn't match the running MO's filter: words for the operator, or ""."""
         sh, rx = self.shift, str(self.feed.get("recipe") or "").strip()
@@ -308,6 +315,9 @@ class Screen:
         rx = self.recipe_mismatch()
         if rx:
             a.append({"sev": "warn", "go": "status", "text": rx})
+        for x in self.setup_problems():   # Admin › Setup checks (hmi/setupchecks.py)
+            a.append({"sev": "bad" if x["action"] == "verify" else "warn", "go": "status",
+                      "text": f"Setup check: {x['words']}." + (" Check it and tap Verified." if x["action"] == "verify" else "")})
         ink = self.inkjet()
         if ink and ink["problems"]:
             a.append({"sev": "bad", "go": "status", "text": "Inkjet doesn't match the filter: "
@@ -593,7 +603,7 @@ class Screen:
         out = {"on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
-               "belt": self.feed.get("belt") or None, "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
+               "belt": self.feed.get("belt") or None, "setup": self.setup_problems(), "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
                "countChart": self.count_chart() if sh else None,

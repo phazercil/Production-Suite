@@ -360,6 +360,77 @@ def inkjet_set(p, ctx):
     return {"msg": f"{line}: inkjet saved." + ("" if r.get("ok") else f" Reading it failed: {r.get('err')}")}
 
 
+@cmd("setupCheckSave", "machines.edit")
+def setup_check_save(p, ctx):
+    """Admin › Setup checks: add or change a check (a machine value against the filter's design)."""
+    import uuid
+
+    from hmi import setupchecks as sc
+    from plant.models import Machine
+    name = str(p.get("name") or "").strip()[:80]
+    mk, dk = str(p.get("machine") or ""), str(p.get("design") or "")
+    need(mk in sc.MACHINE_LABEL, "Pick what the machine sends.")
+    need(dk in sc.DESIGN_LABEL, "Pick what to check it against.")
+    kinds = {k: t for k, _, t in sc.DESIGN}
+    need(sc.KIND[mk] == kinds[dk] or {sc.KIND[mk], kinds[dk]} <= {"text"},
+         f"{sc.MACHINE_LABEL[mk]} can't be checked against {sc.DESIGN_LABEL[dk].split(' (')[0].lower()}: one is a number, the other text or an orientation.")
+    tol = str(p.get("tol") or "").strip()
+    if tol:
+        try:
+            need(0 <= float(tol) <= 100000, "The tolerance must be 0 or more.")
+        except ValueError:
+            raise Need("Type the tolerance as a number, or leave it blank for an exact match.")
+    need(not tol or sc.KIND[mk] == "num", "A tolerance only applies to numbers.")
+    action = p.get("action") or "warn"
+    need(action in ("warn", "verify"), "Pick what happens when it doesn't match.")
+    known = set(Machine.objects.values_list("name", flat=True))
+    lines = [x for x in (p.get("lines") or []) if x in known]
+    st = settings_obj()
+    cks = list(st.config.get("setupChecks") or [])
+    cid = str(p.get("id") or "") or uuid.uuid4().hex[:8]
+    c = {"id": cid, "name": name or f"{sc.MACHINE_LABEL[mk]} vs {sc.DESIGN_LABEL[dk].split(' (')[0].lower()}", "machine": mk, "design": dk,
+         "tol": float(tol) if tol else None, "toInches": bool(p.get("toInches")) and sc.KIND[mk] == "num", "action": action,
+         "log": bool(p.get("log")), "lines": lines, "on": p.get("on", True) not in (False, "0", "false", "")}
+    i = next((n for n, x in enumerate(cks) if x.get("id") == cid), None)
+    if i is None:
+        cks.append(c)
+    else:
+        cks[i] = c
+    st.config["setupChecks"] = cks
+    st.save()
+    audit(ctx, f"Setup check {'added' if i is None else 'changed'}: {c['name']} ({mk} against {dk}"
+               + (f" ± {c['tol']:g}" if c["tol"] else "") + f", {action}{', logged' if c['log'] else ''}; {', '.join(lines) or 'every line'})")
+    return {"msg": f"Saved: {c['name']}."}
+
+
+@cmd("setupCheckDelete", "machines.edit")
+def setup_check_delete(p, ctx):
+    st = settings_obj()
+    cks = list(st.config.get("setupChecks") or [])
+    c = next((x for x in cks if x.get("id") == str(p.get("id") or "")), None)
+    need(c, "That check isn't there any more.")
+    st.config["setupChecks"] = [x for x in cks if x is not c]
+    st.save()
+    audit(ctx, f"Setup check removed: {c.get('name')}")
+    return {"msg": f"Removed: {c.get('name')}."}
+
+
+@cmd("setupVerify")
+def setup_verify(p, ctx):
+    """The operator checked a setup check that doesn't match (hmi/setupchecks.py) and it's right, or was fixed: it stops
+    asking for this mismatch on this MO. Logged with who."""
+    from hmi import setupchecks
+    from hmi.engine import shift_of
+    from hmi.models import LineState
+    sh = shift_of(p, ctx)
+    ls = LineState.objects.filter(machine=sh.machine).first()
+    r = setupchecks.verify(sh.line, ((ls.feed if ls else {}) or {}).get("setup"), str(p.get("id") or ""), ctx.by)
+    need(r, "That check matches now, or doesn't need verifying: nothing to verify.")
+    engine.event("setup_verified", {"line": sh.line, "mo": r["mo"], "check": r["name"], "got": r["got"], "want": r["want"], "by": ctx.by})
+    audit(ctx, f"Setup check on {sh.line} verified: {r['name']}, machine {r['got']}, filter {r['want']} (MO {r['mo']})")
+    return {"msg": "Verified. Thanks for checking."}
+
+
 @cmd("inkjetVerify")
 def inkjet_verify(p, ctx):
     """The operator checked the inkjet against the filter and it's right (or was fixed): the check is cleared until

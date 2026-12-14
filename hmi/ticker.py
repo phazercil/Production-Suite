@@ -17,7 +17,7 @@ from plant.models import Machine, PlantSettings
 from plant.util import ms, now
 
 from . import engine, integrations
-from .models import Event, LineState
+from .models import Event, LineState, ShiftRun
 
 log = logging.getLogger("plant")
 
@@ -143,6 +143,19 @@ def _report_inputs(m, ls, s, feed, minute):
         feed["x"] = x
 
 
+def _setup_checks(m, feed, minute):
+    """The line's setup checks against the filter it's making or being set up for (hmi/setupchecks.py). Never stops
+    the minute from counting."""
+    from . import setupchecks
+    try:
+        if not setupchecks.checks():
+            return
+        sh = ShiftRun.objects.filter(machine=m, active=True).select_related("mo").first()
+        feed["setup"] = setupchecks.run(m, sh, feed, minute)
+    except Exception as e:  # noqa: BLE001
+        log.warning("setup checks for %s: %s", m.name, e)
+
+
 class LeaseLost(Exception):
     pass
 
@@ -169,6 +182,12 @@ def _tick_one_minute(m, t, owner=None):
         s, feed = sample_for(m, ls, minute)
     if m.feed_type == "db":
         _report_inputs(m, ls, s, feed, minute)
+    if s is not None:   # the values the machine sends this minute, for setup checks (hmi/setupchecks.py)
+        feed["vals"] = {k: s[k] for k in ("recipe", "pleats", "ppm") if s.get(k) not in (None, "")} | {
+            k: v for k, v in (s.get("extra") or {}).items() if k in ("setSpeed", "filterMm") and v not in (None, "")}
+        if (feed.get("belt") or {}).get("gap") is not None:
+            feed["vals"]["gap"] = feed["belt"]["gap"]
+    _setup_checks(m, feed, minute)
     if (m.error_src or {}).get("type"):
         from . import machineerrors
         try:   # a broken alarm log never stops this minute from counting

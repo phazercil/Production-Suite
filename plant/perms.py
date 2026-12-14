@@ -75,7 +75,7 @@ PERMS = OrderedDict((k, {"key": k, "group": g, "label": l, "help": h, "roles": r
 # Admin tabs and the permission that changes them
 TAB_PERM = {"machines": "machines.edit", "connections": "connections.edit", "connector": "connections.edit", "codata": "connections.edit", "shifts": "lists.edit",
             "reasons": "lists.edit", "checklists": "lists.edit", "maintenance": "lists.edit",
-            "rules": "lists.edit", "alerts": "alerts.edit", "sensors": "sensors.edit", "cameras": "cameras.edit", "network": "network.edit", "updates": "updates.install",
+            "rules": "lists.edit", "setupchecks": "machines.edit", "alerts": "alerts.edit", "sensors": "sensors.edit", "cameras": "cameras.edit", "network": "network.edit", "updates": "updates.install",
             "backup": "backup.manage", "permissions": "permissions.manage",
             "health": "connections.edit", "overview": "section.admin", "audit": "permissions.manage"}
 LOCKED = {("permissions.manage", "admin")}   # (permission, role) that can't be turned off
