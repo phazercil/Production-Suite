@@ -1,3 +1,10 @@
+## What's new in the next update
+
+**Line Display with no MO: the filter from the recipe.** When no MO is running or queued on a line, the Line Display now shows the filter for the recipe loaded in the machine, with a **FROM RECIPE** tag: its 3D model or drawing, the tooling and the dimensions.
+- **The recipe is the filter's part number** (an AQ number, or any part the 3D library, the specs or an MO knows): that filter.
+- **A recipe number:** the filter whose **Recipe** is set to it in the 3D filter builder's info sheet, else the filter of the last MO run on that line with that recipe loaded.
+- **Not matched to a filter:** the screen says which recipe is loaded and that it isn't matched yet.
+- A running, changing-over or queued MO still comes first.
 ## What's new in 1.9.40
 
 **Alarms from the Mec-Vil lines.** Wire them in Admin › Integrations › Connector builder (rows where `source =` …):
