@@ -407,7 +407,8 @@ def changeover_modal(request, s):
     elif c["step"] == 2:
         from .stagework import queue as line_queue
         c["queue"] = list(line_queue(sh.machine, exclude=co.get("oldMo")))[:4]
-        c["mo_pick"] = request.GET.get("mo") or (str(c["queue"][0].number) if c["queue"] else "")
+        c["mo_chosen"] = request.GET.get("mo", "")   # a chip tapped: the dialog's own refreshes keep that MO
+        c["mo_pick"] = c["mo_chosen"] or (str(c["queue"][0].number) if c["queue"] else "")
     else:
         nmo = s.mo(co.get("newMo"))
         p = s.fresh_part(nmo.part if nmo else "")
@@ -1426,7 +1427,8 @@ def a_downtime(request, s, p):
         if not s2.need_reason():
             return thin.trigger(thin.done(toast="Thanks — every stop has a reason.", close=True), **extra)
         return thin.trigger(m_down_prompt(request, s2), changed=True, **extra)
-    return thin.trigger(thin.done(changed=True), **extra)
+    # typed in the "Other…" dialog from the Downtime page: that dialog closes; a row's own pick has none open
+    return thin.trigger(thin.done(changed=True, close=request.headers.get("X-In-Modal") == "1"), **extra)
 
 
 @require_GET

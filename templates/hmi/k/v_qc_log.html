@@ -7,7 +7,7 @@
   <div class="panel stat"><span>Checks / fails</span><b>{{ P.rows|length }} / {{ P.fails }}</b></div>
   <div class="panel stat"><span>Scrap logged{% if P.scrapped %} · scrapped by supervisor{% endif %}</span><b>{{ P.scrap }}{% if P.scrapped %} · {{ P.scrapped }}{% endif %}</b></div>
   <div class="panel"><div class="stat"><span>Auto QC reminder</span></div>
-    <div class="row" style="margin-top:6px"><div class="seg"><button class="{% if P.autoQC %}on{% endif %}" hx-post="/kiosk/do/settingSet" hx-vals='{"k": "autoQC", "v:b": "1"}'>On</button><button class="{% if not P.autoQC %}on{% endif %}" hx-post="/kiosk/do/settingSet" hx-vals='{"k": "autoQC", "v:b": "0"}'>Off</button></div>
+    <div class="row" style="margin-top:6px"><div class="seg"><button class="{% if P.autoQC %}on{% endif %}" hx-post="/kiosk/do/settingSet" hx-vals='{"k": "autoQC", "v:b": "1"}' {% if not S.perms.lists_edit %}disabled{% endif %}>On</button><button class="{% if not P.autoQC %}on{% endif %}" hx-post="/kiosk/do/settingSet" hx-vals='{"k": "autoQC", "v:b": "0"}' {% if not S.perms.lists_edit %}disabled{% endif %}>Off</button></div>
     <select name="v:n" hx-post="/kiosk/do/settingSet" hx-trigger="change" hx-vals='{"k": "qcEvery"}' style="width:auto" {% if not S.perms.lists_edit %}disabled{% endif %} aria-label="How often">{% for v in "15,30,45,60"|split %}<option value="{{ v }}" {% if P.every|stringformat:"s" == v %}selected{% endif %}>every {{ v }} min</option>{% endfor %}</select></div>
     {% if not S.perms.lists_edit %}<p class="note">Changing these needs the Day-to-day lists permission.</p>{% endif %}</div>
 </div>
