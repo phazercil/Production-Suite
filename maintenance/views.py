@@ -340,14 +340,16 @@ def page(request):
         days = _int(q.get("days")) if _int(q.get("days")) in errorlog.DAYS else 30
         code = str(q.get("code") or "")[:80]
         fq = str(q.get("q") or "")[:80]
-        keep = {k: v for k, v in (("machine", mach), ("days", days), ("q", fq)) if v}
+        view = "order" if q.get("view") == "order" else ""
+        keep = {k: v for k, v in (("machine", mach), ("days", days), ("q", fq), ("view", view)) if v}
         link = lambda **kw: "?" + urlencode({"tab": "errors", **keep, **kw})   # noqa: E731
         rows = [{**r, "href": link(code=r["code"])} for r in errorlog.codes(now, days, mach, fq)]
         E = errorlog.detail(code, now, days, mach) if code else None
         for x in (E or {}).get("seen", []):
             x["replyHref"] = link(code=code, error=x["e"].pk) + "#reply"
+        log = [{**x, "href": link(code=x["key"])} for x in errorlog.in_order(now, days, mach, fq)] if view == "order" else []
         ctx.update(days=days, dayChoices=errorlog.DAYS, fq=fq, code=code, codes=rows, E=E, canReply=perms.can(me, "tickets.work"),
-                   pickError=str(q.get("error") or ""))
+                   pickError=str(q.get("error") or ""), view=view, log=log)
     elif tab == "windows":
         from .models import MaintWindow
         ctx.update(wins=list(MaintWindow.objects.filter(end__gte=now - timedelta(days=7)).select_related("machine", "ticket").order_by("start")),

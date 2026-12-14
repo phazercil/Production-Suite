@@ -6,7 +6,8 @@ import time
 from django.conf import settings
 from django.core.cache import cache
 import logging
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
+from django.utils.html import escape
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -450,3 +451,17 @@ def update_upload(request):
             pass
     engine.audit(engine.Ctx(user=me), f"Update v{m['version']} rev {m['revision']} uploaded ({f.name})")
     return JsonResponse({"ok": True, "data": updates.info(), "msg": f"v{m['version']} rev {m['revision']} checked and ready."})
+
+
+@require_GET
+def digest_preview(request):
+    """Admin › Alerts › Daily report › Preview: the email as it will look with the saved settings, sent now."""
+    me, _ = current_person(request)
+    from plant import perms
+    if not perms.can(me, "alerts.edit"):
+        return HttpResponse("Log in as someone who can change the alerts to preview the daily report.", status=403, content_type="text/plain")
+    from . import digest
+    subject, text, html = digest.render(timezone.now())
+    if request.GET.get("text"):
+        return HttpResponse(f"Subject: {subject}\n\n{text}", content_type="text/plain; charset=utf-8")
+    return HttpResponse(html.replace("<title>", f"<title>{escape(subject)} · ", 1))

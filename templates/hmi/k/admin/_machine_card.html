@@ -28,7 +28,23 @@
       <span class="note">Running total: counts what it went up by each minute. Lifetime: the same, with no clear-the-counter step at a changeover. Per minute: each reading is that minute's filters.</span></label>
     <label class="f">Recipe in the machine{% if db %}{% include "hmi/k/admin/_msel.html" with f="feed.recipeField" val=m.feed_recipe_field opts=c.cols blank="Not given" %}{% else %}{% include "hmi/k/admin/_mtext.html" with f="feed.recipeField" val=m.feed_recipe_field ph="recipe" %}{% endif %}{% if c.own.recipe %}<span class="mc-own">rows where {{ c.own.recipe }}</span>{% endif %}<span class="note">Optional. Shown on the screens and kept with each minute.</span></label>
     {% if db %}<div class="f mc-rof"><span>Pleats per filter</span><div class="mc-ro">{% if c.pleatsField %}{{ c.pleatsField }}{% if c.own.pleats %} · rows where {{ c.own.pleats }}{% endif %}{% else %}Not read{% endif %}</div><span class="note">Optional: the pleat count the machine is set to, for Throughput. Set in the Connector builder.</span></div>{% endif %}
-    </div></section>{% endif %}
+    </div>
+    {% if db %}<div class="mc-belt" style="margin-top:12px">
+      <label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="v:b" value="1" {% if c.src.utc %}checked{% endif %} {% if not S.perms.machines_edit %}disabled{% endif %}
+        hx-post="/kiosk/do/mdSet" hx-trigger="change" hx-vals='{"id": "{{ c.m.name|escapejs }}", "f": "feed.utc"}' hx-params="id,f,v:b" hx-target="#mc-{{ c.m.pk }}" hx-swap="outerHTML">
+        <span>The newest-row column's times are UTC<span class="note" style="display:block">Tick it for the Mec-Vil loggers' report table (reporteddatetime is UTC). Alarm and gap times are then shown in plant time.</span></span></label>
+      <div class="grid3" style="margin-top:8px">
+        <label class="f">Goal worked out from<select name="v" {% if not S.perms.machines_edit %}disabled{% endif %} hx-post="/kiosk/do/mdSet" hx-trigger="change" hx-vals='{"id": "{{ c.m.name|escapejs }}", "f": "belt"}' hx-params="id,f,v" hx-target="#mc-{{ c.m.pk }}" hx-swap="outerHTML">
+          <option value="ppm" {% if not c.belt.on %}selected{% endif %}>Speed ÷ pleats per filter</option>
+          <option value="belt" {% if c.belt.on %}selected{% endif %}>Belt: set speed ÷ (filter + maximum gap)</option></select>
+          <span class="note">Belt: whole filters ride a belt and are cut apart at the gap (John Sr). No pleats, MO or part data needed.</span></label>
+        {% if c.belt.on %}<label class="f">Minimum gap (mm){% include "hmi/k/admin/_mtext.html" with f="belt.minGap" val=c.belt.minGap %}</label>
+        <label class="f">Maximum gap (mm){% include "hmi/k/admin/_mtext.html" with f="belt.maxGap" val=c.belt.maxGap %}<span class="note">The goal uses it, so any gap in range can reach 100%.</span></label>
+        <label class="f">Flag the filter size when the measured one is off by more than (mm){% include "hmi/k/admin/_mtext.html" with f="belt.sizeTol" val=c.belt.sizeTol ph="blank = off" %}</label>{% endif %}
+      </div>
+      {% if c.extra %}<div class="f mc-rof" style="margin-top:8px"><span>More inputs (Connector builder)</span><div class="mc-ro">{% for x in c.extra %}{{ x.label|capfirst }}: {{ x.col }}{% if x.own %} · rows where {{ x.own }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div></div>{% endif %}
+    </div>{% endif %}
+    </section>{% endif %}
     {% if not m.feed_count_field or m.feed_type == "push" %}<label class="chk" style="margin-top:8px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="v:b" value="1" {% if m.count_from_speed %}checked{% endif %} {% if not S.perms.machines_edit %}disabled{% endif %}
       hx-post="/kiosk/do/mdSet" hx-trigger="change" hx-vals='{"id": "{{ c.m.name|escapejs }}", "f": "countFromSpeed"}' hx-params="id,f,v:b" hx-target="#mc-{{ c.m.pk }}" hx-swap="outerHTML">
       Count filters from the speed when no counter is hooked up

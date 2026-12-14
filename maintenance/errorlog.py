@@ -8,8 +8,31 @@ DAYS = (7, 30, 90, 365)
 
 
 def key(e):
-    """What groups an error: its code, or its text when the machine sent no code."""
+    """What groups an error: its code, or its text when the machine sent no code. Periods in alarm and of a belt
+    line's gap out of range (hmi/alarms.py, hmi/belt.py) group under their own names."""
+    if e.source == "alarm":
+        return "In alarm"
+    if e.source == "gap":
+        return "Gap out of range"
     return (e.code or "").strip() or (e.text or "").strip()[:80] or "(no code)"
+
+
+def in_order(now, days=30, machine="", q=""):
+    """The log in time order, newest first: every alarm and error with its line, code, description and how long."""
+    qs = MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate").order_by("-start", "-id")
+    if machine:
+        qs = qs.filter(line=machine)
+    q = (q or "").strip().lower()
+    out = []
+    for e in qs[:3000]:
+        k = key(e)
+        if q and q not in k.lower() and q not in (e.text or "").lower():
+            continue
+        out.append({"e": e, "key": k, "mins": round(_mins(e, now)) if e.source != "log" else None,
+                    "text": "" if e.source == "alarm" else e.text})
+        if len(out) >= 500:
+            break
+    return out
 
 
 def _mins(e, now):
@@ -18,7 +41,7 @@ def _mins(e, now):
 
 def codes(now, days=30, machine="", q=""):
     """One row per code in the period: times, lines, last seen, minutes showing, still showing now, replies on file."""
-    qs = MachineError.objects.filter(start__gte=now - timedelta(days=days))
+    qs = MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate")
     if machine:
         qs = qs.filter(line=machine)
     rows = {}
@@ -47,7 +70,7 @@ def codes(now, days=30, machine="", q=""):
 
 def detail(code, now, days=30, machine=""):
     """Every time the code showed in the period (newest first) and every reply on file for it (newest first)."""
-    qs = MachineError.objects.filter(start__gte=now - timedelta(days=days)).order_by("-start")
+    qs = MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate").order_by("-start")
     if machine:
         qs = qs.filter(line=machine)
     seen = [{"e": e, "mins": round(_mins(e, now)), "fixes": list(e.fixes.all())} for e in qs[:2000] if key(e) == code][:200]

@@ -332,6 +332,8 @@ def _apply_group(g, c, mp, ctx, slot_where=None, run2_name=None):
             src["pleatsField"] = mp["pleats"]
         else:
             src.pop("pleatsField", None)
+        from hmi.machinedata import EXTRA
+        src["fields"] = {k: mp[k] for k in EXTRA if mp.get(k)}   # alarms, and a belt line's inputs
         src.update(db=db, table=table, orderCol=mp["orderCol"], source=c.pk, where=filters,
                    keyCol=filters[0]["col"] if len(filters) == 1 else "", keyVal=filters[0]["val"] if len(filters) == 1 else "")
         src.setdefault("maxAge", 3)

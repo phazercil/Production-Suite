@@ -119,6 +119,30 @@ def _sensors_from_feed(m, s, minute):
         s.pop("sensors", None)
 
 
+def _report_inputs(m, ls, s, feed, minute):
+    """A report table with one value per row: the line's alarms (hmi/alarms.py) and, on a belt line, its goal rate,
+    gap and filter-size check (hmi/belt.py). What each kept last minute rides along in the feed status ("x"), which
+    starts afresh when the line's settings change. Never stops the minute from counting."""
+    from . import alarms, belt, machinedata
+    fields = machinedata.slot_fields(m)
+    prev = (ls.feed or {}).get("x") or {}
+    x = {}
+    if fields.keys() & {"alarm", "alarmOn", "alarmText"}:
+        try:
+            x["al"], feed["alarm"] = alarms.collect(m, s, prev.get("al"), minute)
+        except Exception as e:  # noqa: BLE001
+            x["al"] = prev.get("al")
+            log.warning("alarms for %s: %s", m.name, e)
+    if machinedata.is_belt(m):
+        try:
+            x["belt"], feed["belt"] = belt.collect(m, s, prev.get("belt"), minute)
+        except Exception as e:  # noqa: BLE001
+            x["belt"] = prev.get("belt")
+            log.warning("belt line %s: %s", m.name, e)
+    if x:
+        feed["x"] = x
+
+
 class LeaseLost(Exception):
     pass
 
@@ -143,6 +167,8 @@ def _tick_one_minute(m, t, owner=None):
         s, feed = None, {"type": "http", "ok": True, "err": "", "ppm": None, "t": ms(minute), "missed": True}
     else:
         s, feed = sample_for(m, ls, minute)
+    if m.feed_type == "db":
+        _report_inputs(m, ls, s, feed, minute)
     if (m.error_src or {}).get("type"):
         from . import machineerrors
         try:   # a broken alarm log never stops this minute from counting
