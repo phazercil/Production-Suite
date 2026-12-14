@@ -374,6 +374,13 @@ def media(request, mid):
     return r
 
 
+def by_type(items):
+    """The kiosk's instructions grouped by type, in the types' order: [(label, items)], empty types left out."""
+    from .models import Instruction
+    groups = [(label, [d for d in items if d["x"].kind == k]) for k, label in Instruction.KINDS]
+    return [(lbl, ds) for lbl, ds in groups if ds]
+
+
 def kiosk_data(s):
     """The kiosk's Instructions page: what applies to this machine and the part it runs (or changes over to)."""
     from plant.models import MO
@@ -389,7 +396,8 @@ def kiosk_data(s):
         media = {m.pk: m for m in Media.objects.filter(instruction=d["x"]).defer("data", "thumb")}
         filled, d["params"] = fill_steps(d["r"].steps, d["r"].params, nxt or part, part if nxt else "")
         d["steps"] = [{**st, "m": [media[i] for i in st.get("media", []) if i in media]} for st in filled]
-    return {"wi": items, "wiPart": nxt or part, "wiNext": bool(nxt), "wiJson": json.dumps([d["r"].pk for d in items])}
+    return {"wi": items, "wiGroups": by_type(items), "wiPart": nxt or part, "wiNext": bool(nxt),
+            "wiJson": json.dumps([d["r"].pk for d in items])}
 
 
 def unread(s):
