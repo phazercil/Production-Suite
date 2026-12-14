@@ -20,6 +20,9 @@ def import_mos(ctx, rows, source="s2k"):
     if added:
         notify(f"{added} new MO{'s' if added > 1 else ''} from S2K are waiting in the Scheduler", "planner")
         audit(ctx, f"Imported {added} MOs")
+    if added:
+        from hmi.commands import pending
+        pending.tell_planner()
     if skipped:
         log.warning("MO import skipped %s rows without a usable MO number, item or quantity", skipped)
         notify(f"{skipped} MO row{'s' if skipped > 1 else ''} from S2K skipped: missing MO number, item or quantity", "planner")

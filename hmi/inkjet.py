@@ -112,3 +112,45 @@ def needs_check(line, cfg, mo):
 
 def verified(line, mo, problems):
     cache.set(f"inkjet-ok:{line}", signature(mo, problems), 60 * 60 * 24 * 30)
+
+
+MISS_MINUTES = 2   # minutes in a row the gap stays past the allowance before the line is told
+
+
+def watch(sh, cfg, t):
+    """The misprint indicator, once a minute while a shift runs (hmi/engine.tick): the machine's count against the
+    inkjet's print count. Filters in between (on their way to the inkjet) are allowed for (Admin › Machines › Inkjet:
+    filters between the cutter and the inkjet, blank: off); when more than that were counted but not printed for
+    MISS_MINUTES, the line is told some filters may not have been printed (jammed and pulled off, or went through
+    without a print). An indicator only: no count moves. The gap is then taken as the new normal, so it's said once."""
+    s = setting(cfg, sh.line)
+    if s.get("transit") is None or not configured(cfg, sh.line) or "count" not in s["cols"]:
+        return None
+    r = read(sh.line, cfg)
+    printed = _num((r.get("v") or {}).get("count")) if r.get("ok") else None
+    if printed is None:
+        return None
+    printed = int(printed)
+    key = f"inkjetgap:{sh.pk}"
+    w = cache.get(key)
+    if not w or printed < w["printed"]:   # first look this shift, or the inkjet's count was reset: start again from here
+        cache.set(key, {"made": sh.count, "printed": printed, "over": 0, "since": None}, 86400)
+        return None
+    gap = (sh.count - w["made"]) - (printed - w["printed"])   # counted, not printed, since the last start
+    if gap > int(s["transit"]):
+        w["over"] += 1
+        w["since"] = w["since"] or t.isoformat()
+    else:
+        w.update(over=0, since=None)
+    said = None
+    if w["over"] >= MISS_MINUTES:
+        n = gap - int(s["transit"])
+        from django.utils.dateparse import parse_datetime
+
+        from .engine import fmt_t, notify
+        said = (f"{sh.line}: {n} filter{'s' if n != 1 else ''} counted but not printed by the inkjet since {fmt_t(parse_datetime(w['since']))}. "
+                "Check for filters without a print, or ones pulled off in a jam.")
+        notify(said, "inkjet", lines=[sh.line])
+        w = {"made": sh.count, "printed": printed + int(s["transit"]), "over": 0, "since": None}   # the new normal
+    cache.set(key, w, 86400)
+    return said

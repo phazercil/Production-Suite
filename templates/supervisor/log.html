@@ -17,7 +17,8 @@
   </div>
   {% if P.sh.issues or P.sh.end_issues %}<div class="card">{% if P.sh.issues %}<div><b>Start-of-shift issue:</b> {{ P.sh.issues }}</div>{% endif %}{% if P.sh.end_issues %}<div><b>End-of-shift issue:</b> {{ P.sh.end_issues }}</div>{% endif %}</div>{% endif %}
   <div class="card sv-charts"><h2>Line rate</h2><p class="note">{{ P.sh.line }} · this shift · against the rated speed</p>{{ P.charts.speed|safe }}
-    <h2 style="margin-top:14px">Filters made</h2><p class="note">against the goal (target speed ÷ pleats per filter)</p>{% if P.charts.count %}{{ P.charts.count|safe }}{% else %}<p class="muted">{{ P.charts.countWhy }}</p>{% endif %}</div>
+    <h2 style="margin-top:14px">Filters made</h2><p class="note">against the goal (target speed ÷ pleats per filter)</p>{% if P.charts.count %}{{ P.charts.count|safe }}{% else %}<p class="muted">{{ P.charts.countWhy }}</p>{% endif %}
+    {% if P.charts.startup %}<p class="note">{{ P.charts.startup }}</p>{% endif %}</div>
   <div class="sv-grid">
     <div class="card"><h2>MOs run</h2><table class="st"><thead><tr><th>MO</th><th>Item</th><th class="n">Qty</th><th class="n">Scrap</th><th>Start</th><th>End</th></tr></thead><tbody>
       {% for m in P.mos %}<tr><td>{{ m.mo }}</td><td>{{ m.item }}</td><td class="n">{{ m.qty|num }}</td><td class="n">{{ m.scrap|default:0 }}</td><td>{{ m.start|clock }}</td><td>{% if m.end %}{{ m.end|clock }}{% else %}running{% endif %}{% if canEdit and m.id %} <a class="edit no-print" href="/supervisor/build/{{ P.sh.pk }}/#rec-morun-{{ m.id }}">Edit</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="empty">None</td></tr>{% endfor %}</tbody></table></div>

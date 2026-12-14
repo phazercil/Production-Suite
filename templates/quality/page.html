@@ -6,7 +6,7 @@
   <div class="sv-head"><h1>Quality</h1><span class="muted">{% if f.tab == "tol" %}How far each measurement may be from the drawing, for every filter{% elif f.tab == "checks" %}What each stage's QC check asks{% elif f.tab == "parts" %}Every filter in the 3D viewer's part library{% elif f.tab == "spc" %}Measurements over time against the drawing: control charts, Cp / Cpk and drift warnings{% elif f.tab == "trace" %}Which media rolls and lots went into which MOs{% elif f.tab == "viewer" %}The Pleated Filter 3D Viewer and its part library{% if not canTol %} · view only: saving needs Quality settings{% endif %}{% else %}QC checks out of spec, machine vision fails and quality holds from the floor{% endif %}</span><span class="grow"></span><span class="who">{{ me.name }}</span><button type="button" class="btn ghost" id="sv-logout">Log out</button></div>
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
-  <nav class="sv-tabs" aria-label="Quality">{% for k, label in tabs %}<a href="?{{ tabq|get:k }}" {% if f.tab == k %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  {% include "suite/_tabgroups.html" with aria="Quality" %}
 
 {% if f.tab == "spc" %}
   <form method="get" class="sv-filter no-print" style="margin-bottom:12px"><input type="hidden" name="tab" value="spc">

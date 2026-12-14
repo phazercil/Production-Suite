@@ -22,8 +22,16 @@ from plant.util import local, part_spec
 
 PERM = "section.quality"
 TOL_PERM = "quality.tolerances"
-TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"), ("checks", "QC checks"), ("parts", "Filter catalog"), ("tol", "Tolerances"),
+TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"), ("checks", "QC check setup"), ("parts", "Filter catalog"), ("tol", "Tolerances"),
         ("viewer", "3D viewer"), ("wi", "Work instructions")]
+TAB_GROUPS = [("Performance", ["report", "spc", "trace"]), ("Inspection setup", ["checks", "tol"]), ("Product & specs", ["parts", "viewer"]),
+              ("Documentation", ["wi"])]
+
+
+def quality_tabs(current, tabq=None):
+    """Quality's grouped tab bar (Work instructions has its own pages)."""
+    from suite.nav import tab_groups
+    return tab_groups(TAB_GROUPS, TABS, current, lambda k: "/instructions/" if k == "wi" else ("?" + tabq[k] if tabq else f"/quality/{k}/"))
 ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "scrapReasonsSet": "checks", "listReplace": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
@@ -351,6 +359,7 @@ def page(request):
         f["tab"] = ACTIONS[a]
     ctx = {"mode": "quality", "me": me, "f": f, "tabs": TABS, "kinds": KINDS, "canTol": can_tol, "err": err,
            "msg": request.GET.get("msg", "")[:200], "here": _query(f), "tabq": {k: _query(f, tab=k) for k, _ in TABS},
+           "tabgroups": quality_tabs(f["tab"], {k: _query(f, tab=k) for k, _ in TABS}),
            "canEdit": perms.can(me, "history.edit"), "canSup": perms.can(me, "section.supervisor"), "canOut": perms.can(me, "qc.approve")}
     from supervisor import review
     ctx.update(flagLimits=review.limits(), flagDefs=review.LIMITS)

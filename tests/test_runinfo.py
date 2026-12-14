@@ -157,6 +157,8 @@ class ScheduleTimelineTests(TestCase):
         self.assertEqual(len(runs), len(stops) - 2)
 
     def test_lunch_and_finish_flag_on_the_timeline(self):
+        from plant.models import Shift   # the demo's shifts run Monday to Friday: work today too, for a weekend run
+        Shift.objects.update(days=[0, 1, 2, 3, 4, 5, 6])
         r = self.c.get("/kiosk/v/schedule?view=timeline")
         body = r.content.decode()
         # the checkered flag at the MO's end, or (late in the day, when it ends after the timeline) its "finishes" marker

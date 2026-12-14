@@ -738,6 +738,11 @@ def tick(machine, sample, t):
             if sh.qc_after_co and not sh.qc_due_at:   # first running minute after a changeover: QC is due now
                 sh.qc_due_at = t - timedelta(minutes=1)
     sh.save(update_fields=["count", "mo_count", "acc", "last_count", "stop_start", "state", "qc_due_at", "qc_after_co", "stop_what", "co", "rx"])
+    try:   # the misprint indicator: the machine's count against the inkjet's (never stops the minute)
+        from . import inkjet
+        inkjet.watch(sh, config(), t)
+    except Exception:  # noqa: BLE001
+        log.exception("inkjet misprint check")
 
 
 def co_units(sh, units, recipe, t):
@@ -1019,7 +1024,7 @@ def execute(name, p, ctx):
 
 # importing the command modules registers their commands. They import what they use from here, so this stays last.
 from .commands import (calendar, changeover, connections, floor, machines, orders_people, parts,  # noqa: E402,F401
-                       settings, shifts, sources_alerts)
+                       pending, settings, shifts, sources_alerts)
 # names other code (kiosk, Scheduler, Quality, the ticker, tests) still reaches as engine.X
 from .commands.changeover import nothing_scheduled, run_scrap  # noqa: E402,F401
 from .commands.connections import _which_db  # noqa: E402,F401

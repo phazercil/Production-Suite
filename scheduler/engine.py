@@ -58,7 +58,7 @@ def load_world(jobs_override=None):
     for mo in MO.objects.filter(Q(status="OPEN") | Q(status="CLOSE", pk__in=later), parent__isnull=True).prefetch_related("stage_mos"):
         kids = {c.stage: c for c in mo.stage_mos.all() if c.stage}
         mos[mo.id] = {"id": mo.id, "mo": mo.s2k_number, "part": mo.part, "qty": mo.qty, "due": ms_from_date(mo.due), "pleats": mo.pleats,
-                      "ops": mo.ops or {"s1": True}, "itemUid": mo.item_uid, "status": mo.status, "produced": mo.produced,
+                      "ops": mo.ops or {"s1": True}, "pending": mo.source == "pending", "itemUid": mo.item_uid, "status": mo.status, "produced": mo.produced,
                       "rollsPlan": mo.rolls_plan, "rollsUsed": mo.rolls_used,
                       "scrapped": mo.scrap, "net": max(0, mo.produced - mo.scrap),
                       "example": mo.example, "stageQty": dict(mo.stage_qty or {}),

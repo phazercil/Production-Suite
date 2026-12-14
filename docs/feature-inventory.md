@@ -120,7 +120,7 @@ One pull request at a time:
 1. **This inventory**, plus one home for **Machines** (overlap 1) and **Shifts** (overlap 2), and the Plant Calendar / Production Scheduler / Live Production Board names.
 2. **Maintenance:** grouped tabs, and Maintenance Setup (overlap 4).
 3. **Checklists split by owner** (overlap 5).
-4. **Quality and Supervisor grouped tabs.**
+4. **Quality and Supervisor grouped tabs.** Done in 1.9.37.
 5. **People & access** (overlap 6).
 6. **Ctrl+K across the suite**, building on Admin's search.
 
