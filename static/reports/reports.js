@@ -60,9 +60,17 @@
     document.querySelectorAll('.seg [data-q]').forEach(b => b.setAttribute('aria-pressed', String(quick(b.dataset.q) === state().period)));
     $('#periodCrumbs').innerHTML = crumbs(R.period.crumbs, 'period') + (R.period.week && R.period.kind === 'day' ? ` <a href="#" data-period="${esc(R.period.week)}" style="font-size:13px">(week)</a>` : '');
     const isMo = R.scope.level === 'mo';
+    // by stage (reports/engine.py by_stage): one line each when the scope has more than one stage
+    const stageWords = (S, f) => S && S.length > 1 ? S.map(x => `${esc(x.label)}: ${f(x)}`).join('<br>') : '';
+    const stageTput = S => {
+      const ok = (S || []).filter(x => x.perHr != null);
+      if (!ok.length) return kpi('Machine throughput', '—', 'filters per running hour');
+      if (ok.length === 1) return kpi('Machine throughput', `${n0(ok[0].perHr)}/hr`, `filters per running hour · ${esc(ok[0].label)}`);
+      return kpi('Machine throughput', 'by stage', ok.map(x => `${esc(x.label)}: <b>${n0(x.perHr)}/hr</b>`).join('<br>') + '<br>filters per running hour');
+    };
     const kpi = (label, val, sub = '') => `<div class="kpi"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
     const kpis = [
-      kpi('Filters made', n0(T.units)),
+      kpi('Filters made', n0(T.units), stageWords(T.byStage, x => n0(x.units))),
       isMo ? kpi('Run time', hrs(T.obs)) : T.avail != null
         ? kpi('Availability', `<span class="${T.avail >= 85 ? 'ok' : T.avail >= 70 ? 'warn' : 'bad'}">${pct(T.avail)}</span>`,
               `${hrs(T.runPlan)} running of ${hrs(T.planned)} planned` + (T.runOut ? ` · ${hrs(T.runOut)} more running outside it (between shifts, breaks${T.runStart ? `, ${n0(T.runStart)} min of it in start-up` : ''})` : '') + (T.lowCoverage ? ` · <span class="bad" title="Minutes with no readings from the line: the figures may be off">readings for only ${pct(T.coverage)} of it</span>` : ''))
@@ -70,7 +78,7 @@
       kpi('Downtime', hrs(T.down), T.reasons[0] ? `Top: ${esc(T.reasons[0].reason)}` : ''),
       isMo ? '' : kpi('OEE', `<span class="${T.oee == null ? '' : T.oee >= 75 ? 'ok' : T.oee >= 55 ? 'warn' : 'bad'}">${pct(T.oee)}</span>`, `${T.availBasis === 'planned' ? 'availability ' + pct(T.avail) : 'uptime (observed) ' + pct(T.uptime)} × ${T.oeeBasis === 'throughput' ? 'throughput ' + pct(T.tput) + ' (speed ' + pct(T.perf) + ')' : 'speed ' + pct(T.perf) + ' (no throughput: needs a counter and each part\'s pleat count)'} × good ${pct(T.quality)}` + (T.lowCoverage ? ' · incomplete readings' : '')),
       isMo ? '' : kpi('Speed loss', T.speedLossMin == null ? '—' : hrs(T.speedLossMin), T.perf == null ? 'set each line\'s rated speed in Admin › Machines' : `running at ${pct(T.perf)} of rated speed`),
-      isMo ? '' : kpi('Average speed', T.ppmAvg == null ? '—' : `${n1(T.ppmAvg)} P/m`, 'while running' + (T.fpm == null ? '' : ` · ${T.fpm.toFixed(1)} filters a minute`)),
+      isMo ? '' : stageTput(T.byStage),
       kpi('Operator QC', pct(T.qcPass), `${n0(T.qc)} checks · ${n0(T.qcFail)} failed`),
       T.aq ? kpi('Machine vision QC', pct(T.aqPass), `${n0(T.aq)} measured · ${n0(T.aqFail)} failed`) : '',
       kpi('MOs finished', n0(T.mos), `${n0(T.moQty)} filters`),

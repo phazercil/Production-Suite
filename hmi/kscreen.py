@@ -942,6 +942,34 @@ FEED_LABELS = [("demo", "Demo replay"), ("http", "Read from URL"), ("push", "Pus
                ("db", "Database table"), ("none", "Not connected")]
 
 
+def first_start(sh, breaks=()):
+    """When the line first ran in this shift against the shift's scheduled start (Plant Calendar, as worked that day):
+    {"t", "sched", "late" (minutes, negative = early), "words"}, or None when it hasn't run or the time isn't a
+    scheduled shift. Already running at the start: when that run began (an early start). With a start-up at the top
+    of the shift, also how it stood against the end of start-up."""
+    from plant.util import shift_at
+    w = shift_at(ms(sh.start))
+    if not w:
+        return None
+    sched = from_ms(w["s"])
+    first = PpmReading.objects.filter(shift=sh, run=True).order_by("t").values_list("t", flat=True).first()
+    if not first:
+        return None
+    t = first - timedelta(minutes=1)   # a reading covers the minute before it
+    if t <= max(sched, sh.start):   # running as the shift began: when did that run start?
+        stop = (PpmReading.objects.filter(line=sh.line, run=False, t__lte=sched, t__gt=sched - timedelta(hours=3))
+                .order_by("-t").values_list("t", flat=True).first())
+        ran = PpmReading.objects.filter(line=sh.line, run=True, t__lte=sched, t__gt=stop or sched - timedelta(hours=3)).order_by("t").values_list("t", flat=True).first()
+        t = (ran - timedelta(minutes=1)) if ran else sched
+    late = round((t - sched).total_seconds() / 60)
+    words = ("on time" if late == 0 else f"{late} min late" if late > 0 else f"{-late} min early") + f" against the {fmt_t(sched)} start"
+    su = next((b for b in breaks if b["label"].lower().startswith("start") and b["s"] <= sched + timedelta(minutes=1)), None)
+    if su and late > 0:
+        after = round((t - su["e"]).total_seconds() / 60)
+        words += f" ({after} min after start-up ended at {fmt_t(su['e'])})" if after > 0 else f" (within start-up, which ends at {fmt_t(su['e'])})"
+    return {"t": t, "sched": sched, "late": late, "words": words}
+
+
 def shift_report(s):
     """The End of Shift report for this screen's current (or last) shift run."""
     sh = s.shift or ShiftRun.objects.filter(machine=s.machine).order_by("-start").first() if s.machine else None
@@ -995,7 +1023,8 @@ def report_for(sh, need_reason=0):
         a0, b0 = max(a0, sh.start), min(b0, end_t)
         breaks.append({"label": kind, "s": a0, "e": b0, "mins": round((b0 - a0).total_seconds() / 60),
                        "src": f"Scheduled by {x['by']}" if x and x.get("by") else "Scheduled" if x else "Shift schedule"})
-    r = {"rollPicSets": [("Roll started with", [x for x in rpics if x.kind == "start"]),
+    started = first_start(sh, breaks)
+    r = {"started": started, "rollPicSets": [("Roll started with", [x for x in rpics if x.kind == "start"]),
                          ("Roll left for the next shift", [x for x in rpics if x.kind == "end"])],
          "sh": sh, "who": person.name if person else sh.user_name, "st": st, "changeovers": cos, "breaks": breaks, "qc": len(qc), "qcFail": sum(1 for q in qc if not q.passed),
          "scrap": sum(q.scrap for q in qc) + sum(m["scrap"] or 0 for m in mos), "rolls": rolls, "mos": mos,
@@ -1004,7 +1033,8 @@ def report_for(sh, need_reason=0):
     from suite.templatetags.suite import clock, day
     L = [f"END OF SHIFT — {sh.line} — {day(sh.start)}", f"Operator: {r['who']}",
          f"Time: {clock(sh.start)} – {'running' if sh.active else clock(sh.end)}",
-         f"Units: {sh.count}  Uptime: {st['uptime']}%  Downtime: {st['down']} min  Scrap: {r['scrap']}", "", "MOs:"]
+         f"Units: {sh.count}  Uptime: {st['uptime']}%  Downtime: {st['down']} min  Scrap: {r['scrap']}",
+         *([f"First running: {clock(started['t'])}, {started['words']}"] if started else []), "", "MOs:"]
     L += [f"  {m['mo']} {m['item']}: {m['qty']}" for m in mos]
     L += ["Downtime:"] + [f"  {x['k']}: {x['v']} min" for x in r["byReason"]]
     L += [f"QC: {r['qc']} checks, {r['qcFail']} fail", "Rolls:"] + [f"  {x.roll} {x.material} lot {x.lot}" for x in rolls]

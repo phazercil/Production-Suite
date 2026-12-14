@@ -223,13 +223,25 @@ def _who(name):
 def csv_rows(tab, qs):
     fmt = lambda dt: local(dt).strftime("%Y-%m-%d %H:%M") if dt else ""   # noqa: E731
     if tab == "logs":
-        yield ["Line", "Shift", "Operator", "Start", "End", "Units", "Uptime %", "Downtime min", "QC checks", "QC failed", "Start issue", "End issue"]
+        yield ["Line", "Shift", "Operator", "Start", "End", "Units", "OEE %", "Scrap %", "Uptime %", "Downtime min", "QC checks", "QC failed",
+               "Start issue", "End issue"]
+        from hmi.engine import shift_stats, uptime_down
+        from hmi.logoee import for_logs
+        batch = []
+
+        def out(xs):
+            figs = for_logs(xs)
+            for x in xs:
+                yield [x.line, x.shift_name, _who(x.user_name), fmt(x.start), fmt(x.end) if not x.active else "running", x.count,
+                       figs[x.pk]["oee"], figs[x.pk]["scrapPct"], x.uptime, x.down_mins, x.qc_n, x.qc_fail, x.issues, x.end_issues]
         for x in qs:
             if x.active or x.uptime is None or x.down_mins is None:
-                from hmi.engine import shift_stats, uptime_down
                 x.uptime, x.down_mins = uptime_down(shift_stats(x))
-            yield [x.line, x.shift_name, _who(x.user_name), fmt(x.start), fmt(x.end) if not x.active else "running", x.count,
-                   x.uptime, x.down_mins, x.qc_n, x.qc_fail, x.issues, x.end_issues]
+            batch.append(x)
+            if len(batch) == 200:
+                yield from out(batch)
+                batch = []
+        yield from out(batch)
     elif tab == "qc":
         labels = _qc_labels()
         yield ["Time", "Line", "MO", "Item", "By", "Result", "Out of spec", "Values", "Scrap", "Review", "Reviewed by", "Late reason"]
@@ -402,6 +414,10 @@ def page(request):
         for x in rows:
             if x.active or x.uptime is None or x.down_mins is None:
                 x.uptime, x.down_mins = uptime_down(shift_stats(x))
+        from hmi.logoee import for_logs
+        figs = for_logs(rows)
+        for x in rows:
+            x.oee, x.scrap_pct = figs[x.pk]["oee"], figs[x.pk]["scrapPct"]
     if f["tab"] == "qc":
         labels = _qc_labels()
         for q in rows:
