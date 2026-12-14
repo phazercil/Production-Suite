@@ -16,6 +16,17 @@
 - **During a changeover** the new MO is checked, not the one finishing.
 - **Every mismatch is logged** with how long it lasted: Maintenance › Error log and the reports show it as *Setup: <check name>*.
 
+**End of Shift report, rearranged for review.** Supervisor › a shift log now opens with what needs attention:
+- **NEEDS REVIEW or NOTHING TO REVIEW** beside the title.
+- **Supervisor review** counts what's still open: failed QC checks with no decision yet, stops with no reason, operator notes nobody has acknowledged, maintenance requests still open and an unfinished changeover. These come from the records themselves, so each count goes to 0 once it's dealt with; each one jumps to its section.
+- **A jump list** (Overview, Production, Downtime, Quality, Changeovers, Materials, Maintenance & notes, Corrections) stays at the top as you scroll.
+- **Production:** the Line rate and Filters made charts side by side, then the MOs run.
+- **Downtime:** total, stops and how many have no reason, the reasons chart, then every stop in time order with the ones missing a reason marked.
+- **Quality:** failed checks first, marked.
+- **Maintenance & operator notes:** each request with its status, who and when, and a link to it in Maintenance; each note with who acknowledged it.
+- **Corrections** print with the report now.
+The numbers are the same ones as before: nothing is worked out a second way.
+
 **Line Display: the filter for the recipe loaded.** When no MO is running or scheduled on a line, its Line Display shows the filter for the recipe loaded in the machine (*FROM RECIPE*), with its model, tooling and dimensions. The recipe is matched to a filter by its own number (an AQ number), by the Recipe set on a filter in the 3D viewer, or by what the line was running the last time it had that recipe.
 
 **Work instructions on the kiosk are grouped by kind:** Changeover, Maintenance, Operation and the others each get a heading, with a jump list at the top.
