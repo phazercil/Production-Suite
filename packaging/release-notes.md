@@ -25,6 +25,8 @@
 
 **Recipe against the MO.** The run screen flags when the recipe the machine has loaded (`<M>_recipe`, Recipe loaded in the Connector builder) doesn't match the running MO's filter, or the recipe on file for it.
 
+**Plant network list stays on screen.** In Admin › Network, the allowed ranges disappeared from the list after saving or reopening the page, though they were still saved (the Firewall panel showed them). Every saved range is now listed, each one editable with its ✕.
+
 **Daily report email, your way.** The daily digest is now a report builder in **Admin › Alerts › Daily report**:
 - **Send at:** the time it goes out each day; blank is off.
 - **It covers:** the 24 hours before it's sent, yesterday (midnight to midnight), or today so far.

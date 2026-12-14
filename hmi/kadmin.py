@@ -230,8 +230,8 @@ def tab_data(s, tab, request):
         return {"export": json.dumps(exp, indent=1, default=str), "DB": {"list": dbbackup.listing(), "engine": dbbackup.engine(), "off": offsite.status(),
                                                                        "keep": dbbackup.KEEP, "name": settings.DATABASES["default"].get("NAME")}}
     if tab == "network":
-        from .snapshot import network_info
-        return {"N": network_info(s.st), "ip": request.META.get("REMOTE_ADDR", ""), "port": request.get_port()}
+        # the same list the panel shows after an edit, every range editable
+        return {**network_rows(s), "ip": request.META.get("REMOTE_ADDR", ""), "port": request.get_port()}
     if tab == "updates":
         try:
             from plant import updates
@@ -1016,15 +1016,20 @@ def a_alert_config(request, s, p):
 
 
 # ---------------------------------------------------------------- network
-def network_panel(request, s, draft=None, err=None):
+def network_rows(s, draft=None):
+    """The plant networks as the panel lists them: the saved ones (or the list being edited), one editable row each."""
     from .snapshot import network_info
     N = network_info(s.st)
     saved = [a["range"] for a in N["allowed"]]
     draft = draft if draft is not None else saved
     desc = {a["range"]: a["desc"] for a in N["allowed"]}
-    return render_panel(request, "hmi/k/admin/_network_form.html", S=s, N=N, rows=[{"i": i, "r": r, "desc": desc.get(r, "")} for i, r in enumerate(draft)],
-                        changed=draft != saved, err=err, ip=request.META.get("REMOTE_ADDR", ""), port=request.get_port(),
-                        notDefault=draft != [N["default"]])
+    return {"N": N, "rows": [{"i": i, "r": r, "desc": desc.get(r, "")} for i, r in enumerate(draft)], "changed": draft != saved,
+            "notDefault": draft != [N["default"]]}
+
+
+def network_panel(request, s, draft=None, err=None):
+    return render_panel(request, "hmi/k/admin/_network_form.html", S=s, **network_rows(s, draft), err=err,
+                        ip=request.META.get("REMOTE_ADDR", ""), port=request.get_port())
 
 
 @action("netEdit")
