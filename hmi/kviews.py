@@ -645,6 +645,13 @@ def _rolls_ctx(sh):
     return {"rollsRequired": bool(int(engine.rules().get("rollsLog", 1) or 0)), "rollsTagged": n}
 
 
+def _roll_on(sh):
+    """The roll on the machine now (Roll tags), offered as the one the MO was left on."""
+    from .models import RollTag
+    r = RollTag.objects.filter(line=sh.line, off_t__isnull=True).order_by("-t").first() if sh else None
+    return r.roll if r else ""
+
+
 @modal("end")
 def m_end(request, s):
     from .commands.shifts import needs_counter
@@ -652,9 +659,11 @@ def m_end(request, s):
         return go("end-of-shift", s=s)
     if not s.me:
         return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, people=kscreen.people_for_login(), next="end"))
-    from .engine import shift_stats
     from .pm import due_on
-    return modal_response(request, "hmi/k/m_end.html", **ctx_for(s, stats=shift_stats(s.shift), mo=s.cur_mo, need=len(s.need_reason()),
+    need = s.need_reason()
+    return modal_response(request, "hmi/k/m_end.html", **ctx_for(s, R=kscreen.report_for(s.shift, need_reason=len(need)), mo=s.cur_mo, need=len(need),
+                                                                 downs=downtime_rows(s, need), reasons=s.cfg.get("reasons", []),
+                                                                 rollOn=_roll_on(s.shift),
                                                                  pmDue=due_on(s.shift.line, s.t, "end", s.shift.shift_name),
                                                                  rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS,
                                                                  askCounter=needs_counter(s.shift), **_rolls_ctx(s.shift)))
@@ -1375,7 +1384,9 @@ def a_end(request, s, p):
     except photos.PhotoError as e:
         return err_in_modal(str(e))
     sh = s.shift
-    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", ""), "counter": p.get("counter"), "pmTasks": request.POST.getlist("pmtask")})
+    reasons = {k[4:]: v for k, v in request.POST.items() if k.startswith("dtr_")}   # stops given a reason here
+    r = run(request, s, "endShift", {"issues": p.get("issues", ""), "rolls": p.get("rolls", ""), "counter": p.get("counter"), "pmTasks": request.POST.getlist("pmtask"),
+                                     "reasons": reasons, "endRoll": p.get("endRoll", "")})
     if not r["ok"]:
         return err_in_modal(r["error"])
     if pics and sh:

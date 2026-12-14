@@ -1010,8 +1010,10 @@ def report_for(sh, need_reason=0):
     L += [f"QC: {r['qc']} checks, {r['qcFail']} fail", "Rolls:"] + [f"  {x.roll} {x.material} lot {x.lot}" for x in rolls]
     if sh.issues:
         L.append("Start-of-shift issue: " + sh.issues)
+    if sh.end_roll:
+        L.append("Roll left off on: " + sh.end_roll)
     if sh.end_issues:
-        L.append("End-of-shift issue: " + sh.end_issues)
+        L.append("End-of-shift issues or notes: " + sh.end_issues)
     L += [f"Ticket: {x['t'].machine} {x['t'].type} ({x['t'].status})" for x in r["tickets"]]
     L += [f"Note {clock(n.t)}: {n.text}" for n in notes]
     r["text"] = "\n".join(L)

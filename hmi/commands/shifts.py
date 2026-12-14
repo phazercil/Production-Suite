@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.db.models import Sum
 
 from hmi.commands import changeover
-from hmi import stagework
+from hmi import engine, stagework
 from hmi.engine import Ctx, Need, _carried, active_run, add_rolls, audit, claim, close_log, close_stop, cmd, co_piece, config, event, fmt_t, line_of, machine_window, need, to_number, no_floor_mo, notify, open_log, pick_order, queued_elsewhere, recipe_cut, running_elsewhere, shift_of, shift_stats, take_rolls, unattended, uptime_down
 from hmi.models import ChangeoverPiece, Downtime, MoRun, Notice, PpmReading, ShiftNote, ShiftRun
 from plant import perms
@@ -231,12 +231,21 @@ def needs_counter(sh):
 @cmd("endShift")
 def end_shift(p, ctx):
     sh = shift_of(p, ctx)
+    reasons = p.get("reasons") if isinstance(p.get("reasons"), dict) else {}
+    mine = {str(i) for i in Downtime.objects.filter(shift=sh, pk__in=[k for k in reasons if str(k).isdigit()]).values_list("pk", flat=True)}
+    for did, reason in reasons.items():   # stops given a reason in the End shift dialog (same rules as the Downtime page)
+        if str(did) in mine and str(reason or "").strip():
+            downtime_set({"id": did, "reason": reason}, ctx)
     if sh.state == "changeover" and sh.co and sh.co.get("start") and sh.person_id:
         # ending a shift in the middle of a changeover passes it over (it is never lost)
         sh.end_issues = str(p.get("issues") or "").strip()
         sh.save(update_fields=["end_issues"])
         pass_over(sh, ctx, "shift ended", sh.end_issues)
         return {"msg": f"Shift ended on {sh.line}. The changeover was passed over to the next operator."}
+    if sh.mo:   # the MO carries on into the next shift: the roll it was left on
+        sh.end_roll = str(p.get("endRoll") or "").strip()[:80]
+        need(sh.end_roll or not int(engine.rules().get("rollsLog", 1) or 0),   # Admin › Rules: rolls logged
+             f"Enter the roll you left off on for MO {sh.mo.floor_number}.")
     if needs_counter(sh):   # a backup of the machine data: what the machine's own counter shows, as the operator reads it
         raw = str(p.get("counter") if p.get("counter") is not None else "").replace(",", "").strip()
         need(raw != "", f"Enter what {sh.line}'s counter reads now (the number on the machine's screen).")

@@ -1,3 +1,13 @@
+## What's new in the next update
+
+**End shift in four steps.** The **End shift** dialog now walks the operator through ending the shift, in order, then **Submit shift report and end shift**:
+1. **Finish logging downtime:** every stop this shift still without a reason is listed with what the machine reported, and a reason can be picked right there. One left blank shows as not entered on the report, as before.
+2. **The roll you left off on:** when the MO carries on into the next shift, the operator enters the roll on the machine (the roll tag scanned last is filled in). It's required while **Rolls logged** is on in Admin › Rules. The media rolls used and the roll pictures are here too.
+3. **Review your shift report:** time, units made, uptime, downtime, scrap, QC checks and the MOs run, with the PM due at shift end and the counter reading when the line asks for one.
+4. **Issues or notes:** anything the next shift or the supervisor should know.
+
+The End of Shift report and its copied text show the roll left off on.
+
 ## What's new in 1.9.39
 
 **Line Display: a screen at the line that follows its changeovers.** Each line has a page with the filter being run: its 3D model (or its drawing, when the filter isn't in the 3D library), the MO, the tooling and the dimensions.
