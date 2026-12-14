@@ -1,3 +1,43 @@
+## What's new in 1.9.40
+
+**Alarms from the Mec-Vil lines.** Wire them in Admin › Integrations › Connector builder (rows where `source =` …):
+- **Alarm active** reads `<M>_alarm`. Time in alarm runs from the row where it changed to 1 until it changes back to 0.
+- **Alarm code and text** reads `<M>_alarm_text` (Barbara, John Sr). **Alarm code** reads `<M>_alarm_on` (Salvatore, Anthony: the code only, no descriptions borrowed from another line).
+- **Code 0 is a real alarm.** An alarm already on when a logger starts has no code inside it, so it shows as *Alarm (no code reported)*.
+- **Where they show:**
+  - The operator screen says *Barbara is in alarm since 12:31: 1005: REPAIR OPEN 74FC1*, and the Live Production Board's line card shows the same.
+  - Each downtime lists the alarms during it. The operator still picks the reason.
+  - **Maintenance › Error log › Show: In time order** lists time, line, code, description and how long.
+  - **Reports** has a **Machine alarms** card: alarms and time in alarm by line, and the most frequent codes.
+- **Tick *The newest-row column's times are UTC*** on each line in Admin › Machines. The loggers write `reporteddatetime` in UTC; without it, alarm times are 5 hours off.
+
+**John Sr: a goal line with no MO or part data.** In Admin › Machines › John Sr, set **Goal worked out from: Belt**.
+- **Goal** = set speed × 60 ÷ (filter size + maximum gap), e.g. 30 × 60 ÷ (249 + 20) = 6.69 filters a minute. Any gap in range can reach 100%. The *Filters made* chart and its efficiency work like the other lines'.
+- **Wire the Belt inputs** in the Connector builder: `JSR_set_speed_mm_s`, `JSR_filter_mm`, `JSR_gap_mm`, `JSR_filters_made` and `JSR_run_seconds`. Filters made comes from `JSR_lifetime_count` as now.
+- **No set speed or filter size:** the count goes on, with no goal, and the screen says what's missing.
+- **The gap:**
+  - The run screen shows it against the range (15 to 20 mm by default; set the minimum and maximum on the line).
+  - **5 or more filters in a row out of range** warns the operator, and the warning clears as soon as a gap is back in range. One double-size gap (a missed filter) doesn't warn.
+  - The time run with the gap out of range is in Reports and the Error log.
+- **Filter size check:** the belt travelled per filter, less the gap, over the last 5 minutes, against the recipe's filter size. It's flagged when off by more than the line's setting; blank is off.
+- **Counter jumps aren't filters made:** a one-minute step far beyond what John Sr could make (like the logger switching to the machine's own counter) isn't counted. Counting goes on from the new value, and a notice says so. The other lines count as before.
+- **Is the feed alive:** on a belt line, this is judged from the counter's 10-second reports, since the speed may be sent only when it changes.
+
+**Recipe against the MO.** The run screen flags when the recipe the machine has loaded (`<M>_recipe`, Recipe loaded in the Connector builder) doesn't match the running MO's filter, or the recipe on file for it.
+
+**Plant network list stays on screen.** In Admin › Network, the allowed ranges disappeared from the list after saving or reopening the page, though they were still saved (the Firewall panel showed them). Every saved range is now listed, each one editable with its ✕.
+
+**Adding a person waits for Add.** In Team › Add person and Edit, tapping a PIN on the number pad no longer saves the person at the last digit: it waits for **Add** or **Save**. Signing in still goes in at the last digit.
+
+**Daily report email, your way.** The daily digest is now a report builder in **Admin › Alerts › Daily report**:
+- **Send at:** the time it goes out each day; blank is off.
+- **It covers:** the 24 hours before it's sent, yesterday (midnight to midnight), or today so far.
+- **What's in it:** tick any of plant summary, by line, by line and shift, top downtime reasons, MO runs, quality, running during start-up, and needs attention.
+- **Subject and note:** your own subject line, and an optional note at the top.
+- **Preview:** opens the email as it will look.
+- **Send:** **Send it now to everyone ticked**, or **Send a test** to one address.
+- It's a formatted email with tables, plus a plain-text copy. The numbers are the same as in Reports.
+
 ## What's new in 1.9.39
 
 **Line Display: a screen at the line that follows its changeovers.** Each line has a page with the filter being run: its 3D model (or its drawing, when the filter isn't in the 3D library), the MO, the tooling and the dimensions.

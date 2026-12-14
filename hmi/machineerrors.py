@@ -189,7 +189,7 @@ def for_downtime(downs, limit=20):
     if not downs:
         return {}
     lo, hi = min(d.start_time for d in downs) - SLACK, max(d.end_time for d in downs)
-    errs = list(MachineError.objects.filter(line__in={d.line for d in downs}, start__lte=hi)
+    errs = list(MachineError.objects.filter(line__in={d.line for d in downs}, start__lte=hi).exclude(source="rate")
                 .exclude(end__lt=lo).order_by("start")[:5000])
     out = {}
     for d in downs:

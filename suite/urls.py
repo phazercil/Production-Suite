@@ -56,6 +56,7 @@ urlpatterns = [
     path("kiosk/do/<str:name>", kv.act),
     path("kiosk/backup/<str:name>", kv.db_backup_file),
     path("kiosk/", RedirectView.as_view(url="/operator/", permanent=False, query_string=True)),
+    path("alerts/report-preview", hmi.digest_preview),
     path("api/hmi/state", hmi.state),
     path("api/hmi/login", hmi.login),
     path("api/hmi/people", hmi.people),

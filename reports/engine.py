@@ -535,7 +535,7 @@ def report(scope, period, lead=False, by=None, who=None):
     di = downtime_intel(sc, per["start"], min(per["end"], now), labor)
     if not lead:
         di.pop("wages", None)
-    return {"downtime": di, "scope": {"key": sc["key"], "level": sc["level"], "label": sc["label"], "crumbs": scope_crumbs(sc),
+    return {"downtime": di, "alarms": alarm_intel(sc, per["start"], min(per["end"], now)), "scope": {"key": sc["key"], "level": sc["level"], "label": sc["label"], "crumbs": scope_crumbs(sc),
                                       "by": sc.get("by") or "", "who": sc.get("who")},
             "period": {"key": per["key"], "kind": per["kind"], "label": per["label"], "crumbs": period_crumbs(per),
                        "week": per.get("week") or (f"week:{per['start'].date().isoformat()}" if per["kind"] == "day" else None),
@@ -559,6 +559,36 @@ def by_stage(qs):
     return [{"stage": k, "label": lbl, "units": out[k]["units"], "run": out[k]["run"], "lines": sorted(out[k]["lines"]),
              "perHr": round(out[k]["units"] / out[k]["run"] * 60) if out[k]["run"] else None}
             for k, lbl in STAGES if k in out]
+
+
+def alarm_intel(sc, a, b):
+    """Alarms the machines reported in the period (hmi/alarms.py) and a belt line's time with its gap out of range
+    (hmi/belt.py): {"inAlarm", "events", "gapMin", "byLine": [...], "top": [code, text, times, lines]}, or None when
+    none were. Time is clipped to the period. A line, shift or MO scope counts its line's alarms in the period."""
+    from hmi.models import MachineError
+    qs = MachineError.objects.filter(source__in=("alarm", "log", "gap"), start__lt=b).exclude(end__lte=a)
+    if sc.get("line"):
+        qs = qs.filter(line=sc["line"])
+    lines, top = {}, {}
+    for e in qs.order_by("start")[:20000]:
+        x = lines.setdefault(e.line, {"line": e.line, "inAlarm": 0.0, "events": 0, "gapMin": 0.0})
+        if e.source == "log":
+            if not a <= e.start < b:
+                continue
+            x["events"] += 1
+            k = e.code or e.text[:60] or "(no code)"
+            t = top.setdefault(k, {"code": k, "text": e.text, "n": 0, "lines": set()})
+            t["n"] += 1
+            t["lines"].add(e.line)
+            t["text"] = t["text"] or e.text
+            continue
+        mins = max(0.0, (min(e.end or b, b) - max(e.start, a)).total_seconds() / 60)
+        x["inAlarm" if e.source == "alarm" else "gapMin"] += mins
+    if not lines:
+        return None
+    rows = sorted(({**x, "inAlarm": round(x["inAlarm"]), "gapMin": round(x["gapMin"])} for x in lines.values()), key=lambda x: x["line"])
+    return {"inAlarm": sum(r["inAlarm"] for r in rows), "events": sum(r["events"] for r in rows), "gapMin": sum(r["gapMin"] for r in rows),
+            "byLine": rows, "top": [{**t, "lines": sorted(t["lines"])} for t in sorted(top.values(), key=lambda t: (-t["n"], t["code"]))[:10]]}
 
 
 def _finish(x):

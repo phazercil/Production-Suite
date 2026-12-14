@@ -210,8 +210,15 @@ def _src(machine):
     return s
 
 
-SLOTS = ("ppm", "count", "recipe", "pleats", "run", "run2", "errCode", "errText")
+# Inputs read only from a table with one value per row (the Mec-Vil loggers' report table), kept in feed_src["fields"]:
+# the alarm state and events (every line), and a belt line's set speed, filter size, gap and 10-second reports
+# (hmi/alarms.py, hmi/belt.py). Event and series inputs are read row by row since the last minute, not newest only.
+EXTRA = ("alarm", "alarmOn", "alarmText", "setSpeed", "filterMm", "gap", "made", "runSec")
+ROW_BY_ROW = {"alarmOn", "alarmText", "gap", "made", "runSec"}
+SLOTS = ("ppm", "count", "recipe", "pleats", "run", "run2", "errCode", "errText", *EXTRA)
 LABELS = {"ppm": "speed", "count": "filters cut", "recipe": "recipe", "pleats": "pleats per filter", "run": "run signal", "run2": "second run signal",
+          "alarm": "alarm active", "alarmOn": "alarm code (each alarm)", "alarmText": "alarm text (each alarm)", "setSpeed": "set speed",
+          "filterMm": "filter size", "gap": "gap between filters", "made": "filters per report", "runSec": "seconds in cycle per report",
           "errCode": "error code", "errText": "error text"}
 
 
@@ -243,7 +250,96 @@ def slot_fields(machine):
             out["errCode"] = e["field"]
         if e.get("textField"):
             out["errText"] = e["textField"]
+    for k, col in ((machine.feed_src or {}).get("fields") or {}).items():
+        if k in EXTRA and col:
+            out[k] = col
     return out
+
+
+def is_belt(machine):
+    """A belt line (Admin › Machines › Rate: belt): whole filters ride a belt and are cut apart at the gap, so its
+    goal is set speed ÷ (filter size + gap), with no pleats and no part data (hmi/belt.py)."""
+    return bool(((machine.feed_src or {}).get("belt") or {}).get("on"))
+
+
+def utc_times(machine):
+    """The table's newest-row column holds UTC times with no zone (Admin › Machines › Times are UTC)."""
+    return bool((machine.feed_src or {}).get("utc"))
+
+
+def as_time(machine, v):
+    """A newest-row value as a time (None when the column is an ID, not a time)."""
+    from datetime import datetime, timezone as dt_tz
+
+    from django.utils import timezone
+    if not isinstance(v, datetime):
+        return None
+    if timezone.is_aware(v):
+        return v
+    return v.replace(tzinfo=dt_tz.utc) if utc_times(machine) else timezone.make_aware(v)
+
+
+def _slot_where(machine, slot, s=None):
+    s = s or _src(machine)
+    base = [f for f in (s.get("where") or []) if f.get("col")] or (
+        [{"col": s["keyCol"], "val": s.get("keyVal", "")}] if s.get("keyCol") else [])
+    return base + [f for f in ((s.get("slotWhere") or {}).get(slot) or []) if f.get("col")]
+
+
+def rows_since(machine, slot, mark=None, limit=500, cond=None):
+    """The input's rows after `mark` (a newest-row value), oldest first: ([(mark, time or None, value)], new mark).
+    With no mark: none, and the mark of its newest row (history before the suite started reading isn't imported);
+    "" when it has no rows yet, so its first ones are all read.
+    cond: an extra (column operator) test on the value column, e.g. ("<>", "1"). Read-only, like every machine read."""
+    s = _src(machine)
+    col = slot_fields(machine).get(slot)
+    order = s.get("orderCol")
+    if not col or not order or not s.get("table"):
+        return [], mark
+    from plant import dbkinds
+    qc, qt = integrations.quoters(s["db"])
+    kind = integrations.kind_of(s["db"])
+    where, params = [], []
+    for f in _slot_where(machine, slot, s):
+        where.append(f"{qc(f['col'])} = %s")
+        params.append(str(f.get("val", "")))
+    with integrations._db(s["db"]).cursor() as c:
+        if mark is None:
+            c.execute(f"SELECT MAX({qc(order)}) FROM {qt(s['table'])}" + (" WHERE " + " AND ".join(where) if where else ""), params)
+            top = c.fetchone()[0]
+            return [], ("" if top is None else top)   # no rows yet: its first rows will be read from the start
+        if mark != "":
+            where.append(f"{qc(order)} > %s")
+            params.append(mark)
+        c.execute(dbkinds.top(kind, f"{qc(order)}, {qc(col)} FROM {qt(s['table'])}" + (" WHERE " + " AND ".join(where) if where else "")
+                              + f" ORDER BY {qc(order)}", int(limit)), params)
+        rows = [(r[0], as_time(machine, r[0]), r[1]) for r in c.fetchall()]
+    return rows, (rows[-1][0] if rows else mark)
+
+
+def changed_at(machine, slot, value):
+    """When the input took its current value: the first row with it after the newest row with any other value
+    (an on-change value is also repeated every few minutes, so its newest row is not when it changed)."""
+    s = _src(machine)
+    col, order = slot_fields(machine).get(slot), s.get("orderCol")
+    if not col or not order:
+        return None
+    from plant import dbkinds
+    qc, qt = integrations.quoters(s["db"])
+    kind = integrations.kind_of(s["db"])
+    where, params = [], []
+    for f in _slot_where(machine, slot, s):
+        where.append(f"{qc(f['col'])} = %s")
+        params.append(str(f.get("val", "")))
+    with integrations._db(s["db"]).cursor() as c:
+        c.execute(dbkinds.top(kind, f"{qc(order)} FROM {qt(s['table'])} WHERE " + " AND ".join(where + [f"{qc(col)} <> %s"])
+                              + f" ORDER BY {qc(order)} DESC", 1), params + [str(value)])
+        other = c.fetchone()
+        c.execute(dbkinds.top(kind, f"{qc(order)} FROM {qt(s['table'])} WHERE " + " AND ".join(
+            where + [f"{qc(col)} = %s"] + ([f"{qc(order)} > %s"] if other else [])) + f" ORDER BY {qc(order)}", 1),
+            params + [str(value)] + ([other[0]] if other else []))
+        first = c.fetchone()
+    return as_time(machine, first[0]) if first else None
 
 
 def mixed_inputs(machine):
@@ -282,6 +378,12 @@ def read_slots(machine, s=None):
         w = [f for f in (own.get(name) or []) if f.get("col")]
         groups.setdefault(tuple((f["col"], str(f.get("val", ""))) for f in w), []).append(name)
     out = {}
+    for n in ROW_BY_ROW:   # read row by row (hmi/alarms.py, hmi/belt.py)
+        for key in list(groups):
+            if n in groups[key]:
+                groups[key].remove(n)
+                if not groups[key]:
+                    del groups[key]
     for key, names in groups.items():
         where = base + [{"col": c, "val": v} for c, v in key]
         try:
@@ -354,7 +456,10 @@ def fetch_feed(machine, prev, t_ms):
     sp = vals["ppm"]
     if sp["err"]:
         raise ConnError(sp["err"])
-    state = check_fresh(prev or {}, sp["newest"], t_ms, s["maxAge"])   # the speed's row tells whether data still comes
+    # whether data still comes: the speed's newest row; on a belt line the counter's, a 10-second report (its speed
+    # can be sent only when it changes, so a steady belt would look silent)
+    alive = vals["count"] if is_belt(machine) and "count" in vals and not vals["count"]["err"] else sp
+    state = check_fresh(prev or {}, alive["newest"], t_ms, s["maxAge"])
     field = sp["col"]
     try:
         out = {"ppm": float(sp["value"])}
@@ -363,7 +468,23 @@ def fetch_feed(machine, prev, t_ms):
     if "count" in vals:
         out["count"] = vals["count"]["value"]
     add_extras(machine, out, None, slot=lambda name, f: (vals.get(name) or {}).get("value"))
+    extra = {k: vals[k]["value"] for k in EXTRA if k in vals and not vals[k]["err"]}
+    if extra:   # the alarm state, and a belt line's set speed and filter size (hmi/alarms.py, hmi/belt.py)
+        out["extra"] = extra
     return out, state
+
+
+def newest(machine, slot):
+    """The input's newest value (None when it has none)."""
+    s = _src(machine)
+    col = slot_fields(machine).get(slot)
+    if not col or not s.get("orderCol"):
+        return None
+    try:
+        row, _ = latest_row(s["db"], s.get("table", ""), [col], s["orderCol"], where=_slot_where(machine, slot, s))
+    except ConnError:
+        return None
+    return row[col]
 
 
 def fetch_run(machine, prev, t_ms):

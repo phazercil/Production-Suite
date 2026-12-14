@@ -23,6 +23,9 @@ def filter_goal(sh, now):
     With no MO all shift the line is still producing: the shift's goal is counted at the pleats per filter the machine
     reports."""
     m = sh.machine
+    from . import belt, machinedata
+    if m and machinedata.is_belt(m):   # a belt line: set speed ÷ (filter + maximum gap), no pleats or part data
+        return belt.goal(sh, now)
     rated = float(m.ppm or 0) if m else 0.0
     if not rated:
         return None
@@ -98,6 +101,9 @@ def last_pleats(m, before):
 def why_no_goal(sh):
     """Why there's no goal to show yet, in the operator's words."""
     m = sh.machine
+    from . import belt, machinedata
+    if m and machinedata.is_belt(m):
+        return belt.why_no_goal(sh)
     if not (m and m.ppm):
         return f"No goal: {sh.line} has no rated speed (Admin › Machines)."
     readings = PpmReading.objects.filter(shift=sh)

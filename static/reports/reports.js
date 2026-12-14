@@ -115,8 +115,13 @@
       <div id="gpicker"></div><div id="gpanels">${R.grafana.panels.length ? '<p class="muted">Loading Grafana data…</p>' : `<p class="muted">${R.lead ? 'No Grafana panels chosen for reports yet.' : 'A shift lead can add Grafana panels here.'}</p>`}</div></div>` : '';
     const opsBar = R.ops ? `<div class="rp-by" role="group" aria-label="Break down by"><span>Break down by</span><button type="button" class="btn ${byOp ? 'ghost' : ''}" data-by="" aria-pressed="${!byOp}">${W != null ? 'Their machines' : 'Machine · shift · MO'}</button>${W == null ? `<button type="button" class="btn ${byOp ? '' : 'ghost'}" data-by="operator" aria-pressed="${byOp}">Operator</button>` : ''}
       ${byOp ? '<span class="muted">Each person\'s minutes, filters, downtime, scrap and QC while they were on the machine. Click a person for their own report.</span>' : W != null ? '<span class="muted">Only the minutes, stops, checks and MO runs logged while they were on the machine. Availability against planned time is per machine, so uptime of observed minutes is shown.</span>' : ''}</div>` : '';
+    const A = R.alarms;   // alarms the machines reported, and a belt line's time with a bad gap (reports/engine.py alarm_intel)
+    const alarms = A ? `<div class="card"><h2>Machine alarms</h2>
+      <table class="rt"><thead><tr><th>Line</th><th>Alarms</th><th>Time in alarm</th>${A.gapMin ? '<th>Ran with the gap out of range</th>' : ''}</tr></thead><tbody>${A.byLine.map(x => `<tr><td>${esc(x.line)}</td><td>${n0(x.events)}</td><td>${n0(x.inAlarm)} min</td>${A.gapMin ? `<td>${x.gapMin ? n0(x.gapMin) + ' min' : '—'}</td>` : ''}</tr>`).join('')}</tbody></table>
+      ${A.top.length ? `<h3 style="margin:12px 0 6px">Most frequent</h3><table class="rt"><thead><tr><th>Code</th><th>Description</th><th>Times</th><th>Lines</th></tr></thead><tbody>${A.top.map(t => `<tr><td class="mono">${esc(t.code)}</td><td>${esc(t.text || '—')}</td><td>${n0(t.n)}</td><td>${esc(t.lines.join(', '))}</td></tr>`).join('')}</tbody></table>` : ''}
+      <p class="muted" style="font-size:13px;margin:8px 0 0">Codes are the PLC's alarm word × 100 + bit (0 is a real alarm). Time in alarm can be while running too: it isn't downtime. Each downtime shows the alarms during it in its record. Maintenance › Error log has every alarm in time order.</p></div>` : '';
     const asOf = R.asOf ? `<p class="rp-asof">Figures as of ${esc(R.asOf)}</p>` : '';
-    $('#rp-body').innerHTML = `${asOf}<div class="kpis">${kpis}</div>${opsBar}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${gsec}`;
+    $('#rp-body').innerHTML = `${asOf}<div class="kpis">${kpis}</div>${opsBar}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${alarms}${gsec}`;
     if (gp) drawGrafana();
   }
 

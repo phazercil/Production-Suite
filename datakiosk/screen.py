@@ -132,7 +132,27 @@ def line_card(name):
         "uptimeBad": bool(st and st["uptime"] < 80), "downBad": bool(st and st["down"] > 30),
         "who": sh.user_name if on else "", "since": timezone.localtime(sh.start) if on else None,
         "lockout": f"Maintenance request #{lock.pk}: {lock.type} · {lock.lockout_by}" if lock else "",
+        "recipe": feed.get("recipe") or "", "alarm": _alarm_words(feed.get("alarm") or {}),
+        "gap": _gap_words(feed.get("belt") or {}),
         "noData": no_data, "perf": round(perf) if perf is not None else None, "tput": round(tput) if tput is not None else None, "oee": round(oee) if oee is not None else None,
         "oeeBad": bool(oee is not None and oee < 60),
         "chart": speed_chart(pts, m.ppm, label=f"Speed of {m.name}", **unit_words(m)),
     }
+
+
+def _alarm_words(al):
+    """The line's alarm now (hmi/alarms.py): "In alarm since 12:31 · 1005: REPAIR OPEN 74FC1", or ""."""
+    if not al.get("since"):
+        return ""
+    from plant.util import from_ms
+    what = f"{al['code']}: {al['text']}" if al.get("code") and al.get("text") else al.get("code") or al.get("text") or ""
+    return f"In alarm since {timezone.localtime(from_ms(al['since'])):%-I:%M %p}" + (f" · {what}" if what else "")
+
+
+def _gap_words(b):
+    """A belt line's gap against its range (hmi/belt.py): {"text", "bad"} or None."""
+    if b.get("gap") is None:
+        return None
+    return {"text": f"Gap {b['gap']:g} mm ({b['min']:g}–{b['max']:g})" + (f" · {b['outN']} filters out of range" if b.get("warn") else ""),
+            "bad": bool(b.get("out"))}
+

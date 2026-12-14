@@ -106,9 +106,10 @@ class HealthTimelineDigest(TestCase):
         self.assertIn("Corrected log #1", r.content.decode())
 
     def test_digest(self):
-        subject, body = __import__("hmi.alerts", fromlist=["digest"]).digest(timezone.now())
+        subject, (text, html) = __import__("hmi.alerts", fromlist=["digest"]).digest(timezone.now())
         self.assertIn("OEE", subject)
-        self.assertIn("Needs attention", body)
+        self.assertIn("NEEDS ATTENTION", text)
+        self.assertIn("Needs attention", html)
         AlertContact.objects.create(name="Lead", email="lead@plant.local", digest=True, down_after=0)
         st = PlantSettings.load()
         st.settings = {**st.settings, "digest": {"at": "00:00"}}

@@ -101,7 +101,8 @@
       else inp.value += k;
       inp.dispatchEvent(new Event("input", { bubbles: true }));
       var lens = pinLens();
-      if (/^\d+$/.test(k) && lens.length === 1 && inp.value.length === lens[0] && inp.form) {
+      // a sign-in PIN goes in at its last digit; a PIN being set for someone (data-autosubmit="off") waits for Save
+      if (/^\d+$/.test(k) && lens.length === 1 && inp.value.length === lens[0] && inp.form && inp.dataset.autosubmit !== "off") {
         if (inp.form.requestSubmit) inp.form.requestSubmit(); else inp.form.submit();
       }
     });
