@@ -62,6 +62,7 @@ class ShiftRun(models.Model):
     override = models.JSONField(null=True, blank=True)
     issues = models.TextField(blank=True)
     end_issues = models.TextField(blank=True)
+    end_roll = models.CharField(max_length=80, blank=True, help_text="End of shift: the roll the operator left off on, when the MO carries on into the next shift")
     safety = models.JSONField(default=list)
     pm = models.JSONField(default=list)
     last_count = models.BigIntegerField(null=True, blank=True)

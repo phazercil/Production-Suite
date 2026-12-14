@@ -132,7 +132,7 @@ class OperatorPm(Base):
                                      shifts=[sh.shift_name] if sh.shift_name else [], created=long_ago, last_done=long_ago)
         self.assertEqual(pm.due_at_start("Barbara", timezone.now()), [])   # not on Start shift
         op = sh.person or Person.objects.get(pin="1111")
-        r = engine.execute("endShift", {"line": "Barbara", "rolls": "0", "pmTasks": [str(task.pk)]}, engine.Ctx(user=op, line="Barbara"))
+        r = engine.execute("endShift", {"line": "Barbara", "rolls": "0", "endRoll": "R1", "pmTasks": [str(task.pk)]}, engine.Ctx(user=op, line="Barbara"))
         self.assertTrue(r["ok"], r)
         self.assertIn("Blow out the pleater", r["msg"])
         task.refresh_from_db()
