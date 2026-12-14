@@ -3,6 +3,7 @@ from django.conf import settings
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from datakiosk import display as dkdisplay
 from datakiosk import views as dk
 from labor import views as labor
 from maintenance import views as maintenance
@@ -108,6 +109,8 @@ urlpatterns = [
     path("api/data/state", dk.state),
     path("data/r/<str:name>", dk.region),
     path("data/<str:line>/", dk.board, name="data-line"),
+    path("display/<str:line>/", dkdisplay.page, name="line-display"),
+    path("display/<str:line>/r", dkdisplay.region),
     path("thin/watch", thin.watch),
     path("thin/events", thin.events),
     # Reports

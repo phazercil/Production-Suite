@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}{{ D.line }} · Line Display{% endblock %}
+{% block body_attrs %}data-watch="/thin/watch?scope=data" data-every="5000" data-awake="1" data-now="{{ now_ms }}"{% endblock %}
+{% block body_class %}dkpage ldpage{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'hmi/kiosk.css' %}"><link rel="stylesheet" href="{% static 'datakiosk/datakiosk.css' %}">{% endblock %}
+{% block content %}
+<div class="dk ld{% if view %} viewonly{% endif %}">
+  <header class="dk-head">
+    <div><h1>{{ D.line }}</h1><p>Line display · follows the line's changeovers{% if view %} · view only{% endif %}</p></div>
+    <div class="dk-clock num" data-clock></div>
+  </header>
+  {% if not view %}<nav class="dk-pick" aria-label="This screen">
+    <a href="/data/{{ D.line|urlencode }}/">Live Production Board</a><span class="grow"></span>
+    <details class="dk-tv"><summary class="dk-copy">TV / share</summary>
+      <div class="dk-tvbox"><label class="dk-share"><span>View-only link (for a screen at the line)</span><input type="text" readonly value="{{ share }}" id="dk-share" aria-label="View-only link for this screen"></label>
+      <button type="button" class="dk-copy" id="dk-copy">Copy link</button></div></details>
+  </nav>{% endif %}
+  <div id="ld-body" hx-get="/display/{{ D.line|urlencode }}/r{% if q %}?{{ q }}{% endif %}" hx-trigger="suite:changed from:body, suite:config from:body">
+    {% include "datakiosk/_display.html" %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{% if not view %}<script src="{% static 'datakiosk/share.js' %}" defer></script>{% endif %}{% endblock %}

@@ -13,6 +13,7 @@
   {% if not view %}<nav class="dk-pick" aria-label="Which lines">
     <a href="/data/" {% if not L.focus %}aria-current="page"{% endif %}>All lines</a>{% for n in L.lines %}<a href="/data/{{ n|urlencode }}/" {% if n == L.focus %}aria-current="page"{% endif %}>{{ n }}</a>{% endfor %}
     <span class="grow"></span>
+    {% if L.focus %}<a href="/display/{{ L.focus|urlencode }}/" title="The filter on {{ L.focus }}: 3D model, tooling, MO and dimensions. Follows its changeovers.">Line display</a>{% endif %}
     <details class="dk-tv"><summary class="dk-copy">TV / share</summary>
       <div class="dk-tvbox"><label class="dk-share"><span>View-only link (for a TV, or to send)</span><input type="text" readonly value="{{ share }}" id="dk-share" aria-label="View-only link for this screen"></label>
       <button type="button" class="dk-copy" id="dk-copy">Copy link</button></div></details>
