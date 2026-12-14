@@ -1,26 +1,30 @@
 {% load suite %}{% with M=D.mo P=D.P %}
 {% if D.state == "changeover" %}<div class="ld-banner warn" role="status">{% if D.coTo %}Changing over to <b>MO {{ M.number }}</b> · <b>{{ M.part }}</b>: set up from this screen{% else %}{{ D.note }}{% endif %}</div>{% endif %}
-{% if not M %}<div class="panel empty ld-empty">No MO is running or scheduled on {{ D.line }}. This screen shows the filter as soon as one is.</div>
+{% if not D.part %}<div class="panel empty ld-empty">No MO is running or scheduled on {{ D.line }}. This screen shows the filter as soon as one is.</div>
 {% else %}
 <div class="ld-grid">
   <section class="panel ld-model" aria-label="The filter">
-    <div class="row"><h2 class="h2 grow">{{ M.part }}</h2><span class="pill {{ D.pill.0 }}">{{ D.pill.1 }}</span></div>
-    {% if P.fv %}<iframe class="ld-frame" hx-preserve="true" id="ld-model-{{ M.part|slugify }}" src="/quality/viewer/app/?view=1&amp;embed=1&amp;part={{ M.part|urlencode }}" title="3D model of {{ M.part }}" allow="fullscreen"></iframe>
-    {% else %}<div class="drawing">{% include "hmi/k/_drawing_svg.html" with p=P.p tolTxt=P.tolTxt pleat_xs=P.pleat_xs %}</div><p class="note">{{ M.part }} isn't in the 3D filter library (Quality › Filter catalog), so this is the drawing.</p>{% endif %}
+    <div class="row"><h2 class="h2 grow">{{ D.part }}</h2><span class="pill {{ D.pill.0 }}">{{ D.pill.1 }}</span></div>
+    {% if P.fv %}<iframe class="ld-frame" hx-preserve="true" id="ld-model-{{ D.part|slugify }}" src="/quality/viewer/app/?view=1&amp;embed=1&amp;part={{ D.part|urlencode }}" title="3D model of {{ D.part }}" allow="fullscreen"></iframe>
+    {% else %}<div class="drawing">{% include "hmi/k/_drawing_svg.html" with p=P.p tolTxt=P.tolTxt pleat_xs=P.pleat_xs %}</div><p class="note">{{ D.part }} isn't in the 3D filter library (Quality › Filter catalog), so this is the drawing.</p>{% endif %}
   </section>
   <section class="panel ld-mo" aria-label="MO">
-    <span class="eyebrow">{% if D.coTo %}Next MO{% elif D.state == "next" %}Up next{% else %}Current MO{% endif %}</span>
+    {% if M %}<span class="eyebrow">{% if D.coTo %}Next MO{% elif D.state == "next" %}Up next{% else %}Current MO{% endif %}</span>
     <div class="ld-monum num">MO {{ M.number }}{% if M.hot %} <span class="pill bad">HOT</span>{% endif %}</div>
-    <dl class="kv"><dt>Filter</dt><dd>{{ M.part }}</dd><dt>Order qty</dt><dd class="num">{{ M.qty|num }}</dd><dt>Good so far</dt><dd class="num">{{ M.good|num }}</dd><dt>Left to make</dt><dd class="num">{{ M.left|num }}</dd><dt>Due</dt><dd>{{ M.due|date:"D n/j"|default:"—" }}</dd>
+    <dl class="kv"><dt>Filter</dt><dd>{{ D.part }}</dd><dt>Order qty</dt><dd class="num">{{ M.qty|num }}</dd><dt>Good so far</dt><dd class="num">{{ M.good|num }}</dd><dt>Left to make</dt><dd class="num">{{ M.left|num }}</dd><dt>Due</dt><dd>{{ M.due|date:"D n/j"|default:"—" }}</dd>
       <dt>Pleats per filter</dt><dd class="num">{{ P.p.pleats|default_if_none:"—" }}</dd><dt>Media</dt><dd>{{ P.p.media|default:"—" }}</dd><dt>Drawing rev</dt><dd>{{ P.p.rev|default:"—" }}</dd></dl>
     <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ M.pct }}" aria-label="MO progress"><i style="width:{{ M.pct }}%"></i></div>
+    {% else %}<span class="eyebrow">Recipe loaded</span>
+    <div class="ld-monum num">{{ D.recipe }}</div>
+    <p class="note">No MO is running or scheduled on {{ D.line }}, so this is the filter for the recipe loaded in the machine.</p>
+    <dl class="kv"><dt>Filter</dt><dd>{{ D.part }}</dd><dt>Pleats per filter</dt><dd class="num">{{ P.p.pleats|default_if_none:"—" }}</dd><dt>Media</dt><dd>{{ P.p.media|default:"—" }}</dd><dt>Drawing rev</dt><dd>{{ P.p.rev|default:"—" }}</dd></dl>{% endif %}
     <span class="eyebrow" style="margin-top:14px;display:block">Tooling</span>
     {% include "hmi/k/_tooling.html" with groups=D.tool.groups tool=D.tool S=D %}
     {% if D.upNext %}<p class="note">Then: {% for x in D.upNext %}MO {{ x.floor_number }} · {{ x.part }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
   </section>
   <section class="panel ld-dims" aria-label="Dimensions"><h2 class="h2">Dimensions</h2>
     <div class="tblwrap"><table class="xl"><thead><tr><th>Measurement</th><th class="num">Drawing</th><th>Tolerance</th><th class="num">Min</th><th class="num">Max</th></tr></thead><tbody>
-      {% for d in P.dims %}<tr><td>{{ d.label }}</td><td class="num"><b>{{ d.v|dim:3 }}</b></td><td class="num">{{ d.tol }}</td><td class="num">{{ d.lo|dim:3 }}</td><td class="num">{{ d.hi|dim:3 }}</td></tr>{% empty %}<tr><td colspan="5" class="note">No dimensions on file for {{ M.part }} (Quality › Parts &amp; specs).</td></tr>{% endfor %}
+      {% for d in P.dims %}<tr><td>{{ d.label }}</td><td class="num"><b>{{ d.v|dim:3 }}</b></td><td class="num">{{ d.tol }}</td><td class="num">{{ d.lo|dim:3 }}</td><td class="num">{{ d.hi|dim:3 }}</td></tr>{% empty %}<tr><td colspan="5" class="note">No dimensions on file for {{ D.part }} (Quality › Parts &amp; specs).</td></tr>{% endfor %}
     </tbody></table></div>
     {% for g in P.sheet %}<h3 class="h2 pi-g">{{ g.group }}</h3><dl class="kv pi-kv">{% for n, v in g.rows %}<dt>{{ n }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% endfor %}
   </section>

@@ -24,3 +24,28 @@ def recipe_for(part, line):
         if top:
             return top["recipe"], "learned"
     return "", ""
+
+
+def part_for_recipe(rx, line):
+    """(part, "part" | "set" | "learned") for the recipe a machine has loaded: the recipe is the filter's own number,
+    a filter whose Recipe is set to it, or the filter the line was running the last time it had that recipe."""
+    from django.db.models import Q
+
+    from plant.models import FilterModel3D
+    from quality.viewer import find
+    rx = str(rx or "").strip()
+    if not rx:
+        return "", ""
+    x = find(rx)
+    if x:
+        return x.part or rx, "part"
+    for y in FilterModel3D.objects.only("part", "data"):
+        if str(((y.data or {}).get("info") or {}).get("recipe") or "").strip().upper() == rx.upper():
+            return y.part, "set"
+    seen = PpmReading.objects.filter(line=line, recipe__iexact=rx).order_by("-t").values_list("t", flat=True).first()
+    if seen:
+        run = (MoRun.objects.filter(line=line, start_time__lte=seen).filter(Q(end_time__gte=seen))
+               .order_by("-start_time").first())
+        if run and run.item:
+            return run.item, "learned"
+    return "", ""

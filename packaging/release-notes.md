@@ -16,6 +16,8 @@
 - **During a changeover** the new MO is checked, not the one finishing.
 - **Every mismatch is logged** with how long it lasted: Maintenance › Error log and the reports show it as *Setup: <check name>*.
 
+**Line Display: the filter for the recipe loaded.** When no MO is running or scheduled on a line, its Line Display shows the filter for the recipe loaded in the machine (*FROM RECIPE*), with its model, tooling and dimensions. The recipe is matched to a filter by its own number (an AQ number), by the Recipe set on a filter in the 3D viewer, or by what the line was running the last time it had that recipe.
+
 **Work instructions on the kiosk are grouped by kind:** Changeover, Maintenance, Operation and the others each get a heading, with a jump list at the top.
 
 **Work instructions: more ways to say when they apply.** In the instruction's details:

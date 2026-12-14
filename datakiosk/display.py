@@ -42,8 +42,16 @@ def build(request, m):
            "coTo": bool(changing and nxt), "mo": None, "upNext": [x for x in queued if not mo or x.pk != mo.pk][:2], "t": s.t}
     if changing and not nxt:
         out["note"] = "Changeover under way: the screen shows the next filter as soon as its MO is picked."
+    if not mo and not changing:   # nothing running or scheduled: the filter for the recipe the machine has loaded
+        from hmi.recipes import part_for_recipe
+        rx = str(s.feed.get("recipe") or "").strip()
+        part, _ = part_for_recipe(rx, m.name)
+        if part:
+            out.update(state="recipe", pill=("idle", "FROM RECIPE"), recipe=rx, part=part, P=part_info(s, part),
+                       tool=runinfo.tooling(part, m.name, machine_params(m), s.t, bool(s.settings.get("useDb"))))
     if not mo:
         return out
+    out["part"] = mo.part
     good = max(0, mo.produced - mo.scrap)
     out["mo"] = {"number": mo.floor_number, "part": mo.part, "qty": mo.qty, "good": good, "left": max(0, mo.qty - good),
                  "pct": min(100, round(good / mo.qty * 100)) if mo.qty else 0, "due": mo.due, "hot": mo.hot}
