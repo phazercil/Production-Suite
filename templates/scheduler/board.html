@@ -2,7 +2,7 @@
 {% block title %}Production Scheduler{% endblock %}
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'scheduler/scheduler.css' %}">{% endblock %}
-{% block content %}<div class="planner">
+{% block content %}<div class="planner" data-tz="{{ suite_tz }}">
 <header class="top"><div class="wrap top-in">
   {% include "scheduler/_nav.html" %}
   <div class="sync"><span id="who" style="display:inline-flex;gap:8px;align-items:center"></span><span class="dot" id="syncdot"></span><span id="synctext">Connecting…</span></div>

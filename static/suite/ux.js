@@ -94,7 +94,7 @@
     (inp.closest("label") || inp).insertAdjacentElement("afterend", pad);
     pad.addEventListener("pointerdown", function (e) { e.preventDefault(); });   // keep the box focused (no OS keyboard)
     pad.addEventListener("click", function (e) {
-      var b = e.target.closest("button"); if (!b) return;
+      var b = e.target.closest("button"); if (!b || inp.disabled || inp.readOnly) return;   // e.g. Switch person before a name is picked
       var k = b.dataset.k;
       if (k === "Clear") inp.value = "";
       else if (k === "⌫") inp.value = inp.value.slice(0, -1);

@@ -11,6 +11,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var csrf = function () { var m = document.cookie.match(/csrftoken=([^;]+)/); return m ? m[1] : ""; };
+  // a saved time shown in plant time (the top bar's clock carries the plant's time zone), not this screen's own zone
+  var TZ = (document.querySelector("[data-clock]") || { dataset: {} }).dataset.tz;
+  var when = function (v) { var d = new Date(v); try { return d.toLocaleString(undefined, { timeZone: TZ || undefined }); } catch (e) { return d.toLocaleString(); } };
   var n1 = function (v) { return v == null || v === "" ? "—" : (Math.round(Number(v) * 10) / 10).toString(); };
   var STATUS = { complete: ["ok", "✓", "Complete"], review: ["warning", "!", "Needs review"], incomplete: ["na", "?", "Incomplete"] };
   var badge = function (kind, icon, text) { return '<span class="sbadge sbadge-' + kind + '"><i aria-hidden="true">' + icon + "</i>" + esc(text) + "</span>"; };
@@ -127,7 +130,7 @@
       '<button type="button" class="btn ghost sm" data-close aria-label="Close details">✕</button></div>' +
       '<div class="fc-badges">' + statusBadge(r) + ' <span class="fc-rev">Rev ' + r.rev + "</span>" + (r.flag ? " " + badge("warning", "⚑", "Flagged") : "") + "</div>";
     if (r.needs.length) h += '<p class="fc-note warn">To review: ' + esc(r.needs.join(", ")) + "</p>";
-    if (r.flag) h += '<div class="fc-flag"><b>⚑ ' + esc(r.flagNote) + '</b><span class="muted">' + esc(r.flagBy) + (r.flagAt ? " · " + new Date(r.flagAt).toLocaleString() : "") + "</span>" +
+    if (r.flag) h += '<div class="fc-flag"><b>⚑ ' + esc(r.flagNote) + '</b><span class="muted">' + esc(r.flagBy) + (r.flagAt ? " · " + when(r.flagAt) : "") + "</span>" +
       (canEdit ? '<button type="button" class="btn sm" data-unflag>Clear flag (it\'s been changed)</button>' : "") + "</div>";
     else h += '<details class="fc-flagform" id="fc-ff"><summary>⚑ Flag something to change</summary><textarea id="fc-fnote" maxlength="1000" rows="2" placeholder="What needs changing? e.g. pleat height should be 21 per the new drawing"></textarea><button type="button" class="btn sm" data-flag>Flag it</button></details>';
     h += '<nav class="fc-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" data-tab="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + "</nav><div class=\"fc-tab\">";
@@ -136,7 +139,7 @@
         "<h4>Construction</h4>" + kv([["Pleats", r.pleats == null ? null : Math.round(r.pleats)], ["Pleat height", r.ph == null ? null : n1(r.ph) + " mm"],
           ["Side band", r.sides ? (r.sb == null ? null : n1(r.sb) + " mm") : "none"], ["Glue", r.glue || "—"], ["Screw #", r.screw || "—"], ["Helix #", r.helix || "—"]]) +
         "<h4>Features</h4>" + (r.features.length ? '<div class="fc-feats">' + r.features.map(function (f) { return '<span class="fc-tag">' + esc(f) + "</span>"; }).join("") + "</div>" : '<p class="muted">None: a plain pleat pack.</p>') +
-        '<p class="muted fc-small">Last saved ' + (r.updated ? new Date(r.updated).toLocaleString() : "—") + (r.by ? " by " + esc(r.by) : "") + "</p>";
+        '<p class="muted fc-small">Last saved ' + (r.updated ? when(r.updated) : "—") + (r.by ? " by " + esc(r.by) : "") + "</p>";
     } else if (st.tab === "tol") {
       h += r.tols.length ? kv(r.tols) + '<p class="muted fc-small">From the filter\'s information sheet. QC checks use these first, then Quality › Tolerances.</p>' : '<p class="muted">No tolerances on its information sheet: QC checks use Quality › Tolerances.</p>';
     } else if (st.tab === "info") {
@@ -156,7 +159,7 @@
     if (!box || st.sel !== r.id) return;
     if (!j.ok) { box.innerHTML = '<p class="muted">The revisions can\'t be read right now.</p>'; return; }
     box.innerHTML = j.revs.length ? j.revs.map(function (v) {
-      return '<div class="fc-revrow"><div class="fc-revhd"><b>Rev ' + v.rev + '</b><span class="muted">' + new Date(v.t).toLocaleString() + " · " + esc(v.by || "—") + "</span></div>" +
+      return '<div class="fc-revrow"><div class="fc-revhd"><b>Rev ' + v.rev + '</b><span class="muted">' + when(v.t) + " · " + esc(v.by || "—") + "</span></div>" +
         '<ul class="fc-changes">' + v.changes.map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("") + "</ul>" +
         (canEdit ? '<div class="fc-revnote"><input type="text" maxlength="1000" data-rid="' + v.id + '" value="' + esc(v.note) + '" placeholder="Why it changed (note)"><button type="button" class="btn sm" data-note="' + v.id + '">Save note</button></div>'
           : v.note ? '<p class="fc-note">' + esc(v.note) + "</p>" : "") + "</div>";

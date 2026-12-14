@@ -42,7 +42,7 @@
   {% if view == "recall" %}
   <form method="get" class="sv-filter no-print" style="margin-bottom:12px"><input type="hidden" name="tab" value="trace"><input type="hidden" name="view" value="recall">
     <label style="flex:1 1 320px">Supplier lot or roll ID — or <code>pallet:MO-PALLET#</code> / <code>mo:MO</code> to trace back<input type="search" name="q" value="{{ f.q }}" placeholder="e.g. L240117 · pallet:306856-4" autofocus></label>
-    <button class="btn go" type="submit">Recall report</button>{% if RC and not RC.none %}<a class="btn ghost" href="?{{ recallCsv }}">Download CSV</a><button type="button" class="btn ghost" onclick="print()">Print</button>{% endif %}</form>
+    <button class="btn go" type="submit">Recall report</button>{% if RC and not RC.none %}<a class="btn ghost" href="?{{ recallCsv }}">Download CSV</a><button type="button" class="btn ghost" id="sv-print">Print</button>{% endif %}</form>
   {% if RC.none %}<div class="card"><p class="muted">No roll tag has the lot or roll ID <b>{{ RC.q }}</b>.</p></div>
   {% elif RC and RC.dir == "fwd" %}
     <div class="sv-kpis"><div class="kpi"><span>Rolls</span><b>{{ RC.tags|length }}</b></div><div class="kpi"><span>MOs</span><b>{{ RC.mos|length }}</b></div><div class="kpi"><span>Filters made from it</span><b>{{ RC.units|num }}</b></div><div class="kpi"><span>Pallets to quarantine</span><b class="{% if RC.pallets %}bad{% endif %}">{{ RC.pallets|length }}</b></div><div class="kpi"><span>QC checks</span><b>{{ RC.checks|length }}</b></div><div class="kpi"><span>Failed</span><b class="{% if RC.fails %}bad{% endif %}">{{ RC.fails|length }}</b></div></div>

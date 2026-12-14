@@ -67,7 +67,7 @@
   function boxes() { return [].slice.call(document.querySelectorAll('input[name="ids"][form="dbatch"]')); }
   function upd() {
     var list = boxes(), k = list.filter(function (b) { return b.checked; }).length;
-    n.textContent = k; go.disabled = !k; del.disabled = !k;
+    n.textContent = k; go.disabled = !k; if (del) del.disabled = !k;
     if (all) { all.checked = !!k && k === list.length; all.indeterminate = !!k && k < list.length; }
   }
   if (all) all.addEventListener("change", function () { boxes().forEach(function (b) { b.checked = all.checked; }); upd(); });

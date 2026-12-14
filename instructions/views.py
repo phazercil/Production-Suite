@@ -7,6 +7,7 @@ import mimetypes
 import os
 import uuid
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirect
@@ -76,9 +77,22 @@ def index(request):
     saved = ChangeoverCache.objects.count() if perms.can(me, "wi.edit") else 0
     show = "drafts" if q.get("show") == "drafts" else "effect"
     in_effect = [r for r in rows if r["cur"]]
-    drafts = [r for r in rows if not r["cur"]]
+    drafts = [r for r in rows if r["draft"]]   # a new one, or a change to one in effect, waiting for approval
+    # the tabs keep the search and filters; the empty list says why it's empty
+    keep = {k: str(q.get(k) or "").strip() for k in ("q", "machine", "kind") if str(q.get(k) or "").strip()}
+    tabq = {k: urlencode({"show": k, **keep}) for k in ("effect", "drafts")}
+    if keep:
+        empty = "No drafts match this search and these filters." if show == "drafts" else \
+            "No instructions in effect match this search and these filters." + (
+                f" See Drafts not approved yet: {len(drafts)} there {'matches' if len(drafts) == 1 else 'match'}." if drafts else "")
+    elif show == "drafts":
+        empty = "No drafts waiting for approval."
+    elif drafts:
+        empty = f"None approved yet: {len(drafts)} draft{'s' if len(drafts) != 1 else ''} under Drafts not approved yet."
+    else:
+        empty = "No work instructions yet." + (" Press New + to write the first one." if perms.can(me, "wi.edit") else "")
     return render(request, "instructions/index.html", _ctx(me, rows=drafts if show == "drafts" else in_effect, show=show,
-                                                           nEffect=len(in_effect), nDrafts=len(drafts), f=q,
+                                                           nEffect=len(in_effect), nDrafts=len(drafts), f=q, tabq=tabq, emptyMsg=empty,
                                                            newMachines=[m for m in str(q.get("m") or "").split(",") if m], fvars=variables() if perms.can(me, "wi.edit") else [], msg=q.get("msg", ""), err=q.get("err", ""), savedCo=saved))
 
 

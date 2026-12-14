@@ -5,7 +5,7 @@
     <h2>{{ w.who|default:"Not assigned" }}</h2>
     <div class="sv-kpis"><div class="kpi"><span>Open</span><b>{{ w.open }}</b></div><div class="kpi"><span>Estimated</span><b>{{ w.est|floatformat:"-1" }} h</b></div>
       <div class="kpi"><span>Late</span><b class="{% if w.overdue %}bad{% endif %}">{{ w.overdue }}</b></div>{% if w.who %}<div class="kpi"><span>Logged (30 days)</span><b>{{ w.logged|floatformat:"-1" }} h</b></div>{% endif %}</div>
-    {% for t in w.tickets %}<div class="mt-urow"><span><a href="?tab=requests#r{{ t.id }}">#{{ t.id }}</a> <b>{{ t.machine }}</b> · {{ t.type }}{% if t.priority == "High" %} <span class="pill bad">HIGH</span>{% endif %}</span>
+    {% for t in w.tickets %}<div class="mt-urow"><span><a href="?tab=requests&amp;wo={{ t.id }}">#{{ t.id }}</a> <b>{{ t.machine }}</b> · {{ t.type }}{% if t.priority == "High" %} <span class="pill bad">HIGH</span>{% endif %}</span>
       <span class="note">{% if t.due %}{% if t.due < today %}<b class="bad">due {{ t.due|date:"M j" }}</b>{% else %}due {{ t.due|date:"M j" }}{% endif %}{% else %}no due date{% endif %}{% if t.est_hours %} · {{ t.est_hours|floatformat:"-1" }} h{% endif %} · {{ t.status_label }}</span></div>
     {% empty %}<p class="note">Nothing open.</p>{% endfor %}
     <a class="btn ghost po" href="?tab=requests&amp;who={% if w.who %}{{ w.who|urlencode }}{% else %}-{% endif %}">Show these requests</a>
@@ -21,7 +21,7 @@
     <button class="btn go">Plan it</button></form></div>{% endif %}
   <div class="card"><div class="tblwrap"><table class="st"><thead><tr><th>Machine</th><th>From</th><th>To</th><th>For</th><th>By</th><th></th></tr></thead><tbody>
   {% for w in wins %}<tr class="{% if w.cancelled or w.end < now %}muted{% endif %}"><td><b>{{ w.machine.name }}</b></td><td class="nw">{{ w.start|day }} {{ w.start|clock }}</td><td class="nw">{{ w.end|day }} {{ w.end|clock }}</td>
-    <td>{% if w.ticket %}<a href="?tab=requests#r{{ w.ticket_id }}">#{{ w.ticket_id }} {{ w.ticket.type }}</a>{% endif %}{% if w.note %} {{ w.note }}{% endif %}{% if w.cancelled %} <span class="pill idle">CANCELLED</span>{% endif %}</td><td>{{ w.by }}</td>
+    <td>{% if w.ticket %}<a href="?tab=requests&amp;wo={{ w.ticket_id }}">#{{ w.ticket_id }} {{ w.ticket.type }}</a>{% endif %}{% if w.note %} {{ w.note }}{% endif %}{% if w.cancelled %} <span class="pill idle">CANCELLED</span>{% endif %}</td><td>{{ w.by }}</td>
     <td>{% if canPlan and not w.cancelled and w.end > now %}<form method="post" action="/maintenance/do/windowCancel">{% csrf_token %}<input type="hidden" name="id" value="{{ w.pk }}"><input type="hidden" name="back" value="{{ here }}"><button class="linkbtn" data-confirm="Cancel this window? The Scheduler plans production in it again.">Cancel</button></form>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6" class="empty">No windows planned.</td></tr>{% endfor %}</tbody></table></div></div>
 

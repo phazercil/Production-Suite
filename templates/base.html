@@ -10,7 +10,7 @@
 {% if suite_pin_lens %}<meta name="pin-lens" content="{{ suite_pin_lens }}">{% endif %}
 {% block head %}{% endblock %}
 </head>
-<body class="suite {% block body_class %}{% endblock %}" {% if suite_sse %}data-sse="1"{% endif %} {% block body_attrs %}{% endblock %}>
+<body class="suite {% block body_class %}{% endblock %}" data-tz="{{ suite_tz }}" {% if suite_sse %}data-sse="1"{% endif %} {% block body_attrs %}{% endblock %}>
 {% if not kiosk_lock %}
 <header class="suitebar">
   <a class="suitebrand" href="/" aria-label="Production Suite home">

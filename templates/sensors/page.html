@@ -37,7 +37,7 @@
     <button class="btn go">Show</button></form>
   <div class="card"><div class="tblwrap"><table class="st"><thead><tr><th>Started</th><th>Machine</th><th>Alarm</th><th class="n">Value</th><th class="n">Worst</th><th>Ended</th><th>Acknowledged</th><th>Sent</th></tr></thead><tbody>
   {% for a in log %}<tr><td class="nw">{{ a.start|day }} {{ a.start|clock }}</td><td class="nw">{{ a.machine|default:"Plant" }}</td>
-    <td><span class="pill {{ a.severity }}">{% if a.severity == "bad" %}ALARM{% elif a.severity == "warn" %}WARNING{% else %}NOTICE{% endif %}</span> {{ a.text }}{% if a.ticket_id %}<div class="note"><a href="/maintenance/?tab=requests#r{{ a.ticket_id }}">Maintenance request #{{ a.ticket_id }}</a></div>{% endif %}</td>
+    <td><span class="pill {{ a.severity }}">{% if a.severity == "bad" %}ALARM{% elif a.severity == "warn" %}WARNING{% else %}NOTICE{% endif %}</span> {{ a.text }}{% if a.ticket_id %}<div class="note"><a href="/maintenance/?tab=requests&amp;wo={{ a.ticket_id }}">Maintenance request #{{ a.ticket_id }}</a></div>{% endif %}</td>
     <td class="n">{{ a.value|floatformat:"-2" }}</td><td class="n">{{ a.worst|floatformat:"-2" }}</td>
     <td class="nw">{% if a.end %}{{ a.end|clock }} <span class="note">({{ a.start|timesince:a.end }})</span>{% else %}<span class="pill bad">ON NOW</span>{% endif %}</td>
     <td class="nw">{% if a.acked_t %}{{ a.acked_by }}<div class="note">{{ a.acked_t|clock }}</div>{% elif a.on_screen %}<form method="post" action="/sensors/do/ack" class="inl">{% csrf_token %}<input type="hidden" name="alarm" value="{{ a.pk }}"><input type="hidden" name="tab" value="log"><button class="btn po">Acknowledge</button></form>{% else %}—{% endif %}</td>

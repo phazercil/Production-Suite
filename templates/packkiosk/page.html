@@ -27,7 +27,7 @@
 
   <div class="sv-kpis"><div class="kpi"><span>Pallets</span><b>{{ kpi.pallets }}</b></div><div class="kpi"><span>Pieces</span><b>{{ kpi.pcs|num }}</b></div><div class="kpi"><span>Not verified yet</span><b class="{% if kpi.unverified %}warn{% endif %}">{{ kpi.unverified }}</b></div></div>
   <form class="sv-filter" method="get" id="pk-find">
-    <label>Show<select name="range" onchange="this.form.submit()">{% for k, l in ranges %}<option value="{{ k }}" {% if k == range %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Show<select name="range">{% for k, l in ranges %}<option value="{{ k }}" {% if k == range %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
     <label>Find<input type="search" name="q" value="{{ find }}" placeholder="Part, MO, line or name" data-search data-live></label>
     {% if need %}<input type="hidden" name="need" value="{{ need }}">{% endif %}{% if fline %}<input type="hidden" name="line" value="{{ fline }}">{% endif %}
     <noscript><button class="btn go" type="submit">Show</button></noscript></form>

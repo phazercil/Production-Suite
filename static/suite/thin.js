@@ -29,6 +29,12 @@
   // ------------------------------------------------------------ CSRF for every request htmx makes
   function csrf() { const m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/); return m ? decodeURIComponent(m[1]) : ""; }
   body.addEventListener("htmx:configRequest", e => { e.detail.headers["X-CSRFToken"] = csrf(); });
+  // a field inside a dialog's form that sends itself (a reason picked on one row of the stops table) sends its own
+  // value: htmx also sends every field of the dialog's form, and when several rows share the name the form's copies win
+  body.addEventListener("htmx:configRequest", e => {
+    const el = e.detail.elt;
+    if (el && el.name && !el.name.includes(":") && el.matches("select,input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea") && el.form) e.detail.parameters[el.name] = el.value;
+  });
 
   // ------------------------------------------------------------ "has anything changed?"
   const watchUrl = body.dataset.watch;               // e.g. /thin/watch?scope=data
@@ -45,20 +51,18 @@
     try {
       const r = await fetch(watchUrl, { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { location.reload(); return; }
-      const j = await r.json();
-      setOnline(true); setNow(j.now);
-      if (config !== null && j.config !== config) htmx.trigger(body, "suite:config");
-      else if (data !== null && j.data !== data) htmx.trigger(body, "suite:changed");
-      data = j.data; config = j.config;
+      apply(await r.json());
     } catch (e) { setOnline(false); }
     timer = setTimeout(watch, every);
   }
   // Live updates (Admin › Network, off by default): the server sends a change the moment it happens; asking every
   // few seconds stays as the fallback whenever the stream isn't there.
+  // a settings change and a data change in the same check each tell the regions (one listening only for data changes
+  // would otherwise wait a whole extra check)
   function apply(j) {
     setOnline(true); setNow(j.now);
     if (config !== null && j.config !== config) htmx.trigger(body, "suite:config");
-    else if (data !== null && j.data !== data) htmx.trigger(body, "suite:changed");
+    if (data !== null && j.data !== data) htmx.trigger(body, "suite:changed");
     data = j.data; config = j.config;
   }
   let es = null;
@@ -149,15 +153,27 @@
   const modal = () => $("#modal");
   function openModal() { const m = modal(); if (!m || !m.innerHTML.trim()) { closeModal(); return; } m.hidden = false; const f = m.querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 30); }
   function closeModal() { const m = modal(); if (!m) return; m.hidden = true; m.innerHTML = ""; }
-  body.addEventListener("htmx:afterSwap", e => { if (e.detail.target && e.detail.target.id === "modal") openModal(); tick(); });
+  body.addEventListener("htmx:afterSwap", e => {
+    const t = e.detail.target;
+    if (t && t.id === "modal") openModal();
+    // a dialog's error line sits at the end of its body: bring it into view, or a long dialog shows nothing happening
+    else if (t && t.matches && t.matches("#modal .err") && t.textContent.trim()) t.scrollIntoView({ block: "center" });
+    tick();
+  });
   body.addEventListener("suite:closeModal", closeModal);
   // a dialog button marked data-close-after closes its dialog once the server has accepted it
   body.addEventListener("htmx:afterRequest", e => { const el = e.detail.elt; if (el && el.hasAttribute && el.hasAttribute("data-close-after") && e.detail.successful) closeModal(); });
   document.addEventListener("click", e => {
     if (e.target.closest("[data-close]")) { e.preventDefault(); closeModal(); }
-    else if (e.target.id === "modal") closeModal();
+    else if (e.target.id === "modal") outside();
   });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && modal() && !modal().hidden) closeModal(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && modal() && !modal().hidden) outside(); });
+  // a tap beside the dialog or Esc closes it, unless something was typed into it: then only Close throws that away
+  function outside() {
+    const m = modal();
+    if (m && m.querySelector("form[data-dirty]")) toast("Tap Close to leave without saving what you entered.");
+    else closeModal();
+  }
 
   // ------------------------------------------------------------ a part the server marked "open this dialog" (only if none is open)
   body.addEventListener("htmx:afterSettle", () => {
@@ -227,7 +243,7 @@
     const f = e.target.closest && e.target.closest("form");
     if (!f || e.target.type !== "file") return;
     const n = [...f.querySelectorAll("input[type=file]")].reduce((a, i) => a + (i.files ? i.files.length : 0), 0);
-    f.querySelectorAll("[data-files-note]").forEach(el => { el.textContent = n ? `${n} picture${n > 1 ? "s" : ""} ready to send with the ticket.` : el.dataset.filesNote; });
+    f.querySelectorAll("[data-files-note]").forEach(el => { el.textContent = n ? `${n} picture${n > 1 ? "s" : ""} ready to send.` : el.dataset.filesNote; });
   });
   // keep a shift lead's session alive while they use the screen
   let pinged = 0;
@@ -237,10 +253,14 @@
 
   // ------------------------------------------------------------ clocks and timers the server placed on the page
   const pad = n => String(n).padStart(2, "0");
+  // clocks show plant time (the server's zone), whatever zone this screen's computer is set to
+  let hm = null;
+  try { hm = new Intl.DateTimeFormat("en-US", { timeZone: body.dataset.tz || undefined, hour: "numeric", minute: "2-digit", hour12: true }); }
+  catch (e) { hm = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }); }
   function fmt(ms, how) {
     if (how === "clock") {
-      const d = new Date(ms); let h = d.getHours(); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12;
-      return `${h}:${pad(d.getMinutes())}<small> ${ap}</small>`;
+      const p = {}; hm.formatToParts(new Date(ms)).forEach(x => { p[x.type] = x.value; });
+      return `${p.hour}:${p.minute}<small> ${(p.dayPeriod || "").toLowerCase()}</small>`;
     }
     const s = Math.max(0, Math.floor(ms / 1000));
     return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
