@@ -5,7 +5,7 @@
 {% block content %}<div class="sv">
 {% include "instructions/_head.html" %}
   <div class="wi-listhead">
-    <nav class="wi-tabs" aria-label="Which instructions"><a href="?show=effect" {% if show == "effect" %}aria-current="page"{% endif %}>In effect <span class="num">({{ nEffect }})</span></a><a href="?show=drafts" {% if show == "drafts" %}aria-current="page"{% endif %}>Drafts not approved yet <span class="num">({{ nDrafts }})</span></a></nav>
+    <nav class="wi-tabs" aria-label="Which instructions"><a href="?{{ tabq.effect }}" {% if show == "effect" %}aria-current="page"{% endif %}>In effect <span class="num">({{ nEffect }})</span></a><a href="?{{ tabq.drafts }}" {% if show == "drafts" %}aria-current="page"{% endif %}>Drafts not approved yet <span class="num">({{ nDrafts }})</span></a></nav>
     <span class="grow"></span>{% if canEdit %}<button type="button" class="btn go" data-wi-new>New +</button>{% endif %}</div>
   <form class="sv-filter" method="get"><input type="hidden" name="show" value="{{ show }}">
     <label>Find<input type="search" name="q" value="{{ f.q|default:'' }}" placeholder="Title, WI number or part"></label>
@@ -19,7 +19,7 @@
     <td class="nw">{% if r.cur %}rev {{ r.cur.rev }} <span class="note">{{ r.cur.approved_at|day }}</span>{% else %}<span class="pill warn">NOT APPROVED YET</span>{% endif %}</td>
     <td class="nw">{% if r.draft %}<span class="pill idle">rev {{ r.draft.rev }} draft</span>{% else %}—{% endif %}</td>
     <td class="n">{{ r.acks }}</td></tr>
-  {% empty %}<tr><td colspan="6" class="empty">{% if show == "drafts" %}No drafts waiting for approval.{% elif nDrafts %}None approved yet: {{ nDrafts }} draft{{ nDrafts|pluralize }} under Drafts not approved yet.{% else %}No work instructions yet.{% if canEdit %} Press New + to write the first one.{% endif %}{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
+  {% empty %}<tr><td colspan="6" class="empty">{{ emptyMsg }}</td></tr>{% endfor %}</tbody></table></div></div>
   {% if savedCo %}<div class="card"><h2>Changeover steps saved from the asset database</h2><p class="note">Changeovers now take their steps and settings from approved Changeover instructions here, not the asset database. {{ savedCo }} set{{ savedCo|pluralize }} of steps the suite last read from it {{ savedCo|pluralize:"is,are" }} still kept: make them draft instructions to check and approve.</p>
     <form method="post" action="/instructions/do/wiImportSaved">{% csrf_token %}<button class="btn" data-confirm="Make a draft Changeover instruction for each machine and part with saved steps?">Make them drafts</button></form></div>{% endif %}
   {% if canEdit %}<dialog class="wi-dialog" data-wi-newdlg {% if f.new %}data-open{% endif %} aria-labelledby="wi-new-h"><div class="wi-dialog-h"><h2 id="wi-new-h">New work instruction</h2><button type="button" class="btn ghost" data-wi-newclose>Cancel</button></div>

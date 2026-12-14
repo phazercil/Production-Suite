@@ -9,8 +9,8 @@
     {% if x.down %}<span class="note" title="Stops on {{ x.t.machine }} while this was open">{{ x.down|dur }} down</span>{% endif %}
     <span class="note">{{ x.cost.hours|floatformat:"-2" }} h{% if x.t.est_hours %} of {{ x.t.est_hours|floatformat:"-1" }} est.{% endif %}{% if x.cost.total %} · ${{ x.cost.total|floatformat:2 }}{% endif %}</span>
   </div>
-  {% if x.t.ca_id %}<p class="note">Happened again while <a href="?tab=requests#r{{ x.t.ca_id }}">corrective action #{{ x.t.ca_id }}</a> is open: the fix is tracked there.</p>{% endif %}
-  {% if x.occ %}<p class="note"><b>{{ x.occ|length }} time{{ x.occ|length|pluralize }} so far:</b> {% for o in x.occ %}<a href="?tab={% if o.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ o.id }}">#{{ o.id }}</a> {{ o.t|day }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if x.t.ca_id %}<p class="note">Happened again while <a href="?tab=requests&amp;wo={{ x.t.ca_id }}">corrective action #{{ x.t.ca_id }}</a> is open: the fix is tracked there.</p>{% endif %}
+  {% if x.occ %}<p class="note"><b>{{ x.occ|length }} time{{ x.occ|length|pluralize }} so far:</b> {% for o in x.occ %}<a href="?tab={% if o.status == 'Closed' %}done{% else %}requests{% endif %}&amp;wo={{ o.id }}">#{{ o.id }}</a> {{ o.t|day }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   {% if x.t.checklist %}<div class="mt-check"><span class="eyebrow">Checklist</span>
     {% for c in x.t.checklist %}{% ifchanged c.procName %}{% if c.procName %}<p class="mt-ckproc">{{ c.procName }}</p>{% endif %}{% endifchanged %}
     {% if c.kind == "note" %}<p class="mt-ck mt-cknote">ⓘ {{ c.text }}</p>
