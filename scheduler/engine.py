@@ -79,13 +79,19 @@ def load_world(jobs_override=None):
     cfg = {"shifts": shifts, "machines": machines, "coSamePart": st.planner.get("coSamePart", False),
            "coFirst": st.planner.get("coFirst", True), "useLabor": st.planner.get("useLabor", True) is not False,
            "inkjetBases": list(st.planner.get("inkjetBases") or []), "inkjetMin": float(st.planner.get("inkjetMin") or 0),
-           "coHistory": bool(st.planner.get("coHistory"))}
+           "coHistory": bool(st.planner.get("coHistory")), "runHistory": st.planner.get("runHistory", True) is not False}
     if cfg["coHistory"]:   # how long each line's part-to-part changeovers really took (scheduler/cohist.py)
         from . import cohist
         try:
             cfg["coHist"] = {ln: {f"{a}>{b}": v for (a, b), v in d.items()} for ln, d in cohist.estimates().items()}
         except Exception:  # noqa: BLE001 - never stops the schedule
             cfg["coHist"] = {}
+    if cfg["runHistory"]:   # how fast each part really ran, on any line (scheduler/runhist.py)
+        from . import runhist
+        try:
+            cfg["runHist"] = runhist.estimates([m["part"] for m in mos.values()])
+        except Exception:  # noqa: BLE001 - never stops the schedule
+            cfg["runHist"] = {}
     # The Labor Budget plan: work calendar (holidays, days off, extra work days) and crew cost (labor/plan.py).
     # Which shifts a line runs is set in Lines & Shifts only; a shift with no crew in the plan is pointed out, not skipped.
     from labor.plan import LaborPlanView, machine_labor
@@ -144,7 +150,7 @@ def config_sig(cfg):
     import hashlib
     keep = {"machines": cfg["machines"], "shifts": cfg["shifts"], "coSamePart": cfg["coSamePart"], "coFirst": cfg["coFirst"],
             "useLabor": cfg.get("useLabor", True), "inkjetBases": cfg.get("inkjetBases"), "inkjetMin": cfg.get("inkjetMin"),
-            "coHistory": cfg.get("coHistory", False)}
+            "coHistory": cfg.get("coHistory", False), "runHistory": cfg.get("runHistory", True)}
     return hashlib.sha1(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()
 
 
@@ -158,6 +164,19 @@ def ms_from_date(d):
 
 # ------------------------------------------------------------------ rates
 _OWN = {"t": 0.0, "d": {}}
+
+
+def run_history(cfg, mo, st, rest=False):
+    """This part's past runs (scheduler/runhist.py), for a Stage 1 run; None when it has too few or it's off."""
+    if st != "s1" or rest or not cfg.get("runHist"):
+        return None
+    from plant.models import part_key
+    return cfg["runHist"].get(part_key(mo.get("part") or ""))
+
+
+def runhist_words(mo, h):
+    from .runhist import words
+    return words(mo.get("part") or "", h)
 
 
 def own_speed(part):
@@ -492,7 +511,11 @@ def _compute(world, jobs, cuts):
                 dt = min(.95, max(0, float(m["downtime"] or 0) / 100))
                 gross = math.ceil(qty / (1 - scrap))
                 eff = rate * (1 - dt)
-                if not rate and not rest:
+                hist = run_history(cfg, mo, st, rest)
+                if hist:   # this part's past runs: their real rate (OEE carried in) instead of rated speed less downtime %
+                    eff = hist["rate"] if not eff else min(eff * 4, max(eff / 4, hist["rate"]))   # a bad counter can't throw it out by more than 4×
+                    basis = runhist_words(mo, hist)
+                if not eff and not rest:
                     warn.append("No run speed for this part on this line")
                 run_min = gross / eff * 60 if eff > 0 else 0
                 pace = actual_pace(cal, m, (world.get("actual") or {}).get(mo["id"]), eff) if is_running and st == "s1" else None
@@ -743,6 +766,9 @@ def eta(machine, remaining_units, start_ms, world=None, item=None, mo=None):
         return None
     rate, _ = rate_for(m, item, mo or {})
     eff = rate * (1 - min(.95, max(0, float(m["downtime"] or 0) / 100)))
+    hist = run_history(world["cfg"], mo or {}, m["stage"])
+    if hist:   # the same rate the board plans this part at
+        eff = hist["rate"] if not eff else min(eff * 4, max(eff / 4, hist["rate"]))
     if eff <= 0:
         return None
     segs = Calendar(world["cfg"], world.get("labor"), world.get("laborLines"), world.get("extraBreaks")).consume(m, start_ms, remaining_units / eff * HOUR)
