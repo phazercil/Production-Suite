@@ -1,5 +1,15 @@
 ## What's new in the next update
 
+**More fixes from the code check.**
+- **Windows servers:** S2K posting, maintenance notes and dates, the daily email and the goal line no longer fail on dates like "Mar 5".
+- **Schedule a break** late in the evening suggests tomorrow's date with tomorrow's time, and a one-day break whose time has already passed is refused.
+- **Pull MOs now** from S2K needs the Change the schedule permission, like Import MOs.
+- **Force-ending a changeover** gives the new MO the filters made before it was picked, as Finish does. With no MO to run, the old recipe's filters still go to the old MO.
+- **Back** from a picked MO in Set up no longer carries that MO's count to the next MO picked.
+- **End shift** after the machine has run on a changeover (only Finish left) passes the changeover over to the next operator instead of losing it.
+- **Renaming a machine** keeps its own checklists, inkjet set-up and target.
+- **A QC check done while setting up** is saved on the MO being set up, so its scrap counts on that MO.
+
 **Fixes from the code check.**
 - **Employee codes stay private.** The kiosk's live data, which needs no sign-in, no longer carries Paycom employee codes (by default also the PIN), departments or positions. Team managers still see them.
 - **Restore default settings** puts back only the lists and rules it names. Permissions, QC items and tolerances, inkjet set-up, targets and per-machine checklists stay as they are.

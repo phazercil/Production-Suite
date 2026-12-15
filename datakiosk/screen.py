@@ -10,6 +10,7 @@ from hmi.kscreen import unit_words
 from hmi.models import LineState, PpmReading, ShiftRun
 from plant.models import MO, Machine, PlantSettings
 from suite.svg import speed_chart
+from plant.util import strf
 
 STATE_PILL = {"running": ("ok", "Running"), "changeover": ("warn", "Changeover"), "stopped": ("bad", "Stopped")}
 
@@ -146,7 +147,7 @@ def _alarm_words(al):
         return ""
     from plant.util import from_ms
     what = f"{al['code']}: {al['text']}" if al.get("code") and al.get("text") else al.get("code") or al.get("text") or ""
-    return f"In alarm since {timezone.localtime(from_ms(al['since'])):%-I:%M %p}" + (f" · {what}" if what else "")
+    return f"In alarm since {strf(timezone.localtime(from_ms(al['since'])), '%-I:%M %p')}" + (f" · {what}" if what else "")
 
 
 def _gap_words(b):

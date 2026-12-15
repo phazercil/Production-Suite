@@ -61,7 +61,7 @@ def s2k_on(s):
     return engine.integrations.s2k_db_ready() if src == "db" else engine.integrations.s2k_api_ready() if src == "api" else bool(s.get("s2kUrl"))
 
 
-@cmd("s2kPull", "lead")
+@cmd("s2kPull", "schedule.edit")
 def s2k_pull(p, ctx):
     try:
         rows = s2k_rows()
@@ -277,6 +277,7 @@ def extra_break_add(p, ctx):
     need(not until or (until - d).days <= 92, "Repeat it for up to three months at a time.")
     start = str(p.get("start") or "").strip()
     need(re.match(r"^([01]\d|2[0-3]):[0-5]\d$", start), "Pick the start time.")
+    need(until or d > today or start > local(ctx.now).strftime("%H:%M"), "That time has already passed today. Pick a later time or day.")
     mins = to_number(p.get("minutes"))
     need(mins is not None and mins == int(mins) and 1 <= mins <= 240, "Minutes must be a whole number from 1 to 240.")
     label = " ".join(str(p.get("label") or "").split())[:60] or "Break"

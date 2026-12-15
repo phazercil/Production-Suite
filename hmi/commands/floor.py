@@ -58,10 +58,12 @@ def qc_save(p, ctx):
     late = qc.late_by(sh, settings_obj().settings, engine.rules(), ctx.now)
     reason = str(p.get("lateReason") or "").strip()
     need(not late or reason, f"This check is {late} min late. Say why it wasn't done on time.")
-    q = QCCheck.objects.create(shift=sh, t=ctx.now, line=sh.line, mo=sh.mo.number if sh.mo else "", item=P["key"], by=ctx.by, passed=ok,
+    # the MO it was judged against: the running one, or during a changeover the one being set up
+    mo = sh.mo or (MO.objects.filter(pk=sh.co.get("newMo")).first() if sh.co and sh.co.get("newMo") else None)
+    q = QCCheck.objects.create(shift=sh, t=ctx.now, line=sh.line, mo=mo.number if mo else "", item=P["key"], by=ctx.by, passed=ok,
                                values=vals, fails=fails, due_at=due, late_reason=reason[:500] if late else "", review="" if ok else "pending", **cols)
-    if sh.mo and cols["scrap"]:
-        MO.objects.filter(pk=sh.mo_id).update(scrap=F("scrap") + cols["scrap"])
+    if mo and cols["scrap"]:
+        MO.objects.filter(pk=mo.pk).update(scrap=F("scrap") + cols["scrap"])
     rechecked = [r for r in qc.recheck_for(sh.line) if r.recheck_due <= ctx.now]
     if rechecked:   # this is the re-check after a disapproved check: it proves (or not) the issue was corrected
         QCCheck.objects.filter(pk__in=[r.pk for r in rechecked]).update(recheck=q)
