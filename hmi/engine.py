@@ -208,7 +208,7 @@ CO_ENDED = {"window": "shift change", "operator change": "operator change"}
 
 
 def co_steps(co, line=""):
-    return (co or {}).get("steps") or [{"text": t} for t in machine_list("coSteps", line)]
+    return (co or {}).get("steps") or []   # (picked from the work instructions when the next MO is chosen)
 
 
 def co_shown(co, line=""):
@@ -989,7 +989,7 @@ PER_MACHINE = ("coSteps", "endSteps", "inkjetSteps", "rxSteps")   # each machine
 
 
 def machine_list(k, machine_name, cfg=None):
-    """A checklist as one machine uses it: its own (Admin › Checklists, that machine), else the standard one."""
+    """A checklist as one machine uses it: its own (Quality › Work instructions, that machine), else the standard one."""
     cfg = cfg if cfg is not None else config()
     own = ((cfg.get("machineLists") or {}).get(k) or {}).get(machine_name or "")
     return list(own) if own else list(cfg.get(k) or [])
