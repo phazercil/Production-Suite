@@ -571,7 +571,14 @@ class Screen:
         if not win:
             return count_chart(g["series"], label=f"Filters made on {self.station}")
         start, end, marks, shade = win
-        return count_chart(g["series"], start=start, end=end, now=self.t, marks=marks, shade=shade, label=f"Filters made on {self.station}, this shift")
+        return count_chart(g["series"], start=start, end=end, now=self.t, marks=marks, shade=shade, label=f"Filters made on {self.station}, this shift",
+                           rx=self.rx_marks(start, end, marks))
+
+    def rx_marks(self, start, end, marks):
+        """The charts' recipe lines: each recipe change, and the recipe running at each shift start in view."""
+        from .recipes import recipe_marks
+        starts = [t for t, _ in marks] + ([self.shift.start] if self.shift else [])
+        return recipe_marks(self.station, start, min(end, self.t), starts=sorted(set(starts)))
 
     def speed_chart(self, empty="No readings yet"):
         win = self.chart_window()
@@ -584,6 +591,7 @@ class Screen:
             return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", **u)
         start, end, marks, shade = win
         return speed_chart(self.history(start, end), rated, empty=empty, start=start, end=end, now=self.t, marks=marks, shade=shade,
+                           rx=self.rx_marks(start, end, marks),
                            label=f"Speed of {self.station}, {'today' if self.is_lead else 'this shift'}", **u)
 
     def up_next(self, line=None):

@@ -45,7 +45,7 @@ def _head(goal, eff, how):
             f'<span class="c-eff" title="Efficiency: {escape(how)}">Efficiency <b>{escape(eff)}</b></span></div>')
 
 
-def _frame(t0, t1, span, X, Y, top, marks, now, shade):
+def _frame(t0, t1, span, X, Y, top, marks, now, shade, rx=()):
     """The plot's background: the previous shift shaded, the value grid, a line at every hour and a dotted line at
     every half hour, the marks (shift starts) with their labels, and the line at now. Returns (svg parts, labels)."""
     svg = ['<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">']
@@ -68,6 +68,11 @@ def _frame(t0, t1, span, X, Y, top, marks, now, shade):
             svg.append(f'<line class="c-mark" x1="{X(t):.1f}" x2="{X(t):.1f}" y1="0" y2="100"/>')
             right = X(t) > 880   # near the right edge: the label goes on the line's left
             labels.append(f'<span class="c-mlab{" r" if right else ""}" style="left:{X(t) / 10:.2f}%">{escape(text)}</span>')
+    for t, text in rx:   # the recipe the machine loaded from then on (gold, dotted, named at the bottom)
+        if t0 <= t < t1:
+            svg.append(f'<line class="c-rx" x1="{X(t):.1f}" x2="{X(t):.1f}" y1="0" y2="100"/>')
+            right = X(t) > 880
+            labels.append(f'<span class="c-rlab{" r" if right else ""}" style="left:{X(t) / 10:.2f}%" title="Recipe {escape(text)} from here">{escape(text)}</span>')
     if now and t0 < now < t1:
         svg.append(f'<line class="c-now" x1="{X(now):.1f}" x2="{X(now):.1f}" y1="0" y2="100"/>')
     return svg, labels
@@ -88,7 +93,7 @@ def _ticks(t0, t1, span, X, Y, top):
 
 
 def speed_chart(points, rated, empty="No readings this shift", label="Pleater speed", start=None, end=None, now=None, marks=(), shade=None,
-                unit="P/m", unit_name="pleats per minute"):
+                unit="P/m", unit_name="pleats per minute", rx=()):
     """points: [(aware datetime, ppm)], oldest first. Returns safe HTML (str).
 
     start/end fix the time axis (a whole shift, or a whole day) instead of fitting it to the readings; `now` draws a
@@ -110,7 +115,7 @@ def speed_chart(points, rated, empty="No readings this shift", label="Pleater sp
 
     def Y(v):  # 0..100 down the plot
         return (1 - min(v, top) / top) * 100
-    svg, labels = _frame(t0, t1, span, X, Y, top, marks, now, shade)
+    svg, labels = _frame(t0, t1, span, X, Y, top, marks, now, shade, rx)
     if rated:
         svg.append(f'<line class="c-rated" x1="0" x2="1000" y1="{Y(rated):.2f}" y2="{Y(rated):.2f}"/>')
     runs, cur = [], []
@@ -148,7 +153,7 @@ def as_points(hist):
     return [(datetime.fromtimestamp(h["t"] / 1000, tz), h["ppm"]) for h in hist]
 
 
-def count_chart(series, empty="No filters counted yet", label="Filters made", start=None, end=None, now=None, marks=(), shade=None):
+def count_chart(series, empty="No filters counted yet", label="Filters made", start=None, end=None, now=None, marks=(), shade=None, rx=()):
     """series: [(aware datetime, filters made so far, goal so far)], oldest first (hmi/filtergoal.py). The filters
     made climb as an area; the goal is the bold dashed line it's measured against, with its callout at the right end
     (QTY 1,250 – Goal 1,300). Same time axis as speed_chart, so the two stack."""
@@ -168,7 +173,7 @@ def count_chart(series, empty="No filters counted yet", label="Filters made", st
 
     def Y(v):
         return (1 - min(v, top) / top) * 100
-    svg, labels = _frame(t0, t1, span, X, Y, top, marks, now, shade)
+    svg, labels = _frame(t0, t1, span, X, Y, top, marks, now, shade, rx)
     if series:
         made = " ".join(f"{X(t):.1f},{Y(m):.2f}" for t, m, _ in series)
         goal = " ".join(f"{X(t):.1f},{Y(g):.2f}" for t, _, g in series)

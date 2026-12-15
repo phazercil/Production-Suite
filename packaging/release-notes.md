@@ -14,6 +14,8 @@
 - **Filters running slower than their speed goal**: the ones below their goal, most filters lost first.
 - **Filters made by recipe**: the recipe the machine had loaded each minute, with the filters made then.
 
+**Recipe changes on the charts.** The speed and Filters made charts (kiosk, wall screen, End of Shift report) draw a gold dotted line where the machine's recipe changed, with the new recipe named at the bottom. Each shift start in view gets one too, with the recipe the line carried on with.
+
 **Machine parameters.** In **Admin › Machine parameters**, each machine gets its own settings for its operators, like a work instruction's process parameters: a name, target, minimum, maximum, unit and a description. Target and limits can be numbers or formulas on the filter's data, e.g. `[Pleat height (mm)] + 1`.
 - Operators see them on the kiosk's **Controls** screen, worked out for the filter being run.
 - Work instructions can use them as `[Machine · Glue temperature]` in a formula and `{Machine · Glue temperature}` in a step, for whichever machine the instruction is shown on. One instruction can then say *Set the tank to 350 °F* on Barbara and *330 °F* on Salvatore.

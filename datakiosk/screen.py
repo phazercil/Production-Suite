@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from hmi.engine import shift_stats
 from hmi.kscreen import unit_words
+from hmi.recipes import recipe_marks
 from hmi.models import LineState, PpmReading, ShiftRun
 from plant.models import MO, Machine, PlantSettings
 from suite.svg import speed_chart
@@ -137,7 +138,8 @@ def line_card(name):
         "gap": _gap_words(feed.get("belt") or {}),
         "noData": no_data, "perf": round(perf) if perf is not None else None, "tput": round(tput) if tput is not None else None, "oee": round(oee) if oee is not None else None,
         "oeeBad": bool(oee is not None and oee < 60),
-        "chart": speed_chart(pts, target_speed(m, mo) if on else m.ppm, label=f"Speed of {m.name}", **unit_words(m)),
+        "chart": speed_chart(pts, target_speed(m, mo) if on else m.ppm, label=f"Speed of {m.name}", **unit_words(m),
+                             rx=recipe_marks(m.name, pts[0][0], pts[-1][0], starts=[sh.start] if on else []) if pts else ()),
     }
 
 
