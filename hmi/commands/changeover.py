@@ -45,7 +45,8 @@ def co_end(p, ctx):
         need(q is not None and float(q).is_integer() and 0 <= q <= 10_000_000, "Enter the final count for this run as a whole number.")
         need(sc is not None and float(sc).is_integer() and 0 <= sc <= 10_000_000, "Enter scrap as a whole number (0 if none).")
         rolls = take_rolls(p, mo)
-        n = len(machine_list("endSteps", sh.line))
+        from instructions.cmds import end_steps
+        n = len(end_steps(sh.machine, mo.part))   # End of order work instruction
         checks = p.get("checks") if isinstance(p.get("checks"), list) else []
         need(len(checks) >= n and all(checks[:n]), f"Check off all {n} end-of-order items first.")
         q, sc = int(q), int(sc)
@@ -193,8 +194,8 @@ def run_scrap(sh, mo):
 
 def load_changeover_steps(sh, co):
     """Steps and settings for the new part: its approved changeover work instruction (Quality › Work instructions),
-    else the standard checklist (Admin › Checklists). Kept in the suite: no outside database."""
-    from instructions.cmds import also_read, changeover_checklist, changeover_for, note_cards
+    else the standard checklist (Quality › Work instructions). Kept in the suite: no outside database."""
+    from instructions.cmds import also_read, note_cards
     old = MO.objects.filter(pk=co.get("oldMo")).first() if co.get("oldMo") else None
     new = MO.objects.filter(pk=co.get("newMo")).first() if co.get("newMo") else None
     co["inkjet"] = inkjet_change(old, new)
@@ -202,20 +203,26 @@ def load_changeover_steps(sh, co):
     co.pop("wi", None)
     from hmi.recipes import same_recipe
     co["rxSame"] = "" if co["inkjet"] or not (old and new) else same_recipe(old.part, new.part, sh.line)
-    x, r = changeover_for(sh.machine, new.part if new else "", co["inkjet"])
-    if co["rxSame"]:   # same recipe: the short list, then the inkjet steps when the part number changes
-        steps = machine_list("rxSteps", sh.line) + (machine_list("inkjetSteps", sh.line) if old.part != new.part else [])
-        co.update({"steps": [{"text": t} for t in steps], "settings": [], "src": "recipe", "err": ""})
-        x, r = None, None
-    elif r:
-        from instructions.formula import on_machine
-        with on_machine(sh.line):   # the machine's own parameters in the steps
-            steps, sets, wi = changeover_checklist(x, r, new.part if new else "", old.part if old else "")
-        co.update({"steps": steps, "settings": sets, "src": "wi", "wi": wi, "err": ""})
-    elif co["inkjet"]:   # same base part: only the inkjet branding changes
-        co.update({"steps": [{"text": t} for t in machine_list("inkjetSteps", sh.line)], "settings": [], "src": "inkjet", "err": ""})
-    else:
-        co.update({"steps": [{"text": t} for t in machine_list("coSteps", sh.line)], "settings": [], "src": "admin", "err": ""})
+    from instructions.cmds import kind_checklist
+    newp, oldp = (new.part if new else ""), (old.part if old else "")
+    kind = "samerecipe" if co["rxSame"] else "inkjet" if co["inkjet"] else "changeover"
+    got = kind_checklist(kind, sh.machine, newp, oldp)   # its work instruction (Quality › Work instructions)
+    if kind == "samerecipe" and not got:   # no same-recipe instruction for it: an ordinary changeover
+        co["rxSame"], kind = "", "changeover"
+        got = kind_checklist(kind, sh.machine, newp, oldp)
+    if kind == "samerecipe" and newp != oldp:   # the part number changes: the inkjet steps follow
+        ink = kind_checklist("inkjet", sh.machine, newp, oldp)
+        if ink:
+            n = len(got[0])
+            for st in ink[0]:
+                if st.get("gate"):
+                    st["gate"] = [[q + n, a] for q, a in st["gate"]]
+            got = (got[0] + ink[0], got[1] + ink[1], got[2] or ink[2])
+    steps, sets, wi = got or ([], [], None)
+    src = "wi" if wi else {"samerecipe": "recipe", "inkjet": "inkjet"}.get(kind, "admin") if steps else "none"
+    co.update({"steps": steps, "settings": sets, "src": src, "err": ""}, **({"wi": wi} if wi else {}))
+    from instructions.models import Revision
+    r = Revision.objects.filter(pk=wi["rev"]).first() if wi else None
     # special note cards for this filter (e.g. its 2 mm side bands) come first, each ticked like a step
     part = new.part if new else ""
     inline = {s["card"] for s in (r.steps if r else []) if s.get("card")}
@@ -227,7 +234,7 @@ def load_changeover_steps(sh, co):
             st["gate"] = [[q + len(notes), a] for q, a in st["gate"]]
     co["steps"] = notes + co["steps"]
     co["answers"] = {}
-    co["alsoRead"] = also_read(sh.machine, part, x if r else None)
+    co["alsoRead"] = also_read(sh.machine, part, r.instruction if r else None)
 
 
 @cmd("coPick")

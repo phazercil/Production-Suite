@@ -14,8 +14,8 @@ from django.db import models
 
 
 class Instruction(models.Model):
-    KINDS = [("changeover", "Changeover"), ("inkjet", "Inkjet change"), ("note", "Special note card"), ("operation", "Operation"), ("quality", "Quality check"), ("safety", "Safety"),
-             ("maintenance", "Maintenance")]
+    KINDS = [("changeover", "Changeover"), ("inkjet", "Inkjet change"), ("samerecipe", "Same-recipe changeover"), ("endorder", "End of order"),
+             ("note", "Special note card"), ("operation", "Operation"), ("quality", "Quality check"), ("safety", "Safety"), ("maintenance", "Maintenance")]
     doc_no = models.CharField(max_length=20, unique=True)
     title = models.CharField(max_length=160)
     kind = models.CharField(max_length=12, choices=KINDS, default="changeover")
