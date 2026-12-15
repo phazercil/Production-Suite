@@ -392,3 +392,70 @@ def part_del(p, ctx):
     ps.delete()
     audit(ctx, f"Removed part {p['k']}")
     return {"msg": f"{p['k']} removed. Open MOs for it use the cost sheet pleat count and estimated specs until it is added back."}
+
+
+def filter_numbers(x):
+    """The part numbers a 3D library filter goes by, as Parts & specs keys: its customer / OE numbers (what MOs run)
+    first, then its own."""
+    custs = re.split(r"[,;\n]+", str(((x.data or {}).get("info") or {}).get("cust") or ""))
+    out = []
+    for k in [*custs, x.part]:
+        k = part_key(k)
+        if k and k not in out:
+            out.append(k)
+    return out
+
+
+@cmd("partSpeeds", "quality.tolerances")
+def part_speeds(p, ctx):
+    """Quality › Filter catalog › a filter's Speed goal: its own speed for every line and on each line, in each
+    machine's speed unit (blank: the machine's rated speed). Saved in Parts & specs under each number the filter goes
+    by, so an MO on any of them uses it. p: {id (the filter), speed, by: {line: speed}}."""
+    from plant.models import FilterModel3D
+    x = FilterModel3D.objects.filter(pid=str(p.get("id") or "")).first()
+    need(x, "That filter is no longer in the library.")
+
+    def val(raw, where):
+        raw = str(raw if raw is not None else "").strip()
+        if raw == "":
+            return None
+        v = to_number(raw)
+        need(v is not None and 0 < v < 100000, f"Enter {x.part}'s speed {where} as a number above 0, or leave it blank to use the machine's rated speed.")
+        return v
+    speed = val(p.get("speed"), "for every line")
+    by = {}
+    for line, raw in (p.get("by") if isinstance(p.get("by"), dict) else {}).items():
+        v = val(raw, f"on {line}")
+        if v is not None:
+            by[str(line)[:60]] = v
+    saved, skipped = [], []
+    for k in filter_numbers(x):
+        ps = PartSpec.objects.filter(key=k).first()
+        if not ps:
+            try:
+                pull_drawing(k, ctx)   # puts it in Parts & specs with its dimensions, where it can
+            except Exception as e:  # noqa: BLE001 - the speed is still saved on the numbers already listed
+                log.warning("adding %s to Parts & specs failed: %s", k, e)
+            ps = PartSpec.objects.filter(key=k).first()
+        if not ps:
+            skipped.append(k)
+            continue
+        ext = dict(ps.extra or {})
+        if ps.speed == speed and (ext.get("speedBy") or {}) == by:
+            saved.append(k)
+            continue
+        ps.speed = speed
+        if by:
+            ext["speedBy"] = by
+        else:
+            ext.pop("speedBy", None)
+        ps.extra = ext
+        ps.hand = sorted(set(ps.hand or []) | {"speed"}) if speed is not None else sorted(set(ps.hand or []) - {"speed"})
+        ps.save()
+        saved.append(k)
+    need(saved, f"{x.part} isn't in Parts & specs and couldn't be added (" + ", ".join(skipped) + "). Add it under What QC checks use › "
+                "Parts & QC specs first.")
+    words = ", ".join(f"{ln} {v:g}" for ln, v in by.items())
+    audit(ctx, f"Speed goal for {x.part} ({', '.join(saved)}): every line {speed if speed is not None else 'rated'}" + (f"; {words}" if words else ""))
+    return {"msg": f"Speed goal saved for {', '.join(saved)}." + (f" Not in Parts & specs, so not saved: {', '.join(skipped)}." if skipped else ""),
+            "speeds": {"all": speed, "by": by}}

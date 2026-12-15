@@ -446,7 +446,7 @@ def find(part):
         return x
     for y in FilterModel3D.objects.all().only("pid", "part", "data"):
         custs = [c.strip().upper() for c in __import__("re").split(r"[,;\n]+", str(((y.data or {}).get("info") or {}).get("cust") or "")) if c.strip()]
-        if p in custs or part_key(p) in custs:
+        if p in custs or part_key(p) in {part_key(c) for c in custs}:   # 2MG7002 listed: MG7002 is the same spec
             return y
     return None
 
