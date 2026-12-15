@@ -2,6 +2,7 @@
 was found and how it was fixed. A code that comes back shows those fixes as the suggestion for fixing it."""
 from datetime import timedelta
 
+from hmi.machineerrors import hide_off, off_codes
 from hmi.models import ErrorFix, MachineError
 
 DAYS = (7, 30, 90, 365)
@@ -21,7 +22,7 @@ def key(e):
 
 def in_order(now, days=30, machine="", q=""):
     """The log in time order, newest first: every alarm and error with its line, code, description and how long."""
-    qs = MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate").order_by("-start", "-id")
+    qs = hide_off(MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate")).order_by("-start", "-id")
     if machine:
         qs = qs.filter(line=machine)
     q = (q or "").strip().lower()
@@ -43,7 +44,7 @@ def _mins(e, now):
 
 def codes(now, days=30, machine="", q=""):
     """One row per code in the period: times, lines, last seen, minutes showing, still showing now, replies on file."""
-    qs = MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate")
+    qs = hide_off(MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate"))
     if machine:
         qs = qs.filter(line=machine)
     rows = {}
@@ -84,3 +85,17 @@ def detail(code, now, days=30, machine=""):
 def suggestion(code):
     """The latest reply for a code: what was found and how it was fixed (None if nobody has replied yet)."""
     return ErrorFix.objects.filter(code=code).first()
+
+
+def master(machine=""):
+    """Every code each machine has reported, ever, as they come in: {line: [{"code", "text", "n", "first", "last",
+    "off"}]}, most recent first. Off: switched off (still recorded; not on downtime or any screen)."""
+    from django.db.models import Count, Max, Min
+    qs = MachineError.objects.filter(source__in=("feed", "log", "db")).exclude(code="")
+    if machine:
+        qs = qs.filter(line=machine)
+    off = off_codes()
+    out = {}
+    for r in qs.values("line", "code").annotate(n=Count("id"), first=Min("start"), last=Max("start"), text=Max("text")).order_by("line", "-last"):
+        out.setdefault(r["line"], []).append({**r, "off": r["code"] in off.get(r["line"], [])})
+    return out

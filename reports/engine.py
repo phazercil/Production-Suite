@@ -566,7 +566,8 @@ def alarm_intel(sc, a, b):
     (hmi/belt.py): {"inAlarm", "events", "gapMin", "byLine": [...], "top": [code, text, times, lines]}, or None when
     none were. Time is clipped to the period. A line, shift or MO scope counts its line's alarms in the period."""
     from hmi.models import MachineError
-    qs = MachineError.objects.filter(source__in=("alarm", "log", "gap"), start__lt=b).exclude(end__lte=a)
+    from hmi.machineerrors import hide_off
+    qs = hide_off(MachineError.objects.filter(source__in=("alarm", "log", "gap"), start__lt=b).exclude(end__lte=a))
     if sc.get("line"):
         qs = qs.filter(line=sc["line"])
     lines, top = {}, {}

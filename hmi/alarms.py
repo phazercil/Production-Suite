@@ -60,5 +60,6 @@ def current(m):
     cur = MachineError.objects.filter(line=m.name, source="alarm", end__isnull=True).order_by("-start").first()
     if not cur:
         return {}
-    last = (MachineError.objects.filter(line=m.name, source="log", start__gte=cur.start).order_by("-start").first())
+    from .machineerrors import hide_off
+    last = hide_off(MachineError.objects.filter(line=m.name, source="log", start__gte=cur.start)).order_by("-start").first()
     return {"since": ms(cur.start), "code": last.code if last else "", "text": (last.text if last else "") or ("" if last else NO_CODE)}

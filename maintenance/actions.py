@@ -340,6 +340,30 @@ def item_use_undo(p, ctx):
     return {"msg": f"Taken back: {_qty(mv.qty, it)} ({_fmt(it.qty)} on hand)."}
 
 
+@cmd("errorCodeOnOff", "machines.edit")
+def error_code_on_off(p, ctx):
+    """Maintenance › Error log › Every code: switch one machine's code off (still recorded, but never attached to
+    downtime or shown anywhere) or back on."""
+    line, code = str(p.get("line") or "").strip(), str(p.get("code") or "").strip()[:80]
+    need(Machine.objects.filter(name=line).exists(), "Pick a machine.")
+    need(code, "Pick a code.")
+    off = str(p.get("off") or "") == "1"
+    st = PlantSettings.load()
+    cfg = st.config
+    by = {k: list(v) for k, v in (cfg.get("errorsOff") or {}).items()}
+    codes = [c for c in by.get(line, []) if c != code] + ([code] if off else [])
+    if codes:
+        by[line] = codes
+    else:
+        by.pop(line, None)
+    cfg["errorsOff"] = by
+    st.config = cfg
+    st.save()
+    audit(ctx, f"Error code {code} on {line} switched {'off' if off else 'on'}")
+    return {"msg": f"{code} on {line} is off: it's still recorded, but not attached to downtime or shown." if off else
+            f"{code} on {line} is on again."}
+
+
 @cmd("errorFix", "tickets.work")
 def error_fix(p, ctx):
     """Maintenance › Error log: reply to an error code with what was found and how it was fixed. Shown with the code
