@@ -555,6 +555,14 @@ body.c-dragging .port.out{cursor:grabbing}
 .cwire .slot .sf:hover,.cwire .slot .sf.on{color:#f0a64a;background:rgba(240,166,74,.12)}
 .cwire .sfil{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1.3fr) auto;gap:6px;align-items:center;margin:0 6px 6px 18px;padding:6px 8px;border-left:2px solid #f0a64a;background:rgba(240,166,74,.06);border-radius:0 6px 6px 0}
 .cwire .sfil[hidden]{display:none}
+.cwire .smore{margin:2px 0 0}
+.cwire .gcopyrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);padding:0 12px 8px 18px}
+.cwire .gcopyrow select{width:auto;min-width:0;flex:0 1 220px;min-height:32px;font-size:13px}
+.cwire .smore>summary{cursor:pointer;padding:6px 10px 6px 18px;font-size:13px;color:var(--ink-2);list-style:none}
+.cwire .smore>summary::-webkit-details-marker{display:none}
+.cwire .smore>summary::before{content:"▸ ";display:inline-block;width:1.1em}
+.cwire .smore[open]>summary::before{content:"▾ "}
+.cwire .smore>summary:hover,.cwire .smore>summary:focus-visible{color:var(--ink)}
 .cwire .sfil select,.cwire .sfil input{min-width:0;min-height:34px;font-size:13px}
 .cwire .sfil .sfx{width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--ink-2);cursor:pointer}
 /* a machine of this operator stopped: a pop-up until they press OK */

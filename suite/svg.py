@@ -15,6 +15,10 @@ from django.utils.html import escape
 
 
 def _nice_top(v):
+    """The chart's top: the next 100 above the value plus 10%; a slow line (under 75, e.g. a belt line in mm/s) gets a
+    top of about value ÷ 0.75 in steps of 4, so its speed sits three-quarters of the way up."""
+    if 0 < v < 75:
+        return max(8, int(math.ceil(v / 0.75 / 4.0)) * 4)
     return max(100, int(math.ceil(v * 1.1 / 100.0)) * 100)
 
 

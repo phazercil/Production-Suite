@@ -1,6 +1,6 @@
 <div class="live" id="live-{{ c.name|slugify }}" hx-get="/data/r/live?line={{ c.name|urlencode }}" hx-trigger="suite:changed from:body">
   <div class="nm"><i style="background:{{ c.color }}"></i>{{ c.name }}<span style="flex:1"></span><span class="pill {{ c.pill.0 }}">{{ c.pill.1|upper }}</span></div>
-  <div class="speed"><b>{% if c.on %}{{ c.speed }}{% else %}—{% endif %}</b><span>pleats / min · rated {{ c.rated }}</span></div>
+  <div class="speed"><b>{% if c.on %}{{ c.speed }}{% else %}—{% endif %}</b><span>{{ c.unitName }} · rated {{ c.rated }}</span></div>
   {% if c.mo %}
     <div class="mo">MO <b>{{ c.mo.number }}</b> · {{ c.mo.item }} · {{ c.mo.good|num }} of {{ c.mo.qty|num }} good</div>
     <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ c.mo.pct|floatformat:0 }}" aria-label="MO progress"><i style="width:{{ c.mo.pct|floatformat:1 }}%"></i></div>

@@ -11,7 +11,7 @@ import re
 
 from plant.models import Machine
 
-from . import integrations
+from . import integrations, machinedata
 
 DB_LABEL = {"machines": "Machine data database", "assets": "Asset database", "s2k": "S2K database", "viewer": "3D viewer part library"}
 MACHINE_SLOTS = [("orderCol", "Newest row (time stamp or ID)", True, "Which row is the latest reading"),
@@ -21,13 +21,14 @@ MACHINE_SLOTS = [("orderCol", "Newest row (time stamp or ID)", True, "Which row 
                  ("pleats", "Pleats per filter (the machine's recipe)", False, "When the machine reports its pleat count: Throughput uses it instead of Part data's"),
                  ("run", "Run signal (High = running)", False, "Without it, running = speed above the stop speed"),
                  ("run2", "Second run signal (a machine running with it)", False, "Two machines running together: the line runs only while both do; name it below"),
-                 ("errCode", "Error / alarm code", False, ""),
-                 ("errText", "Error / alarm text", False, ""),
+                 ("errCode", "Current error code (a column that always holds it)", False,
+                  "A table with one row per reading and a column that holds the machine's error now. For a table with a row per alarm, use the Alarm inputs"),
+                 ("errText", "Current error text (a column that always holds it)", False, "With Current error code"),
                  # a table with one value per row (the Mec-Vil loggers): alarms on every line, and a belt line's inputs
-                 ("alarm", "Alarm active (1 = in alarm, 0 = clear)", False, "How long the line sat in alarm"),
-                 ("alarmOn", "Alarm code, a row each time one comes on", False, "Code 0 is a real alarm"),
-                 ("alarmText", "Alarm code and text, a row each time (\"1005: REPAIR OPEN\")", False, "When the machine sends a description"),
-                 ("setSpeed", "Belt: set speed (mm/s, from the recipe)", False, "Belt lines (Admin › Machines › Rate): the goal's speed"),
+                 ("alarm", "Alarm: active (1 = in alarm, 0 = clear)", False, "How long the line sat in alarm"),
+                 ("alarmOn", "Alarm: code, a row each time one comes on", False, "Code 0 is a real alarm"),
+                 ("alarmText", "Alarm: code and text, a row each time (\"1005: REPAIR OPEN\")", False, "When the machine sends a description"),
+                 ("setSpeed", "Belt: set speed (mm/s, from the recipe)", False, "Belt lines (Admin › Connections › Machine data › Goal worked out from: Belt): the goal's speed"),
                  ("filterMm", "Belt: filter size along the belt (mm)", False, "Belt lines: the goal is set speed ÷ (filter + maximum gap)"),
                  ("gap", "Belt: gap between filters (mm, measured)", False, "Belt lines: warned when 5 or more in a row are out of range"),
                  ("made", "Belt: filters made in each report", False, "Belt lines: counts gaps, and checks the filter size"),
@@ -95,6 +96,16 @@ def _slots(defs, current):
     return [{"k": k, "label": lbl, "req": req, "help": hlp, "col": current.get(k, "")} for k, lbl, req, hlp in defs]
 
 
+BELT_SLOTS = {"setSpeed", "filterMm", "gap", "made", "runSec"}
+
+
+def tidy(slots, belt=True):
+    """What a box shows: the wired and needed inputs, and the rest folded under "more inputs". A line that isn't a belt
+    line (Admin › Connections › Machine data › Goal worked out from) has no belt inputs unless one is already wired."""
+    out = [dict(x, more=not x["col"] and not x["req"]) for x in slots if belt or x["k"] not in BELT_SLOTS or x["col"]]
+    return out, sum(1 for x in out if x["more"])
+
+
 # The builder's pages: each data need is on one
 PAGES = [("machines", "Machines"), ("mos", "MOs & schedule"), ("filters", "Filter dimensions"), ("changeover", "Tooling")]
 QUERY_PAGE = {"part_spec": "filters", "part_drawing": "filters", "filter_3d": "filters",
@@ -131,6 +142,7 @@ def groups():
         elif m.feed_type not in ("none", ""):
             other = dict(Machine._meta.get_field("feed_type").choices).get(m.feed_type, m.feed_type)
         out.append({"key": f"m:{m.pk}", "kind": "machine", "title": m.name, "sub": "Machine readings", "color": m.color,
+                    "belt": machinedata.is_belt(m),
                     "dbs": ["machines", "assets"], "db": src.get("db") or "machines", "table": src.get("table", "") if m.feed_type == "db" else "",
                     "slots": _slots(MACHINE_SLOTS, cur), "other": other,
                     "run2Name": (src.get("run2") or {}).get("name", "") if m.feed_type == "db" else "",
@@ -158,6 +170,7 @@ def groups():
                     "src": (sv.params or {}).get("source") if sv else None, "custom": bool(sv and not p["table"]), "other": "",
                     "filterable": sorted(keys), "slotWhere": clean_slot_where(p["slotWhere"], keys=keys)})
     for g in out:
+        g["slots"], g["moreN"] = tidy(g["slots"], g.get("belt", True))
         req = [s for s in g["slots"] if s["req"]]
         done = [s for s in g["slots"] if s["col"]]
         g["missing"] = [s["label"] for s in req if not s["col"]]
