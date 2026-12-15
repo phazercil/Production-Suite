@@ -8,6 +8,8 @@
 
 Each page works as it did and needs the same permission as before to change anything; anyone who can open the section can look. The old Admin addresses (and bookmarks) open the new pages. Help text across the suite names the new places. **Changeover steps** stay in Admin for now: they're becoming work instructions in the next update.
 
+**Fixed: Reports stuck on "Loading…".** A script error from 1.9.42's *By filter number* table stopped the Reports page from drawing. It opens again.
+
 **Machine parameters: the machine's actual value.** Each machine parameter now has its own input on the machine's box in **Admin › Connector builder** (*Parameter: Glue temperature*, under *more inputs you can wire*). Once wired, the kiosk's Machine parameters panel shows **Machine now** beside the target, in red with ▲ or ▼ when it's outside the limits.
 
 ## What's new in 1.9.43
