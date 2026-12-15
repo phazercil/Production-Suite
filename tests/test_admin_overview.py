@@ -29,8 +29,8 @@ class AdminOverview(TestCase):
         self.assertIn("No database backup has been made yet.", h)
         self.assertIn('hx-push-url="/admin/backup/"', h)   # each problem links where it's fixed
         # a tab's own address still opens that tab, and /admin/ goes back to the overview
-        c.get("/admin/rules/")
-        self.assertIn("Show filter sizes in mm", c.get("/kiosk/v/admin").content.decode())
+        c.get("/admin/network/")
+        self.assertIn("plant network", c.get("/kiosk/v/admin").content.decode())
         c.get("/admin/")
         self.assertIn("Minute ticker", c.get("/kiosk/v/admin").content.decode())
 
