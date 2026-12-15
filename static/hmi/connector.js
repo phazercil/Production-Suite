@@ -41,7 +41,11 @@
     g.querySelectorAll(".slot").forEach(sl => {
       const col = st.map[sl.dataset.slot] || "";
       sl.classList.toggle("set", !!col);
-      sl.querySelector(".sv").textContent = col;
+      const fw = (st.where[sl.dataset.slot] || [])[0];
+      const sv = sl.querySelector(".sv"), tagged = col && fw && fw.col && fw.val;   // a filtered input shows its rows' tag
+      sv.textContent = tagged ? fw.val : col;
+      sv.title = tagged ? `${col}, rows where ${fw.col} = ${fw.val}` : col;
+      const more = sl.closest(".smore"); if (col && more) more.open = true;   // wired from "more inputs": keep it in view
       const x = sl.querySelector(".sx"); if (x) x.hidden = !col;
       const f = sl.querySelector(".sf"); if (f) { f.hidden = !col; f.classList.toggle("on", !!(st.where[sl.dataset.slot] || []).length); }
       sl.setAttribute("aria-label", label(sl) + ": " + (col || "empty"));
@@ -75,7 +79,8 @@
     const st = state(g), root = g.closest(".connector");
     g.querySelectorAll(".sfil").forEach(row => {
       const k = row.dataset.for, f = (st.where[k] || [])[0];
-      row.hidden = !f || !st.map[k];
+      // a finished filter shows in its input's line; ⚑ opens it to change
+      row.hidden = !f || !st.map[k] || (!!f.col && !!f.val && !row.classList.contains("open") && !row.contains(document.activeElement));
       if (row.hidden) return;
       const sel = row.querySelector(".sfcol"), cols = cardCols(root, st.src);
       if (sel.dataset.src !== String(st.src)) {   // the columns of the card this box reads
@@ -314,7 +319,10 @@
           st.where[k] = [{col: prev || guess || "", val: ""}];
           paint(g);
           const row = g.querySelector(`.sfil[data-for="${CSS.escape(k)}"]`); if (row) row.querySelector(st.where[k][0].col ? ".sfval" : ".sfcol").focus();
-        } else { const row = g.querySelector(`.sfil[data-for="${CSS.escape(k)}"]`); if (row) row.querySelector(".sfval").focus(); }
+        } else {
+          const row = g.querySelector(`.sfil[data-for="${CSS.escape(k)}"]`);
+          if (row) { row.classList.toggle("open"); paint(g); if (!row.hidden) row.querySelector(".sfval").focus(); }
+        }
         e.stopPropagation(); return;
       }
       const sfx = e.target.closest(".sfx");
@@ -348,6 +356,7 @@
       if ((e.key === "Enter" || e.key === " ") && e.target.matches(".slot") && picked) { e.preventDefault(); place(e.target, picked); unpick(); }
       if (e.key === "Escape") unpick();
     });
+    root.addEventListener("toggle", () => soon(root), true);   // "more inputs" opened or closed: the wires move
     root.addEventListener("pointerdown", e => {
       if (e.button > 0 || e.target.closest(".sx,.sf,.sfil,select,input,textarea,.cedit,[data-edit]")) return;
       const from = e.target.closest(".port.out") || (e.target.closest(".slot .dot") && e.target.closest(".slot"));
@@ -389,6 +398,7 @@
     if (!drag.moved) { drag.moved = true; unpick(); document.body.classList.add("c-dragging"); }
     drag.end = {x: e.clientX, y: e.clientY};
     document.querySelectorAll(".port.over").forEach(s => s.classList.remove("over"));
+    const fold = under(e.clientX, e.clientY, ".smore:not([open]) > summary"); if (fold) fold.parentElement.open = true;
     const tgt = under(e.clientX, e.clientY, drag.from.classList.contains("out") ? ".slot" : ".port.out");
     if (tgt) tgt.classList.add("over");
     redraw(drag.root);

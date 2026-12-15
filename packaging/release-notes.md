@@ -1,3 +1,15 @@
+## What's new in 1.9.42
+
+**Connector builder, easier to see at a glance.** Each machine's box now lists only the inputs it has wired (and the ones it needs). The rest are folded under *N more inputs you can wire*: open it, or drag a wire over it, to wire one.
+- An input that reads its own rows (*rows where source = BARB_ppm*) shows the tag in its line: **BARB_ppm**. Click ⚑ to change it.
+- **Belt inputs** (set speed, filter size, gap, filters per report, seconds in cycle) only show on a belt line. A line becomes a belt line when **Goal worked out from** is set to **Belt** in Admin › Connections › Machine data. A belt input that's already wired stays visible.
+- *Copy the wires of* takes one line.
+- **Current error code** and **Current error text** are renamed from *Error / alarm code* and *Error / alarm text*, to set them apart from the **Alarm** inputs. Use them only for a column that always holds the machine's error right now. For the Mec-Vil loggers' rows (one per alarm), use the Alarm inputs.
+
+**John Sr and Barbara: no more doubled alarms.** Any line whose `<M>_alarm_on` and `<M>_alarm_text` rows were wired to the error inputs has them moved to **Alarm: code** and **Alarm: code and text** by the update. Read as a "current error", those rows kept the last alarm open after it cleared, and the same alarm showed twice. Any error left open that way is closed. No table changes.
+
+**No goal on a belt line, explained.** When a line has its belt inputs wired but its goal is still worked out from pleats, the Filters made chart now says to set **Goal worked out from** to **Belt** in Admin › Connections › Machine data.
+
 ## What's new in 1.9.41
 
 **More fixes from the code check.**
