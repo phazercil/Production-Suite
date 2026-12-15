@@ -8,6 +8,10 @@
 
 **John Sr and Barbara: no more doubled alarms.** Any line whose `<M>_alarm_on` and `<M>_alarm_text` rows were wired to the error inputs has them moved to **Alarm: code** and **Alarm: code and text** by the update. Read as a "current error", those rows kept the last alarm open after it cleared, and the same alarm showed twice. Any error left open that way is closed. No table changes.
 
+**Data kiosk: "Production lines", in each line's own unit.** The board's heading now reads *Production lines*. Each line shows its own speed unit (John Sr: *linear mm per second · rated 30*), and the built-in chart is titled *Line rate · this shift*.
+
+**A slow line's speed chart fits its speed.** A line rated under 75 in its own unit (John Sr's mm per second) gets a chart top of about its speed ÷ 0.75, so 32 mm/s sits about three-quarters of the way up instead of near the bottom of a 0–100 scale. Pleaters are drawn as before.
+
 **No goal on a belt line, explained.** When a line has its belt inputs wired but its goal is still worked out from pleats, the Filters made chart now says to set **Goal worked out from** to **Belt** in Admin › Connections › Machine data.
 
 ## What's new in 1.9.41
