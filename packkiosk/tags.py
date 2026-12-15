@@ -119,7 +119,7 @@ def create(p, me):
     if not line:
         return {"ok": False, "error": "Pick the manufacturing line."}
     if line not in lines():
-        return {"ok": False, "error": f"{line} isn't a line in the suite (Admin › Machines)."}
+        return {"ok": False, "error": f"{line} isn't a line in the suite (Maintenance › Machines)."}
     if not qty or qty < 1 or qty > 1_000_000:
         return {"ok": False, "error": "Enter how many filters are on the pallet."}
     if not pal or pal < 1 or pal > 99999:

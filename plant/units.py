@@ -1,4 +1,4 @@
-"""Machine speed units (Admin › Machines › Speed unit).
+"""Machine speed units (Maintenance › Machines › Speed unit).
 
 A machine reports its speed in one of:
 - "ppm": pleats per minute (pleaters): one part = the part's pleat count;
@@ -51,5 +51,5 @@ def basis(m, spec, pleats=None):
         return "parts per minute × 60"
     if u == "mms":
         mm = mm_per_part(m, spec)
-        return f"mm/s × 3600 ÷ {mm:,.0f} mm per part" if mm else "no mm per part (set it in Admin › Machines, or the part's pleat height)"
+        return f"mm/s × 3600 ÷ {mm:,.0f} mm per part" if mm else "no mm per part (set it in Maintenance › Machines, or the part's pleat height)"
     return f"P/m × 60 ÷ {float(pleats or (spec or {}).get('pleats') or 0):,.0f} pleats"

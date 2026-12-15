@@ -46,7 +46,7 @@ def changeovers(a, b, line=""):
 
 
 def report(a, b, line=""):
-    """Changeover report: per line actual against its target (Admin › Machines › changeover time), the handoff wait,
+    """Changeover report: per line actual against its target (Maintenance › Machines › changeover time), the handoff wait,
     the slowest steps, and part-to-part averages."""
     from plant.models import Machine
     target = {m.name: float(m.changeover_min or 0) for m in Machine.objects.filter(stage="s1")}

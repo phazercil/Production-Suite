@@ -183,6 +183,7 @@ def _tick_one_minute(m, t, owner=None):
     if m.feed_type == "db":
         _report_inputs(m, ls, s, feed, minute)
     if s is not None:   # the values the machine sends this minute, for setup checks (hmi/setupchecks.py)
+        feed["mp"] = {k: v for k, v in (s.get("extra") or {}).items() if k.startswith("mp:") and v not in (None, "")}   # machine parameters' live values
         feed["vals"] = {k: s[k] for k in ("recipe", "pleats", "ppm") if s.get(k) not in (None, "")} | {
             k: v for k, v in (s.get("extra") or {}).items() if k in ("setSpeed", "filterMm") and v not in (None, "")}
         if (feed.get("belt") or {}).get("gap") is not None:

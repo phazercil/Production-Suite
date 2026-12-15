@@ -836,3 +836,7 @@ table.aud th,table.aud td{text-align:left}
 .co-count{display:flex;flex-direction:column;gap:6px}
 .co-count.bad{border-color:var(--bad)}
 .co-count p.bad{color:var(--bad);margin:0}
+
+/* a plant setup page in its own section (suite/hosted.py): the Admin page's panel, no sidebar */
+.adm.hosted-setup{display:block;width:100%;max-width:1500px;margin:0 auto}
+.sv.hosted-tabs{padding-bottom:0}

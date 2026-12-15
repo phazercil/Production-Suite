@@ -134,7 +134,7 @@ def _blank():
 
 
 def _rated():
-    """Each Stage 1 line's rated speed (Admin › Machines), in the same unit its minute readings are in."""
+    """Each Stage 1 line's rated speed (Maintenance › Machines), in the same unit its minute readings are in."""
     return {m.name: float(m.ppm or 0) for m in Machine.objects.filter(Machine.kiosk_q())}
 
 
@@ -338,7 +338,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         for k in ("obs", "run", "runPlan", "runStart", "units"):
             total[k] = tot[k] or 0
         total["ppmAvg"] = round(tot["ppmAvg"], 1) if tot["ppmAvg"] is not None else None
-        if with_rows:   # by stage (each line's stage, Admin › Machines): filters made and filters per running hour
+        if with_rows:   # by stage (each line's stage, Maintenance › Machines): filters made and filters per running hour
             total["byStage"] = by_stage(qs)
             total["byRecipe"] = by_recipe(qs)
             total["byPart"], total["slowParts"] = by_part(qs, a, b, g)

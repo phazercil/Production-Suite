@@ -1,3 +1,17 @@
+## What's new in 1.9.44
+
+**Plant setup moved out of Admin, to the people who use it.** Admin keeps what connects the suite to other systems (Connections, Connector builder, Part data, Permissions, monitoring, system). The settings that change over the life of the plant now live in their sections, in each one's tab bar:
+- **Maintenance › Setup:** **Machines** (name, S2K code, rated speed, unit, in service, screen address), **Machine parameters** and **Maintenance lists**.
+- **Oversight › Supervisor › Setup:** **Downtime reasons** and **Rules**.
+- **Quality › Documentation:** **Setup checks**, beside Work instructions.
+- **Planning › Machine schedule**.
+
+Each page works as it did and needs the same permission as before to change anything; anyone who can open the section can look. The old Admin addresses (and bookmarks) open the new pages. Help text across the suite names the new places. **Changeover steps** stay in Admin for now: they're becoming work instructions in the next update.
+
+**Fixed: Reports stuck on "Loading…".** A script error from 1.9.42's *By filter number* table stopped the Reports page from drawing. It opens again.
+
+**Machine parameters: the machine's actual value.** Each machine parameter now has its own input on the machine's box in **Admin › Connector builder** (*Parameter: Glue temperature*, under *more inputs you can wire*). Once wired, the kiosk's Machine parameters panel shows **Machine now** beside the target, in red with ▲ or ▼ when it's outside the limits.
+
 ## What's new in 1.9.43
 
 **Same-recipe changeover: a short one.** When the next MO on the schedule runs on the same recipe as the one running (each filter's Recipe in the 3D viewer, or what the line ran it on before), the kiosk's green button reads **End order: short changeover**, with the next MO and the recipe. After End order it reads **Start short changeover**.

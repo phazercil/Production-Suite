@@ -208,7 +208,7 @@ STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"
             "staticfiles": {"BACKEND": "suite.staticfiles.VersionedStaticFilesStorage"}}
 
 # Kiosk sessions: an operator stays logged in on a screen until they log out;
-# shift lead (admin) mode times out after the idle minutes set in Admin › Rules.
+# shift lead (admin) mode times out after the idle minutes set in Supervisor › Rules.
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 SESSION_SAVE_EVERY_REQUEST = False
 

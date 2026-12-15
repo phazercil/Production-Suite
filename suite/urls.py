@@ -181,6 +181,9 @@ from quality.views import TABS as _q_tabs  # noqa: E402
 from sensors.views import TABS as _sn_tabs  # noqa: E402
 from supervisor.views import TABS as _sv_tabs  # noqa: E402
 
+from suite import hosted  # noqa: E402
+
+urlpatterns = [path(addr.strip("/") + "/", hosted.page) for addr in hosted.PAGES] + urlpatterns   # plant setup out of Admin (first: /scheduler/<page>/ would catch one)
 urlpatterns += [
     path("admin/audit.csv", kv.admin_audit_csv),   # Admin › Audit log, every entry for its filters
     path("admin/<slug:tab>/", tabbed(kv.admin_page, _admin_tabs, "/admin/")),

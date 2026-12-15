@@ -1,7 +1,7 @@
 """Filters made against the goal, for the Operator Kiosk's run screen (e.g. 580 / 600).
 
 The goal is what the target speed makes of the part in every minute of production time so far: the part's own speed
-(Quality › Parts & specs) or else the machine's rated speed (Admin › Machines), divided by the speed-minutes one filter
+(Quality › Parts & specs) or else the machine's rated speed (Maintenance › Machines), divided by the speed-minutes one filter
 takes (the pleats per filter the machine reported that minute, else the part's pleats; parts per minute and mm/s
 machines as in plant/units.py). A minute stopped still counts towards the goal, so downtime and slow running both show
 as filters behind; a planned minute (break, lunch, start-up, not scheduled) doesn't, unless the line ran in its
@@ -123,7 +123,7 @@ def why_no_goal(sh):
     if m and machinedata.is_belt(m):
         return belt.why_no_goal(sh)
     if not (m and m.ppm):
-        return f"No goal: {sh.line} has no rated speed (Admin › Machines)."
+        return f"No goal: {sh.line} has no rated speed (Maintenance › Machines)."
     readings = PpmReading.objects.filter(shift=sh)
     if readings.exists() and not readings.filter(planned=False).exists():   # nothing but planned time so far (start-up)
         from django.utils import timezone

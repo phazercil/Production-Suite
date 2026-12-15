@@ -7,8 +7,8 @@ stage, color and speed come from the suite (Admin / Scheduler) and are locked he
 """
 import json
 
-FROM_SUITE = "A machine setting: set in Admin › Machines or the Scheduler (Lines & Shifts)."
-FROM_SUITE_NAME = "This line is a machine in the suite: rename it or change its stage in Admin › Machines or the Scheduler (Lines & Shifts)."
+FROM_SUITE = "A machine setting: set in Maintenance › Machines or the Scheduler (Lines & Shifts)."
+FROM_SUITE_NAME = "This line is a machine in the suite: rename it or change its stage in Maintenance › Machines or the Scheduler (Lines & Shifts)."
 BADGE = "font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;"
 
 PATCHES = [
@@ -50,7 +50,7 @@ PATCHES = [
      "                ${collapsed ? "),
     ("Delete Line",
      """<button onclick="removeLine(${lIdx})" class="text-xs text-red-600""",
-     """<button onclick="removeLine(${lIdx})" ${line.machineId ? 'title="Removes it from this plan only: the machine stays in the suite (take it out of service in Admin › Machines)"' : ''} class="text-xs text-red-600"""),
+     """<button onclick="removeLine(${lIdx})" ${line.machineId ? 'title="Removes it from this plan only: the machine stays in the suite (take it out of service in Maintenance › Machines)"' : ''} class="text-xs text-red-600"""),
     ("the line speed",
      """<input type="number" min="0" step="1" value="${line.hourlyRate}" onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">""",
      """<input type="number" min="0" step="1" value="${line.hourlyRate}" ${line.machineId ? 'readonly ' + LOCK_ATTR : ''} onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">

@@ -48,7 +48,12 @@ class KioskTests(TestCase):
 
     def test_every_admin_tab_renders(self):
         self.login_lead()
+        from suite import hosted
         for tab, _ in kadmin.TABS:
+            if hosted.where(tab):   # plant setup, kept in its own section: its panel there
+                r = self.c.get(f"/kiosk/v/setup?tab={tab}")
+                self.assertEqual(r.status_code, 200, tab)
+                continue
             r = self.c.get(f"/kiosk/v/admin?tab={tab}")
             self.assertEqual(r.status_code, 200, tab)
             self.assertContains(r, f'aria-current="page" data-adm-item="{tab}"')   # its sidebar entry is marked
@@ -56,7 +61,7 @@ class KioskTests(TestCase):
         self.assertContains(r, 'id="accounts"')
         self.assertContains(r, 'id="mc-')
         self.assertNotContains(r, "password\" value=")     # passwords never go back to the screen
-        r = self.c.get("/kiosk/v/admin?tab=shifts")
+        r = self.c.get("/kiosk/v/setup?tab=shifts")
         self.assertContains(r, "1st shift")
 
     def test_admin_actions_need_a_shift_lead(self):

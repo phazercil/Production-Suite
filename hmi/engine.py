@@ -126,7 +126,7 @@ def active_run(machine):
 
 # ------------------------------------------------------------------ the log always runs
 # Machine data is recorded whenever it comes in, whether or not anyone is logged in, and each stretch of time belongs
-# to a window: one of the machine's shifts (Admin › Machine schedule), or "No shift" for the time between them. A run
+# to a window: one of the machine's shifts (Planning › Machine schedule), or "No shift" for the time between them. A run
 # (ShiftRun) is one window's log. When a window ends the log splits by itself: the next window's log starts with the
 # same MO, and an operator still logged in is asked whether they're working into the next shift (offer). With nobody
 # logged in a log is "unattended"; the operator who starts their shift in that window takes it over, so everything
@@ -447,7 +447,7 @@ def to_number(v):
 
 
 def planned_windows(sh, kinds=False, worked=False):
-    """Time the line is not meant to run during this shift run, from the machine schedule (Admin › Machine schedule)
+    """Time the line is not meant to run during this shift run, from the machine schedule (Planning › Machine schedule)
     of every shift the machine runs over the whole run, not only the shift it started in:
     - each shift's lunch, breaks and authorized downtimes (start-up, shut-down), and the start-up allowance
       (Rules > startGrace minutes after each shift starts);
@@ -696,7 +696,7 @@ def tick(machine, sample, t):
                 units = 0
         sh.last_count = c
     elif not machine.count_from_speed:
-        pass   # no counter, and counting from the speed is off for this machine (Admin › Machines)
+        pass   # no counter, and counting from the speed is off for this machine (Maintenance › Machines)
     else:
         sh.acc += ppm
         per = reading.pleats if reading.pleats and units_of(machine) == "ppm" else pleats_for(sh)   # the machine's own pleat count first
@@ -959,7 +959,7 @@ def refresh_schedule(by):
 
 
 def take_rolls(p, mo):
-    """Rolls used on this order in this run, as the operator entered it: required (Admin › Rules › rollsLog) unless
+    """Rolls used on this order in this run, as the operator entered it: required (Supervisor › Rules › rollsLog) unless
     that's off, then None when blank. Added to the order's total."""
     raw = str(p.get("rolls") if p.get("rolls") is not None else "").strip()
     if raw == "":

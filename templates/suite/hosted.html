@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}{{ title }} · Production Suite{% endblock %}
+{% block body_attrs %}data-watch="/thin/watch?scope=kiosk" data-every="3000" data-now="{{ now_ms }}" data-ping="/api/hmi/ping"{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'hmi/kiosk.css' %}"><link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
+{% block content %}
+{% if tabgroups %}<div class="sv hosted-tabs">{% include "suite/_tabgroups.html" with aria=section %}</div>{% endif %}
+<div class="mbody adminpage">
+  <section id="view" class="view" hx-get="/kiosk/v/setup?tab={{ tab }}" hx-trigger="load, suite:changed from:body" hx-swap="innerHTML"></section>
+</div>
+{% endblock %}

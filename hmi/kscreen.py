@@ -29,7 +29,7 @@ def machinedata_is_belt(m):
 
 
 def unit_words(machine):
-    """The chart's unit: the machine's speed unit (Admin › Machines), short (P/m) and in words (Pleats per minute)."""
+    """The chart's unit: the machine's speed unit (Maintenance › Machines), short (P/m) and in words (Pleats per minute)."""
     from plant import units
     k = units.unit(machine) if machine else "ppm"
     return {"unit": units.UNITS[k][1], "unit_name": units.UNITS[k][0]}
@@ -169,7 +169,7 @@ class Screen:
         return list(Downtime.objects.filter(reason__isnull=True, line=self.station, shift=self.shift).order_by("start_time"))
 
     def older_reasons(self):
-        """Admin › Downtime reasons: every line's stops still without a reason from shifts that are over (or with
+        """Supervisor › Downtime reasons: every line's stops still without a reason from shifts that are over (or with
         no shift), the ones the operator screens no longer show."""
         from .models import ShiftRun
         live = ShiftRun.objects.filter(active=True).values("pk")
@@ -341,7 +341,7 @@ class Screen:
             a.append({"sev": "warn", "go": "status", "text": rx})
         for x in self.wi_alerts():   # work instructions due on their timer, or for an error the machine shows
             a.append(x)
-        for x in self.setup_problems():   # Admin › Setup checks (hmi/setupchecks.py)
+        for x in self.setup_problems():   # Quality › Setup checks (hmi/setupchecks.py)
             a.append({"sev": "bad" if x["action"] == "verify" else "warn", "go": "status",
                       "text": f"Setup check: {x['words']}." + (" Check it and tap Verified." if x["action"] == "verify" else "")})
         ink = self.inkjet()
@@ -652,7 +652,7 @@ class Screen:
                        "done": _e.co_counts(sh.co, sh.line)[1], "n": _e.co_counts(sh.co, sh.line)[0], "new": new}
         from .machineparams import for_screen
         mp_part = (self.co_mo("newMo").part if sh and (sh.co or {}).get("newMo") and self.co_mo("newMo") else mo.part if mo else "")
-        out = {"machineParams": for_screen(self.station, mp_part) if self.machine else [], "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
+        out = {"machineParams": for_screen(self.station, mp_part, (self.feed or {}).get("mp")) if self.machine else [], "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "belt": self.feed.get("belt") or None, "setup": self.setup_problems(), "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),

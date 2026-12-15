@@ -1,5 +1,5 @@
 """The inkjet: what it's printing, its count, ink and makeup levels and faults, read from the database its data goes
-into (Admin › Machines › Inkjet, per line), shown on the line's kiosk. The automatic check compares its job name and
+into (Maintenance › Machines › Inkjet, per line), shown on the line's kiosk. The automatic check compares its job name and
 print orientation with the running MO's filter in the 3D viewer (Inkjet: Print job name, Orientation): when they
 don't match, the kiosk asks the operator to check, and Verified (logged, with who) clears it until something changes.
 The set-up is kept in the plant settings (config "inkjet"), nothing on the machine."""
@@ -119,7 +119,7 @@ MISS_MINUTES = 2   # minutes in a row the gap stays past the allowance before th
 
 def watch(sh, cfg, t):
     """The misprint indicator, once a minute while a shift runs (hmi/engine.tick): the machine's count against the
-    inkjet's print count. Filters in between (on their way to the inkjet) are allowed for (Admin › Machines › Inkjet:
+    inkjet's print count. Filters in between (on their way to the inkjet) are allowed for (Maintenance › Machines › Inkjet:
     filters between the cutter and the inkjet, blank: off); when more than that were counted but not printed for
     MISS_MINUTES, the line is told some filters may not have been printed (jammed and pulled off, or went through
     without a print). An indicator only: no count moves. The gap is then taken as the new normal, so it's said once."""

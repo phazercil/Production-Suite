@@ -9,7 +9,7 @@
 
   <div class="ov-actions" aria-label="Quick actions">
     {% if O.can.backup %}<button type="button" class="btn primary" hx-post="/kiosk/do/ovBackup" hx-disabled-elt="this">Back up now</button>{% endif %}
-    {% if O.can.machines %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=machines" hx-target="#view" hx-push-url="/admin/machines/">Add or change machines</button>{% endif %}
+    {% if O.can.machines %}<a class="btn" href="/maintenance/machine-setup/">Add or change machines</a>{% endif %}
     {% if O.can.connections %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=connections" hx-target="#view" hx-push-url="/admin/connections/">Connections &amp; tests</button>{% endif %}
     {% if O.can.permissions %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=permissions" hx-target="#view" hx-push-url="/admin/permissions/">Permissions</button>{% endif %}
     {% if O.can.alerts %}<button type="button" class="btn" hx-get="/kiosk/v/admin?tab=alerts" hx-target="#view" hx-push-url="/admin/alerts/">Alerts</button>{% endif %}
@@ -43,7 +43,7 @@
       {% for d in H.disks %}<div class="ov-disk"><span>{{ d.label }}</span>{% if d.err %}<b>Not available</b>{% else %}<b>{% widthratio d.free 1073741824 1 %} GB free</b><span class="note">{{ d.pct }}%</span>{% endif %}</div>{% endfor %}</section>
   </div>
 
-  <section class="panel"><div class="row"><h3 class="h2 grow">Machine data</h3>{% if O.can.machines %}<button type="button" class="btn sm ghost" hx-get="/kiosk/v/admin?tab=machines" hx-target="#view" hx-push-url="/admin/machines/">Machines</button>{% endif %}</div>
+  <section class="panel"><div class="row"><h3 class="h2 grow">Machine data</h3>{% if O.can.machines %}<a class="btn sm ghost" href="/maintenance/machine-setup/">Machines</a>{% endif %}</div>
     <div class="tblwrap"><table class="xl"><thead><tr><th>Machine</th><th>Feed</th><th>Status</th><th>Last reading</th><th>Detail</th></tr></thead><tbody>
     {% for m in O.machines %}<tr><td><b>{{ m.name }}</b></td><td>{{ m.feedLabel }}</td>
       <td><span class="pill {% if m.state == 'running' %}ok{% elif m.state == 'not reporting' %}bad{% elif m.state == 'stopped' or m.state == 'changeover' %}warn{% endif %}">{{ m.state|capfirst }}</span></td>

@@ -1,4 +1,4 @@
-"""Setup checks (Admin › Setup checks): the machine's setup checked against the filter it's making, automatically.
+"""Setup checks (Quality › Setup checks): the machine's setup checked against the filter it's making, automatically.
 
 Each check compares one value the machine already sends (its recipe, pleats per filter, speed, a belt line's set
 speed, filter size or gap, the inkjet's job or print orientation) with one value of the filter's design: the 3D

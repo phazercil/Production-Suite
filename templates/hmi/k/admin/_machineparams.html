@@ -1,8 +1,8 @@
-{% load suite %}{# Admin › Machine parameters (hmi/machineparams.py): each machine's own settings for its operators. #}
+{% load suite %}{# Maintenance › Machine parameters (hmi/machineparams.py): each machine's own settings for its operators. #}
 <div id="mparams">
 <div class="panel">
   <h2 class="h2">Machine parameters</h2>
-  <p class="sub" style="margin-top:4px">Each machine's own settings, like a work instruction's process parameters: the operators see them on the kiosk's Controls screen, worked out for the filter being run. Target, Min and Max can be a number or a formula on the filter's data, e.g. <code>[Pleat height (mm)] + 1</code>. Work instructions use them as <code>[Machine · Name]</code> in a formula and <code>{Machine · Name}</code> in a step, for whichever machine the instruction is shown on.</p>
+  <p class="sub" style="margin-top:4px">Each machine's own settings, like a work instruction's process parameters: the operators see them on the kiosk's Controls screen, worked out for the filter being run. Target, Min and Max can be a number or a formula on the filter's data, e.g. <code>[Pleat height (mm)] + 1</code>. Work instructions use them as <code>[Machine · Name]</code> in a formula and <code>{Machine · Name}</code> in a step, for whichever machine the instruction is shown on. To show the machine's actual value beside the target, wire it in Admin › Connector builder (the machine's box lists one input per parameter).</p>
   {% if msg %}<p class="note" style="color:var(--ok);margin-top:6px">{{ msg }}</p>{% endif %}
   <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">{% for n in A.lineNames %}<button type="button" class="chip{% if n == A.m %} on{% endif %}" hx-post="/kiosk/do/machineParamsPick" hx-vals='{"machine": "{{ n|escapejs }}"}' hx-target="#mparams" hx-swap="outerHTML" {% if n == A.m %}aria-current="true"{% endif %}>{{ n }}{% with c=A.count|get:n %}{% if c %} · {{ c }}{% endif %}{% endwith %}</button>{% endfor %}</div>
   {% if A.m %}<form hx-post="/kiosk/do/machineParamsSave" hx-target="#mparams" hx-swap="outerHTML" style="margin-top:10px" autocomplete="off">

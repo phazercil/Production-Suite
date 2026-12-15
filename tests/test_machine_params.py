@@ -65,3 +65,29 @@ class MachineParams(TestCase):
         page = k.get("/kiosk/v/controls").content.decode()
         self.assertIn("Machine parameters · Barbara", page)
         self.assertIn("350 °F", page)
+
+
+class LiveValues(TestCase):
+    """A parameter's actual value, wired in Admin › Connector builder (one input per parameter on the machine's box),
+    shown beside the target, marked when it's outside the limits."""
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+        engine.execute("machineParamsSave", {"machine": "Barbara", "rows": [
+            {"name": "Glue temperature", "target": "350", "min": "340", "max": "360", "unit": "°F"}]}, engine.Ctx(user=Person.objects.get(pin="9999")))
+
+    def test_input_per_parameter_and_value_on_screen(self):
+        from hmi import connector, machinedata
+        from plant.models import Machine
+        box = next(g for g in connector.groups() if g["title"] == "Barbara")
+        self.assertIn(("mp:glue_temperature", "Parameter: Glue temperature"), [(s["k"], s["label"]) for s in box["slots"]])
+        self.assertIn("mp:glue_temperature", box["filterable"])
+        self.assertEqual(connector.clean_slot_where({"mp:glue_temperature": [{"col": "tag", "val": "BARB_glue"}]}),
+                         {"mp:glue_temperature": [{"col": "tag", "val": "BARB_glue"}]})
+        m = Machine.objects.get(name="Barbara")
+        Machine.objects.filter(pk=m.pk).update(feed_type="db", feed_ppm_field="ppm", feed_src={"fields": {"mp:glue_temperature": "value"}})
+        self.assertEqual(machinedata.slot_fields(Machine.objects.get(pk=m.pk))["mp:glue_temperature"], "value")
+        p = for_screen("Barbara", "", {"mp:glue_temperature": 365.0})[0]
+        self.assertEqual((p["actual"], p["off"]), ("365", "high"))
+        self.assertEqual(for_screen("Barbara", "", {"mp:glue_temperature": "350"})[0]["off"], "")
+        self.assertIsNone(for_screen("Barbara", "", {})[0]["actual"])

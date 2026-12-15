@@ -3,7 +3,7 @@ and saving a set of links (a "group": one machine's readings, S2K's open MOs, or
 
 It is a visual front end over the settings the rest of Admin already uses, so nothing is stored twice:
 - a machine's readings go into its feed settings (feed_type "db", feed_src, ppm/count/recipe fields, run signal,
-  error fields), exactly as Admin › Machines sets them;
+  error fields), exactly as Maintenance › Machines sets them;
 - S2K's open MOs and the changeover queries are saved as the same SQL the S2K and Changeover data builders make.
 Table and column names are always checked against the database's own list before anything is saved.
 """
@@ -15,7 +15,7 @@ from . import integrations, machinedata
 
 DB_LABEL = {"machines": "Machine data database", "assets": "Asset database", "s2k": "S2K database", "viewer": "3D viewer part library"}
 MACHINE_SLOTS = [("orderCol", "Newest row (time stamp or ID)", True, "Which row is the latest reading"),
-                 ("ppm", "Speed (in the machine's speed unit)", True, "Pleats per minute, mm per second or parts per minute: Admin › Machines › Speed unit"),
+                 ("ppm", "Speed (in the machine's speed unit)", True, "Pleats per minute, mm per second or parts per minute: Maintenance › Machines › Speed unit"),
                  ("count", "Filters made (counter)", False, "Without it, filters are worked out from the speed"),
                  ("recipe", "Recipe loaded", False, ""),
                  ("pleats", "Pleats per filter (the machine's recipe)", False, "When the machine reports its pleat count: Throughput uses it instead of Part data's"),
@@ -97,6 +97,19 @@ def _slots(defs, current):
 
 
 BELT_SLOTS = {"setSpeed", "filterMm", "gap", "made", "runSec"}
+MP = "mp:"   # a machine parameter's live value (Maintenance › Machine parameters): "mp:glue_temperature"
+
+
+def mp_key(name):
+    """The input a machine parameter's live value is wired to."""
+    return MP + "_".join(str(name or "").lower().split())[:60]
+
+
+def param_slots(machine):
+    """One input per machine parameter: its actual value, shown beside the target on the machine's kiosk."""
+    from .machineparams import params_of
+    return [(mp_key(p["name"]), f"Parameter: {p['name']}", False, "The machine's actual value, shown beside its target on the kiosk")
+            for p in params_of(machine)]
 
 
 def tidy(slots, belt=True):
@@ -144,9 +157,9 @@ def groups():
         out.append({"key": f"m:{m.pk}", "kind": "machine", "title": m.name, "sub": "Machine readings", "color": m.color,
                     "belt": machinedata.is_belt(m),
                     "dbs": ["machines", "assets"], "db": src.get("db") or "machines", "table": src.get("table", "") if m.feed_type == "db" else "",
-                    "slots": _slots(MACHINE_SLOTS, cur), "other": other,
+                    "slots": _slots(MACHINE_SLOTS + param_slots(m.name), cur), "other": other,
                     "run2Name": (src.get("run2") or {}).get("name", "") if m.feed_type == "db" else "",
-                    "slotWhere": clean_slot_where(src.get("slotWhere")) if m.feed_type == "db" else {}, "filterable": sorted(SLOT_FILTERABLE),
+                    "slotWhere": clean_slot_where(src.get("slotWhere")) if m.feed_type == "db" else {}, "filterable": sorted(SLOT_FILTERABLE | {k for k, *_ in param_slots(m.name)}),
                     "src": src.get("source") if m.feed_type == "db" else None,
                     "filters": (src.get("where") or ([{"col": src["keyCol"], "val": src.get("keyVal", "")}] if src.get("keyCol") else []))
                     if m.feed_type == "db" else []})
@@ -201,7 +214,7 @@ def clean_slot_where(raw, cols=None, keys=None):
     keys = SLOT_FILTERABLE if keys is None else keys
     out = {}
     for k, fs in (raw or {}).items() if isinstance(raw, dict) else []:
-        if k not in keys or not isinstance(fs, list):
+        if (k not in keys and not str(k).startswith(MP)) or not isinstance(fs, list):
             continue
         keep = [{"col": str(f.get("col")), "val": str(f.get("val") if f.get("val") is not None else "").strip()[:120]}
                 for f in fs if isinstance(f, dict) and f.get("col") and (cols is None or f.get("col") in cols)]
@@ -357,7 +370,7 @@ def test_data(g, card, mp, rows=5, slot_where=None):
                     feed_src={"db": db, "table": table, "orderCol": mp["orderCol"], "where": card.filters or [], "slotWhere": sw,
                               "run2": {"field": mp["run2"], "name": "Second run signal"} if mp.get("run2") else {},
                               "pleatsField": mp.get("pleats", ""),
-                              "fields": {k: mp[k] for k in machinedata.EXTRA if mp.get(k)}},
+                              "fields": {k: mp[k] for k in mp if (k in machinedata.EXTRA or k.startswith(MP)) and mp.get(k)}},
                     uptime_src={"type": "feed", "field": mp["run"]} if mp.get("run") else {},
                     error_src={"type": "feed", "field": mp.get("errCode", ""), "textField": mp.get("errText", "")}
                     if mp.get("errCode") or mp.get("errText") else {})

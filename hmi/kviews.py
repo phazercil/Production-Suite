@@ -28,8 +28,8 @@ from .models import ShiftRun
 from .views import current_person, pin_login, touch
 
 PAGES = {p[0] for p in kscreen.PAGES if p}
-VIEWS = PAGES | {"admin"}   # Admin is its own section (/admin/) but its view is built the same way
-BUILT = {"controls", "schedule", "part-info", "instructions", "cameras", "qc-log", "downtime", "maintenance", "status", "end-of-shift", "team", "admin"}
+VIEWS = PAGES | {"admin", "setup"}   # Admin is its own section (/admin/) but its view is built the same way
+BUILT = {"controls", "schedule", "part-info", "instructions", "cameras", "qc-log", "downtime", "maintenance", "status", "end-of-shift", "team", "admin", "setup"}
 
 
 # ------------------------------------------------------------------ helpers
@@ -168,6 +168,9 @@ def page(request, page="controls", lock=None):
 def admin_page(request):
     """Admin, its own section in the top bar: the suite's settings, for shift leads (day-to-day lists) and Admins."""
     # /admin/ opens on the Overview; /admin/<tab>/ (and ?tab=) on that page
+    from suite import hosted
+    if hosted.where(request.GET.get("tab") or ""):   # a plant setup page: kept in its own section now
+        return redirect(hosted.where(request.GET["tab"]))
     request.session["k.tab"] = (request.GET.get("tab") or "overview")[:40]
     request.session.pop("lock", None)   # never a machine's own screen
     s = screen(request)
@@ -228,6 +231,18 @@ def view_data(s, page, request):
         return {"P": kscreen.shift_report(s)}
     if page == "team":
         return {"P": kscreen.team_page(s, page_option(request, "inactive", {"0", "1"}, "0") == "1")}
+    if page == "setup":   # a plant setup page shown in its own section (suite/hosted.py)
+        from suite import hosted
+
+        from . import kadmin
+        from plant import perms
+        tab = request.GET.get("tab") or ""
+        if tab not in hosted.WHERE:
+            raise Http404("No such page")
+        tperm = perms.TAB_PERM.get(tab, "permissions.manage")
+        return {"tab": tab, "tabLabel": dict(kadmin.TABS)[tab], "tabDesc": kadmin.DESC.get(tab, ""), "tabPerm": tperm,
+                "tabPermLabel": perms.PERMS[tperm]["label"], "tabCan": s.can(tperm), "A": kadmin.tab_data(s, tab, request),
+                "roleLabel": dict(perms.ROLES).get(s.me.role, "") if s.me else ""}
     if page == "admin":
         from . import kadmin
         tab = page_option(request, "tab", {k for k, _ in kadmin.TABS}, "overview")
@@ -895,7 +910,7 @@ PIC_FIELDS = [("rollPic", "Roll"), ("rollTag", "Tag")]
 
 def _roll_pics(request, when):
     """The start/end-of-shift pictures of the roll and its tag sent with the form, processed (not saved yet).
-    Raises PhotoError when one is missing and Admin › Rules requires them, or a picture can't be read."""
+    Raises PhotoError when one is missing and Supervisor › Rules requires them, or a picture can't be read."""
     from . import photos
     need = int(engine.rules().get("rollPhotos", 2) or 0)
     if not need:
@@ -1510,7 +1525,7 @@ def a_inkjet_verify(request, s, p):
 
 @action("setupVerify")
 def a_setup_verify(request, s, p):
-    """The operator checked a setup check against the filter (Admin › Setup checks)."""
+    """The operator checked a setup check against the filter (Quality › Setup checks)."""
     r = run(request, s, "setupVerify", {"line": s.station, "id": p.get("id", "")})
     return thin.done(toast=r.get("msg") if r["ok"] else r["error"], changed=True)
 
