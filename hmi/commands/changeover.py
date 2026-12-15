@@ -151,7 +151,7 @@ def mo_close(p, ctx):
         if sh.co and (co.get("oldMo") in ids or co.get("newMo") in ids):
             if co.get("newMo") in ids:   # changing over to it: back to picking the next MO
                 co.update({"newMo": None, "step": 2, "steps": None, "settings": [], "done": []})
-                for k in ("wi", "inkjet", "cacheT"):
+                for k in ("wi", "inkjet", "cacheT", "made"):
                     co.pop(k, None)
                 notes.append(f"the changeover on {sh.line} went back to picking the next MO")
             if co.get("oldMo") in ids:
@@ -356,7 +356,7 @@ def co_back(p, ctx):
     if made and not ShiftRun.objects.filter(mo=made).exists() and not QCCheck.objects.filter(mo=made.number).exists():
         audit(ctx, f"Removed {made.number} ({made.part}): went back from the changeover before it ran")
         made.delete()
-    for k in ("newMo", "noMo", "madeMo", "inkjet", "override"):
+    for k in ("newMo", "noMo", "madeMo", "inkjet", "override", "made"):   # "made" was that MO's count: it isn't the next one's
         co.pop(k, None)
     co.update({"step": 2, "done": [], "steps": None, "settings": []})
     sh.co = co
@@ -655,18 +655,28 @@ def co_force_end(p, ctx):
     run = bool(p.get("run", True)) and new and not running_elsewhere(new, sh.machine)
     co_piece(sh, ctx.now, "force-ended", note=note)
     made = int((sh.co or {}).get("made") or 0)
-    if run:
+    left = 0
+    if run:   # the counts kept aside are settled as Finish settles them, so the new MO gets what it made
         claim(new, sh.machine, ctx.by, ctx.now)
-        sh.mo, sh.mo_start, sh.mo_count = new, ctx.now, made
+        settle_count(sh, co, new, ctx.now)
+        pending = int(co.get("pending") or 0)
+        if pending:
+            stagework.add_made(sh.machine, new.pk, pending)
+        sh.mo, sh.mo_start, sh.mo_count = new, ctx.now, made + pending
         sh.qc_after_co, sh.qc_due_at = True, None
-    else:
+    else:   # no MO to give them to: the old recipe's filters still go to the old MO, the rest is noted
+        from hmi.engine import co_to_old
+        same = int(co.pop("sameRx", 0) or 0)
+        if same:
+            co_to_old(sh, co, same, ctx.now)
+        left = int(co.get("pending") or 0)
         sh.mo, sh.mo_start, sh.mo_count = None, ctx.now, 0
     sh.state = "stopped" if sh.stop_start else "running"
     sh.co = None
     sh.save()
     what = f"running MO {new.number} ({new.part})" if run else "with no MO (Pick MO at the kiosk)"
     audit(ctx, f"{sh.line}: changeover force-ended by {ctx.by}, {what}" + (f", {skipped} step{'s' if skipped != 1 else ''} not checked" if skipped else "")
-               + f". {why}")
+               + (f", {left:,} filters made before an MO was picked not given to any MO" if left else "") + f". {why}")
     notify(f"{ctx.by} force-ended the changeover on {sh.line}: {why}. The line is {what}.", "schedule", lines=[sh.line])
     if run:
         event("mo_start", {"line": sh.line, "mo": new.number, "item": new.part, "steps_from": "force-ended"})

@@ -12,7 +12,7 @@ rules as throughput in the reports (reports/engine.py _throughput)."""
 from django.db.models import Q
 
 from plant import units
-from plant.util import part_spec
+from plant.util import part_spec, strf
 
 from .models import MoRun, PpmReading
 
@@ -115,7 +115,7 @@ def why_no_goal(sh):
         now = timezone.now()
         w = next(((b, k) for a, b, k in planned_for_tick(sh, now) if a <= now <= b), None)
         if w:
-            return (f"{w[1]} until {local(w[0]):%-I:%M %p}: planned time, so the goal starts counting then, "
+            return (f"{w[1]} until {strf(local(w[0]), '%-I:%M %p')}: planned time, so the goal starts counting then, "
                     "or as soon as the line runs.")
         return "Planned time so far this shift (start-up, break): the goal starts counting once it ends."
     if not sh.mo and not MoRun.objects.filter(shift=sh).exists():

@@ -924,6 +924,18 @@ def rename_machine_records(old, new):
                 r.save(update_fields=[field])
     from labor.sync import rename_machine
     rename_machine(old, new)   # the Labor Budget's line keeps its crew
+    # settings kept by the machine's name: its own checklists, inkjet set-up and target
+    st = PlantSettings.load()
+    c, moved = st.config or {}, False
+    maps = [m for m in (c.get("machineLists") or {}).values() if isinstance(m, dict)]
+    maps += [m for m in (c.get("inkjet"), c.get("targets")) if isinstance(m, dict)]
+    for m in maps:
+        if old in m:
+            m[new] = m.pop(old)
+            moved = True
+    if moved:
+        st.config = c
+        st.save(update_fields=["config"])
 
 
 # ------------------------------------------------------------------ commands
@@ -932,6 +944,9 @@ CMD, ROLE = {}, {}
 
 
 def cmd(name, role="user"):
+    # a role that isn't "user", "none" or a permission key would skip the permission check in execute() (bug 11)
+    assert role in ("user", "none") or role in perms.PERMS, f"@cmd({name!r}): unknown permission {role!r}"
+
     def deco(fn):
         CMD[name], ROLE[name] = fn, role
         return fn

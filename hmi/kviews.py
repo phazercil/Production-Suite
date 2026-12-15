@@ -726,9 +726,9 @@ def m_extra_break(request, s):
 
     from plant.util import local
     t = local(s.t)
-    nxt = (t + timedelta(minutes=30 - t.minute % 30 + 30)).strftime("%H:%M")
+    n = t + timedelta(minutes=30 - t.minute % 30 + 30)  # day and time from the same moment (23:45 -> tomorrow 00:30)
     return modal_response(request, "hmi/k/m_extra_break.html",
-                          **ctx_for(s, today=t.date().isoformat(), start=nxt, lines=[m.name for m in s.active_lines]))
+                          **ctx_for(s, today=n.date().isoformat(), first=t.date().isoformat(), start=n.strftime("%H:%M"), lines=[m.name for m in s.active_lines]))
 
 
 @modal("addPerson")

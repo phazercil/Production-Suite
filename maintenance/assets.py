@@ -13,6 +13,7 @@ from hmi.models import PMTask, Ticket
 from .actions import machines
 from .cmms import CAL, below, cal_state, history, ticket_cost
 from .models import AssetEvent, InventoryItem, InventoryMove, Meter
+from plant.util import strf
 
 FILTERS = [("", "All equipment"), ("in", "In service"), ("out", "Out of service"), ("retired", "Retired"), ("pm", "PM due"),
            ("cal", "Calibration due")]
@@ -159,7 +160,7 @@ def meter_state(m, now):
             return "na", "No reading yet", f"Nothing has come from {m.machine}'s data for {m.field} yet."
         mins = (now - m.checked_at).total_seconds() / 60
         if mins > SILENT_MIN:
-            return "offline", "No data from the machine", f"{m.machine} hasn't sent {m.field} since {timezone.localtime(m.checked_at):%b %-d %H:%M}."
+            return "offline", "No data from the machine", f"{m.machine} hasn't sent {m.field} since {strf(timezone.localtime(m.checked_at), '%b %-d %H:%M')}."
         return "ok", "Reading", "Read from the machine's data each minute."
     if not m.read_at:
         return "na", "No reading yet", "Nobody has read this meter yet."

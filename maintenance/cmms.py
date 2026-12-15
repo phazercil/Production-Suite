@@ -13,7 +13,7 @@ from django.utils import timezone
 from hmi.engine import Need, audit, cmd, event, need, notify, rules
 from hmi.models import Downtime, Ticket, TicketNote
 from plant.models import Machine
-from plant.util import local
+from plant.util import local, strf
 
 from .actions import _num, machines
 from .models import (Asset, AssetEvent, Calibration, InventoryItem, InventoryMove, MaintWindow, Meter, MeterReading, Reservation,
@@ -71,7 +71,7 @@ def wo_set(p, ctx):
                 notify(f"Maintenance request #{t.id} ({t.machine} · {t.type}) is assigned to {who}", "maint", lines=[t.machine], go="maintenance")
     if "due" in p:
         t.due = _date(p.get("due"), "Due")
-        changed.append(f"due {t.due:%b %-d}" if t.due else "no due date")
+        changed.append(f"due {strf(t.due, '%b %-d')}" if t.due else "no due date")
     if "est_hours" in p:
         v = str(p.get("est_hours") or "").strip()
         t.est_hours = _num(v, "estimated hours") if v else None
@@ -365,7 +365,7 @@ def asset_save(p, ctx):
         AssetEvent.objects.create(asset=a, kind="installed", text=ADDED, t=ctx.now, by=ctx.by)
     if not new and a.state != was and {a.state, was} != {"in", "hold"}:   # in / out of service or retired: on its history
         AssetEvent.objects.create(asset=a, kind="note", t=ctx.now, by=ctx.by,
-                                  text={"retired": f"Retired {a.retired:%b %-d, %Y}" if a.retired else "", "out": "Taken out of service"}
+                                  text={"retired": f"Retired {strf(a.retired, '%b %-d, %Y')}" if a.retired else "", "out": "Taken out of service"}
                                   .get(a.state, "Put back in service"))
     audit(ctx, f"Assets: {'added' if new else 'changed'} {a.path()} ({a.machine})" + (f" · {a.state_label.lower()}" if a.state != was else ""))
     return {"msg": f"{a.name} {'added' if new else 'saved'}." + (f" The {moved} under it moved to {machine} with it." if moved else ""),
@@ -543,7 +543,7 @@ def cal_record(p, ctx):
         # never puts back in service an asset that was taken out of service or retired for another reason.
         a.cal_last, a.cal_status, a.cal_hold = day, res, res == "fail"
         a.save(update_fields=["cal_last", "cal_status", "cal_hold"])
-    AssetEvent.objects.create(asset=a, kind="note", t=ctx.now, by=ctx.by, text=f"Calibrated {day:%b %-d, %Y}: {dict(Calibration.RESULTS)[res]}"
+    AssetEvent.objects.create(asset=a, kind="note", t=ctx.now, by=ctx.by, text=f"Calibrated {strf(day, '%b %-d, %Y')}: {dict(Calibration.RESULTS)[res]}"
                               + (f" · as found {c.as_found}" if c.as_found else "") + (f" · as left {c.as_left}" if c.as_left else ""))
     if res == "fail":
         notify(f"{a.name} ({a.machine}) failed calibration: it's on calibration hold until it passes again", "maint", go="maintenance")
@@ -684,7 +684,7 @@ def window_cancel(p, ctx):
 
 
 def fmt(d):
-    return local(d).strftime("%a %b %-d %H:%M")
+    return strf(local(d), "%a %b %-d %H:%M")
 
 
 def _replan(why):
@@ -760,7 +760,7 @@ def ca_open(p, ctx):
                                assigned=str(p.get("assigned") or "").strip()[:120],
                                notes=(str(p.get("notes") or "").strip() + "\n\n" if p.get("notes") else "")
                                + f"{key} happened {len(reps)} times on {machine} in {days} days: "
-                               + ", ".join(f"#{t.id} ({local(t.t):%b %-d})" for t in reps)
+                               + ", ".join(f"#{t.id} ({strf(local(t.t), '%b %-d')})" for t in reps)
                                + ". Find and fix the cause so it stops coming back.")
     Ticket.objects.filter(pk__in=[t.pk for t in reps]).update(ca=ca)
     event("maintenance", {"id": ca.id, "machine": machine, "type": ca.type, "priority": ca.priority, "corrective": True})

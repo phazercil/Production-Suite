@@ -236,8 +236,9 @@ def end_shift(p, ctx):
     for did, reason in reasons.items():   # stops given a reason in the End shift dialog (same rules as the Downtime page)
         if str(did) in mine and str(reason or "").strip():
             downtime_set({"id": did, "reason": reason}, ctx)
-    if sh.state == "changeover" and sh.co and sh.co.get("start") and sh.person_id:
-        # ending a shift in the middle of a changeover passes it over (it is never lost)
+    if sh.co and sh.co.get("start") and sh.person_id and (sh.state == "changeover" or sh.co.get("ranAt")):
+        # ending a shift in the middle of a changeover passes it over (it is never lost), also once the machine has run
+        # on it and it only waits for Finish, as the automatic shift change does
         sh.end_issues = str(p.get("issues") or "").strip()
         sh.save(update_fields=["end_issues"])
         pass_over(sh, ctx, "shift ended", sh.end_issues)

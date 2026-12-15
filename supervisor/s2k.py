@@ -17,6 +17,7 @@ from packkiosk.models import PalletTag
 from plant.models import MO, Machine
 
 from .models import S2KPost
+from plant.util import strf
 
 STAGE_LABEL = {"s1": "Stage 1", "eb": "Stage 2", "pk": "Packaging"}
 # the S2K MO a machine's work is posted to, by the machine's stage: pleaters (Barbara, Salvatore…) to the 1MG/1AQ MO,
@@ -149,7 +150,7 @@ def rows(a, b, line="", only_open=False):
         if n and tot != qty:   # changed since it was posted: what's left to post is the difference
             e["label"] = f"{label} · correction"
             e["qty"] = qty - tot
-            e["note"] = f"was posted as {tot:,} on {timezone.localtime(last):%b %-d}, now {qty:,}"
+            e["note"] = f"was posted as {tot:,} on {strf(timezone.localtime(last), '%b %-d')}, now {qty:,}"
         x["entries"].append(e)
 
     seen = set()
@@ -181,7 +182,7 @@ def rows(a, b, line="", only_open=False):
         x["entries"].append({"kind": kind, "id": ref, "line": ln, "t": t or last, "qty": now_q - tot, "scrap": 0, "no": "", "typed": typed or mo_posted,
                              "posted": False, "was": tot, "lastPost": last,
                              "label": f"{label} · {'reversal' if not now_q else 'correction'}",
-                             "note": f"posted as {tot:,} on {timezone.localtime(last):%b %-d}, " + ("since voided, undone or deleted" if not now_q else f"now {now_q:,}")})
+                             "note": f"posted as {tot:,} on {strf(timezone.localtime(last), '%b %-d')}, " + ("since voided, undone or deleted" if not now_q else f"now {now_q:,}")})
     out = []
     for x in sorted(by.values(), key=lambda v: (str(v["mo"]), v["stage"])):
         m, flags = x["m"], []

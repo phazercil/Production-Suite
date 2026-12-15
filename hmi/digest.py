@@ -7,6 +7,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from plant.models import PlantSettings
+from plant.util import strf
 
 # key, what Admin calls it, what it holds (in the order they appear in the email)
 SECTIONS = [
@@ -40,10 +41,10 @@ def window(now, period):
     midnight = loc.replace(hour=0, minute=0, second=0, microsecond=0)
     if period == "yesterday":
         a = midnight - timedelta(days=1)
-        return a, midnight, f"{a:%A %b %-d}"
+        return a, midnight, f"{strf(a, '%A %b %-d')}"
     if period == "today":
-        return midnight, now, f"{loc:%A %b %-d}, to {loc:%-I:%M %p}"
-    return now - timedelta(hours=24), now, f"The 24 hours to {loc:%a %b %-d, %-I:%M %p}"
+        return midnight, now, f"{strf(loc, '%A %b %-d')}, to {strf(loc, '%-I:%M %p')}"
+    return now - timedelta(hours=24), now, f"The 24 hours to {strf(loc, '%a %b %-d, %-I:%M %p')}"
 
 
 def _pct(v):

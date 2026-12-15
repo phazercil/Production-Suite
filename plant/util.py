@@ -17,6 +17,16 @@ def now():
     return timezone.now()
 
 
+def strf(d, fmt):
+    """strftime that also takes %-d, %-m, %-I and %-H (no leading zero) on every server: those codes are glibc-only,
+    and Windows' Python refuses them."""
+    for code, val in (("%-d", lambda: str(d.day)), ("%-m", lambda: str(d.month)), ("%-I", lambda: str(int(d.strftime("%I")))),
+                      ("%-H", lambda: str(d.hour))):
+        if code in fmt:
+            fmt = fmt.replace(code, val().replace("%", "%%"))
+    return d.strftime(fmt)
+
+
 def ms(dt):
     return int(dt.timestamp() * 1000) if dt else None
 
