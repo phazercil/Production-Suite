@@ -180,6 +180,49 @@ def planned_minutes(line, a, b):
     return max(0.0, (b - a).total_seconds() / 60 - gone)
 
 
+GAP_MIN = 5   # minutes in a row with no reading, in planned time, before it counts as missing data
+GAPS_SHOWN = 8
+
+
+def missing_data(line, a, b):
+    """Where a line's machine data is missing: the stretches of planned production time between a and b with no
+    minute readings for GAP_MIN minutes or more. ([{"from", "to", "min", "label"}] the longest GAPS_SHOWN in time
+    order, how many more there are)."""
+    from hmi.engine import fmt_t
+    from plant.util import local
+    m = _machines.get(line) if line in _machines else _machines.setdefault(line, Machine.objects.filter(name=line).first())
+    if not m or b <= a:
+        return [], 0
+    planned, cur = [], a   # [a, b) less the not-planned windows
+    for s0, e0 in _off_windows(m, a, b):
+        s0, e0 = min(max(s0, a), b), min(e0, b)
+        if s0 > cur:
+            planned.append((cur, s0))
+        cur = max(cur, e0)
+    if b > cur:
+        planned.append((cur, b))
+    times = list(PpmReading.objects.filter(line=line, t__gt=a, t__lte=b).order_by("t").values_list("t", flat=True))
+    gaps, i, step = [], 0, timedelta(minutes=1)
+    for s, e in planned:
+        while i < len(times) and times[i] <= s:
+            i += 1
+        cur = s
+        while i < len(times) and times[i] <= e:
+            if times[i] - step - cur >= timedelta(minutes=GAP_MIN):
+                gaps.append((cur, times[i] - step))
+            cur = times[i]
+            i += 1
+        if e - cur >= timedelta(minutes=GAP_MIN):
+            gaps.append((cur, e))
+    top = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:GAPS_SHOWN])
+    out = []
+    for s, e in top:
+        day = local(s).strftime("%a %-m/%-d")
+        out.append({"from": s.isoformat(), "to": e.isoformat(), "min": round((e - s).total_seconds() / 60),
+                    "label": f"{day} {fmt_t(s)} – {fmt_t(e)}" + ("" if local(e).date() == local(s).date() else f" ({local(e).strftime('%a %-m/%-d')})")})
+    return out, len(gaps) - len(out)
+
+
 def oee_parts(x):
     """Availability x Performance x Quality (good of made). Performance is throughput: filters made while running
     against the filters the rated speed makes of each part (its pleats per filter, or mm per part); speed (the speed
@@ -417,6 +460,9 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         if grp == "line":
             for ln, pm in planned.items():
                 row(ln)["planned"] = round(pm, 1)
+    k_line = {id(x): ln for ln, x in rows.items()} if grp == "line" else {}   # the line each row is, for where its data is missing
+    if sc["level"] == "line":
+        k_line[id(total)] = sc["line"]
     for x in [total, *rows.values()]:
         x["down"] = round(x["down"], 1)
         x["scrap"] = round(x["scrap"])
@@ -429,6 +475,9 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
             x["runOut"] = max(0, x["run"] - x["runPlan"])   # running between shifts or through breaks: not in availability
             x["coverage"] = round(min(100.0, 100 * x["obs"] / x["planned"]), 1)
             x["lowCoverage"] = x["coverage"] < COVERAGE_MIN
+            line = k_line.get(id(x))
+            if x["lowCoverage"] and line:
+                x["gaps"], x["gapsMore"] = missing_data(line, a, min(b, timezone.now()))
         else:
             x["avail"] = x["coverage"] = None
             x["lowCoverage"] = False
