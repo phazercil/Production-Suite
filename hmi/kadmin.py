@@ -96,7 +96,10 @@ LISTS = {"reasons": [("reasons", "Downtime reasons", "The list operators pick fr
                                                         "changeover work instruction for the machine and part (Quality › Work instructions) is used instead when there is one."),
                         ("inkjetSteps", "Inkjet-only changeover", "Used instead of the changeover steps when the next filter has the same base "
                                                                   "part (AQ1278 → AQ1278C; set in Scheduler › Lines & Shifts): only the inkjet branding changes. An approved "
-                                                                  "Inkjet change work instruction for the machine is used instead when there is one.")],
+                                                                  "Inkjet change work instruction for the machine is used instead when there is one."),
+                        ("rxSteps", "Same-recipe changeover", "A short changeover, used instead of the changeover steps when the next MO's filter runs on the same "
+                                                              "recipe as the last one (its Recipe in the 3D viewer, or what the line ran it on before). "
+                                                              "The inkjet-only steps are added after these when the part number changes.")],
          "maintenance": [("issueTypes", "Issue types", "Choices on a maintenance ticket."),
                          ("equipment", "Other equipment", "Listed after the machines when someone opens a ticket."),
                          ("failureCodes", "Failure codes", "What failed, picked when a repair is worked (Maintenance › request › Work order). Repeats of the same failure on a machine lead to a corrective action."),

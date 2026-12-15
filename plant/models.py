@@ -440,6 +440,8 @@ DEFAULT_CONFIG = {
                  "Inkjet message and labels for this order cleared", "Paperwork / MO traveler filled out"],
     # A changeover between filters with the same base part (AQ1278 to AQ1278C): only the inkjet branding changes
     "inkjetSteps": ["Change the inkjet branding to the new part number", "Check the first printed filters read correctly"],
+    # A short changeover: the next MO's filter runs on the same recipe as the last one (its inkjet steps follow when the part differs)
+    "rxSteps": ["Check the machine still has the same recipe loaded", "Labels and paperwork changed to the new MO"],
     "issueTypes": ["Pleater jam", "Blade / cutter", "Glue system", "Side band applicator", "Electrical / sensor", "Air / pneumatics",
                    "Guarding / safety", "Other"],
     "equipment": ["Glue system", "Conveyor", "Compressor", "Other"],

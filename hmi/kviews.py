@@ -427,7 +427,7 @@ def changeover_modal(request, s):
             return st
         shown = set(engine.co_shown(co, sh.line))   # yes / no questions: only the steps for the answers given
         answers = co.get("answers") or {}
-        c.update(nmo=nmo, p=p, steps=[{**step(i, st), "ans": answers.get(str(i), "")} for i, st in enumerate(steps) if i in shown], inkjet=co.get("inkjet"), ovr=co.get("override"),
+        c.update(nmo=nmo, p=p, steps=[{**step(i, st), "ans": answers.get(str(i), "")} for i, st in enumerate(steps) if i in shown], inkjet=co.get("inkjet"), rxSame=co.get("rxSame") or "", ovr=co.get("override"),
                  oldMo=s.mo(co.get("oldMo")) if co.get("oldMo") else None,
                  settingsRows=co.get("settings") or [], src=co.get("src"), cacheT=co.get("cacheT"),
                  wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [],

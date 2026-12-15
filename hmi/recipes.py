@@ -26,6 +26,13 @@ def recipe_for(part, line):
     return "", ""
 
 
+def same_recipe(a, b, line):
+    """The recipe two parts share on a line ("" when either isn't known or they differ): the next MO needs only a
+    short changeover."""
+    ra, rb = recipe_for(a, line)[0] if a else "", recipe_for(b, line)[0] if b else ""
+    return ra if ra and rb and ra.strip().upper() == rb.strip().upper() else ""
+
+
 def part_for_recipe(recipe, line):
     """The filter a recipe loaded in the machine is for, when no MO says: (part, how) or ("", "").
     "named": the recipe is the filter's own part number (an AQ number, or one the 3D library or the specs know);

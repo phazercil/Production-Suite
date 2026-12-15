@@ -594,6 +594,19 @@ class Screen:
             prev = m.part
         return out
 
+    def next_short(self):
+        """The next MO on the schedule when it runs on the same recipe as the one running (or just ended): its
+        changeover is the short one. {"m", "recipe"}, or None."""
+        if not self.shift or (self.shift.co or {}).get("newMo"):
+            return None
+        from .recipes import same_recipe
+        nxt = self.up_next()
+        prev = self.cur_mo or ((self.shift.co or {}).get("oldMo") and self.co_mo("oldMo"))
+        if not nxt or not prev:
+            return None
+        rx = same_recipe(prev.part, nxt[0]["m"].part, self.station)
+        return {"m": nxt[0]["m"], "recipe": rx} if rx and not nxt[0]["ink"] else None
+
     def eta(self):
         if not (self.shift and self.cur_mo and self.shift.state != "changeover"):
             return None
@@ -620,7 +633,7 @@ class Screen:
             new = self.mo(sh.co.get("newMo")) if sh.co.get("newMo") else None
             handoff = {"by": h.get("by") or "", "at": _e.fmt_t(from_ms(h["t"])) if h.get("t") else "", "note": h.get("note") or "",
                        "done": _e.co_counts(sh.co, sh.line)[1], "n": _e.co_counts(sh.co, sh.line)[0], "new": new}
-        out = {"on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
+        out = {"next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "belt": self.feed.get("belt") or None, "setup": self.setup_problems(), "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
