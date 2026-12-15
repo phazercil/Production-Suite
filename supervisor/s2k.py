@@ -232,16 +232,36 @@ def csv_rows(R):
                        e["scrap"] if e["kind"] == "run" else "", e["no"], f"{e['kind']}-{e['id']}", e.get("note", "")]
 
 
-def mark(R, by, now):
-    """Record each entry in the CSV as posted: its first posting, or a correction/reversal for the difference."""
+def entry_key(e):
+    """What identifies an entry as it was shown: which run, pallet or posting, and the quantity."""
+    return f"{e['kind']}-{e['id']}:{e['qty']}"
+
+
+def _to_mark(x, e):
+    return not x["blocked"] and not e["posted"] and not (not e["qty"] and e["was"] is None)
+
+
+def shown(R):
+    """The entries the screen (and its CSV) holds right now, for Mark these as posted to send back."""
+    return [entry_key(e) for x in R for e in x["entries"] if _to_mark(x, e)]
+
+
+def mark(R, by, now, sent=None):
+    """Record each entry in the CSV as posted: its first posting, or a correction/reversal for the difference.
+    sent: the entries the screen showed (shown()). Only those are marked, and only while their quantity is still
+    the one shown: a pallet tagged, a run ended or a quantity changed since then wasn't in the CSV, so it stays
+    to post. Returns how many were marked (and, with sent, how many still to post were left alone)."""
     from django.db import IntegrityError, transaction
     from django.db.models import Max
-    n = 0
+    n = left = 0
     for x in R:
         if x["blocked"]:
             continue
         for e in x["entries"]:
-            if e["posted"] or not e["qty"] and e["was"] is None:
+            if not _to_mark(x, e):
+                continue
+            if sent is not None and entry_key(e) not in sent:
+                left += 1
                 continue
             try:
                 with transaction.atomic():
@@ -250,4 +270,4 @@ def mark(R, by, now):
                 n += 1
             except IntegrityError:   # marked at the same moment from another screen
                 pass
-    return n
+    return n if sent is None else (n, left)

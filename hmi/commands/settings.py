@@ -388,7 +388,9 @@ def config_import(p, ctx):
 def config_reset(p, ctx):
     st = settings_obj()
     rules_ = DEFAULT_CONFIG["rules"]
-    st.config = {**{k: list(DEFAULT_CONFIG[k]) for k in LISTS}, "rules": dict(rules_)}
+    # only the lists and rules go back to the defaults; permissions, QC items, tolerances, inkjet set-up, targets
+    # and per-machine checklists stay as they are
+    st.config = {**(st.config or {}), **{k: list(DEFAULT_CONFIG[k]) for k in LISTS}, "rules": dict(rules_)}
     st.save(update_fields=["config"])
     audit(ctx, "Restored default lists and rules")
 

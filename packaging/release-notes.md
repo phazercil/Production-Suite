@@ -1,5 +1,29 @@
 ## What's new in 1.9.41
 
+**Fixes from the code check.**
+- **Employee codes stay private.** The kiosk's live data, which needs no sign-in, no longer carries Paycom employee codes (by default also the PIN), departments or positions. Team managers still see them.
+- **Restore default settings** puts back only the lists and rules it names. Permissions, QC items and tolerances, inkjet set-up, targets and per-machine checklists stay as they are.
+- **A counter glitch isn't counted.** When a machine's total counter drops (a logger restarting sends 0) and then comes back to its old total, only the filters made since count, not the whole lifetime total.
+- **Updates on Linux:** the root-owned updater and keys are taken from the update file only after each file is checked again against the signed list.
+- **Production Suite Admin's control service** runs only the commands it sends, with no extra options.
+- **S2K Mark these as posted** marks only the entries the page showed, at the quantity shown. Anything tagged or changed after the page loaded stays to post.
+- **Supervisor › History:** correcting or deleting a later-stage machine's MO run moves that stage's progress, not the pleated count. Runs added from a paper log no longer move the MO's totals when edited or deleted.
+- **Meter PMs** keep coming due after the machine's counter resets.
+
+**Line Display with no MO: the filter from the recipe.** When no MO is running or queued on a line, the Line Display now shows the filter for the recipe loaded in the machine, with a **FROM RECIPE** tag: its 3D model or drawing, the tooling and the dimensions.
+- **The recipe is the filter's part number** (an AQ number, or any part the 3D library, the specs or an MO knows): that filter.
+- **A recipe number:** the filter whose **Recipe** is set to it in the 3D filter builder's info sheet, else the filter of the last MO run on that line with that recipe loaded.
+- **Not matched to a filter:** the screen says which recipe is loaded and that it isn't matched yet.
+- A running, changing-over or queued MO still comes first.
+
+**End shift in four steps.** The **End shift** dialog now walks the operator through ending the shift, in order, then **Submit shift report and end shift**:
+1. **Finish logging downtime:** every stop this shift still without a reason is listed with what the machine reported, and a reason can be picked right there. One left blank shows as not entered on the report, as before.
+2. **The roll you left off on:** when the MO carries on into the next shift, the operator enters the roll on the machine (the roll tag scanned last is filled in). It's required while **Rolls logged** is on in Admin › Rules. The media rolls used and the roll pictures are here too.
+3. **Review your shift report:** time, units made, uptime, downtime, scrap, QC checks and the MOs run, with the PM due at shift end and the counter reading when the line asks for one.
+4. **Issues or notes:** anything the next shift or the supervisor should know.
+
+The End of Shift report and its copied text show the roll left off on.
+
 **Scheduler: run times from each part's real runs.** A part with 3 or more runs in the last 180 days, on any line, is now planned at the rate those runs really made: their downtime, speed and scrap carried in, instead of the rated speed less the line's flat downtime %.
 - **Why each run is timed as it is:** its details say so, e.g. *Past runs: 7 runs of MG4062 (Barbara, Salvatore) · OEE 72% · 168 PPM → 412/hr*.
 - **Turn it off** in Lines & Shifts: *Use how long each part really ran*.
@@ -27,8 +51,6 @@
 - **Corrections** print with the report now.
 The numbers are the same ones as before: nothing is worked out a second way.
 
-**Line Display: the filter for the recipe loaded.** When no MO is running or scheduled on a line, its Line Display shows the filter for the recipe loaded in the machine (*FROM RECIPE*), with its model, tooling and dimensions. The recipe is matched to a filter by its own number (an AQ number), by the Recipe set on a filter in the 3D viewer, or by what the line was running the last time it had that recipe.
-
 **Work instructions on the kiosk are grouped by kind:** Changeover, Maintenance, Operation and the others each get a heading, with a jump list at the top.
 
 **Work instructions: more ways to say when they apply.** In the instruction's details:
@@ -41,7 +63,7 @@ These are set on the instruction, not on each revision, so changing them doesn't
 
 **Inventory: tools and consumables.** Each item in Maintenance › Inventory now has a **Kind**: Spare part, Consumable or Tool. Filter the list by kind; existing items are spare parts.
 
-**Database changes in this update:** two, applied by the update on its own: work instructions get the extra details above and a record of each Done (instructions 0004), and inventory items get a kind (maintenance 0010).
+**Database changes in this update:** four, applied by the update on its own: shift logs keep the roll left off on (hmi 0036) and a counter drop being watched (hmi 0037), work instructions get the extra details above and a record of each Done (instructions 0004), and inventory items get a kind (maintenance 0010).
 
 ## What's new in 1.9.40
 

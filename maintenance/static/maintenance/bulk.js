@@ -9,7 +9,7 @@
     var n = picks().filter(function (c) { return c.checked; }).length;
     bar.hidden = !n;
     bar.querySelector("[data-mt-n]").textContent = n + " selected";
-    picks().forEach(function (c) { c.closest(".mt-req").classList.toggle("picked", c.checked); });
+    picks().forEach(function (c) { var row = c.closest("tr.wo-row, .mt-req"); if (row) row.classList.toggle("picked", c.checked); });
   }
   document.addEventListener("change", function (e) { if (e.target.matches && e.target.matches("[data-mt-pick]")) show(); });
   bar.querySelector("[data-mt-none]").addEventListener("click", function () { picks().forEach(function (c) { c.checked = false; }); show(); });

@@ -678,6 +678,17 @@ def tick(machine, sample, t):
         if sh.last_count is not None:
             # went down: the counter was reset (or rolled over), so what it reads now was made since then
             units = c - sh.last_count if c >= sh.last_count else c
+            if c < sh.last_count:
+                # keep what it read before the drop: a logger or gateway restarting can send 0 (or a low value) for a
+                # minute or two and then the true total again, which isn't a reset
+                # (plus what's counted meanwhile, so a glitch to a low value isn't counted twice)
+                sh.count_drop = max(sh.last_count, sh.count_drop or 0) + units
+            elif sh.count_drop is not None:
+                if c >= sh.count_drop:
+                    units = c - sh.count_drop   # back at or past the reading before the drop: only what's new counts
+                    sh.count_drop = None
+                elif c > sh.last_count:
+                    sh.count_drop = None        # counting up again from a real reset
             cap = sample.get("countCap")
             if cap is not None and units > cap:   # a belt line's counter jumped (hmi/belt.py): not filters made
                 notify(f"{machine.name}: the counter jumped from {sh.last_count:,} to {c:,}, far more than the line can make. "
@@ -742,7 +753,7 @@ def tick(machine, sample, t):
             sh.state = "running"
             if sh.qc_after_co and not sh.qc_due_at:   # first running minute after a changeover: QC is due now
                 sh.qc_due_at = t - timedelta(minutes=1)
-    sh.save(update_fields=["count", "mo_count", "acc", "last_count", "stop_start", "state", "qc_due_at", "qc_after_co", "stop_what", "co", "rx"])
+    sh.save(update_fields=["count", "mo_count", "acc", "last_count", "count_drop", "stop_start", "state", "qc_due_at", "qc_after_co", "stop_what", "co", "rx"])
     try:   # the misprint indicator: the machine's count against the inkjet's (never stops the minute)
         from . import inkjet
         inkjet.watch(sh, config(), t)

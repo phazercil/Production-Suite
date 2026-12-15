@@ -44,7 +44,7 @@
 
 {% if dt == "work" %}
   <div class="tblwrap"><table class="st"><thead><tr><th>Request</th><th>Description</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Opened</th><th>Completed</th><th class="n">Cost</th></tr></thead><tbody>
-  {% for w in D.work %}<tr><td class="nw"><a href="?tab={{ w.tab }}#r{{ w.t.id }}">#{{ w.t.id }}</a></td>
+  {% for w in D.work %}<tr><td class="nw"><a href="?tab={{ w.tab }}&amp;wo={{ w.t.id }}">#{{ w.t.id }}</a></td>
     <td><b>{{ w.t.type }}</b>{% if w.t.pm_id %} <span class="pill idle">PM</span>{% endif %}{% if w.on %} <span class="note">on {{ w.on }}</span>{% endif %}{% if w.t.notes %}<div class="note">{{ w.t.notes|truncatechars:140 }}</div>{% endif %}</td>
     <td class="nw">{% include "maintenance/_status.html" with st=w.t.status %}</td><td>{{ w.t.priority }}</td><td>{{ w.t.assigned|default:"—" }}</td>
     <td class="nw">{{ w.t.t|day }}</td><td class="nw">{% if w.t.closed_at %}{{ w.t.closed_at|day }}{% else %}—{% endif %}</td><td class="n">{% if w.cost %}${{ w.cost|floatformat:2 }}{% else %}—{% endif %}</td></tr>
@@ -57,7 +57,7 @@
     <td class="nw">every {{ r.everyTxt }}{% if r.task.meter %}<div class="note"><a href="?tab=meters&amp;m={{ r.task.meter_id }}">{{ r.task.meter.name }}</a></div>{% endif %}</td>
     <td class="nw">{% if r.task.last_done %}{{ r.task.last_done|day }}{% else %}<span class="muted">not yet</span>{% endif %}</td>
     <td class="nw">{% if r.state == "due" or r.state == "open" %}now{% elif r.eta %}about {{ r.eta|day }}{% elif r.state == "off" %}—{% else %}<span class="muted">no estimate yet</span>{% endif %}<div class="note">{{ r.leftTxt }}</div></td>
-    <td class="nw"><span class="pill {{ r.pill.0 }}">{{ r.pill.1 }}</span>{% if r.ticket %}<div class="note"><a href="?tab=requests#r{{ r.ticket.id }}">#{{ r.ticket.id }}</a></div>{% endif %}</td>
+    <td class="nw"><span class="pill {{ r.pill.0 }}">{{ r.pill.1 }}</span>{% if r.ticket %}<div class="note"><a href="?tab=requests&amp;wo={{ r.ticket.id }}">#{{ r.ticket.id }}</a></div>{% endif %}</td>
     <td class="note">{% if r.task.steps %}{{ r.task.steps.splitlines|length }} step{{ r.task.steps.splitlines|length|pluralize }}{% else %}—{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6" class="empty">No PM task names this asset. PM tasks are added in PM schedule (pick this asset on the task).</td></tr>{% endfor %}</tbody></table></div>
   <p><a class="btn" href="?tab=pm&amp;machine={{ a.machine|urlencode }}">Open the PM schedule for {{ a.machine }}</a></p>
@@ -71,7 +71,7 @@
   <h3 class="eyebrow">Parts used on it</h3>
   <div class="tblwrap"><table class="st"><thead><tr><th>Part</th><th class="n">Quantity</th><th>Request</th><th>Used</th><th class="n">Cost</th><th>By</th></tr></thead><tbody>
   {% for p in D.parts %}<tr><td>{% if p.m.item.code %}<span class="mono note">{{ p.m.item.code }}</span> {% endif %}<b>{{ p.m.item.name }}</b>{% if p.m.item.part_no %} <span class="note num">#{{ p.m.item.part_no }}</span>{% endif %}</td><td class="n">{{ p.m.qty|floatformat:"-3" }} {{ p.m.item.unit }}</td>
-    <td class="nw">{% if p.m.ticket %}<a href="?tab={% if p.m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ p.m.ticket_id }}">#{{ p.m.ticket_id }}</a> <span class="note">{{ p.m.ticket.type }}</span>{% else %}—{% endif %}</td>
+    <td class="nw">{% if p.m.ticket %}<a href="?tab={% if p.m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}&amp;wo={{ p.m.ticket_id }}">#{{ p.m.ticket_id }}</a> <span class="note">{{ p.m.ticket.type }}</span>{% else %}—{% endif %}</td>
     <td class="nw">{{ p.m.t|day }}</td><td class="n">{% if p.cost is not None %}${{ p.cost|floatformat:2 }}{% else %}<span class="muted" title="The part has no cost on file">—</span>{% endif %}</td><td>{{ p.m.by }}</td></tr>
   {% empty %}<tr><td colspan="6" class="empty">No parts recorded on this asset yet. Parts used on a request that names it show here.</td></tr>{% endfor %}</tbody></table></div>
   {% if a.spares.all %}<p class="note">Spare parts that go on it: {% for i in a.spares.all %}<a class="chip" href="?tab=inventory&amp;q={{ i.name|urlencode }}">{{ i }}</a>{% endfor %}</p>{% endif %}
@@ -82,7 +82,7 @@
     <input type="text" name="text" maxlength="2000" placeholder="What (e.g. new bearing, serial 1234)" aria-label="What"><button class="btn">Record</button></form>{% endif %}
   <div class="tblwrap"><table class="st"><thead><tr><th>Date</th><th>Event</th><th>Details</th><th>By</th></tr></thead><tbody>
   {% for e in D.events %}<tr><td class="nw">{{ e.t|day }}</td><td class="nw"><span class="pill idle">{{ e.get_kind_display|upper }}</span></td>
-    <td>{% if e.asset_id != a.pk %}<b>{{ e.asset.name }}:</b> {% endif %}{{ e.text|default:"—" }}{% if e.ticket %} <a class="note" href="?tab={% if e.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ e.ticket_id }}">#{{ e.ticket_id }}</a>{% endif %}</td><td class="note">{{ e.by }}</td></tr>
+    <td>{% if e.asset_id != a.pk %}<b>{{ e.asset.name }}:</b> {% endif %}{{ e.text|default:"—" }}{% if e.ticket %} <a class="note" href="?tab={% if e.ticket.status == 'Closed' %}done{% else %}requests{% endif %}&amp;wo={{ e.ticket_id }}">#{{ e.ticket_id }}</a>{% endif %}</td><td class="note">{{ e.by }}</td></tr>
   {% empty %}<tr><td colspan="4" class="empty">No events yet: installed, replaced, removed, rebuilt or a note.</td></tr>{% endfor %}</tbody></table></div>
 
 {% elif dt == "cal" and D.showCal %}
@@ -119,7 +119,7 @@
   {% if D.meters %}<h3 class="eyebrow">Meters</h3>{% for r in D.meters %}<div class="mt-urow"><span><a href="?tab=meters&amp;m={{ r.m.pk }}"><b>{{ r.m.name }}</b></a> <span class="num">{% if r.has %}{{ r.m.value|floatformat:"-1" }} {{ r.m.unit }}{% else %}no reading{% endif %}</span></span>{% stat r.badge r.words %}</div>{% endfor %}{% endif %}
   <h3 class="eyebrow">Recent maintenance activity</h3>
   <div class="tblwrap"><table class="st"><tbody>
-  {% for h in D.recent %}<tr><td class="nw">{{ h.t|day }}</td><td class="nw"><span class="pill idle">{{ h.kind|upper }}</span></td><td>{{ h.text }}{% if h.ticket %} <a class="note" href="?tab={% if h.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ h.ticket.id }}">#{{ h.ticket.id }}</a>{% endif %}</td><td class="note">{{ h.by }}</td></tr>
+  {% for h in D.recent %}<tr><td class="nw">{{ h.t|day }}</td><td class="nw"><span class="pill idle">{{ h.kind|upper }}</span></td><td>{{ h.text }}{% if h.ticket %} <a class="note" href="?tab={% if h.ticket.status == 'Closed' %}done{% else %}requests{% endif %}&amp;wo={{ h.ticket.id }}">#{{ h.ticket.id }}</a>{% endif %}</td><td class="note">{{ h.by }}</td></tr>
   {% empty %}<tr><td class="empty">Nothing recorded on it yet. Requests, parts and events that name this asset show here.</td></tr>{% endfor %}</tbody></table></div>
 {% endif %}
 </div>{% endwith %}{% endif %}

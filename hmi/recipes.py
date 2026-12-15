@@ -2,7 +2,7 @@
 
 Set: the filter's Recipe in the 3D filter builder's info sheet (Quality › 3D viewer; a customer part number uses its
 base filter's). Learned: otherwise, the recipe the machine ran most on the filter's last run on that line."""
-from django.db.models import Count
+from django.db.models import Count, Exists, OuterRef
 
 from plant.models import part_key
 
@@ -26,26 +26,27 @@ def recipe_for(part, line):
     return "", ""
 
 
-def part_for_recipe(rx, line):
-    """(part, "part" | "set" | "learned") for the recipe a machine has loaded: the recipe is the filter's own number,
-    a filter whose Recipe is set to it, or the filter the line was running the last time it had that recipe."""
-    from django.db.models import Q
-
-    from plant.models import FilterModel3D
+def part_for_recipe(recipe, line):
+    """The filter a recipe loaded in the machine is for, when no MO says: (part, how) or ("", "").
+    "named": the recipe is the filter's own part number (an AQ number, or one the 3D library or the specs know);
+    "set": a filter whose Recipe in the 3D filter builder's info sheet is this one;
+    "learned": the filter of the last MO run on this line that had this recipe loaded."""
+    from plant.models import MO, FilterModel3D, PartSpec
     from quality.viewer import find
-    rx = str(rx or "").strip()
+    rx = str(recipe or "").strip()
     if not rx:
         return "", ""
-    x = find(rx)
+    up = rx.upper()
+    x = find(up)
     if x:
-        return x.part or rx, "part"
-    for y in FilterModel3D.objects.only("part", "data"):
-        if str(((y.data or {}).get("info") or {}).get("recipe") or "").strip().upper() == rx.upper():
-            return y.part, "set"
-    seen = PpmReading.objects.filter(line=line, recipe__iexact=rx).order_by("-t").values_list("t", flat=True).first()
-    if seen:
-        run = (MoRun.objects.filter(line=line, start_time__lte=seen).filter(Q(end_time__gte=seen))
-               .order_by("-start_time").first())
-        if run and run.item:
-            return run.item, "learned"
+        return (x.part or up).upper(), "named"
+    if PartSpec.objects.filter(key=part_key(up)).exists() or MO.objects.filter(part=up).exists():
+        return up, "named"
+    for y in FilterModel3D.objects.all().only("part", "data"):
+        if str((((y.data or {}).get("info") or {}).get("recipe")) or "").strip().upper() == up and y.part:
+            return y.part.upper(), "set"
+    ran = PpmReading.objects.filter(line=line, recipe=rx, t__gt=OuterRef("start_time"), t__lte=OuterRef("end_time"))
+    run = MoRun.objects.filter(line=line).exclude(item="").filter(Exists(ran)).order_by("-end_time").first()
+    if run:
+        return run.item.upper(), "learned"
     return "", ""

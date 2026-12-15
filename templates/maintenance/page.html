@@ -38,7 +38,7 @@
   {% if rows %}<div class="wo-grid"><div class="card wo-list"><table class="st"><thead><tr><th>Work order</th><th>Status</th><th>Assigned</th><th>Completed</th><th class="num">Took</th></tr></thead><tbody>
     {% for x in rows %}{% include "maintenance/_wo_row.html" with done=True %}{% endfor %}</tbody></table></div>
     <div id="mt-wo" class="wo-panel">{% include "maintenance/_wo_panel.html" %}</div></div>
-  {% else %}<div class="card"><p class="muted">{% if tab == "requests" %}No pending maintenance requests{% if fmachine or fstatus %} for these filters{% endif %}.{% else %}Nothing completed in the last 30 days{% if fmachine %} on {{ fmachine }}{% endif %}.{% endif %}</p></div>{% endif %}{% endif %}
+  {% else %}<div class="card"><p class="muted">{% if tab == "requests" %}No pending maintenance requests{% if fmachine or fstatus %} for these filters{% endif %}.{% elif fshow == "cancelled" %}No cancelled requests{% if fmachine %} on {{ fmachine }}{% endif %}.{% else %}Nothing completed in the last 30 days{% if fmachine %} on {{ fmachine }}{% endif %}.{% endif %}</p></div>{% endif %}{% endif %}
 
   {% elif tab == "pm" or tab == "history" %}
   <form method="get" class="sv-filter"><input type="hidden" name="tab" value="{{ tab }}">
@@ -57,7 +57,7 @@
         <select name="item" required><option value="">Part…</option>{% for i in items %}<option value="{{ i.pk }}">{{ i }}</option>{% endfor %}</select><input type="number" name="qty" min="0" step="any" value="1" class="qty" aria-label="How many each time"><button class="btn">Set</button><span class="note">0 takes it off</span></form></details>{% endif %}</td>
     <td class="nw">{{ r.everyTxt }}</td>
     <td class="nw">{{ r.usedTxt }} <span class="muted">· {{ r.pct }}%</span><div class="bar" role="img" aria-label="{{ r.pct }}% of the interval used"><i class="{{ r.pill.0 }}" style="width:{% if r.pct > 100 %}100{% else %}{{ r.pct }}{% endif %}%"></i></div><div class="note">{{ r.leftTxt }}</div></td>
-    <td class="nw"><span class="pill {{ r.pill.0 }}">{{ r.pill.1 }}</span>{% if r.ticket %}<div class="note"><a href="?tab=requests#r{{ r.ticket.id }}">#{{ r.ticket.id }}</a> opened {{ r.ticket.t|plan:now }} · {{ r.ticket.status_label|lower }}</div>{% endif %}</td>
+    <td class="nw"><span class="pill {{ r.pill.0 }}">{{ r.pill.1 }}</span>{% if r.ticket %}<div class="note"><a href="?tab=requests&amp;wo={{ r.ticket.id }}">#{{ r.ticket.id }}</a> opened {{ r.ticket.t|plan:now }} · {{ r.ticket.status_label|lower }}</div>{% endif %}</td>
     <td class="nw">{% if r.state == "due" or r.state == "open" %}now{% elif r.eta %}{{ r.eta|day }}{% elif r.state == "off" %}—{% else %}<span class="muted">no running yet</span>{% endif %}</td>
     <td class="nw">{% if r.task.last_done %}{{ r.task.last_done|day }}{% if r.task.last_by %}<div class="note">{{ r.task.last_by }}</div>{% endif %}{% else %}<span class="muted">not yet</span>{% endif %}</td>
     <td class="nw" style="text-align:right">
@@ -141,7 +141,7 @@
   <div class="card"><h2>Recent changes</h2><div class="tblwrap"><table class="st"><thead><tr><th>When</th><th>Item</th><th>What</th><th>Machine</th><th>Request</th><th>By</th><th>Note</th></tr></thead><tbody>
     {% for m in moves %}<tr><td class="nw">{{ m.t|day }} {{ m.t|clock }}</td><td>{{ m.item }}</td>
       <td class="nw">{% if m.kind == "used" %}Used {{ m.qty|floatformat:"-3" }}{% elif m.kind == "added" %}Added {{ m.qty|floatformat:"-3" }}{% elif m.kind == "undone" %}<s>Used {{ m.qty|floatformat:"-3" }}</s> (taken back){% elif m.kind == "back" %}Taken back {{ m.qty|floatformat:"-3" }}{% else %}Counted ({% if m.qty >= 0 %}+{% endif %}{{ m.qty|floatformat:"-3" }}){% endif %} {{ m.item.unit }}</td>
-      <td>{{ m.machine|default:"—" }}</td><td>{% if m.ticket %}<a href="?tab={% if m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}#r{{ m.ticket_id }}">#{{ m.ticket_id }}</a>{% else %}—{% endif %}</td><td>{{ m.by }}</td><td>{{ m.note }}</td></tr>
+      <td>{{ m.machine|default:"—" }}</td><td>{% if m.ticket %}<a href="?tab={% if m.ticket.status == 'Closed' %}done{% else %}requests{% endif %}&amp;wo={{ m.ticket_id }}">#{{ m.ticket_id }}</a>{% else %}—{% endif %}</td><td>{{ m.by }}</td><td>{{ m.note }}</td></tr>
     {% empty %}<tr><td colspan="7" class="empty">Nothing yet.</td></tr>{% endfor %}</tbody></table></div></div>
 
   {% elif tab == "errors" %}{% include "maintenance/_errors.html" %}

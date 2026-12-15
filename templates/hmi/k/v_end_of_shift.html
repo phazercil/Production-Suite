@@ -26,9 +26,10 @@
       {% else %}<p class="note">No pictures.</p>{% endif %}</div>{% endfor %}</div></div>
   <div class="panel"><h2 class="h2">Issues, tickets and notes</h2><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
     {% if P.sh.issues %}<div><b>Start-of-shift issue:</b> {{ P.sh.issues }}</div>{% endif %}
-    {% if P.sh.end_issues %}<div><b>End-of-shift issue:</b> {{ P.sh.end_issues }}</div>{% endif %}
+    {% if P.sh.end_roll %}<div><b>Roll left off on:</b> {{ P.sh.end_roll }}</div>{% endif %}
+    {% if P.sh.end_issues %}<div><b>End-of-shift issues or notes:</b> {{ P.sh.end_issues }}</div>{% endif %}
     {% for x in P.tickets %}<div><b>Ticket</b> {{ x.t.machine }} · {{ x.t.type }} · {{ x.t.status }}{% if x.pics %} · {{ x.pics }} picture{{ x.pics|pluralize }}{% endif %}</div>{% endfor %}
     {% for n in P.notes %}<div><b class="num">{{ n.t|clock }}</b> {{ n.text }}</div>{% endfor %}
-    {% if not P.sh.issues and not P.sh.end_issues and not P.tickets and not P.notes %}<p class="note">Nothing reported.</p>{% endif %}</div></div>
+    {% if not P.sh.issues and not P.sh.end_issues and not P.sh.end_roll and not P.tickets and not P.notes %}<p class="note">Nothing reported.</p>{% endif %}</div></div>
 </div>
 {% endif %}

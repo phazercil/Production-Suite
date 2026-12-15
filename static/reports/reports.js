@@ -11,11 +11,19 @@
   const hrs = m => m == null ? '—' : (m / 60).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' h';
   function csrf() { const m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/); return m ? decodeURIComponent(m[1]) : ''; }
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // today's date at the plant (the top bar's clock carries the plant's time zone), not on this screen's own clock
+  function plantToday() {
+    const tz = document.querySelector('[data-clock]')?.dataset.tz, o = { year: 'numeric', month: '2-digit', day: '2-digit' };
+    let f;
+    try { f = new Intl.DateTimeFormat('en-CA', { ...o, timeZone: tz || undefined }); } catch (e) { f = new Intl.DateTimeFormat('en-CA', o); }
+    const p = {}; f.formatToParts(new Date()).forEach(x => { p[x.type] = +x.value; });
+    return new Date(p.year, p.month - 1, p.day);
+  }
 
   let R = null, picking = false, gp = null;
   function state() {
     const h = new URLSearchParams(location.hash.slice(1));
-    const t = new Date();
+    const t = plantToday();
     return { scope: h.get('scope') || 'plant', period: h.get('period') || `month:${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`,
              by: h.get('by') || '', who: h.get('who') };   // by=operator: a row per person; who: one person's records
   }
@@ -162,7 +170,7 @@
 
   // the period each quick button picks (Today, This week, This month, This year)
   function quick(q) {
-    const d = new Date();
+    const d = plantToday();
     return q === 'year' ? `year:${d.getFullYear()}` : q === 'month' ? `month:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : `${q}:${iso(d)}`;
   }
   // why an OEE has a ⚠: the readings cover too little of the planned time to trust it
@@ -172,8 +180,8 @@
   }
   function csv() {
     if (!R) return;
-    const head = ['Name', 'Filters', 'OEE %', 'Uptime %', 'Speed %', 'Throughput %', 'Filters per running min', 'Quality %', 'Speed loss min', 'Running min', 'Observed min', 'Avg P/m', 'Down min', 'Top reason', 'QC checks', 'QC fails', 'Vision measured', 'Vision fails', 'MOs done', ...(R.labor && R.lead ? ['Crew wages', '$ per filter'] : [])];
-    const line = r => [r.label, r.units, r.oee, r.uptime, r.perf, r.tput, r.fpm, r.quality, r.speedLossMin, r.run, r.obs, r.ppmAvg, r.down, r.reasons && r.reasons[0] ? r.reasons[0].reason : '', r.qc, r.qcFail, r.aq, r.aqFail, r.mos,
+    const head = ['Name', 'Filters', 'OEE %', 'Availability %', 'Uptime %', 'Speed %', 'Throughput %', 'Filters per running min', 'Quality %', 'Speed loss min', 'Running min', 'Observed min', 'Avg P/m', 'Down min', 'Top reason', 'QC checks', 'QC fails', 'Vision measured', 'Vision fails', 'MOs done', ...(R.labor && R.lead ? ['Crew wages', '$ per filter'] : [])];
+    const line = r => [r.label, r.units, r.oee, r.avail, r.uptime, r.perf, r.tput, r.fpm, r.quality, r.speedLossMin, r.run, r.obs, r.ppmAvg, r.down, r.reasons && r.reasons[0] ? r.reasons[0].reason : '', r.qc, r.qcFail, r.aq, r.aqFail, r.mos,
       ...(R.labor && R.lead ? [r.laborCost, r.laborPerUnit] : [])];
     const rows = [head, ...R.rows.map(line), line({ ...R.total, label: 'Total' })];
     const text = rows.map(r => r.map(v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\r\n');

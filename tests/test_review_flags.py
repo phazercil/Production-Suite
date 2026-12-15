@@ -37,10 +37,10 @@ class ReviewFlagsTests(TestCase):
         self.assertEqual((r.qty, r.machine_qty), (125, 120))
 
     def test_end_shift_asks_for_the_counter_then_review_and_approve(self):
-        r = self.cmd("endShift", {"issues": "", "rolls": 1})
+        r = self.cmd("endShift", {"issues": "", "rolls": 1, "endRoll": "R1"})
         self.assertFalse(r["ok"])
         self.assertIn("counter reads now", r["error"])
-        self.assertTrue(self.cmd("endShift", {"issues": "", "rolls": 1, "counter": "14,300,950"})["ok"])
+        self.assertTrue(self.cmd("endShift", {"issues": "", "rolls": 1, "endRoll": "R1", "counter": "14,300,950"})["ok"])
         sh = ShiftRun.objects.get(pk=self.sh.pk)
         self.assertEqual((sh.op_counter, sh.log_counter), (14300950, 14300900))
         c = self.sup()

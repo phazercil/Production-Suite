@@ -105,7 +105,7 @@ textarea{width:100%;font-family:var(--f-mono);font-size:12px}
 .tick.hol{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--off-stripe) 4px 7px)}
 .tick.hol .big{color:var(--warn,#d29922)}
 .g-row{display:flex;border-bottom:1px solid var(--line-2)}
-.g-lab{position:sticky;left:0;z-index:4;width:var(--labw);flex:none;background:var(--surface);border-right:1px solid var(--line);padding:6px 10px;display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0}
+.g-lab{position:sticky;left:0;z-index:5;width:var(--labw);flex:none;background:var(--surface);border-right:1px solid var(--line);padding:6px 10px;display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0}
 .g-lab .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .g-lab .ds{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .g-lab .tot{font-family:var(--f-mono);font-size:11px;color:var(--fg)}
@@ -136,7 +136,7 @@ textarea{width:100%;font-family:var(--f-mono);font-size:12px}
 .nowline{position:absolute;top:0;bottom:0;width:2px;background:var(--bad);z-index:3;pointer-events:none}
 .g-track.drop-ok{background:var(--accent-soft)}
 .g-track.drop-no{background:var(--bad-soft)}
-.ghost-line{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);z-index:5;pointer-events:none}
+.ghost-line{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);z-index:4;pointer-events:none}
 .ghost-line span{position:absolute;top:2px;left:4px;background:var(--accent);color:var(--accent-ink);font-family:var(--f-mono);font-size:10.5px;padding:1px 5px;border-radius:3px;white-space:nowrap}
 
 /* cards / tables */

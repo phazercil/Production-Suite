@@ -1,5 +1,5 @@
 {% extends "hmi/k/m_base.html" %}
-{% block sheet_attrs %}hx-get="/kiosk/m/changeover?refresh=1" hx-trigger="suite:changed from:body" hx-target="#modal" hx-swap="innerHTML"{% endblock %}
+{% block sheet_attrs %}hx-get="/kiosk/m/changeover?refresh=1{% if mo_chosen %}&amp;mo={{ mo_chosen|urlencode }}{% endif %}" hx-trigger="suite:changed from:body" hx-target="#modal" hx-swap="innerHTML"{% endblock %}
 {% block title %}{% if step == 1 %}End order{% else %}Change over{% endif %}{% endblock %}
 {% block form_attrs %}{% endblock %}
 {% block body %}

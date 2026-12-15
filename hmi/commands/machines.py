@@ -299,7 +299,7 @@ def line_set(p, ctx):
     m.save()
     LineState.objects.filter(machine=m).update(feed={})
     if machinedata.counter_source(m) != was:   # the counter is read from somewhere else now: its next value starts afresh
-        ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
+        ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None, count_drop=None)
     audit(ctx, f"{m.name} {f} set to {m.feed_url or '(blank)' if f == 'feed.url' else '(query changed)' if f == 'feed.query' else json.dumps(v)}")
     if f in ("rated", "active", "unit", "mmpp"):
         refresh_schedule("a machine change")

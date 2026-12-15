@@ -24,14 +24,26 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const fmtN=n=>Math.round(n).toLocaleString("en-US");
 const fmtS=n=>n>=1000?(n/1000).toFixed(n>=10000?0:1).replace(/\.0$/,"")+"k":String(Math.round(n));
 const fmtK=n=>n>=100000?Math.round(n/1000)+"k":n>=10000?(n/1000).toFixed(1).replace(/\.0$/,"")+"k":fmtN(n);
-const sod=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
-const addDays=(t,n)=>{const d=new Date(t);d.setDate(d.getDate()+n);return d.getTime()};
+/* Plant time: the board's days, shift hours, due dates and typed times are the plant's (Django's TIME_ZONE, sent as
+   the page's data-tz), not the time zone this computer happens to be set to. */
+const PTZ=(()=>{const z=document.querySelector(".planner")?.dataset.tz;try{new Intl.DateTimeFormat("en-US",{timeZone:z});return z}catch(e){return undefined}})();
+const TZF=new Intl.DateTimeFormat("en-US",{timeZone:PTZ,hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric"});
+const OFFS=new Map();   // the plant's offset from UTC, by hour
+function tzOff(t){const k=Math.floor(t/HOUR);let o=OFFS.get(k);
+  if(o===undefined){const p={};for(const x of TZF.formatToParts(new Date(k*HOUR)))p[x.type]=+x.value;o=Date.UTC(p.year,p.month-1,p.day,p.hour%24,p.minute)-k*HOUR;OFFS.set(k,o)}return o}
+/* a time as the plant's clock and calendar show it (m is 1-12) */
+const P=t=>{const d=new Date(t+tzOff(t));return {y:d.getUTCFullYear(),m:d.getUTCMonth()+1,d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes(),dow:d.getUTCDay()}};
+/* the time of a plant clock reading (a day or month past the end rolls over, as Date.UTC does) */
+const wall=(y,m,d,h=0,mi=0)=>{const u=Date.UTC(y,m-1,d,h,mi);return u-tzOff(u-tzOff(u))};
+const fromInput=v=>{const [dt,tm]=String(v).split("T"),[y,m,d]=dt.split("-").map(Number),[h,mi]=(tm||"0:0").split(":").map(Number);return wall(y,m,d,h||0,mi||0)};
+const sod=t=>{const p=P(t);return wall(p.y,p.m,p.d)};
+const addDays=(t,n)=>{const p=P(t);return wall(p.y,p.m,p.d+n,p.h,p.mi)};
 const hm=s=>{const [h,m]=String(s||"0:0").split(":").map(Number);return (h||0)*60+(m||0)};
 const DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-const fmtDT=t=>{const d=new Date(t);return `${DOW[d.getDay()]} ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
-const fmtD=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`};
+const fmtDT=t=>{const d=P(t);return `${DOW[d.dow]} ${d.m}/${d.d} ${String(d.h).padStart(2,"0")}:${String(d.mi).padStart(2,"0")}`};
+const fmtD=t=>{const d=P(t);return `${d.m}/${d.d}/${String(d.y).slice(2)}`};
 const fmtDur=m=>{m=Math.round(m);const h=Math.floor(m/60),mm=m%60;return h?`${h}h ${String(mm).padStart(2,"0")}m`:`${mm}m`};
-const toLocalInput=t=>{const d=new Date(t);const p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
+const toLocalInput=t=>{const d=P(t);const p=n=>String(n).padStart(2,"0");return `${d.y}-${p(d.m)}-${p(d.d)}T${p(d.h)}:${p(d.mi)}`};
 const isoDay=t=>toLocalInput(t).slice(0,10);
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -85,14 +97,14 @@ function showPending(force){
     if(j.ok){toast(j.msg);closeDialog();PEND_SEEN="";await load(true)}else{b.disabled=false;if(j.login)openLogin(j.error,"schedule.edit")}}}
 let pollT=null;
 function poll(){clearTimeout(pollT);pollT=setTimeout(async()=>{
-  if(!document.hidden&&!$("#layer").firstChild&&!saveTimer){const j=await api(`/api/scheduler/state?from=0&to=0`);if(j.ok&&j.v!==S.v)await load()}
+  if(!document.hidden&&!$("#layer").firstChild&&!saveTimer&&!DRAG){const j=await api(`/api/scheduler/state?from=0&to=0`);if(j.ok&&j.v!==S.v)await load()}
   poll()},8000)}
 function setSync(ok){const d=$("#syncdot"),t=$("#synctext");if(!d)return;d.className="dot "+(ok?"live":"local");t.textContent=ok?(S.saving?"Saving…":"Shared plan · live"):"Server not answering"}
 async function guard(p){S.saving=true;setSync(true);const r=await p;S.saving=false;setSync(r.ok!==false);return r}
 let saveTimer=null;
 function saveCfg(){clearTimeout(saveTimer);saveTimer=setTimeout(async()=>{saveTimer=null;
   await guard(api("/api/scheduler/config",Object.assign({},S.cfg,{cfgSig:S.cfgSig})));
-  await load(true)},600)}
+  await load()},600)}
 async function putJob(j){const r=await guard(api("/api/scheduler/job",j));await load();return r}
 async function delJob(key,cascade){await guard(api("/api/scheduler/job/delete",{key,cascade:!!cascade}));await load()}
 async function putMO(mo){const r=await guard(api("/api/scheduler/mo",mo));await load();return r}
@@ -107,7 +119,9 @@ function renderWho(){
   if(li)li.onclick=()=>openLogin();
   if(lo)lo.onclick=async()=>{await api("/api/hmi/logout",{});await load(true);toast("Logged out.")};
 }
-function openLogin(msg,perm){
+let AFTER_LOGIN=null;   // what to open again once logged in (a dialog with the choices made in it)
+function openLogin(msg,perm,after){
+  if(after)AFTER_LOGIN=after;
   if($("#pinIn"))return;
   $("#layer").innerHTML=`<div class="scrim" id="scrim"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="lgt" id="lgform" style="width:min(380px,100%)">
     <div class="hd"><h2 id="lgt">Shift lead PIN</h2><button type="button" class="btn ghost" id="lgx" aria-label="Close">✕</button></div>
@@ -115,24 +129,31 @@ function openLogin(msg,perm){
     <label class="small muted" style="display:flex;flex-direction:column;gap:4px">PIN<input type="password" id="pinIn" autocomplete="off" inputmode="numeric"></label>
     <div class="note bad" id="lgerr" hidden></div>
     <div class="foot"><button type="button" class="btn" id="lgc">Cancel</button><button class="btn primary">Log in</button></div></form></div>`;
-  const close=()=>closeDialog();$("#lgx").onclick=close;$("#lgc").onclick=close;
+  const close=()=>closeDialog();$("#lgx").onclick=$("#lgc").onclick=()=>{AFTER_LOGIN=null;close()};
   $("#lgform").onsubmit=async e=>{e.preventDefault();
     const r=await fetch("/api/hmi/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf()},body:JSON.stringify({pin:$("#pinIn").value.trim(),perm:perm||"schedule.edit"})}).then(x=>x.json()).catch(()=>({ok:false,error:"The server is not answering."}));
     if(!r.ok){const er=$("#lgerr");er.textContent=r.error||"That is not a shift lead PIN.";er.hidden=false;$("#pinIn").select();return}
-    close();await load(true);toast(perm==="orders.close"?"Logged in. Click Close on the order again.":"Logged in. You can change the schedule now.")};
+    const after=AFTER_LOGIN;AFTER_LOGIN=null;close();await load(true);toast(perm==="orders.close"?"Logged in. Click Close on the order again.":"Logged in. You can change the schedule now.");if(after)after()};
   $("#pinIn").focus();
 }
 
 /* ---------- render loop ---------- */
-let rq=false;
+let rq=false,HELD=false;
+/* A redraw waits while someone is in a field (on the board, only its search box), and happens once they leave it */
 function requestRender(force){
   if(rq)return;rq=true;
   requestAnimationFrame(()=>{rq=false;
-    const route=currentRoute();const ae=document.activeElement;
-    if(!force&&route!=="schedule"&&ae&&$("#main").contains(ae)&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return;
-    render();
+    const ae=document.activeElement;
+    if(!force&&ae&&$("#main").contains(ae)&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&(currentRoute()!=="schedule"||ae.id==="q")){HELD=true;return}
+    HELD=false;render();
   });
 }
+// (not while a mouse button or finger is down: the click that moved focus would land on a redrawn page)
+let PDOWN=false;const heldRender=()=>setTimeout(()=>{if(HELD&&!PDOWN)requestRender()},0);
+document.addEventListener("focusout",()=>{if(HELD)heldRender()});
+document.addEventListener("pointerdown",()=>{PDOWN=true},true);
+document.addEventListener("pointerup",()=>{PDOWN=false;if(HELD)heldRender()},true);
+document.addEventListener("pointercancel",()=>{PDOWN=false},true);
 const ROUTES=["schedule","lines","orders","parts"];
 function currentRoute(){const m=location.pathname.match(/^\/scheduler\/([\w-]+)\/?$/),h=location.hash.replace("#","");const r=(m&&m[1])||h;return ROUTES.includes(r)?r:"schedule"}
 function routePath(r){return r==="schedule"?"/scheduler/":`/scheduler/${r}/`}
@@ -157,8 +178,10 @@ function render(){
 }
 window.addEventListener("hashchange",()=>{fixHash();closeDialog();render()});
 let resizeT;window.addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if($(".gwrap")&&!$("#layer").firstChild)render()},250)});
-document.addEventListener("dragend",()=>{DRAG=null;$$(".ghost-line").forEach(g=>g.remove());$$(".drop-ok,.drop-no").forEach(t=>t.classList.remove("drop-ok","drop-no"))});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#layer").firstChild)closeDialog()});
+const endDrag=()=>{DRAG=null;$$(".ghost-line").forEach(g=>g.remove());$$(".drop-ok,.drop-no").forEach(t=>t.classList.remove("drop-ok","drop-no"))};
+document.addEventListener("dragend",endDrag);
+document.addEventListener("pointerdown",()=>{if(DRAG)endDrag()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#layer").firstChild){if($("#plater"))$("#plater").click();else closeDialog()}});
 let toastT;
 function toast(msg){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");$(".planner").appendChild(t)}t.textContent=msg;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),4200)}
 function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,showDone:S.view.showDone})}
@@ -166,14 +189,14 @@ function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,sh
 /* ---------- schedule page ---------- */
 const SCALES={
   day:{px:64,start:t=>sod(t),end:s=>addDays(s,1),step:1,snap:15*MIN},
-  week:{px:9,start:t=>{const s=sod(t),d=new Date(s).getDay();return addDays(s,-((d+6)%7))},end:s=>addDays(s,7),step:7,snap:30*MIN},
-  month:{px:2,start:t=>{const d=new Date(t);return new Date(d.getFullYear(),d.getMonth(),1).getTime()},end:s=>{const d=new Date(s);return new Date(d.getFullYear(),d.getMonth()+1,1).getTime()},step:"m",snap:2*HOUR}};
+  week:{px:9,start:t=>{const s=sod(t),d=P(s).dow;return addDays(s,-((d+6)%7))},end:s=>addDays(s,7),step:7,snap:30*MIN},
+  month:{px:2,start:t=>{const d=P(t);return wall(d.y,d.m,1)},end:s=>{const d=P(s);return wall(d.y,d.m+1,1)},step:"m",snap:2*HOUR}};
 /* The board scrolls on forever: it holds the page in view (a day, week or month, which fills the screen) and BUF more
    on each side; scrolling near an end loads the board again around where you are. S.view.anchor is the time at the
    board's left edge. */
 // Day view holds just the day picked (‹ › and the date move a day at a time); week and month scroll on
 const BUF={day:0,week:2,month:2};
-function addPages(s,n){const sc=SCALES[S.view.scale];if(sc.step==="m"){const d=new Date(s);return new Date(d.getFullYear(),d.getMonth()+n,1).getTime()}return addDays(s,n*sc.step)}
+function addPages(s,n){const sc=SCALES[S.view.scale];if(sc.step==="m"){const d=P(s);return wall(d.y,d.m+n,1)}return addDays(s,n*sc.step)}
 function viewWindow(){const sc=SCALES[S.view.scale],a0=sc.start(S.view.anchor),b0=sc.end(a0),n=BUF[S.view.scale];return {sc,a0,b0,a:addPages(a0,-n),b:addPages(a0,n+1)}}
 /* Hours no shift covers (e.g. midnight to 6 am) are left off the board: every day shows only the hours from the
    earliest shift start to the latest shift end of all the plant's shifts (also a shift no line is crewed for yet,
@@ -184,7 +207,7 @@ function shiftOn(sh,d){const iso=isoDay(d);for(const v of sh.variants||[])if(v.f
 function shiftBands(a,b){
   const sh=S.cfg.shifts.filter(s=>(s.days||[]).length).slice().sort((x,y)=>hm(x.start)-hm(y.start));
   const out=[];
-  for(let d=addDays(a,-1);d<b;d=addDays(d,1)){const dow=new Date(d).getDay();
+  for(let d=addDays(a,-1);d<b;d=addDays(d,1)){const dow=P(d).dow;
     sh.forEach((s0_,i)=>{const s=shiftOn(s0_,d);if(!(s.days||[]).includes(dow))return;const s0=hm(s.start),L=(hm(s.end)-s0+1440)%1440||1440;
       const st=d+s0*MIN,en=st+L*MIN;if(en>a&&st<b)out.push({s:Math.max(st,a),e:Math.min(en,b),n:i+1,name:s.name})})}
   return out;
@@ -198,7 +221,7 @@ const CLOSED_W={week:30,month:8};
    outside them: the board shows only these, so a night with no shift doesn't take up room. */
 function daySegs(d){
   const out=[],e0=addDays(d,1),clip=(x,y)=>{x=Math.max(x,d);y=Math.min(y,e0);if(y>x)out.push([x,y])};
-  for(const sh0 of S.cfg.shifts||[])for(const k of [-1,0]){const day=addDays(d,k),sh=shiftOn(sh0,day),days=sh.days||[];if(!days.includes(new Date(day).getDay()))continue;
+  for(const sh0 of S.cfg.shifts||[])for(const k of [-1,0]){const day=addDays(d,k),sh=shiftOn(sh0,day),days=sh.days||[];if(!days.includes(P(day).dow))continue;
     const s0=hm(sh.start),L=(hm(sh.end)-s0+1440)%1440||1440;clip(day+s0*MIN,day+(s0+L)*MIN)}
   for(const segs of Object.values(S.work||{}))for(const [x,y] of segs)clip(x,y);
   for(const r of Object.values(S.res||{}))if(r&&r.end>d&&r.start<e0)for(const [x,y] of (r.runSegs&&r.runSegs.length?r.runSegs:[[r.start,r.end]]))clip(x,y);
@@ -222,7 +245,7 @@ function makeMap(a,b,px){
       for(const q of D.segs)if(x>=q.off)g=q;return Math.min(g.e,g.s+Math.max(0,x-g.off)/g.w*(g.e-g.s))}};
 }
 /* the hours shown on a day, as text ("07:00 – 24:00", two stretches joined by ·) */
-const segLabel=D=>D.segs.map(g=>{const f=t=>{const x=new Date(t),h=t===addDays(D.d,1)?24:x.getHours();return String(h).padStart(2,"0")+":"+String(x.getMinutes()).padStart(2,"0")};return f(g.s)+"–"+f(g.e)}).join(" · ");
+const segLabel=D=>D.segs.map(g=>{const f=t=>{const x=P(t),h=t===addDays(D.d,1)?24:x.h;return String(h).padStart(2,"0")+":"+String(x.mi).padStart(2,"0")};return f(g.s)+"–"+f(g.e)}).join(" · ");
 const dayClosed=t=>!!(TMAP&&TMAP.days.find(D=>D.d===t)?.closed);
 const X=(t,a,px)=>TMAP&&TMAP.a===a&&TMAP.px===px?TMAP.x(t):(t-a)/HOUR*px;
 function dayHours(D){const out=[];for(const g of D.segs)for(let t=Math.floor(g.s/HOUR)*HOUR;t<g.e;t+=HOUR)out.push([Math.max(t,g.s),Math.min(t+HOUR,g.e)]);return out}
@@ -231,18 +254,18 @@ function buckets(a,b){const out=[];if(S.view.scale==="day"){if(TMAP)for(const D 
 /* " · Today" / Tomorrow / Yesterday beside the day being looked at */
 function dayTag(t){const n=Math.round((sod(t)-sod(Date.now()))/864e5);return n===0?" · Today":n===1?" · Tomorrow":n===-1?" · Yesterday":""}
 function visibleLabel(t0,t1){
-  const d0=new Date(t0),d1=new Date(Math.max(t0,t1-1)),y=d1.getFullYear();
-  if(sod(t0)===sod(t1-1))return d0.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",year:"numeric"});
-  if(S.view.scale==="month"&&d0.getDate()===1&&addDays(sod(t1-1),1)===new Date(d1.getFullYear(),d1.getMonth()+1,1).getTime()&&d0.getMonth()===d1.getMonth())
-    return `${d0.toLocaleString("en-US",{month:"long"})} ${y}`;
-  const f=d=>d.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  const d0=new Date(t0),d1=new Date(Math.max(t0,t1-1)),p0=P(t0),p1=P(Math.max(t0,t1-1)),y=p1.y;
+  if(sod(t0)===sod(t1-1))return d0.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",year:"numeric",timeZone:PTZ});
+  if(S.view.scale==="month"&&p0.d===1&&addDays(sod(t1-1),1)===wall(p1.y,p1.m+1,1)&&p0.m===p1.m)
+    return `${d0.toLocaleString("en-US",{month:"long",timeZone:PTZ})} ${y}`;
+  const f=d=>d.toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:PTZ});
   return `${f(d0)} – ${f(d1)}, ${y}`;
 }
 function rangeLabel(a,b){
-  const d=new Date(a),mon=d.toLocaleString("en-US",{month:"long"});
-  if(S.view.scale==="day")return d.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",year:"numeric"})+dayTag(a);
-  if(S.view.scale==="month")return `${mon} ${d.getFullYear()}`;
-  const e=new Date(addDays(b,-1));return `${d.toLocaleDateString("en-US",{month:"short",day:"numeric"})} – ${e.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
+  const d=new Date(a),mon=d.toLocaleString("en-US",{month:"long",timeZone:PTZ});
+  if(S.view.scale==="day")return d.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",year:"numeric",timeZone:PTZ})+dayTag(a);
+  if(S.view.scale==="month")return `${mon} ${P(a).y}`;
+  const e=new Date(addDays(b,-1));return `${d.toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:PTZ})} – ${e.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:PTZ})}`;
 }
 const machineById=id=>S.cfg.machines.find(m=>m.id===id);
 function qtyIn(r,a,b){const tot=r.runSegs.reduce((s,[x,y])=>s+(y-x),0);if(!tot)return 0;let ov=0;for(const [x,y] of r.runSegs){const o=Math.min(y,b)-Math.max(x,a);if(o>0)ov+=o}return r.qty*ov/tot}
@@ -275,13 +298,13 @@ function renderSchedule(){
     :FILTER==="late"?(mo=>late.has(mo.id)):FILTER==="waiting"?(mo=>waiting.has(mo.id))
     :FILTER==="behind"?(mo=>Object.values(S.res).some(r=>r.moId===mo.id&&r.pace&&r.pace.savedMin<0)):null;
   let axis="";const now=Date.now();
-  if(S.view.scale==="day"){for(const D of TMAP.days){if(D.closed)continue;dayHours(D).forEach(([t,e],i)=>{const h=new Date(t).getHours(),d=new Date(t),td=sod(now)===D.d;
-    axis+=`<div class="tick ${i===0?"major dstart":h%6===0?"major":""} ${td&&i===0?"today":""}" style="left:${X(t,a,px)}px;width:${X(e,a,px)-X(t,a,px)}px">${i===0?`<span class="dlab">${DOW[d.getDay()]} ${d.getMonth()+1}/${d.getDate()}</span>`:""}<span class="big">${String(h).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}</span></div>`})}}
-  else{for(let t=a;t<b;t=addDays(t,1)){const d=new Date(t),w=X(addDays(t,1),a,px)-X(t,a,px),we=d.getDay()===0||d.getDay()===6,td=sod(now)===t;
-    if(dayClosed(t)){axis+=`<div class="tick closed ${td?"today":""}" style="left:${X(t,a,px)}px;width:${w}px" title="${DOW[d.getDay()]} ${d.getMonth()+1}/${d.getDate()}: no shift on any line"><span class="big">${S.view.scale==="week"?DOW[d.getDay()].slice(0,2):""}</span>${S.view.scale==="week"?d.getDate():""}</div>`;continue}
+  if(S.view.scale==="day"){for(const D of TMAP.days){if(D.closed)continue;dayHours(D).forEach(([t,e],i)=>{const d=P(t),h=d.h,td=sod(now)===D.d;
+    axis+=`<div class="tick ${i===0?"major dstart":h%6===0?"major":""} ${td&&i===0?"today":""}" style="left:${X(t,a,px)}px;width:${X(e,a,px)-X(t,a,px)}px">${i===0?`<span class="dlab">${DOW[d.dow]} ${d.m}/${d.d}</span>`:""}<span class="big">${String(h).padStart(2,"0")}:${String(d.mi).padStart(2,"0")}</span></div>`})}}
+  else{for(let t=a;t<b;t=addDays(t,1)){const d=P(t),w=X(addDays(t,1),a,px)-X(t,a,px),we=d.dow===0||d.dow===6,td=sod(now)===t;
+    if(dayClosed(t)){axis+=`<div class="tick closed ${td?"today":""}" style="left:${X(t,a,px)}px;width:${w}px" title="${DOW[d.dow]} ${d.m}/${d.d}: no shift on any line"><span class="big">${S.view.scale==="week"?DOW[d.dow].slice(0,2):""}</span>${S.view.scale==="week"?d.d:""}</div>`;continue}
     const sp=(S.labor.days||{})[isoDay(t)],spT=sp?` title="${sp==="WORK"?"Extra work day":sp==="HOLIDAY"?"Plant closed":sp==="NOPROD"?"No production":"Day off"} on the plant calendar (Schedule)"`:"",spL=sp==="HOLIDAY"?"Closed":sp==="OFF"?"Off":sp==="NOPROD"?"No prod.":sp==="WORK"?"Work day":"";
-    axis+=S.view.scale==="week"?`<div class="tick major ${we?"wkend":""} ${td?"today":""} ${sp&&sp!=="WORK"?"hol":""}" style="left:${X(t,a,px)}px;width:${w}px"${spT}><span class="big">${DOW[d.getDay()]} ${d.getMonth()+1}/${d.getDate()}</span>${spL||segLabel(TMAP.days.find(D=>D.d===t))}</div>`
-      :`<div class="tick ${d.getDay()===1?"major":""} ${we?"wkend":""} ${td?"today":""} ${sp&&sp!=="WORK"?"hol":""}" style="left:${X(t,a,px)}px;width:${w}px"${spT}><span class="big">${d.getDate()}</span>${sp==="HOLIDAY"?"H":DOW[d.getDay()][0]}</div>`}}
+    axis+=S.view.scale==="week"?`<div class="tick major ${we?"wkend":""} ${td?"today":""} ${sp&&sp!=="WORK"?"hol":""}" style="left:${X(t,a,px)}px;width:${w}px"${spT}><span class="big">${DOW[d.dow]} ${d.m}/${d.d}</span>${spL||segLabel(TMAP.days.find(D=>D.d===t))}</div>`
+      :`<div class="tick ${d.dow===1?"major":""} ${we?"wkend":""} ${td?"today":""} ${sp&&sp!=="WORK"?"hol":""}" style="left:${X(t,a,px)}px;width:${w}px"${spT}><span class="big">${d.d}</span>${sp==="HOLIDAY"?"H":DOW[d.dow][0]}</div>`}}
   const bk=buckets(a,b);
   const closedHtml=TMAP.days.filter(D=>D.closed).map(D=>`<div class="closedday" style="left:${D.off}px;width:${D.w}px"></div>`).join("")
     +TMAP.days.filter(D=>!D.closed).flatMap(D=>D.segs.slice(1).map(g=>`<div class="segcut" style="left:${g.off}px" title="Hours with no shift left out"></div>`)).join("");
@@ -500,7 +523,7 @@ function wireSchedule(a,px){
     if(gw&&TMAP&&t>=TMAP.a&&t<TMAP.b&&(S.view.scale!=="day"||sod(t)===sod(TMAP.a))){const vw=Math.max(200,gw.clientWidth-labW());gw.scrollTo({left:Math.max(0,X(t,TMAP.a,TMAP.px)-f*vw),behavior:"smooth"});return}
     S.view.anchor=t;S.focus={t,f};saveView();load(true)};
   $("#today").onclick=()=>goTo(Date.now(),S.view.scale==="day"?.15:.05);
-  $("#jump").onchange=e=>{if(e.target.value){const [y,m,d]=e.target.value.split("-").map(Number);goTo(new Date(y,m-1,d).getTime(),0)}};
+  $("#jump").onchange=e=>{if(e.target.value){const [y,m,d]=e.target.value.split("-").map(Number);goTo(wall(y,m,d),0)}};
   $("#q").oninput=e=>{S.view.q=e.target.value;const pos=e.target.selectionStart;render();const q=$("#q");q.focus();q.setSelectionRange(pos,pos)};
   $("#showdone").onchange=e=>{S.view.showDone=e.target.checked;saveView();render()};
   $$("[data-filter]").forEach(b=>b.onclick=()=>{FILTER=FILTER===b.dataset.filter?"":b.dataset.filter;render()});
@@ -516,7 +539,7 @@ function wireSchedule(a,px){
       sizeDrag(DRAG)});
     c.addEventListener("dragend",()=>c.classList.remove("dragging"));
     const open=()=>{if(blocked){toast("Schedule Stage 1 for this order first.");return}openJobDialog(+c.dataset.mo,c.dataset.op)};
-    c.addEventListener("click",open);c.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open()}});
+    c.addEventListener("click",open);c.addEventListener("keydown",e=>{if(e.target===c&&(e.key==="Enter"||e.key===" ")){e.preventDefault();open()}});
   });
   $$(".bar").forEach(bEl=>{
     bEl.addEventListener("dragstart",e=>{hidePop();if(S.editLocked){e.preventDefault();openLogin("Log in to change the schedule.");return}
@@ -546,7 +569,6 @@ function wireSchedule(a,px){
       if(!DRAG){ghost?.remove();return}const d=DRAG;DRAG=null;
       if(m.stage!==d.op){ghost?.remove();toast(`${STAGES[d.op].short} work can only go on a ${STAGES[d.op].short} line.`);return}
       if(ghost){ghost.classList.add("placed");if(!ghost.classList.contains("box"))ghost.remove()}   // stays, at its size, until the board redraws
-      if(d.op!=="s1"&&!S.jobs[jobKey(d.moId,"s1")]){toast("Schedule Stage 1 for this order first.");return}
       const k=d.from||jobKey(d.moId,d.op),want=tAt(tr,e,d);
       const was=S.res[k],old=S.jobs[k]?{machineId:S.jobs[k].machineId,reqStart:S.jobs[k].reqStart}:null;
       if(was&&was.running&&was.machineId===m.id){toast(`${S.mos[d.moId]?.mo||"This MO"} is running on ${m.name} now, so it stays at now until the operator ends it at the kiosk.`);return}
@@ -599,13 +621,14 @@ async function openCloseDialog(id){
     if(j.ok){closeDialog();toast(j.msg||"Closed.");await load(true)}else if($("#cgo"))$("#cgo").disabled=false}}
 async function reopenMO(id){const j=await guard(api("/api/scheduler/mo/close",{id,reopen:1}));
   if(j.ok){toast(j.msg||"Reopened.");await load(true)}else if(j.perm==="orders.close"||j.admin)openLogin(j.error,"orders.close")}
-function openJobDialog(moId,op){
+function openJobDialog(moId,op,pre){
   const mo=S.mos[moId];if(!mo)return;const k=jobKey(moId,op);const existing=S.jobs[k];
   const lines=S.cfg.machines.filter(m=>m.stage===op);
   if(!lines.length){toast(`There are no ${STAGES[op].short} lines. Add one on the Lines & Shifts page.`);return}
   const s1r=S.res[jobKey(moId,"s1")];
   const st={machineId:existing?existing.machineId:lines[0].id,reqStart:existing?existing.reqStart:0};
   if(!existing){const last=resultsFor(lines[0].id).reduce((x,r)=>Math.max(x,r.end),0);const nowR=Math.ceil(Date.now()/(15*MIN))*15*MIN;st.reqStart=Math.max(nowR,last,op!=="s1"&&s1r?s1r.end:0)}
+  if(pre&&lines.some(m=>m.id===pre.machineId))Object.assign(st,pre);   // the choices made before logging in
   const item=mo.item;
   $("#layer").innerHTML=`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt">
     <div class="hd"><div><h2 id="dlgt">${esc(mo.mo)} · ${esc(STAGES[op].name)}</h2><div class="muted small">${esc(mo.part)}${item?` · ${esc(item.aq)} / ${esc(item.cust||"—")} · ${esc(item.cat)} · ${item.pleats} pleats`:" · not found in cost sheet"} · ${fmtN(mo.qty)} pcs${mo.due?` · due ${fmtD(mo.due)}`:""}</div></div><button class="btn ghost" id="dx" aria-label="Close">✕</button></div>
@@ -614,11 +637,11 @@ function openJobDialog(moId,op){
       <label>Requested start<input type="datetime-local" id="ds" value="${toLocalInput(st.reqStart)}"></label>
     </div>
     <div id="dest"><div class="muted small">Working out the run…</div></div>
-    <div class="foot">${existing?`<button class="btn danger" id="dun">Unschedule</button>`:""}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="dok">${existing?"Save":"Schedule"}</button></div>
+    <div class="foot">${existing&&!S.editLocked?`<button class="btn danger" id="dun">Unschedule</button>`:""}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="dok">${S.editLocked?"Log in to ":""}${existing?(S.editLocked?"change":"Save"):(S.editLocked?"schedule":"Schedule")}</button></div>
   </div></div>`;
   let seq=0,estT=null;
   const est=()=>{clearTimeout(estT);estT=setTimeout(async()=>{
-    const v=$("#ds").value;if(v)st.reqStart=new Date(v).getTime();st.machineId=+$("#dm").value;
+    const v=$("#ds").value;if(v)st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
     const n=++seq;const j=await api("/api/scheduler/preview",{moId,op,machineId:st.machineId,reqStart:st.reqStart});
     if(n!==seq||!$("#dest"))return;const r=j.res,m=machineById(st.machineId);
     if(!r){$("#dest").innerHTML=`<div class="note bad">This line has no shifts assigned, so no end time can be estimated.</div>`;return}
@@ -638,9 +661,12 @@ function openJobDialog(moId,op){
   $("#dm").onchange=est;$("#ds").oninput=est;
   const close=()=>closeDialog();$("#dx").onclick=close;$("#dc").onclick=close;
   $("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
-  $("#dok").onclick=async()=>{const v=$("#ds").value;if(v)st.reqStart=new Date(v).getTime();st.machineId=+$("#dm").value;close();
-    const r=await putJob({moId,op,machineId:st.machineId,reqStart:st.reqStart});if(r.ok)toast(existing?"Schedule updated.":"Scheduled.")};
-  if(existing)$("#dun").onclick=async()=>{
+  $("#dok").onclick=async()=>{const v=$("#ds").value;if(v)st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
+    const again=()=>openJobDialog(moId,op,{machineId:st.machineId,reqStart:st.reqStart});
+    if(S.editLocked){openLogin("Log in to change the schedule.",null,again);return}
+    $("#dok").disabled=true;const r=await putJob({moId,op,machineId:st.machineId,reqStart:st.reqStart});
+    if(r.ok){if($("#dok"))close();toast(existing?"Schedule updated.":"Scheduled.")}else if(r.login)openLogin(null,null,again);else if($("#dok"))$("#dok").disabled=false};
+  if(existing&&$("#dun"))$("#dun").onclick=async()=>{
     if(op==="s1"){const dn=STAGE_ORDER.filter(o=>o!=="s1"&&S.jobs[jobKey(moId,o)]);if(dn.length){const b=$("#dun");if(!b.dataset.sure){b.dataset.sure="1";b.textContent=`Also unschedule ${dn.length} later stage${dn.length>1?"s":""}?`;return}close();await delJob(k,true);toast("Unscheduled.");return}}
     close();await delJob(k);toast("Unscheduled.")};
   $("#dm").focus();
@@ -667,7 +693,7 @@ function openSplitDialog(moId,op){
   const close=()=>closeDialog();$("#dx").onclick=close;$("#dc").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
   $$(".splitopts input[type=datetime-local],.splitopts input[type=number]").forEach(x=>x.addEventListener("focus",()=>{x.closest(".opt").querySelector("input[type=radio]").checked=true}));
   $("#sok").onclick=async()=>{const m=$(".splitopts input[name=sm]:checked").value;
-    const body={key:k,mode:m};if(m==="time"){const v=$("#sat").value;if(!v){toast("Pick the time part 1 stops.");return}body.at=new Date(v).getTime()}
+    const body={key:k,mode:m};if(m==="time"){const v=$("#sat").value;if(!v){toast("Pick the time part 1 stops.");return}body.at=fromInput(v)}
     if(m==="qty")body.qty=+$("#sqty").value;
     const r=await guard(api("/api/scheduler/job/split",body));if(!r.ok){toast(r.error||"Couldn't split.");return}
     close();await load();toast(r2?"Split changed.":"Split: part 2 is right after part 1. Drag it anywhere.")};
@@ -737,8 +763,9 @@ function renderLines(){
   <div class="shift-grid">${shifts}</div>`;
   if(S.labor&&S.labor.on)$("#main").querySelector(".page-head").insertAdjacentHTML("afterend",`<div class="card" style="border-left:4px solid var(--accent);margin-bottom:14px"><b>These are the lines the suite runs.</b> A line added in the <a href="/labor/">Labor Budget</a> starts here with the budget's shifts and lunch; after that this page is its own, and <span class="budget-diff" style="display:inline">⚠</span> marks where the budget plans a line differently.</div>`);
   const tb=$("tbody");
-  tb.oninput=tb.onchange=e=>{const c=S.cfg;const tr=e.target.closest("tr");if(!tr)return;const m=c.machines[+tr.dataset.i];if(!m)return;
-    if(e.target.dataset.f){const f=e.target.dataset.f;let v=e.target.type==="checkbox"?e.target.checked:e.target.value;if(["rate","scrap","downtime"].includes(f))v=Number(v)||0;m[f]=v;
+  tb.onchange=e=>{const c=S.cfg;const tr=e.target.closest("tr");if(!tr)return;const m=c.machines[+tr.dataset.i];if(!m)return;
+    if(e.target.dataset.f){const f=e.target.dataset.f;if(e.target.type==="number"&&e.target.value.trim()===""){e.target.value=m[f];return}   /* emptied: keep what it was */
+      let v=e.target.type==="checkbox"?e.target.checked:e.target.value;if(["rate","scrap","downtime"].includes(f))v=Number(v)||0;m[f]=v;
       if(f==="stage"){m.mode=(S.modes[v]||[["fixed"]])[0][0];if(v!=="s1"&&!m.rate)m.rate=300;if(v==="s1"&&!m.ppm)m.ppm=180}
       saveCfg();if(e.type==="change"&&(f==="stage"||f==="mode"||f==="downtime"))renderLines()}
     if(e.target.dataset.lunch&&e.type==="change"){const id=isNaN(+e.target.dataset.lunch)?e.target.dataset.lunch:+e.target.dataset.lunch;m.lunchShifts=(m.lunchShifts||[]).filter(x=>x!==id);if(e.target.checked)m.lunchShifts.push(id);saveCfg();renderLines()}
@@ -840,7 +867,9 @@ function renderOrders(){
 
 /* ---------- parts page ---------- */
 let PQ="",PARTS=null,pqT=null;
-async function loadParts(){const j=await api("/api/scheduler/catalog?q="+encodeURIComponent(PQ));if(j.ok){PARTS=j;if(currentRoute()==="parts")renderParts()}}
+async function loadParts(){const q=PQ,j=await api("/api/scheduler/catalog?q="+encodeURIComponent(q));if(!j.ok||q!==PQ)return;PARTS=j;
+  if(currentRoute()!=="parts")return;const ae=document.activeElement,pos=ae&&ae.id==="pq"?ae.selectionStart:null;renderParts();
+  if(pos!=null){const x=$("#pq");x.focus();x.setSelectionRange(pos,pos)}}
 function renderParts(){
   if(!PARTS){$("#main").innerHTML=`<div class="empty"><b>Loading the cost sheet…</b></div>`;loadParts();return}
   const P=PARTS,src=P.source&&P.source.source?`${P.source.builtin?"Built from":"Imported from"} ${esc(P.source.source)}${P.source.importedAt?` on ${fmtD(P.source.importedAt)}`:""}`:"Cost sheet";

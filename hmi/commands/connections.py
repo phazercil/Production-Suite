@@ -352,7 +352,7 @@ def _apply_group(g, c, mp, ctx, slot_where=None, run2_name=None):
         m.save()
         LineState.objects.filter(machine=m).update(feed={})
         if counter_source(m) != was:   # the counter is read from somewhere else now: its next value starts afresh
-            ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None)
+            ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None, count_drop=None)
         audit(ctx, f"Connector builder: {m.name} reads card \"{c.title}\" ({table}" + "".join(f", {f['col']} = {f['val']}" for f in filters)
                    + " in the " + connector.DB_LABEL[db] + "): " + ", ".join(f"{slots[k]['label'].split(' (')[0]} = {v}" for k, v in mp.items()))
         return f"{m.name} now reads its data from {c.title}"

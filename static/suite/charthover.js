@@ -38,7 +38,8 @@
   }
   document.addEventListener("pointermove", move, { passive: true });
   document.addEventListener("pointerdown", move, { passive: true });
-  document.addEventListener("pointerleave", function () { hide(last); last = null; at = null; });
+  // the mouse left the window (pointerleave never reaches document; a lifted finger keeps its reading)
+  document.addEventListener("pointerout", function (e) { if (!e.relatedTarget && e.pointerType !== "touch") { hide(last); last = null; at = null; } });
   // the kiosk redraws the chart every so often (htmx): show the reading again where the mouse still is
   document.addEventListener("htmx:afterSettle", function () {
     if (!at || !last || document.contains(last)) return;

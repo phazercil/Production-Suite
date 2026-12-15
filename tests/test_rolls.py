@@ -41,7 +41,7 @@ class RollsTests(TestCase):
     def test_end_shift_adds_to_the_total(self):
         MO.objects.filter(pk=self.mo.pk).update(rolls_used=4, rolls_plan=10)
         self.assertFalse(self.cmd("endShift", {"issues": ""})["ok"])
-        self.assertTrue(self.cmd("endShift", {"issues": "", "rolls": 2})["ok"])
+        self.assertTrue(self.cmd("endShift", {"issues": "", "rolls": 2, "endRoll": "R1"})["ok"])
         mo = MO.objects.get(pk=self.mo.pk)
         self.assertEqual((mo.rolls_used, mo.rolls_plan), (6, 10))
         self.assertEqual(MoRun.objects.filter(mo=self.mo.number).latest("id").rolls, 2)

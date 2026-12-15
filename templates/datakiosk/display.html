@@ -15,7 +15,7 @@
       <div class="dk-tvbox"><label class="dk-share"><span>View-only link (for a screen at the line)</span><input type="text" readonly value="{{ share }}" id="dk-share" aria-label="View-only link for this screen"></label>
       <button type="button" class="dk-copy" id="dk-copy">Copy link</button></div></details>
   </nav>{% endif %}
-  <div id="ld-body" hx-get="/display/{{ D.line|urlencode }}/r{% if q %}?{{ q }}{% endif %}" hx-trigger="suite:changed from:body, suite:config from:body">
+  <div id="ld-body" hx-get="/display/{{ D.line|urlencode }}/r{% if q %}?{{ q }}{% endif %}" hx-trigger="suite:changed from:body, suite:config from:body" hx-swap="innerHTML">
     {% include "datakiosk/_display.html" %}
   </div>
 </div>

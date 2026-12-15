@@ -115,6 +115,10 @@ class ControlTests(SimpleTestCase):
         # only the suite's own admin commands
         self.assertFalse(self.post("/run", {"token": tok, "args": ["flush", "--noinput"]})[1]["ok"])
         self.assertFalse(self.post("/run", {"token": tok, "args": ["suiteadmin", "cmd", "startShift"], "params": {}})[1]["ok"])
+        # no extra manage.py options: --settings / --pythonpath would import any module as the system account
+        for extra in (["suiteadmin", "info", "--pythonpath", "C:\\Users\\Public\\x"], ["suiteadmin", "info", "--settings=evil"],
+                      ["suiteadmin", "cmd", "connSave", "--settings", "evil"]):
+            self.assertFalse(self.post("/run", {"token": tok, "args": extra, "params": {}})[1]["ok"], extra)
         self.suite.calls.clear()
         self.assertTrue(self.post("/stop", {"token": tok})[1]["ok"])
         self.assertEqual(self.suite.calls, ["stop"])

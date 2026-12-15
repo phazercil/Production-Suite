@@ -68,7 +68,7 @@ class ThroughputTests(TestCase):
         QCCheck.objects.create(shift=sh, line="Barbara", mo=mo.number, t=self.a + timedelta(minutes=5), scrap=4, passed=True)
         self.assertEqual(self.summary()["scrap"], 4)   # the run is still going: its scrap counts already
         Machine.objects.filter(name="Barbara").update(feed_count_field="")   # (no counter: End shift doesn't ask for it)
-        r = engine.execute("endShift", {"issues": "", "rolls": 1}, engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara"))
+        r = engine.execute("endShift", {"issues": "", "rolls": 1, "endRoll": "R1"}, engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara"))
         self.assertTrue(r["ok"], r)
         self.assertEqual(MoRun.objects.get(shift=sh).scrap, 4)   # End shift keeps the run's scrap
 
