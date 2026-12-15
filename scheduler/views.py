@@ -469,6 +469,7 @@ def save_config(request):
     bases = [b for b in dict.fromkeys(re.sub(r"[^A-Z]", "", str(x).upper())[:6] for x in bases[:20]) if b]
     planner = {"coSamePart": bool(p.get("coSamePart")), "coFirst": p.get("coFirst") is not False,
                "useLabor": p.get("useLabor") is not False, "inkjetBases": bases, "coHistory": bool(p.get("coHistory", st.planner.get("coHistory"))),
+               "runHistory": p.get("runHistory", st.planner.get("runHistory", True)) is not False,
                "inkjetMin": num(p.get("inkjetMin", st.planner.get("inkjetMin", 0)), "Inkjet changeover minutes", 0, 240)}
     shift_ids = set(Shift.objects.values_list("id", flat=True))
     rows = []

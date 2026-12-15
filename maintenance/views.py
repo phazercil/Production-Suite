@@ -257,6 +257,9 @@ def page(request):
         qs = InventoryItem.objects.all() if show_all else InventoryItem.objects.filter(active=True)
         s = str(q.get("q") or "").strip()[:60]
         items = list(qs.prefetch_related("fit_assets").annotate(used30=Sum("moves__qty", filter=Q(moves__kind="used", moves__t__gte=month))))
+        kind = q.get("kind") if q.get("kind") in dict(InventoryItem.KINDS) else ""
+        if kind:   # spare parts, consumables or tools
+            items = [i for i in items if i.kind == kind]
         if s:   # name, part #, location, or a machine or assembly it goes on
             low_s = s.lower()
             items = [i for i in items if any(low_s in str(v).lower() for v in (i.code, i.name, i.part_no, i.location, *i.fits()))]
@@ -271,7 +274,8 @@ def page(request):
                          "use": sorted(ctx["machineChoices"], key=lambda c, i=i: not i.fits_machine(c["machine"])),
                          "fitsOn": [m for m in ctx["machines"] if i.fits_machine(m)],
                          "tree": fit_tree(ctx["machines"], i) if i.pk == edit else None} for i in items],
-                   fitTree=tree, q=s, showAll=show_all, belowZero=stock_below_zero(),
+                   fitTree=tree, q=s, showAll=show_all, belowZero=stock_below_zero(), kinds=InventoryItem.KINDS, kind=kind,
+                   kindLabel=dict(InventoryItem.KINDS),
                    low=sum(1 for i in items if i.active and i.low),
                    edit=edit,
                    moves=list(InventoryMove.objects.select_related("item", "ticket")[:60]),

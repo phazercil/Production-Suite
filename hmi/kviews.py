@@ -1253,6 +1253,19 @@ def a_wi_ack(request, s, p):
     return render(request, "hmi/k/v_instructions.html", ctx_for(s, page="instructions", **view_data(s, "instructions", request)))
 
 
+@action("wiDone")
+@action("wiRequest")
+def a_wi_done_request(request, s, p):
+    """An instruction on a timer done, or Maintenance asked to do one: the Instructions page comes back."""
+    name = "wiDone" if request.path.rstrip("/").endswith("wiDone") else "wiRequest"
+    r = run(request, s, name, {"id": p.get("id"), "line": s.station, "codes": p.get("codes", "")})
+    if not r["ok"]:
+        return login_needed(request, s, r) if r.get("login") else thin.refused(r["error"])
+    s = screen(request)
+    return thin.trigger(render(request, "hmi/k/v_instructions.html", ctx_for(s, page="instructions", **view_data(s, "instructions", request))),
+                        toast=r.get("msg"), changed=True)
+
+
 @action("train")
 def a_train(request, s, p):
     r = run(request, s, "userSet", {"id": p.get("id"), "f": "train", "v": {"line": p.get("line"), "on": bool(p.get("on"))}})
@@ -1490,6 +1503,13 @@ def a_change_op(request, s, p):
 def a_inkjet_verify(request, s, p):
     """The operator checked the inkjet against the filter (automatic inkjet check)."""
     r = run(request, s, "inkjetVerify", {"line": s.station})
+    return thin.done(toast=r.get("msg") if r["ok"] else r["error"], changed=True)
+
+
+@action("setupVerify")
+def a_setup_verify(request, s, p):
+    """The operator checked a setup check against the filter (Admin › Setup checks)."""
+    r = run(request, s, "setupVerify", {"line": s.station, "id": p.get("id", "")})
     return thin.done(toast=r.get("msg") if r["ok"] else r["error"], changed=True)
 
 

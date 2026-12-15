@@ -228,3 +228,25 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .tg-label{flex-basis:100%;font:600 11px var(--s-disp);letter-spacing:.08em;text-transform:uppercase;color:var(--s-ink-2);opacity:.75;padding:4px 10px 0}
 .tg a{padding:6px 10px 10px;font-size:14px}
 .sch-breaks .row:has(input[name=bLabel]){grid-template-columns:minmax(0,1fr) 118px 118px 44px}.sch-breaks .sch-x{min-width:44px;padding:0;justify-content:center}
+/* End of Shift report: review summary, section jump list, flagged rows */
+.sv-title{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.sv-title .grow{flex:1}
+.sv-title h1{margin:0}
+.sv-jump{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:4px;padding:8px 0;margin:0;background:var(--s-ground);border-bottom:1px solid var(--s-rule)}
+.sv-jump a{padding:6px 10px;border-radius:6px;color:inherit;text-decoration:none;font-size:14px}
+.sv-jump a:hover,.sv-jump a:focus-visible{background:var(--s-surface)}
+.sv-jump small{opacity:.7;margin-left:2px}
+.sv-sec{scroll-margin-top:56px;margin-top:6px;display:flex;flex-direction:column;gap:14px}
+.sv-report>p.muted{margin:-8px 0 0}
+.sv .sv-h{font-size:13px;letter-spacing:.08em;color:var(--s-ink-2);margin:0}
+.sv-rv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--s-rule);color:inherit;text-decoration:none}
+.sv-rv b{min-width:2ch;text-align:right;opacity:.6}
+.sv-rv.on b{color:var(--s-warn);opacity:1}
+.sv-charts2{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:18px}
+@media (max-width:520px){.sv-charts2{grid-template-columns:1fr}}
+.sv-kpis-in{margin:0}
+.st tr.sv-flag td{background:rgba(224,179,74,.08)}
+.st tr.sv-flag td:first-child{box-shadow:inset 3px 0 0 var(--s-warn)}
+.sv-item{padding:8px 0;border-bottom:1px solid var(--s-rule)}
+.sv-item:last-child{border-bottom:0}
+@media print{.sv-sec{margin-top:10px}.sv-charts2{grid-template-columns:1fr 1fr}.st tr.sv-flag td{background:none}}
+.sv-item a{color:var(--s-accent)}

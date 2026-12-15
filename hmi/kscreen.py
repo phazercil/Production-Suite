@@ -251,6 +251,31 @@ class Screen:
         since = (sh.stop_start - timedelta(minutes=2)) if sh and sh.stop_start else self.t - timedelta(minutes=10)
         return list(MachineError.objects.filter(line=line).exclude(source="rate").filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
 
+    def wi_alerts(self):
+        """Work instructions to point the operator to now (Quality › Work instructions): one on a timer that's due, and one
+        that lists an error code the machine is showing (Maintenance does it: ask them)."""
+        if not (self.shift_on and self.machine):
+            return []
+        from instructions.cmds import for_errors, timed_for
+        part = self.shift.mo.part if self.shift and self.shift.mo else ""
+        out = []
+        for d in timed_for(self.machine, part, self.shift, self.t):
+            out.append({"sev": "warn", "go": "instructions", "text": f"{d['x'].doc_no} {d['x'].title} is due (every {d['due']['every']} min). "
+                        "Do it and tap Done on Instructions."})
+        for h in for_errors(self.machine, part, [e.code for e in self.current_errors()]):
+            x = h["x"]
+            ask = x.kind == "maintenance" and (x.extra or {}).get("doer") == "request"
+            out.append({"sev": "bad", "go": "instructions", "text": f"Error {', '.join(h['codes'])} on {self.station}: see {x.doc_no} {x.title}"
+                        + (". Maintenance does it: request it on Instructions." if ask else ".")})
+        return out
+
+    def setup_problems(self):
+        """The setup checks that don't match the filter now (worked out by the ticker), less the verified ones."""
+        if not self.shift_on:
+            return []
+        from .setupchecks import to_show
+        return to_show(self.station, self.feed.get("setup"))
+
     def recipe_mismatch(self):
         """The recipe the machine has loaded doesn't match the running MO's filter: words for the operator, or ""."""
         sh, rx = self.shift, str(self.feed.get("recipe") or "").strip()
@@ -308,6 +333,11 @@ class Screen:
         rx = self.recipe_mismatch()
         if rx:
             a.append({"sev": "warn", "go": "status", "text": rx})
+        for x in self.wi_alerts():   # work instructions due on their timer, or for an error the machine shows
+            a.append(x)
+        for x in self.setup_problems():   # Admin › Setup checks (hmi/setupchecks.py)
+            a.append({"sev": "bad" if x["action"] == "verify" else "warn", "go": "status",
+                      "text": f"Setup check: {x['words']}." + (" Check it and tap Verified." if x["action"] == "verify" else "")})
         ink = self.inkjet()
         if ink and ink["problems"]:
             a.append({"sev": "bad", "go": "status", "text": "Inkjet doesn't match the filter: "
@@ -593,7 +623,7 @@ class Screen:
         out = {"on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
-               "belt": self.feed.get("belt") or None, "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
+               "belt": self.feed.get("belt") or None, "setup": self.setup_problems(), "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
                "countChart": self.count_chart() if sh else None,
@@ -977,6 +1007,34 @@ FEED_LABELS = [("demo", "Demo replay"), ("http", "Read from URL"), ("push", "Pus
                ("db", "Database table"), ("none", "Not connected")]
 
 
+def first_start(sh, breaks=()):
+    """When the line first ran in this shift against the shift's scheduled start (Plant Calendar, as worked that day):
+    {"t", "sched", "late" (minutes, negative = early), "words"}, or None when it hasn't run or the time isn't a
+    scheduled shift. Already running at the start: when that run began (an early start). With a start-up at the top
+    of the shift, also how it stood against the end of start-up."""
+    from plant.util import shift_at
+    w = shift_at(ms(sh.start))
+    if not w:
+        return None
+    sched = from_ms(w["s"])
+    first = PpmReading.objects.filter(shift=sh, run=True).order_by("t").values_list("t", flat=True).first()
+    if not first:
+        return None
+    t = first - timedelta(minutes=1)   # a reading covers the minute before it
+    if t <= max(sched, sh.start):   # running as the shift began: when did that run start?
+        stop = (PpmReading.objects.filter(line=sh.line, run=False, t__lte=sched, t__gt=sched - timedelta(hours=3))
+                .order_by("-t").values_list("t", flat=True).first())
+        ran = PpmReading.objects.filter(line=sh.line, run=True, t__lte=sched, t__gt=stop or sched - timedelta(hours=3)).order_by("t").values_list("t", flat=True).first()
+        t = (ran - timedelta(minutes=1)) if ran else sched
+    late = round((t - sched).total_seconds() / 60)
+    words = ("on time" if late == 0 else f"{late} min late" if late > 0 else f"{-late} min early") + f" against the {fmt_t(sched)} start"
+    su = next((b for b in breaks if b["label"].lower().startswith("start") and b["s"] <= sched + timedelta(minutes=1)), None)
+    if su and late > 0:
+        after = round((t - su["e"]).total_seconds() / 60)
+        words += f" ({after} min after start-up ended at {fmt_t(su['e'])})" if after > 0 else f" (within start-up, which ends at {fmt_t(su['e'])})"
+    return {"t": t, "sched": sched, "late": late, "words": words}
+
+
 def shift_report(s):
     """The End of Shift report for this screen's current (or last) shift run."""
     sh = s.shift or ShiftRun.objects.filter(machine=s.machine).order_by("-start").first() if s.machine else None
@@ -1030,7 +1088,8 @@ def report_for(sh, need_reason=0):
         a0, b0 = max(a0, sh.start), min(b0, end_t)
         breaks.append({"label": kind, "s": a0, "e": b0, "mins": round((b0 - a0).total_seconds() / 60),
                        "src": f"Scheduled by {x['by']}" if x and x.get("by") else "Scheduled" if x else "Shift schedule"})
-    r = {"rollPicSets": [("Roll started with", [x for x in rpics if x.kind == "start"]),
+    started = first_start(sh, breaks)
+    r = {"started": started, "rollPicSets": [("Roll started with", [x for x in rpics if x.kind == "start"]),
                          ("Roll left for the next shift", [x for x in rpics if x.kind == "end"])],
          "sh": sh, "who": person.name if person else sh.user_name, "st": st, "changeovers": cos, "breaks": breaks, "qc": len(qc), "qcFail": sum(1 for q in qc if not q.passed),
          "scrap": sum(q.scrap for q in qc) + sum(m["scrap"] or 0 for m in mos), "rolls": rolls, "mos": mos,
@@ -1039,7 +1098,8 @@ def report_for(sh, need_reason=0):
     from suite.templatetags.suite import clock, day
     L = [f"END OF SHIFT — {sh.line} — {day(sh.start)}", f"Operator: {r['who']}",
          f"Time: {clock(sh.start)} – {'running' if sh.active else clock(sh.end)}",
-         f"Units: {sh.count}  Uptime: {st['uptime']}%  Downtime: {st['down']} min  Scrap: {r['scrap']}", "", "MOs:"]
+         f"Units: {sh.count}  Uptime: {st['uptime']}%  Downtime: {st['down']} min  Scrap: {r['scrap']}",
+         *([f"First running: {clock(started['t'])}, {started['words']}"] if started else []), "", "MOs:"]
     L += [f"  {m['mo']} {m['item']}: {m['qty']}" for m in mos]
     L += ["Downtime:"] + [f"  {x['k']}: {x['v']} min" for x in r["byReason"]]
     L += [f"QC: {r['qc']} checks, {r['qcFail']} fail", "Rolls:"] + [f"  {x.roll} {x.material} lot {x.lot}" for x in rolls]

@@ -94,6 +94,9 @@ def item_save(p, ctx):
         from .numbers import next_part_code
         it.code = next_part_code()   # its in-house number (SP-00042)
     it.name, it.part_no = name, part_no
+    if "kind" in p:   # spare part, consumable (used up) or tool (kept): work instructions list their tools and consumables
+        need(p.get("kind") in dict(InventoryItem.KINDS), "Pick spare part, consumable or tool.")
+        it.kind = p["kind"]
     it.location = str(p.get("location") or "").strip()[:80]
     it.unit = str(p.get("unit") or "").strip()[:20] or "each"
     it.min_qty = _num(mn, "reorder level", allow_zero=True) if mn else None

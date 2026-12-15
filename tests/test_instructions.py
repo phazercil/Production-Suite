@@ -95,3 +95,21 @@ class WorkInstructions(TestCase):
         self.assertIn("READ", page)
         self.assertEqual(Ack.objects.get().revision, x.current())
         self.assertContains(c.get(f"/instructions/{x.pk}/read-by.csv"), "WI-001")
+
+
+class KioskByType(TestCase):
+    """The kiosk's Instructions page groups them by type, in the types' order (Changeover, …, Maintenance)."""
+    def test_groups(self):
+        from types import SimpleNamespace
+
+        from django.template.loader import render_to_string
+
+        from instructions.views import by_type
+        items = [{"x": SimpleNamespace(kind=k, doc_no=f"WI-00{i}", title=t, get_kind_display=lambda: ""), "r": SimpleNamespace(rev=1, pk=i, change_note=""),
+                  "read": True, "steps": [], "params": []} for i, (k, t) in enumerate([("maintenance", "Cleaning Inkjet"), ("changeover", "Guides"),
+                                                                                      ("maintenance", "Grease")], 1)]
+        groups = by_type(items)
+        self.assertEqual([(lbl, len(ds)) for lbl, ds in groups], [("Changeover", 1), ("Maintenance", 2)])
+        html = render_to_string("hmi/k/v_instructions.html", {"wiGroups": groups, "wi": items, "S": SimpleNamespace(me=None)})
+        self.assertLess(html.index('id="wi-changeover"'), html.index('id="wi-maintenance"'))
+        self.assertIn('href="#wi-maintenance">Maintenance (2)', html)

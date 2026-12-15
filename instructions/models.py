@@ -26,6 +26,10 @@ class Instruction(models.Model):
     exclude = models.CharField(max_length=400, blank=True, help_text="Not for filters where this is true ([Side bands] = 0)")
     except_parts = models.CharField(max_length=400, blank=True, help_text="Never for these part numbers (comma-separated, * for any)")
     see_also = models.CharField(max_length=200, blank=True, help_text="Other instructions to read with this one: WI numbers, comma-separated")
+    # {"assets": [asset names: only on a machine with one of them, Maintenance › Assets], "errors": [machine error codes
+    #  that bring it up on the kiosk], "tools": [inventory ids], "consumables": [inventory ids], "doer": "operator" |
+    #  "request" (maintenance: the operator does it, or asks maintenance to), "every": minutes (due again that often)}
+    extra = models.JSONField(default=dict, blank=True)
     active = models.BooleanField(default=True)
     created = models.DateTimeField()
     created_by = models.CharField(max_length=120)
@@ -106,4 +110,17 @@ class Ack(models.Model):
 
     class Meta:
         unique_together = [("revision", "who")]
+        ordering = ["-t"]
+
+
+class Done(models.Model):
+    """An instruction with an interval (every N minutes) done on a machine: who and when. The next one is due that many
+    minutes later."""
+    instruction = models.ForeignKey(Instruction, related_name="done", on_delete=models.CASCADE)
+    revision = models.ForeignKey(Revision, null=True, blank=True, on_delete=models.SET_NULL)
+    who = models.CharField(max_length=120)
+    machine = models.CharField(max_length=60, db_index=True)
+    t = models.DateTimeField(db_index=True)
+
+    class Meta:
         ordering = ["-t"]

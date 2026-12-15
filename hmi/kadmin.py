@@ -22,12 +22,12 @@ from . import engine, integrations
 LEAD_TABS = {"shifts", "reasons", "checklists", "maintenance", "parts", "rules"}   # a shift lead can change these; the rest need an Admin
 TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Connections"), ("connector", "Connector builder"), ("codata", "Part data"), ("shifts", "Machine schedule"),
         ("reasons", "Downtime reasons"), ("checklists", "Changeover steps"), ("maintenance", "Maintenance lists"),
-        ("rules", "Rules"), ("health", "Health"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
+        ("rules", "Rules"), ("setupchecks", "Setup checks"), ("health", "Health"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
         ("permissions", "Permissions"), ("audit", "Audit log")]
 # The Admin sidebar: the tabs by what they're for (every tab is in one group), with a line on each for the page and
 # the Admin search (words people might look for, beyond the name)
 GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above the groups
-          ("setup", "Plant setup", ["machines", "shifts", "codata", "reasons", "checklists", "maintenance", "rules"]),
+          ("setup", "Plant setup", ["machines", "shifts", "codata", "reasons", "checklists", "maintenance", "rules", "setupchecks"]),
           ("integrations", "Integrations", ["connections", "connector"]),
           ("people", "People & access", ["permissions"]),
           ("monitoring", "Monitoring", ["health", "sensors", "cameras", "audit"]),
@@ -40,6 +40,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
         "reasons": "The downtime reasons operators pick from when the line stops.",
         "checklists": "End-of-order, changeover and inkjet-only changeover steps (each machine can have its own). QC and safety checklist: Quality › QC checks; shift PM: Maintenance › Maintenance setup.",
         "maintenance": "Issue types, other equipment, and failure, cause and remedy codes: edited in Maintenance › Maintenance setup.",
+        "setupchecks": "Automatic checks of each machine's setup against the filter it's making: recipe, pleats, sizes, the inkjet.",
         "rules": "How the plant runs: stop speed, short stops, changeover times, QC timing, idle sign-out and more.",
         "connections": "Machine data, databases and accounts, S2K, Paycom, Grafana, the people list and copying records out.",
         "connector": "Wire database columns to what the suite needs, by dragging.",
@@ -61,7 +62,8 @@ WORDS = {"overview": "overview dashboard home status summary health", "machines"
          "health": "ticker heartbeat feed status errors", "sensors": "sensor alarm temperature pressure", "cameras": "camera video",
          "alerts": "email text sms notify notification contacts", "network": "ip address dhcp plant networks",
          "updates": "update version install upgrade rollback go back", "backup": "backup restore offsite",
-         "audit": "audit log history changes who changed what record compliance export"}
+         "audit": "audit log history changes who changed what record compliance export",
+         "setupchecks": "setup check verify verification recipe pleat count width length orientation inkjet 3d filter design tolerance"}
 
 
 def admin_nav(tab):
@@ -239,6 +241,8 @@ def tab_data(s, tab, request):
             return {"U": updates.info(), "GH": github_data(s), "LC": calcupdate.info()}
         except Exception as e:  # noqa: BLE001
             return {"U": None, "err": str(e)}
+    if tab == "setupchecks":
+        return setup_checks_data(s)
     if tab == "alerts":
         r = run(request, s, "alertInfo", {}) if s.can("alerts.edit") else {"ok": False}
         return {"I": r.get("data") if r.get("ok") else None}
@@ -1013,6 +1017,48 @@ def a_alert_config(request, s, p):
     f.pop("password", None), f.pop("token", None)
     return thin.trigger(alerts_panel(request, s, msgs={key: {"ok": r["ok"], "text": r.get("msg") if r["ok"] else r["error"]}},
                                      forms={} if r["ok"] else {key: f}), close=True)
+
+
+# ---------------------------------------------------------------- setup checks
+def setup_checks_data(s, edit=None):
+    from . import setupchecks as sc
+    rows = []
+    for c in sc.checks():
+        rows.append({**c, "mLabel": sc.MACHINE_LABEL.get(c.get("machine"), c.get("machine")),
+                     "dLabel": sc.DESIGN_LABEL.get(c.get("design"), c.get("design"))})
+    cur = next((c for c in rows if c["id"] == edit), None) if edit else None
+    return {"checks": rows, "MACHINE": sc.MACHINE, "DESIGN": sc.DESIGN, "lineNames": [m.name for m in s.lines], "cur": cur, "edit": edit}
+
+
+def setup_panel(request, s, edit=None, err=None, msg=None):
+    return render_panel(request, "hmi/k/admin/_setupchecks.html", S=s, A=setup_checks_data(s, edit), err=err, msg=msg)
+
+
+@action("setupCheckSave")
+def a_setup_check_save(request, s, p):
+    deny = _need(request, s, "machines.edit")
+    if deny:
+        return deny
+    r = run(request, s, "setupCheckSave", {**{k: p.get(k, "") for k in ("id", "name", "machine", "design", "tol", "action")},
+                                           "toInches": bool(p.get("toInches")), "log": bool(p.get("log")), "on": bool(p.get("on")),
+                                           "lines": request.POST.getlist("lines")})
+    if not r["ok"]:
+        return setup_panel(request, s, edit=p.get("id") or None, err=r["error"])
+    return thin.trigger(setup_panel(request, s, msg=r.get("msg")), toast=r.get("msg"))
+
+
+@action("setupCheckDelete")
+def a_setup_check_delete(request, s, p):
+    deny = _need(request, s, "machines.edit")
+    if deny:
+        return deny
+    r = run(request, s, "setupCheckDelete", {"id": p.get("id", "")})
+    return setup_panel(request, s, err=None if r["ok"] else r["error"], msg=r.get("msg"))
+
+
+@action("setupCheckEdit")
+def a_setup_check_edit(request, s, p):
+    return setup_panel(request, s, edit=p.get("id") or None)
 
 
 # ---------------------------------------------------------------- network

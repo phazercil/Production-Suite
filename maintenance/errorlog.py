@@ -14,6 +14,8 @@ def key(e):
         return "In alarm"
     if e.source == "gap":
         return "Gap out of range"
+    if e.source == "setup":   # a setup check that didn't match (hmi/setupchecks.py): its name
+        return "Setup: " + e.code.split("|", 1)[-1]
     return (e.code or "").strip() or (e.text or "").strip()[:80] or "(no code)"
 
 
