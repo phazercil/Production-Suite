@@ -326,7 +326,7 @@ class PMTask(models.Model):
     (or logging the job done) starts the count again. See hmi/pm.py."""
     UNITS = (("days", "days"), ("hours", "run hours"), ("units", "filters made"), ("meter", "on a meter"))
     KINDS = (("pm", "Preventive maintenance"), ("calibration", "Calibration"))
-    machine = models.CharField(max_length=60, help_text="A machine, or other equipment from Maintenance › Maintenance lists")
+    machine = models.CharField(max_length=60, help_text="A machine, or other equipment from Admin › Maintenance lists")
     asset = models.ForeignKey("maintenance.Asset", null=True, blank=True, related_name="pm_tasks", on_delete=models.SET_NULL)
     meter = models.ForeignKey("maintenance.Meter", null=True, blank=True, related_name="pm_tasks", on_delete=models.SET_NULL,
                               help_text="Unit 'on a meter': due every so many of this meter's units")
