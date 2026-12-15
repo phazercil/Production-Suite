@@ -231,14 +231,14 @@ def _throughput(qs, a, b, g, grp, total, row):
     minutes (speed ÷ speed-minutes per filter: the pleats the machine reported that minute, else the part's pleats in
     Part data, or its mm per part). A part with its own speed also moves Speed's target for those minutes."""
     from plant import units
-    from plant.util import part_spec
+    from plant.util import own_speed, part_spec
     rated, specs, ms = _rated(), {}, {}
     for line, part, s, e, _ in _runs(a, b, g):
         m = ms.setdefault(line, Machine.objects.filter(name=line).first())
         if not m or not rated.get(line):
             continue
         spec = specs.setdefault(part, part_spec(part))
-        target = float((spec or {}).get("speed") or 0) or rated[line]
+        target = own_speed(spec, line) or rated[line]
         run = qs.filter(run=True, line=line, t__gte=max(s, a), t__lt=min(e, b))
         keys = ["pleats"] + ([grp] if grp and grp != "mo" else [])
         for r in run.values(*keys).annotate(n=Count("id"), u=Sum("units")):

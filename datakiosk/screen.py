@@ -18,8 +18,8 @@ STATE_PILL = {"running": ("ok", "Running"), "changeover": ("warn", "Changeover")
 
 def target_speed(m, mo):
     """The running filter's own speed (Part data), else the machine's rated speed."""
-    from plant.util import part_spec
-    return float((part_spec(mo.part) or {}).get("speed") or 0) or float(m.ppm or 0) if mo else float(m.ppm or 0)
+    from plant.util import own_speed, part_spec
+    return own_speed(part_spec(mo.part), m.name) or float(m.ppm or 0) if mo else float(m.ppm or 0)
 
 
 def throughput(m, sh, mo):
@@ -137,7 +137,7 @@ def line_card(name):
         "gap": _gap_words(feed.get("belt") or {}),
         "noData": no_data, "perf": round(perf) if perf is not None else None, "tput": round(tput) if tput is not None else None, "oee": round(oee) if oee is not None else None,
         "oeeBad": bool(oee is not None and oee < 60),
-        "chart": speed_chart(pts, m.ppm, label=f"Speed of {m.name}", **unit_words(m)),
+        "chart": speed_chart(pts, target_speed(m, mo) if on else m.ppm, label=f"Speed of {m.name}", **unit_words(m)),
     }
 
 

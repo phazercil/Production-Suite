@@ -204,3 +204,10 @@ def part_spec(item, specs=None, catalog=None):
     pleats = m[0]["pleats"] if m else None
     return {"key": k, "pleats": pleats, "len": None, "wid": None, "ph": None, "sb": None, "tol": None, "rev": "",
             "media": "", "url": "", "estimated": True}
+
+
+def own_speed(spec, line=""):
+    """A filter's own speed on a line (Quality › Filter catalog), in that machine's speed unit: the line's own value,
+    else the one for every line, else 0 (the machine's rated speed applies)."""
+    spec = spec or {}
+    return float((spec.get("speedBy") or {}).get(line or "") or 0) or float(spec.get("speed") or 0)

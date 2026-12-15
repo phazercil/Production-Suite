@@ -12,7 +12,7 @@ rules as throughput in the reports (reports/engine.py _throughput)."""
 from django.db.models import Q
 
 from plant import units
-from plant.util import part_spec, strf
+from plant.util import own_speed, part_spec, strf
 
 from .models import MoRun, PpmReading
 
@@ -45,7 +45,7 @@ def filter_goal(sh, now):
         if ppm and not (pleats or spec.get("pleats")):
             return None   # no pleat count: no goal for this minute
         per = units.per_part(m, spec, pleats)
-        return (float(spec.get("speed") or 0) or rated) / per if per else None
+        return (own_speed(spec, m.name) or rated) / per if per else None
 
     since = min([a for a, _, _, _ in runs] or [sh.start])
     if ppm and m:   # a machine that sends its pleats per filter only when it changes: the count it sent last still holds

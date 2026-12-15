@@ -570,6 +570,9 @@ class Screen:
     def speed_chart(self, empty="No readings yet"):
         win = self.chart_window()
         rated = self.machine.ppm if self.machine else 0
+        if self.cur_mo and self.machine:   # the running filter's own speed on this line, when it has one
+            from plant.util import own_speed, part_spec
+            rated = own_speed(part_spec(self.cur_mo.part), self.station) or rated
         u = unit_words(self.machine)
         if not win:
             return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", **u)

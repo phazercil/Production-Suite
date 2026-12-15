@@ -35,8 +35,14 @@ def quality_tabs(current, tabq=None):
 ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "scrapReasonsSet": "checks", "listReplace": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
-PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("speed", "Own speed", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
+PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("speed", "Own speed, all lines", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
                ("sb", "Side band", ".001"), ("tol", "Tol ±", ".001")]
+def speed_lines():
+    """{machine name: its speed unit, short}: a filter's own speed can be set for each line (Filter catalog)."""
+    from plant import units
+    return {m.name: units.short(m) for m in Machine.objects.filter(Machine.kiosk_q(), active=True).order_by("sort", "id")}
+
+
 KINDS = [("", "All problems"), ("qc", "QC checks out of spec"), ("vision", "Machine vision fails"), ("hold", "Quality holds"),
          ("issue", "Submitted quality issues")]
 MAX_ROWS = 500
@@ -350,7 +356,8 @@ def page(request):
         a = a if a in ACTIONS else "qcTolSet"
         p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "action")}
         if a == "partsSave":   # the whole table: one list per column, in row order
-            cols = {f: request.POST.getlist(f) for f in ["k", *(x[0] for x in PART_FIELDS), *(x["key"] for x in qc.features()), "rev", "media"]}
+            cols = {f: request.POST.getlist(f) for f in ["k", *(x[0] for x in PART_FIELDS), *(x["key"] for x in qc.features()), "rev", "media",
+                                                         *(f"speed@{n}" for n in speed_lines())]}
             p = {"rows": [{f: (v[i] if i < len(v) else "") for f, v in cols.items()} for i in range(len(cols["k"]))]}
         r = engine.execute(a, p, engine.Ctx(user=me))
         if r.get("ok"):
@@ -399,10 +406,12 @@ def page(request):
         from hmi.commands.parts import specs_from_library
         lib = specs_from_library()
         fields = PART_FIELDS + [(x["key"], x["label"], ".001") for x in qc.features(cfg)]   # measurements added in Tolerances
+        lines = speed_lines()
         from hmi.qc import fmt_tol
         sheet_lbl = {"len": "Length", "wid": "Width", "ph": "Pleat ht"}
-        ctx.update(parts=[{"p": x, "sheet": [(sheet_lbl[k], fmt_tol(k, {"sheetTol": x.sheet_tol})) for k in sheet_lbl if k in (x.sheet_tol or {})], "vals": [(f, lbl, st, getattr(x, f) if not f.startswith("x") else (x.extra or {}).get(f)) for f, lbl, st in fields]}
-                          for x in parts[:500]], nParts=n, q=q,
+        ctx.update(parts=[{"p": x, "sheet": [(sheet_lbl[k], fmt_tol(k, {"sheetTol": x.sheet_tol})) for k in sheet_lbl if k in (x.sheet_tol or {})], "vals": [(f, lbl, st, getattr(x, f) if not f.startswith("x") else (x.extra or {}).get(f)) for f, lbl, st in fields],
+                           "lineSpeeds": [(n, ((x.extra or {}).get("speedBy") or {}).get(n)) for n in lines]}
+                          for x in parts[:500]], nParts=n, q=q, speedLines=[(n, u) for n, u in lines.items()],
                    fields=fields, units=cfg.get("assetUnits") or {}, unitSpecs=[(k, lbl) for k, lbl in qc.tol_specs(cfg)] + [("tol", "Tolerance")],
                    unwired=[] if lib else unwired_features(cfg), assetsReady=integrations.assets_ready(), fromLib=lib,
                    canImport=lib or integrations.query_ready("part_spec", "part_drawing"),
