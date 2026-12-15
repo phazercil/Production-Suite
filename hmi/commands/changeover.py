@@ -208,7 +208,9 @@ def load_changeover_steps(sh, co):
         co.update({"steps": [{"text": t} for t in steps], "settings": [], "src": "recipe", "err": ""})
         x, r = None, None
     elif r:
-        steps, sets, wi = changeover_checklist(x, r, new.part if new else "", old.part if old else "")
+        from instructions.formula import on_machine
+        with on_machine(sh.line):   # the machine's own parameters in the steps
+            steps, sets, wi = changeover_checklist(x, r, new.part if new else "", old.part if old else "")
         co.update({"steps": steps, "settings": sets, "src": "wi", "wi": wi, "err": ""})
     elif co["inkjet"]:   # same base part: only the inkjet branding changes
         co.update({"steps": [{"text": t} for t in machine_list("inkjetSteps", sh.line)], "settings": [], "src": "inkjet", "err": ""})
@@ -217,7 +219,9 @@ def load_changeover_steps(sh, co):
     # special note cards for this filter (e.g. its 2 mm side bands) come first, each ticked like a step
     part = new.part if new else ""
     inline = {s["card"] for s in (r.steps if r else []) if s.get("card")}
-    notes = note_cards(sh.machine, part, old.part if old else "", inline)
+    from instructions.formula import on_machine
+    with on_machine(sh.line):
+        notes = note_cards(sh.machine, part, old.part if old else "", inline)
     for st in co["steps"]:   # a step's questions are counted from the top of the list: the cards go first
         if st.get("gate"):
             st["gate"] = [[q + len(notes), a] for q, a in st["gate"]]

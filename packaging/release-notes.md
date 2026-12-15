@@ -14,6 +14,11 @@
 - **Filters running slower than their speed goal**: the ones below their goal, most filters lost first.
 - **Filters made by recipe**: the recipe the machine had loaded each minute, with the filters made then.
 
+**Machine parameters.** In **Admin › Machine parameters**, each machine gets its own settings for its operators, like a work instruction's process parameters: a name, target, minimum, maximum, unit and a description. Target and limits can be numbers or formulas on the filter's data, e.g. `[Pleat height (mm)] + 1`.
+- Operators see them on the kiosk's **Controls** screen, worked out for the filter being run.
+- Work instructions can use them as `[Machine · Glue temperature]` in a formula and `{Machine · Glue temperature}` in a step, for whichever machine the instruction is shown on. One instruction can then say *Set the tank to 350 °F* on Barbara and *330 °F* on Salvatore.
+- They're kept in the plant settings: no table changes.
+
 **Error log: every code, by machine, and codes you can switch off.** In Maintenance › Error log, set Show to **Every code, by machine** to list each code each machine has sent as it comes in, with how many times and when it was first and last seen. Switch a code **Off** (with machine-edit permission) to stop it being attached to downtime or shown anywhere: kiosk, wall screen, reports, timeline and the Error log lists. It's still recorded, and **On** brings it back.
 
 ## What's new in 1.9.41

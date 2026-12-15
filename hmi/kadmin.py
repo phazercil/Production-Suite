@@ -22,12 +22,12 @@ from . import engine, integrations
 LEAD_TABS = {"shifts", "reasons", "checklists", "maintenance", "parts", "rules"}   # a shift lead can change these; the rest need an Admin
 TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Connections"), ("connector", "Connector builder"), ("codata", "Part data"), ("shifts", "Machine schedule"),
         ("reasons", "Downtime reasons"), ("checklists", "Changeover steps"), ("maintenance", "Maintenance lists"),
-        ("rules", "Rules"), ("setupchecks", "Setup checks"), ("health", "Health"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
+        ("rules", "Rules"), ("setupchecks", "Setup checks"), ("machineparams", "Machine parameters"), ("health", "Health"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
         ("permissions", "Permissions"), ("audit", "Audit log")]
 # The Admin sidebar: the tabs by what they're for (every tab is in one group), with a line on each for the page and
 # the Admin search (words people might look for, beyond the name)
 GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above the groups
-          ("setup", "Plant setup", ["machines", "shifts", "codata", "reasons", "checklists", "maintenance", "rules", "setupchecks"]),
+          ("setup", "Plant setup", ["machines", "shifts", "codata", "reasons", "checklists", "maintenance", "rules", "setupchecks", "machineparams"]),
           ("integrations", "Integrations", ["connections", "connector"]),
           ("people", "People & access", ["permissions"]),
           ("monitoring", "Monitoring", ["health", "sensors", "cameras", "audit"]),
@@ -41,6 +41,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
         "checklists": "End-of-order, changeover and inkjet-only changeover steps (each machine can have its own). QC and safety checklist: Quality › QC checks; shift PM: Maintenance › Maintenance setup.",
         "maintenance": "Issue types, other equipment, and failure, cause and remedy codes: edited in Maintenance › Maintenance setup.",
         "setupchecks": "Automatic checks of each machine's setup against the filter it's making: recipe, pleats, sizes, the inkjet.",
+        "machineparams": "Each machine's own settings for the operators (target, limits, unit), shown on its kiosk and usable in work instructions.",
         "rules": "How the plant runs: stop speed, short stops, changeover times, QC timing, idle sign-out and more.",
         "connections": "Machine data, databases and accounts, S2K, Paycom, Grafana, the people list and copying records out.",
         "connector": "Wire database columns to what the suite needs, by dragging.",
@@ -63,6 +64,7 @@ WORDS = {"overview": "overview dashboard home status summary health", "machines"
          "alerts": "email text sms notify notification contacts", "network": "ip address dhcp plant networks",
          "updates": "update version install upgrade rollback go back", "backup": "backup restore offsite",
          "audit": "audit log history changes who changed what record compliance export",
+         "machineparams": "machine parameters settings target min max unit operator work instruction variable formula",
          "setupchecks": "setup check verify verification recipe pleat count width length orientation inkjet 3d filter design tolerance"}
 
 
@@ -246,6 +248,8 @@ def tab_data(s, tab, request):
             return {"U": None, "err": str(e)}
     if tab == "setupchecks":
         return setup_checks_data(s)
+    if tab == "machineparams":
+        return machine_params_data(s, request.GET.get("pm") or "")
     if tab == "alerts":
         r = run(request, s, "alertInfo", {}) if s.can("alerts.edit") else {"ok": False}
         return {"I": r.get("data") if r.get("ok") else None}
@@ -1020,6 +1024,40 @@ def a_alert_config(request, s, p):
     f.pop("password", None), f.pop("token", None)
     return thin.trigger(alerts_panel(request, s, msgs={key: {"ok": r["ok"], "text": r.get("msg") if r["ok"] else r["error"]}},
                                      forms={} if r["ok"] else {key: f}), close=True)
+
+
+# ---------------------------------------------------------------- machine parameters
+def machine_params_data(s, pick=""):
+    from .machineparams import params_of
+    names = [m.name for m in s.lines]
+    m = pick if pick in names else (names[0] if names else "")
+    rows = params_of(m)
+    return {"lineNames": names, "m": m, "rows": rows + [{} for _ in range(3)], "count": {n: len(params_of(n)) for n in names}}
+
+
+def machine_params_panel(request, s, m="", err=None, msg=None, rows=None):
+    A = machine_params_data(s, m)
+    if rows is not None:   # refused: keep what was typed
+        A["rows"] = rows + [{}]
+    return render_panel(request, "hmi/k/admin/_machineparams.html", S=s, A=A, err=err, msg=msg)
+
+
+@action("machineParamsSave")
+def a_machine_params_save(request, s, p):
+    deny = _need(request, s, "machines.edit")
+    if deny:
+        return deny
+    cols = {k: request.POST.getlist(k) for k in ("name", "target", "min", "max", "unit", "desc")}
+    rows = [{k: (v[i] if i < len(v) else "") for k, v in cols.items()} for i in range(len(cols["name"]))]
+    r = run(request, s, "machineParamsSave", {"machine": p.get("machine", ""), "rows": rows})
+    if not r["ok"]:
+        return machine_params_panel(request, s, p.get("machine", ""), err=r["error"], rows=[x for x in rows if x["name"].strip()])
+    return thin.trigger(machine_params_panel(request, s, p.get("machine", ""), msg=r.get("msg")), toast=r.get("msg"))
+
+
+@action("machineParamsPick")
+def a_machine_params_pick(request, s, p):
+    return machine_params_panel(request, s, p.get("machine", ""))
 
 
 # ---------------------------------------------------------------- setup checks

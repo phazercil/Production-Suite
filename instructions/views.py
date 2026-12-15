@@ -437,7 +437,9 @@ def kiosk_data(s):
         d["errors"] = hits.get(d["x"].pk) or []
     for d in items:
         media = {m.pk: m for m in Media.objects.filter(instruction=d["x"]).defer("data", "thumb")}
-        filled, d["params"] = fill_steps(d["r"].steps, d["r"].params, nxt or part, part if nxt else "")
+        from .formula import on_machine
+        with on_machine(s.station):   # the machine's own parameters: {Machine · Glue temperature}
+            filled, d["params"] = fill_steps(d["r"].steps, d["r"].params, nxt or part, part if nxt else "")
         d["steps"] = [{**st, "m": [media[i] for i in st.get("media", []) if i in media]} for st in filled]
     return {"wi": items, "wiGroups": by_type(items), "wiPart": nxt or part, "wiNext": bool(nxt),
             "wiJson": json.dumps([d["r"].pk for d in items])}

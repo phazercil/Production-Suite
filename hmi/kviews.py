@@ -452,7 +452,9 @@ def wi_modal(request, s, xid, msg=""):
     nmo = s.mo(co.get("newMo")) if co.get("newMo") else None
     part = nmo.part if nmo else (sh.mo.part if sh and sh.mo else "")
     old = sh.mo.part if (sh and sh.mo and nmo) else ""
-    filled, params = fill_steps(r.steps, r.params, part, old)
+    from instructions.formula import on_machine
+    with on_machine(s.station):   # its machine parameters: {Machine · Glue temperature}
+        filled, params = fill_steps(r.steps, r.params, part, old)
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
     steps = [{**st, "m": [media[i] for i in st.get("media", []) if i in media]} for st in filled]
     read = bool(s.me) and Ack.objects.filter(revision=r, who=s.me.name).exists()
