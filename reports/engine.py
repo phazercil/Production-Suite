@@ -260,6 +260,50 @@ def _throughput(qs, a, b, g, grp, total, row):
                 x["tpIdeal"] += n * target / per   # filters per running minute at the target speed
 
 
+def by_part(qs, a, b, g):
+    """Each filter number run in the period: [{"part", "lines", "unit", "units", "run" (running minutes), "speed"
+    (average running speed), "target" (its speed goal: the filter's own speed on that line, else the machine's
+    rated speed), "speedPct", "perHr", "scrap", "lostSpeed" (filters the running minutes fell short of the goal)}],
+    most filters first, and the ones running slower than their goal, most filters lost first."""
+    from plant import units
+    from plant.util import own_speed, part_spec
+    rated, specs, ms, out = _rated(), {}, {}, {}
+    for line, part, s, e, scrap in _runs(a, b, g):
+        m = ms.setdefault(line, Machine.objects.filter(name=line).first())
+        if not m or not part:
+            continue
+        spec = specs.setdefault(part, part_spec(part))
+        target = own_speed(spec, line) or rated.get(line) or 0
+        x = out.setdefault(part, {"part": part, "lines": set(), "unit": units.short(m), "units": 0, "run": 0, "speedSum": 0.0,
+                                  "targetSum": 0.0, "ideal": 0.0, "tpUnits": 0, "scrap": 0})
+        x["lines"].add(line)
+        x["scrap"] += scrap or 0
+        run = qs.filter(line=line, t__gte=max(s, a), t__lt=min(e, b))
+        x["units"] += run.aggregate(u=Sum("units"))["u"] or 0
+        for r in run.filter(run=True).values("pleats").annotate(n=Count("id"), u=Sum("units"), sp=Sum("ppm")):
+            n = r["n"] or 0
+            x["run"] += n
+            x["speedSum"] += r["sp"] or 0
+            x["targetSum"] += n * target
+            pl = r["pleats"] if r["pleats"] and units.unit(m) == "ppm" else None
+            per = units.per_part(m, spec, pl) if (units.unit(m) != "ppm" or pl or (spec or {}).get("pleats")) else None
+            if per and target:
+                x["ideal"] += n * target / per
+                x["tpUnits"] += r["u"] or 0
+    rows = []
+    for x in out.values():
+        sp = x["speedSum"] / x["run"] if x["run"] else None
+        tg = x["targetSum"] / x["run"] if x["run"] else None
+        rows.append({"part": x["part"], "lines": sorted(x["lines"]), "unit": x["unit"], "units": x["units"], "run": x["run"], "scrap": x["scrap"],
+                     "speed": round(sp, 1) if sp is not None else None, "target": round(tg, 1) if tg else None,
+                     "speedPct": round(100 * sp / tg) if sp is not None and tg else None,
+                     "perHr": round(x["units"] / x["run"] * 60) if x["run"] else None,
+                     "lostSpeed": round(x["ideal"] - x["tpUnits"]) if x["ideal"] else None})
+    rows.sort(key=lambda r: -r["units"])
+    slow = sorted((r for r in rows if r["speedPct"] is not None and r["speedPct"] < 100), key=lambda r: -(r["lostSpeed"] or 0))
+    return rows[:200], slow[:50]
+
+
 def _clip(a, b, s, e):
     return max(0.0, (min(b, e) - max(a, s)).total_seconds() / 60)
 
@@ -297,6 +341,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         if with_rows:   # by stage (each line's stage, Admin › Machines): filters made and filters per running hour
             total["byStage"] = by_stage(qs)
             total["byRecipe"] = by_recipe(qs)
+            total["byPart"], total["slowParts"] = by_part(qs, a, b, g)
         if grp and grp != "mo":
             for r in qs.values(grp).annotate(**ann):
                 x = row(r[grp])
