@@ -105,3 +105,23 @@ class FirstStartTests(TestCase):
         r = c.get(f"/supervisor/log/{self.sh.pk}/").content.decode()
         self.assertIn("First running", r)
         self.assertIn("10 min late", r)
+
+
+class RecipeAndSpeedLossTests(TestCase):
+    """Reports: filters made with each recipe loaded, and the filters slow running cost (the running minutes'
+    shortfall against the target speed)."""
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+
+    def test_by_recipe_and_lost_to_speed(self):
+        wil = Machine.objects.get(name="William")
+        PpmReading.objects.filter(line="William").delete()
+        t = timezone.now().replace(second=0, microsecond=0) - timedelta(hours=1)
+        PpmReading.objects.bulk_create([PpmReading(machine=wil, line="William", t=t + timedelta(minutes=i), ppm=6, units=6, run=True,
+                                                   recipe="R7" if i < 20 else "R9") for i in range(30)])
+        T = reports.report("plant", f"day:{timezone.localdate().isoformat()}")["total"]
+        rows = {(x["line"], x["recipe"]): x for x in T["byRecipe"]}
+        self.assertEqual((rows[("William", "R7")]["units"], rows[("William", "R7")]["perHr"]), (120, 360))
+        self.assertEqual(rows[("William", "R9")]["units"], 60)
+        self.assertIn("lostSpeed", T)

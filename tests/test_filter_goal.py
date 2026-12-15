@@ -203,3 +203,24 @@ class ShiftReportChartsTests(FilterGoalTests.__bases__[0]):
         self.assertContains(r, "Line rate")
         self.assertContains(r, "Speed 0 – Goal 300")         # the last minute stopped
         self.assertContains(r, "QTY 580 – Goal 600")
+
+
+class LostFiltersTests(TestCase):
+    """Where the shortfall went: 10 stopped minutes at 10 a minute is 100 lost to downtime; 50 minutes running at
+    8 instead of 10 is 100 lost to speed. Together: the goal less filters made."""
+    def test_lost_to_downtime_and_to_speed(self):
+        self.minutes(50, 8)
+        self.minutes(10, 0, start=50)
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual((g["lostDown"], g["lostSpeed"]), (100, 100))
+        self.assertEqual(g["lostDown"] + g["lostSpeed"], g["goal"] - g["made"])
+        self.assertEqual(g["lostWords"], "Lost 100 to downtime, 100 to speed")
+
+    def test_faster_than_the_goal(self):
+        self.minutes(50, 11)
+        self.minutes(10, 0, start=50)
+        g = filter_goal(self.sh, self.now)
+        self.assertEqual((g["lostDown"], g["lostSpeed"]), (100, -50))
+        self.assertEqual(g["lostWords"], "Lost 100 to downtime, 50 gained back by speed")
+
+    setUp, minutes = FilterGoalTests.setUp, FilterGoalTests.minutes

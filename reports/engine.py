@@ -196,6 +196,8 @@ def oee_parts(x):
     oee = av * p * qual / 10000 if None not in (av, p, qual) else None
     return {"availBasis": "planned" if x.get("avail") is not None else "observed",
             "perf": round(perf, 1) if perf is not None else None, "tput": round(tput, 1) if tput is not None else None,
+            # filters the running minutes fell short of the target speed (the downtime's own are in the Pareto)
+            "lostSpeed": round(x["tpIdeal"] - x["tpUnits"]) if x.get("tpIdeal") else None,
             "oeeBasis": "throughput" if tput is not None else "speed",
             "quality": round(qual, 1) if qual is not None else None,
             "oee": round(oee, 1) if oee is not None else None,
@@ -294,6 +296,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         total["ppmAvg"] = round(tot["ppmAvg"], 1) if tot["ppmAvg"] is not None else None
         if with_rows:   # by stage (each line's stage, Admin › Machines): filters made and filters per running hour
             total["byStage"] = by_stage(qs)
+            total["byRecipe"] = by_recipe(qs)
         if grp and grp != "mo":
             for r in qs.values(grp).annotate(**ann):
                 x = row(r[grp])
@@ -559,6 +562,16 @@ def by_stage(qs):
     return [{"stage": k, "label": lbl, "units": out[k]["units"], "run": out[k]["run"], "lines": sorted(out[k]["lines"]),
              "perHr": round(out[k]["units"] / out[k]["run"] * 60) if out[k]["run"] else None}
             for k, lbl in STAGES if k in out]
+
+
+def by_recipe(qs):
+    """[{"line", "recipe", "units", "run" (running minutes), "perHr"}], most filters first: what was made with each
+    recipe loaded (the machine's recipe every minute; blank when it doesn't report one)."""
+    out = []
+    for r in qs.exclude(recipe="").values("line", "recipe").annotate(u=Sum("units"), n=Count("id", filter=Q(run=True))).order_by("-u")[:60]:
+        out.append({"line": r["line"], "recipe": r["recipe"], "units": r["u"] or 0, "run": r["n"] or 0,
+                    "perHr": round((r["u"] or 0) / r["n"] * 60) if r["n"] else None})
+    return out
 
 
 def alarm_intel(sc, a, b):

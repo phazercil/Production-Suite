@@ -33,7 +33,7 @@
 
   <section id="production" class="sv-sec" aria-label="Production"><h2 class="sv-h">Production</h2>
   <div class="card sv-charts sv-charts2"><div><h2>Line rate</h2><p class="note">{{ P.sh.line }} · this shift · against the rated speed</p>{{ P.charts.speed|safe }}</div>
-    <div><h2>Filters made</h2><p class="note">against the goal (target speed ÷ pleats per filter)</p>{% if P.charts.count %}{{ P.charts.count|safe }}{% else %}<p class="muted">{{ P.charts.countWhy }}</p>{% endif %}
+    <div><h2>Filters made</h2><p class="note">against the goal (target speed ÷ pleats per filter)</p>{% if P.charts.count %}{{ P.charts.count|safe }}{% if P.charts.lost %}<p class="note">{{ P.charts.lost }}.</p>{% endif %}{% else %}<p class="muted">{{ P.charts.countWhy }}</p>{% endif %}
     {% if P.charts.startup %}<p class="note">{{ P.charts.startup }}</p>{% endif %}</div></div>
       <div class="card"><h2>MOs run</h2><table class="st"><thead><tr><th>MO</th><th>Item</th><th class="n">Qty</th><th class="n">Scrap</th><th>Start</th><th>End</th></tr></thead><tbody>
         {% for m in P.mos %}<tr><td>{{ m.mo }}</td><td>{{ m.item }}</td><td class="n">{{ m.qty|num }}</td><td class="n">{{ m.scrap|default:0 }}</td><td>{{ m.start|clock }}</td><td>{% if m.end %}{{ m.end|clock }}{% else %}running{% endif %}{% if canEdit and m.id %} <a class="edit no-print" href="/supervisor/build/{{ P.sh.pk }}/#rec-morun-{{ m.id }}">Edit</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="empty">None</td></tr>{% endfor %}</tbody></table></div>

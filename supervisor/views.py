@@ -516,6 +516,7 @@ def shift_charts(sh):
     g = filter_goal(sh, end)
     if g and g.get("series"):
         out["count"] = count_chart(g["series"], label=f"Filters made on {sh.line}, {sh.shift_name}", **kw)
+        out["lost"] = g.get("lostWords", "")
     else:
         out["countWhy"] = why_no_goal(sh)
     from hmi import startup

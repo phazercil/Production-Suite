@@ -23,6 +23,11 @@ from .models import Downtime, LineState, MachineError, Notice, PpmReading, Shift
 
 PAGES = [("controls", "Run screen"), ("schedule", "Schedule"), ("part-info", "Part Info"), ("instructions", "Instructions"), ("cameras", "Cameras"), ("qc-log", "QC Log"), ("downtime", "Downtime"), ("maintenance", "Maintenance"),
          ("status", "Status"), ("end-of-shift", "End of Shift"), None, ("team", "Team")]
+def machinedata_is_belt(m):
+    from .machinedata import is_belt
+    return is_belt(m)
+
+
 def unit_words(machine):
     """The chart's unit: the machine's speed unit (Admin › Machines), short (P/m) and in words (Pleats per minute)."""
     from plant import units
@@ -645,6 +650,8 @@ class Screen:
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
                "countChart": self.count_chart() if sh else None,
                "countWhy": self.count_why() if sh else "",
+               "lostWords": (self.fgoal() or {}).get("lostWords", "") if sh else "",
+               "goalHow": "set speed ÷ (filter + maximum gap)" if self.machine and machinedata_is_belt(self.machine) else "target speed ÷ pleats per filter",
                "unitName": unit_words(self.machine)["unit_name"],
                "chartDay": self.is_lead,
                "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),

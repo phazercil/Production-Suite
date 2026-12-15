@@ -17,6 +17,22 @@ from plant.util import own_speed, part_spec, strf
 from .models import MoRun, PpmReading
 
 
+def lost(out, g, r):
+    """Where a minute's shortfall went: a stopped minute's to downtime, a running minute's to speed (below goal; above
+    it, speed gained some back). Together they're the goal less filters made."""
+    k = "lostSpeed" if r.get("run") else "lostDown"
+    out[k] = out.get(k, 0.0) + g - (r.get("units") or 0)
+
+
+def lost_words(out):
+    """Rounded, with the kiosk's line: 'Lost 410 to downtime, 152 to speed'."""
+    d, s = int(round(out.pop("lostDown", 0.0))), int(round(out.pop("lostSpeed", 0.0)))
+    out["lostDown"], out["lostSpeed"] = max(0, d), s
+    bits = [f"{max(0, d):,} to downtime"] + ([f"{s:,} to speed"] if s > 0 else [f"{-s:,} gained back by speed"] if s < 0 else [])
+    out["lostWords"] = "Lost " + ", ".join(bits) if d > 0 or s > 0 else ("Ahead: " + bits[-1] if s < 0 else "")
+    return out
+
+
 def filter_goal(sh, now):
     """{"made", "goal", "behind", "moMade", "moGoal", "moBehind", "perMin", "series"} for a running shift log (None when there's
     no rated speed or nothing to measure yet: see why_no_goal). perMin is the current MO's goal in filters per minute.
@@ -52,7 +68,7 @@ def filter_goal(sh, now):
         seen = last_pleats(m, since)
     from .startup import ran_in_startup
     qs = PpmReading.objects.filter(shift=sh, t__gt=since)
-    for r in qs.filter(Q(planned=False) | ran_in_startup()).order_by("t").values("t", "units", "pleats"):   # running in start-up counts
+    for r in qs.filter(Q(planned=False) | ran_in_startup()).order_by("t").values("t", "units", "pleats", "run"):   # running in start-up counts
         if r["pleats"] and ppm:
             seen = r["pleats"]   # the pleats per filter the machine reported last (a stopped minute keeps it)
         hit = next((x for x in runs if x[0] < r["t"] <= x[1]), None)
@@ -67,6 +83,7 @@ def filter_goal(sh, now):
             if g is not None:
                 out["goal"] += g
                 out["made"] += r["units"]
+                lost(out, g, r)
                 out["series"].append((r["t"], out["made"], out["goal"]))
             continue
         pleats = (override if hit[3] else None) or (r["pleats"] if ppm else None)
@@ -77,6 +94,7 @@ def filter_goal(sh, now):
             continue
         out["goal"] += g
         out["made"] += r["units"] or 0
+        lost(out, g, r)
         if hit[3]:
             out["moGoal"] += g
             out["moMade"] += r["units"] or 0
@@ -90,7 +108,7 @@ def filter_goal(sh, now):
     out["behind"] = max(0, out["goal"] - out["made"])
     out["moBehind"] = max(0, out["moGoal"] - out["moMade"])
     out["perMin"] = round(out["perMin"], 1) if out["perMin"] else None
-    return out
+    return lost_words(out)
 
 
 def last_pleats(m, before):

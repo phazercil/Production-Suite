@@ -202,12 +202,14 @@ def goal(sh, now):
     mo_since = (sh.mo_start or sh.start) if sh.mo else None
     out = {"made": 0, "goal": 0.0, "moMade": 0, "moGoal": 0.0, "perMin": None, "series": []}
     qs = PpmReading.objects.filter(shift=sh, t__gt=sh.start)
-    for r in qs.filter(Q(planned=False) | ran_in_startup()).order_by("t").values("t", "units"):
+    for r in qs.filter(Q(planned=False) | ran_in_startup()).order_by("t").values("t", "units", "run"):
         g = rate_at(rates, r["t"])
         if g is None:
             continue
         out["goal"] += g
         out["made"] += r["units"] or 0
+        from .filtergoal import lost
+        lost(out, g, r)
         if mo_since and r["t"] > mo_since:
             out["moGoal"] += g
             out["moMade"] += r["units"] or 0
@@ -220,7 +222,8 @@ def goal(sh, now):
     out["behind"] = max(0, out["goal"] - out["made"])
     out["moBehind"] = max(0, out["moGoal"] - out["moMade"])
     out["perMin"] = round(cur, 2) if cur else None
-    return out
+    from .filtergoal import lost_words
+    return lost_words(out)
 
 
 def why_no_goal(sh):
