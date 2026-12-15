@@ -1,3 +1,21 @@
+## What's new in 1.9.43
+
+**Same-recipe changeover: a short one.** When the next MO on the schedule runs on the same recipe as the one running (each filter's Recipe in the 3D viewer, or what the line ran it on before), the kiosk's green button reads **End order: short changeover**, with the next MO and the recipe. After End order it reads **Start short changeover**.
+- The changeover uses the new **Same-recipe changeover** checklist (Admin › Changeover steps; each machine can have its own). The inkjet-only steps follow when the part number changes.
+- As on an inkjet changeover, the machine's recipe can't tell old from new, so the count switches at the tap on changeover.
+- If either filter's recipe isn't known, it's an ordinary changeover.
+
+**A filter's own speed on each line.** Quality › Filter catalog has a **Speed on <line>** column for each line, in that line's own unit, beside **Own speed, all lines**. A line uses its own value first, then the all-lines value, then the machine's rated speed. It sets the filter goal, the speed chart's goal line (kiosk and wall screen, now following the running filter), reports, setup checks and the Scheduler's run times.
+
+**Filters lost to downtime and to speed.** Under the Filters made chart (kiosk and End of Shift report): *Lost 100 to downtime, 100 to speed*. Downtime is the goal of the minutes stopped. Speed is what the running minutes fell short of the goal, or *gained back by speed* when the line beat it. Together they're the goal less filters made. Reports' Downtime Pareto adds what running below the target speed cost.
+
+**Reports: by filter number, slow filters and recipes.**
+- **By filter number**: filters made, scrap, running time, per running hour, and average speed against each filter's speed goal.
+- **Filters running slower than their speed goal**: the ones below their goal, most filters lost first.
+- **Filters made by recipe**: the recipe the machine had loaded each minute, with the filters made then.
+
+**Error log: every code, by machine, and codes you can switch off.** In Maintenance › Error log, set Show to **Every code, by machine** to list each code each machine has sent as it comes in, with how many times and when it was first and last seen. Switch a code **Off** (with machine-edit permission) to stop it being attached to downtime or shown anywhere: kiosk, wall screen, reports, timeline and the Error log lists. It's still recorded, and **On** brings it back.
+
 ## What's new in 1.9.41
 
 **More fixes from the code check.**
