@@ -57,10 +57,12 @@
       <div class="row"><button class="btn go">Mark it not scheduled</button></div>
     </form></details>{% endif %}
 
-  {% if not sh.active %}<details class="card sv-grp"><summary><b>Fill in from the paper log</b><span class="muted">operators and MOs by time, for a log with nobody logged in</span></summary>
+  {% if not sh.active %}<details class="card sv-grp" id="paper" {% if request.method == "POST" %}open{% endif %}><summary><b>Fill in from the paper log</b><span class="muted">operators and MOs by time, for a log with nobody logged in</span></summary>
     <form method="post" class="sv-form">{% csrf_token %}
     <p class="muted">One row per operator and part. A new operator splits the log at the time their row starts, so each person gets their own units, uptime and downtime. Leave Qty blank to use what the machine counted in that time. Leave Operator blank for time nobody was on it.</p>
-    {% include "supervisor/_build_rows.html" with qtyhint="counted" %}
+    {% if rows.0.r.recipe %}<p class="muted">The rows start as one per recipe the machine had loaded, with the filter that recipe is for and what the machine counted. <b>Two parts on the same recipe</b> (no changeover pressed): enter the first part's quantity in its row's Qty and press <b>Split</b>. The row ends at the minute the machine's count reached that quantity, and a new row takes the rest for the second part. Enter its part, then Save.</p>{% endif %}
+    {% if can %}<button type="submit" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px">Save</button>{% endif %}{# Enter in a box saves, not the first row's Split #}
+    {% include "supervisor/_build_rows.html" with qtyhint="counted" split=True %}
     {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why" value="{{ request.POST.why|default:'' }}" placeholder="e.g. From the 1st shift paper log"></label>
     <div class="row"><button class="btn go" type="submit">Save</button></div>{% endif %}
   </form></details>{% endif %}

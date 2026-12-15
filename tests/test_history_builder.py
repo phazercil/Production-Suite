@@ -121,3 +121,53 @@ class HistoryBuilderTests(TestCase):
         self.assertContains(c.get("/supervisor/build/new/"), "Add a log by hand")
         self.assertContains(c.get(f"/supervisor/log/{self.sh.pk}/"), "Check and correct")
         self.assertContains(c.get("/supervisor/?tab=logs"), "History builder")
+
+
+class RowsByRecipe(HistoryBuilderTests):
+    """The paper-log rows start as one per recipe the machine had loaded; Split divides a recipe's time between two
+    parts by the first part's quantity."""
+    def setUp(self):
+        super().setUp()
+        PpmReading.objects.filter(shift=self.sh, t__lte=self.t0 + timedelta(hours=3)).update(recipe="RX-A")   # 540 made
+        PpmReading.objects.filter(shift=self.sh, t__gt=self.t0 + timedelta(hours=3)).update(recipe="MG4062HP")   # 900 made
+        PpmReading.objects.filter(shift=self.sh, t=self.t0 + timedelta(hours=5)).update(recipe="")   # a gap carries on
+
+    def test_rows_start_by_recipe(self):
+        from supervisor.build import recipe_rows
+        self.sh.mo = self.mo
+        rows = recipe_rows(self.sh)
+        self.assertEqual([(r["from"], r["to"], r["recipe"], r["item"], r["mo"], r["qty"]) for r in rows],
+                         [("06:00", "09:00", "RX-A", "", "", 540), ("09:00", "14:00", "MG4062HP", "MG4062HP", "999001", 900)])
+        PpmReading.objects.filter(shift=self.sh).update(recipe="")
+        self.assertEqual(recipe_rows(self.sh), [])   # no recipe from the machine: the one row for the whole log
+
+    def test_split_by_quantity(self):
+        from supervisor.build import recipe_rows, split_row
+        rows = recipe_rows(self.sh)
+        rows[1]["qty"] = "300"   # 300 of the first part at 3 a minute: the second part from 10:40
+        out = split_row(self.sh, rows, 1)
+        self.assertEqual([(r["from"], r["to"], str(r["qty"]), r["item"]) for r in out[1:]],
+                         [("09:00", "10:40", "300", "MG4062HP"), ("10:40", "14:00", "600", "")])
+        out[2]["item"] = "CF1234"
+        self.assertIn("enter the MO or the part the 540", self.fill(out)["error"])   # a recipe with no known part: enter it
+        out[0]["item"] = "AQ1"
+        self.assertTrue(self.fill(out, why="paper")["ok"])
+        self.assertEqual(sorted(MoRun.objects.filter(shift=self.sh).values_list("item", "qty")), [("AQ1", 540), ("CF1234", 600), ("MG4062HP", 300)])
+        for q in ("", "900", "0"):
+            rows[1]["qty"] = q
+            with self.assertRaisesMessage(engine.Need, "fewer than the 900"):
+                split_row(self.sh, rows, 1)
+
+    def test_split_on_the_page(self):
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "4444", "perm": "section.supervisor"}), content_type="application/json")
+        page = c.get(f"/supervisor/build/{self.sh.pk}/")
+        self.assertContains(page, 'name="split" value="1"')
+        self.assertContains(page, 'value="540"')
+        post = {"from_0": "06:00", "to_0": "09:00", "qty_0": "540", "recipe_0": "RX-A",
+                "from_1": "09:00", "to_1": "14:00", "item_1": "MG4062HP", "qty_1": "300", "recipe_1": "MG4062HP", "split": "1"}
+        r = c.post(f"/supervisor/build/{self.sh.pk}/", post)
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'name="from_2" value="10:40"')
+        self.assertContains(r, 'id="paper" open')   # the rows stay in view
+        self.assertFalse(MoRun.objects.filter(shift=self.sh).exists())   # Split saves nothing
