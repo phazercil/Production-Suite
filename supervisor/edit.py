@@ -60,7 +60,10 @@ def snap(kind, x):
     if kind == "qc":
         return {"mo": x.mo, "t": x.t, "scrap": x.scrap or 0, "shift": x.shift_id, "line": x.line}
     if kind == "morun":
-        return {"mo": x.mo, "qty": x.qty or 0, "scrap": x.scrap or 0, "a": x.start_time, "b": x.end_time, "shift": x.shift_id, "line": x.line}
+        # a run put on a log from the paper log never added to its MO (supervisor/build.py), so changing it moves nothing
+        paper = bool(x.pk) and HistoryEdit.objects.filter(kind="morun", obj_id=x.pk, field__startswith="Added from").exists()
+        return {"mo": x.mo, "qty": x.qty or 0, "scrap": x.scrap or 0, "a": x.start_time, "b": x.end_time, "shift": x.shift_id, "line": x.line,
+                "paper": paper}
     if kind == "downtime":
         return {"a": x.start_time, "b": x.end_time, "shift": x.shift_id, "line": x.line}
     return None
@@ -85,10 +88,20 @@ def follow(kind, old, new):
                 MoRun.objects.filter(shift_id=s["shift"], mo=s["mo"], start_time__lt=s["t"], end_time__gte=s["t"]).update(
                     scrap=Greatest(F("scrap") + sign * s["scrap"], 0))
     elif kind == "morun":
+        from hmi import stagework
+        from plant.models import Machine
         for s, sign in ((old, -1), (new, 1)):
-            if s and s["mo"]:
-                MO.objects.filter(number=s["mo"]).update(produced=Greatest(F("produced") + sign * s["qty"], 0),
-                                                         scrap=Greatest(F("scrap") + sign * s["scrap"], 0))
+            if not (s and s["mo"]) or s.get("paper"):
+                continue
+            mos = MO.objects.filter(number=s["mo"])
+            mos.update(scrap=Greatest(F("scrap") + sign * s["scrap"], 0))
+            machine = Machine.objects.filter(name=s["line"]).first()
+            if stagework.is_stage(machine):
+                # a later-stage machine's runs count toward its stage's progress (the job), not the pleated count
+                for pk in mos.values_list("pk", flat=True):
+                    stagework.add_made(machine, pk, sign * s["qty"])
+            else:
+                mos.update(produced=Greatest(F("produced") + sign * s["qty"], 0))
         if old and new and new["qty"] != old["qty"] and new["shift"]:
             qs = PpmReading.objects.filter(shift_id=new["shift"], t__gt=new["a"], t__lte=new["b"])
             have = qs.aggregate(n=Sum("units"))["n"] or 0

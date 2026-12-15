@@ -217,24 +217,37 @@ class Run:
         if WIN and d.is_dir():
             subprocess.run(["icacls", str(d), "/grant", "*S-1-5-32-545:(OI)(CI)RX", "/T", "/C", "/Q"], capture_output=True, timeout=120)
 
-    def refresh_root_copy(self, zip_path):
+    @staticmethod
+    def checked_read(z, member, m):
+        """A file from the update file, only if it's still the one the signed manifest lists: the update file sits in a
+        folder the suite's account can write, and minutes pass between the check and this read."""
+        data = z.read(member)
+        if hashlib.sha256(data).hexdigest() != (m.get("files") or {}).get(member):
+            raise OSError(f"{member} changed after the update file was checked")
+        return data
+
+    def refresh_root_copy(self, zip_path, m):
         """Linux: the updater and network helper root runs live in a root-owned folder (/usr/libexec/production-suite),
-        with the trusted update keys. Bring them up to date from the update file just checked and installed."""
+        with the trusted update keys. Bring them up to date from the update file just checked and installed: every
+        file is checked again against the signed manifest (m) first, and nothing is written if one doesn't match."""
         if WIN or HERE != LINUX_ROOT_DIR or not os.access(str(HERE), os.W_OK):
             return
         import zipfile
         try:
             with zipfile.ZipFile(zip_path) as z:
+                names = z.namelist()
+                out = []
                 for member, name in (("app/tools/updater.py", "updater.py"), ("app/plant/updatefile.py", "updatefile.py"),
                                      ("app/plant/ed25519.py", "ed25519.py"), ("app/tools/linux_apply.py", "linux_apply.py")):
-                    if member in z.namelist():
-                        updatefile.safe_write(HERE / name, z.read(member))
-                        os.chmod(HERE / name, 0o644)
-                if "app/plant/update_key.py" in z.namelist():
-                    keys = re.findall(r'"([A-Za-z0-9+/=]{40,60})"', z.read("app/plant/update_key.py").decode("utf-8"))
+                    if member in names:
+                        out.append((name, self.checked_read(z, member, m)))
+                if "app/plant/update_key.py" in names:
+                    keys = re.findall(r'"([A-Za-z0-9+/=]{40,60})"', self.checked_read(z, "app/plant/update_key.py", m).decode("utf-8"))
                     if keys:
-                        updatefile.safe_write(HERE / "keys.json", json.dumps(keys))
-                        os.chmod(HERE / "keys.json", 0o644)
+                        out.append(("keys.json", json.dumps(keys).encode("utf-8")))
+            for name, data in out:
+                updatefile.safe_write(HERE / name, data)
+                os.chmod(HERE / name, 0o644)
         except (OSError, KeyError, zipfile.BadZipFile) as e:
             self.say(f"Couldn't refresh the updater in {HERE}: {e}")
 
@@ -373,7 +386,7 @@ class Run:
             self.back_out(b, before, old_r, stage, why, m["hasPackages"])
             raise Failed(why, recorded=True)
         # the root-owned updater and network helper come out of the update file: before it is deleted
-        self.refresh_root_copy(zip_path)
+        self.refresh_root_copy(zip_path, m)
         try:
             zip_path.unlink()
         except OSError:

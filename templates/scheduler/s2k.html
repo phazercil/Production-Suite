@@ -17,7 +17,7 @@
     <a class="btn ghost" href="?{{ csv }}">Download CSV</a>
   </form>
   <div class="sv-kpis">{% for k, v in totals.items %}<div class="kpi"><span>{{ k }}</span><b>{{ v|num }}</b></div>{% endfor %}<div class="kpi"><span>Dates</span><b class="sm">{{ f.from|date:"M j" }} – {{ f.to|date:"M j, Y" }}</b></div></div>
-  {% if canPost %}<form method="post" action="/scheduler/s2k/mark" class="row" style="margin:8px 0">{% csrf_token %}<input type="hidden" name="line" value="{{ f.line }}"><input type="hidden" name="from" value="{{ f.from|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ f.to|date:'Y-m-d' }}">
+  {% if canPost %}<form method="post" action="/scheduler/s2k/mark" class="row" style="margin:8px 0">{% csrf_token %}<input type="hidden" name="line" value="{{ f.line }}"><input type="hidden" name="from" value="{{ f.from|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ f.to|date:'Y-m-d' }}">{% for k in shown %}<input type="hidden" name="e" value="{{ k }}">{% endfor %}
     <button class="btn" type="submit">Mark these as posted</button><span class="note">after they're in S2K</span></form>{% endif %}
   <table class="st"><thead><tr><th>S2K MO</th><th>Part</th><th>Stage</th><th class="n">S2K qty</th><th class="n">S2K still to make</th><th class="n">Floor so far</th><th class="n">In these dates</th><th class="n">To post</th><th>Doesn't agree</th></tr></thead><tbody>
   {% for x in S2K %}<tr><td class="nw"><b>{{ x.mo }}</b>{% if x.m %} <span class="note">{{ x.m.status }}</span>{% endif %}</td><td>{{ x.part }}</td><td>{{ x.stageLabel|default:"—" }}</td>

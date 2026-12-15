@@ -172,9 +172,12 @@ def build(me=None, station=None, light=False):
             left = max(0, sh.mo.qty - sh.mo.produced)
             fin = eta(m, left, ms(t), world, cat.item_for(mo) if mo else None, mo) if mo else None
         views[m.name] = {"eta": round(fin) if fin else None}
+    team = perms.can(me, "team.manage")
     users = [{"id": u.id, "name": u.name, "role": u.role, "trained": [x.name for x in u.trained.all()], "active": u.active, "source": u.source,
-              "eecode": u.eecode, "dept": u.dept, "position": u.position, "leftList": u.left_list, "hasPin": bool(u.pin),
-              **({"pin": u.pin} if perms.can(me, "team.manage") and (u.role != "admin" or perms.can(me, "permissions.manage")) else {})}
+              "leftList": u.left_list, "hasPin": bool(u.pin),
+              # the Paycom employee code is also the PIN by default (paycom.pinFrom = "code"): only for team managers
+              **({"eecode": u.eecode, "dept": u.dept, "position": u.position} if team else {}),
+              **({"pin": u.pin} if team and (u.role != "admin" or perms.can(me, "permissions.manage")) else {})}
              for u in Person.objects.prefetch_related("trained")]
     shifts = []
     for sh in Shift.objects.prefetch_related("breaks"):

@@ -66,6 +66,8 @@ class ShiftRun(models.Model):
     safety = models.JSONField(default=list)
     pm = models.JSONField(default=list)
     last_count = models.BigIntegerField(null=True, blank=True)
+    count_drop = models.BigIntegerField(null=True, blank=True, help_text="What a total counter read just before it went down, "
+                                        "until it's clear whether that was a reset or a short glitch")
     op_counter = models.BigIntegerField(null=True, blank=True, help_text="End of shift: what the machine's counter read, as the operator saw it")
     log_counter = models.BigIntegerField(null=True, blank=True, help_text="End of shift: what the machine data last read from the counter then")
     approved_by = models.CharField(max_length=120, blank=True, help_text="Supervisor › Review & approve: who approved this log")
@@ -91,9 +93,9 @@ class ShiftRun(models.Model):
         from datetime import timedelta
         prev = (ShiftRun.objects.filter(machine_id=self.machine_id, end__isnull=False, end__gte=self.start - timedelta(minutes=CARRY_GAP),
                                         end__lte=self.start + timedelta(minutes=1))
-                .order_by("-end", "-id").values("last_count", "acc").first())
+                .order_by("-end", "-id").values("last_count", "acc", "count_drop").first())
         if prev:
-            self.last_count, self.acc = prev["last_count"], prev["acc"] or 0.0
+            self.last_count, self.acc, self.count_drop = prev["last_count"], prev["acc"] or 0.0, prev["count_drop"]
 
     def save(self, *a, **kw):
         if self.pk is None and self.active and self.machine_id and self.last_count is None:
