@@ -157,7 +157,8 @@ def detail(request, pk, rev=None, posted=None):
         goSteps=[{"id": s["id"], "n": i + 1, "t": (f"Special card {s['card']}" if s.get("card") else ("❓ " if s.get("ask") else "") + " ".join(str(s.get("text") or "").split()))[:50]}
                  for i, s in enumerate(steps)] if edit else [],
         fvars=variables() if edit else [], allvars=variables() if perms.can(me, "wi.edit") else [],
-        seeAlso=list(Instruction.objects.filter(doc_no__in=x.see_also_list())), msg=request.GET.get("msg", "") if not posted else "",
+        seeAlso=list(Instruction.objects.filter(doc_no__in=x.see_also_list())), **_extra_choices(x, edit),
+        msg=request.GET.get("msg", "") if not posted else "",
         unsaved=bool(posted), err=(posted["err"] + " Nothing was saved: what you typed is still here. Fix it and save again.") if posted else request.GET.get("err", ""),
         mine=bool(draft and me and me.name in [a.strip() for a in draft.author.split(",")])))
 
@@ -172,6 +173,8 @@ def do(request, name):
     P = request.POST
     p = {k: P.get(k) for k in P if k not in ("csrfmiddlewaretoken",)}
     p["machines"] = P.getlist("machines")
+    if "x_extra" in P:   # the Details form's tools and consumables (ticked boxes: none ticked is none)
+        p["tools"], p["consumables"] = P.getlist("tools"), P.getlist("consumables")
     skipped = 0
     if name in ("wiSave", "wiSaveAll"):   # the editor: one list per field, in row order
         p["steps"], p["params"] = editor_fields(P)
@@ -204,6 +207,16 @@ def do(request, name):
         return HttpResponseRedirect("/instructions/?" + urlencode({"new": "1", "err": r.get("error") or "That didn't save.", **keep}
                                                                   | {"m": ",".join(P.getlist("machines"))}))
     return HttpResponseRedirect(base + "?" + urlencode({"msg": r.get("msg") or "Saved."} if r.get("ok") else {"err": r.get("error") or "That didn't save."}))
+
+
+def _extra_choices(x, edit):
+    """The Details form's tools, consumables and asset names (Maintenance), and what this instruction has picked."""
+    from maintenance.models import Asset, InventoryItem
+    e = x.extra or {}
+    items = list(InventoryItem.objects.filter(active=True, kind__in=("tool", "consumable")).order_by("name")) if edit else \
+        list(InventoryItem.objects.filter(pk__in=(e.get("tools") or []) + (e.get("consumables") or [])))
+    return {"xe": e, "toolItems": [i for i in items if i.kind == "tool"], "consumableItems": [i for i in items if i.kind == "consumable"],
+            "assetNames": sorted(set(Asset.objects.values_list("name", flat=True))) if edit else []}
 
 
 def editor_fields(P):
@@ -388,6 +401,13 @@ def media(request, mid):
     return r
 
 
+def by_type(items):
+    """The kiosk's instructions grouped by type, in the types' order: [(label, items)], empty types left out."""
+    from .models import Instruction
+    groups = [(label, [d for d in items if d["x"].kind == k]) for k, label in Instruction.KINDS]
+    return [(lbl, ds) for lbl, ds in groups if ds]
+
+
 def kiosk_data(s):
     """The kiosk's Instructions page: what applies to this machine and the part it runs (or changes over to)."""
     from plant.models import MO
@@ -399,11 +419,28 @@ def kiosk_data(s):
         nxt = m.part if m else ""
     who = s.me.name if s.me else ""
     items = for_station(s.machine, nxt or part, who)
+    from django.utils import timezone as tz
+
+    from maintenance.models import InventoryItem
+
+    from .cmds import due, for_errors
+    ids = {i for d in items for k in ("tools", "consumables") for i in (d["x"].extra or {}).get(k) or []}
+    inv = {i.pk: i for i in InventoryItem.objects.filter(pk__in=ids)}
+    codes = [e.code for e in s.current_errors()] if s.machine else []
+    hits = {h["x"].pk: h["codes"] for h in for_errors(s.machine, nxt or part, codes)}
+    for d in items:   # tools and consumables, a timer, who does it, and the machine error that brought it up
+        e = d["x"].extra or {}
+        d["tools"] = [inv[i].name for i in e.get("tools") or [] if i in inv]
+        d["consumables"] = [f"{inv[i].name}" + (f" ({inv[i].location})" if inv[i].location else "") for i in e.get("consumables") or [] if i in inv]
+        d["due"] = due(d["x"], s.station, sh, tz.now())
+        d["request"] = d["x"].kind == "maintenance" and e.get("doer") == "request"
+        d["errors"] = hits.get(d["x"].pk) or []
     for d in items:
         media = {m.pk: m for m in Media.objects.filter(instruction=d["x"]).defer("data", "thumb")}
         filled, d["params"] = fill_steps(d["r"].steps, d["r"].params, nxt or part, part if nxt else "")
         d["steps"] = [{**st, "m": [media[i] for i in st.get("media", []) if i in media]} for st in filled]
-    return {"wi": items, "wiPart": nxt or part, "wiNext": bool(nxt), "wiJson": json.dumps([d["r"].pk for d in items])}
+    return {"wi": items, "wiGroups": by_type(items), "wiPart": nxt or part, "wiNext": bool(nxt),
+            "wiJson": json.dumps([d["r"].pk for d in items])}
 
 
 def unread(s):

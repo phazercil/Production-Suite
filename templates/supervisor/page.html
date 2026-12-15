@@ -86,11 +86,11 @@
         <td>{% if r.shift %}<a href="/supervisor/log/{{ r.shift }}/?back={{ here|urlencode }}">Shift</a>{% endif %}</td></tr>
       {% empty %}<tr><td colspan="5" class="empty">No red flags for these filters.</td></tr>{% endfor %}</tbody></table>{% endif %}
   {% elif f.tab == "logs" %}
-    <table class="st"><thead><tr><th>Line</th><th>Shift</th><th>Operator</th><th>Start</th><th>End</th><th class="n">Units</th><th class="n">Uptime</th><th class="n">Down</th><th class="n">QC</th><th></th></tr></thead><tbody>
+    <table class="st"><thead><tr><th>Line</th><th>Shift</th><th>Operator</th><th>Start</th><th>End</th><th class="n">Units</th><th class="n" title="Uptime × speed (against the rated speed) × good">OEE</th><th class="n" title="Scrap on QC checks and MO runs ÷ filters made">Scrap</th><th class="n">Down</th><th class="n">QC</th><th></th></tr></thead><tbody>
     {% for x in rows %}<tr class="go" data-href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">
       <td>{{ x.line }}</td><td>{{ x.shift_name }}</td><td>{% if x.user_name %}{{ x.user_name }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}</td>
       <td class="nw">{{ x.start|day }} {{ x.start|clock }}</td><td class="nw">{% if x.active %}<span class="pill ok">running</span>{% else %}{{ x.end|clock }}{% endif %}</td>
-      <td class="n">{{ x.count|num }}</td><td class="n">{% if x.uptime is not None %}{{ x.uptime }}%{% else %}—{% endif %}</td><td class="n">{% if x.down_mins is not None %}{{ x.down_mins }} min{% else %}—{% endif %}</td>
+      <td class="n">{{ x.count|num }}</td><td class="n" {% if x.uptime is not None %}title="Uptime {{ x.uptime }}%"{% endif %}>{% if x.oee is not None %}{{ x.oee }}%{% else %}—{% endif %}</td><td class="n">{% if x.scrap_pct is not None %}{{ x.scrap_pct }}%{% else %}—{% endif %}</td><td class="n">{% if x.down_mins is not None %}{{ x.down_mins }} min{% else %}—{% endif %}</td>
       <td class="n">{{ x.qc_n }}{% if x.qc_fail %} <span class="bad">· {{ x.qc_fail }} fail</span>{% endif %}</td>
       <td><a href="/supervisor/log/{{ x.pk }}/?back={{ here|urlencode }}">Open report</a>{% if canEdit %} · <a class="edit" href="/supervisor/build/{{ x.pk }}/">Edit</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="11" class="empty">No shift logs for these filters.</td></tr>{% endfor %}</tbody></table>

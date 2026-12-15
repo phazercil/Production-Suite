@@ -892,7 +892,7 @@ RENAMED = (("hmi.ShiftRun", "line"), ("hmi.PpmReading", "line"), ("hmi.Downtime"
            ("hmi.DataSource", "line"), ("hmi.AutoQC", "line"), ("hmi.InboundRecord", "line"), ("hmi.AlertLog", "line"),
            ("hmi.PlannedTime", "line"), ("hmi.ChangeoverPiece", "line"), ("supervisor.HistoryEdit", "line"),
            ("maintenance.InventoryMove", "machine"), ("maintenance.Asset", "machine"), ("maintenance.Meter", "machine"),
-           ("instructions.Ack", "machine"), ("packkiosk.PalletTag", "line"), ("sensors.Sensor", "machine"),
+           ("instructions.Ack", "machine"), ("instructions.Done", "machine"), ("packkiosk.PalletTag", "line"), ("sensors.Sensor", "machine"),
            ("sensors.SensorAlarm", "machine"), ("sensors.SensorValue", "machine"))
 # kept once per machine: a copy the new name already has wins (caches and read marks)
 RENAMED_ONCE = (("hmi.ChangeoverCache", "machine", "part"), ("hmi.ToolingCache", "machine", "part"),

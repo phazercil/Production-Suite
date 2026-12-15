@@ -4,7 +4,9 @@ from django.db import models
 
 
 class InventoryItem(models.Model):
+    KINDS = [("part", "Spare part"), ("consumable", "Consumable"), ("tool", "Tool")]
     name = models.CharField(max_length=120)
+    kind = models.CharField(max_length=10, choices=KINDS, default="part", help_text="Spare part, consumable (used up) or tool (kept)")
     code = models.CharField(max_length=20, blank=True, db_index=True, help_text="In-house part number (SP-00042), given by itself")
     part_no = models.CharField(max_length=60, blank=True)
     location = models.CharField(max_length=80, blank=True)            # shelf, bin, cabinet

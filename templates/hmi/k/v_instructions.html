@@ -1,8 +1,16 @@
 {% load suite %}<div class="row"><h1 class="h1 grow">Instructions{% if wiPart %} · {{ wiPart }}{% endif %}</h1></div>
 {% if wiNext %}<p class="note">Changing over to {{ wiPart }}: these are its instructions.</p>{% endif %}
-{% for d in wi %}<details class="panel wi-k" {% if not d.read %}open{% endif %}>
+{% if wiGroups|length > 1 %}<nav class="row wi-types" aria-label="Types" style="gap:8px;flex-wrap:wrap;margin:6px 0 10px">{% for label, ds in wiGroups %}<a class="btn ghost sm" href="#wi-{{ label|slugify }}">{{ label }} ({{ ds|length }})</a>{% endfor %}</nav>{% endif %}
+{% for label, ds in wiGroups %}<h2 class="h2" id="wi-{{ label|slugify }}" style="margin:14px 0 6px">{{ label }} <span class="note">{{ ds|length }}</span></h2>
+{% for d in ds %}<details class="panel wi-k" {% if not d.read %}open{% endif %}>
   <summary class="row" style="gap:8px"><b class="grow">{{ d.x.doc_no }} · {{ d.x.title }}</b><span class="note">{{ d.x.get_kind_display }} · rev {{ d.r.rev }}</span>
     {% if d.read %}<span class="pill ok">READ</span>{% else %}<span class="pill warn">NEW</span>{% endif %}</summary>
+  {% if d.errors %}<p class="note" style="color:var(--bad)">The machine is showing error {{ d.errors|join:", " }}: this is what to do.</p>{% endif %}
+  {% if d.request %}<div class="row" style="gap:10px;margin:6px 0"><span class="note grow">Maintenance does this one: ask them with a maintenance request.</span>
+    <button type="button" class="btn primary" hx-post="/kiosk/do/wiRequest" hx-target="#view" hx-swap="innerHTML" hx-vals='{"id": "{{ d.x.pk }}", "codes": "{{ d.errors|join:', '|escapejs }}"}'>Request maintenance</button></div>{% endif %}
+  {% if d.due %}<div class="row" style="gap:10px;margin:6px 0"><span class="note grow">Every {{ d.due.every }} min{% if d.due.last %} · last done {{ d.due.last|clock }}{% endif %} · {% if d.due.due %}<b style="color:var(--bad)">due now</b>{% else %}next at {{ d.due.at|clock }}{% endif %}</span>
+    {% if S.me %}<button type="button" class="btn {% if d.due.due %}primary{% else %}ghost{% endif %}" hx-post="/kiosk/do/wiDone" hx-target="#view" hx-swap="innerHTML" hx-vals='{"id": "{{ d.x.pk }}"}'>Done</button>{% endif %}</div>{% endif %}
+  {% if d.tools or d.consumables %}<p class="note">{% if d.tools %}<b>Tools:</b> {{ d.tools|join:", " }}{% endif %}{% if d.tools and d.consumables %} · {% endif %}{% if d.consumables %}<b>Consumables:</b> {{ d.consumables|join:", " }}{% endif %}</p>{% endif %}
   {% if d.unchecked %}<p class="note" style="color:var(--warn-ink)">Shown because it couldn't be checked for {{ wiPart }}: {{ d.unchecked|join:", " }} not on file.</p>{% endif %}
   {% if d.r.change_note and not d.read %}<p class="note">What changed: {{ d.r.change_note }}</p>{% endif %}
   <ol class="wi-ksteps">{% for s in d.steps %}<li>{% if s.from %}<div class="wi-from">↪ Carries on in {{ s.from }}</div>{% endif %}{% if s.when %}<div class="note">For {{ s.when }}</div>{% endif %}{% if s.ask %}<div><b>❓ {{ s.text }}</b><div class="note">Yes: {{ s.yesSays }} · No: {{ s.noSays }}</div></div>{% elif s.note %}{% include "instructions/_card_body.html" %}{% else %}{% if s.caution %}<div class="wi-kcaution">⚠ {{ s.caution }}</div>{% endif %}<div>{{ s.text|linebreaksbr }}</div>{% if s.unchanged %}<div class="note">{% if s.unchanged == True %}Same as on the machine now{% else %}{{ s.unchanged|capfirst }}{% endif %}, so it reads this way.</div>{% endif %}{% endif %}
@@ -10,5 +18,5 @@
   {% if d.params %}<table class="tbl"><thead><tr><th>Approved setting</th><th>Target</th><th>Min</th><th>Max</th><th></th><th></th></tr></thead><tbody>{% for p in d.params %}<tr><td><b>{{ p.name }}</b></td><td><b>{{ p.target|default:"—" }}</b></td><td>{{ p.min|default:"—" }}</td><td>{{ p.max|default:"—" }}</td><td>{{ p.unit }}</td>
     <td class="note"{% if p.missing or p.err %} style="color:var(--warn)"{% endif %}>{{ p.desc }}{% if p.missing %}{% if p.desc %} · {% endif %}Not on file for {{ wiPart }}: {{ p.missing|join:", " }}{% elif p.err %}{% if p.desc %} · {% endif %}{{ p.err }}{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
   {% if not d.read %}{% if S.me %}<button type="button" class="btn primary" style="margin-top:10px" hx-post="/kiosk/do/wiAck" hx-vals='{"rev": "{{ d.r.pk }}"}' hx-params="rev" hx-target="#view" hx-swap="innerHTML">Read and understood</button>{% else %}<p class="note">Log in to mark it read.</p>{% endif %}{% endif %}
-</details>
+</details>{% endfor %}
 {% empty %}<div class="panel empty">No work instructions for {{ station|default:"this line" }}{% if wiPart %} and {{ wiPart }}{% endif %}.</div>{% endfor %}

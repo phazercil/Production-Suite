@@ -1,0 +1,37 @@
+{# Admin › Setup checks (hmi/setupchecks.py): each machine's setup checked against the filter it's making. #}
+<div id="setuppanel">
+<div class="panel">
+  <h2 class="h2">Setup checks</h2>
+  <p class="sub" style="margin-top:4px">Each check compares a value the machine already sends with the filter's design (3D filter library, Part data, the recipe on file), every minute, against the MO being set up during a changeover, otherwise the running MO. A check with nothing to compare (the machine doesn't send it, or the filter doesn't have it) says nothing.</p>
+  {% if msg %}<p class="note" style="color:var(--ok);margin-top:6px">{{ msg }}</p>{% endif %}
+  <div class="tblwrap" style="margin-top:10px"><table class="xl"><thead><tr><th>Check</th><th>The machine's</th><th>Against the filter's</th><th>Match</th><th>When it doesn't</th><th>Lines</th><th></th></tr></thead><tbody>
+    {% for c in A.checks %}<tr{% if not c.on %} class="muted"{% endif %}><td><b>{{ c.name }}</b>{% if not c.on %} <span class="pill idle">OFF</span>{% endif %}</td><td>{{ c.mLabel }}</td><td>{{ c.dLabel }}</td>
+      <td>{% if c.tol %}± {{ c.tol|floatformat:"-3" }}{% else %}exactly{% endif %}{% if c.toInches %} (design in inches){% endif %}</td>
+      <td>{% if c.action == "verify" %}Operator must verify{% else %}Warn on the kiosk{% endif %}{% if c.log %} · logged{% endif %}</td><td>{{ c.lines|join:", "|default:"Every line" }}</td>
+      <td class="nw"><button class="btn ghost sm" hx-post="/kiosk/do/setupCheckEdit" hx-vals='{"id": "{{ c.id|escapejs }}"}' hx-target="#setuppanel" hx-swap="outerHTML">Edit</button>
+        <button class="btn ghost sm" hx-post="/kiosk/do/setupCheckDelete" hx-vals='{"id": "{{ c.id|escapejs }}"}' hx-target="#setuppanel" hx-swap="outerHTML" hx-confirm="Remove the check {{ c.name }}?">Remove</button></td></tr>
+    {% empty %}<tr><td colspan="7" class="note">No setup checks yet. Add one below, e.g. <i>Inkjet: print orientation</i> against <i>Inkjet orientation (3D library)</i>, or <i>Pleats per filter</i> against <i>Pleats</i>.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% with c=A.cur %}<form class="panel" hx-post="/kiosk/do/setupCheckSave" hx-target="#setuppanel" hx-swap="outerHTML">
+  <h2 class="h2">{% if c %}Change {{ c.name }}{% else %}Add a check{% endif %}</h2>
+  <input type="hidden" name="id" value="{{ c.id|default:'' }}">
+  <div class="grid3" style="margin-top:8px">
+    <label class="f">Name<input type="text" name="name" maxlength="80" value="{{ c.name|default:'' }}" placeholder="e.g. Inkjet orientation"></label>
+    <label class="f">The machine's<select name="machine">{% for k, n, t in A.MACHINE %}<option value="{{ k }}" {% if c.machine == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select><span class="note">Values already wired: Connector builder, Admin › Machines › Inkjet.</span></label>
+    <label class="f">Against the filter's<select name="design">{% for k, n, t in A.DESIGN %}<option value="{{ k }}" {% if c.design == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+    <label class="f">Tolerance ±<input type="text" name="tol" inputmode="decimal" value="{{ c.tol|default_if_none:'' }}" placeholder="blank = exactly"><span class="note">Numbers only, in the machine's unit.</span></label>
+    <label class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="toInches" value="1" {% if c.toInches %}checked{% endif %}> The machine sends inches (the 3D library's sizes are mm)</label>
+    <label class="f">When it doesn't match<select name="action"><option value="warn" {% if c.action != "verify" %}selected{% endif %}>Warn on the kiosk while it doesn't</option><option value="verify" {% if c.action == "verify" %}selected{% endif %}>The operator must check it and tap Verified</option></select></label>
+  </div>
+  <div class="row" style="margin-top:8px;gap:14px;flex-wrap:wrap">
+    <label class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="log" value="1" {% if c.log or not c %}checked{% endif %}> Log each mismatch for reports (Maintenance › Error log)</label>
+    <label class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="on" value="1" {% if c.on or not c %}checked{% endif %}> On</label>
+  </div>
+  <fieldset class="f" style="margin-top:8px;border:0;padding:0"><legend class="eyebrow">Lines (none ticked: every line)</legend>
+    <div class="row" style="gap:12px;flex-wrap:wrap">{% for n in A.lineNames %}<label class="chk" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="lines" value="{{ n }}" {% if n in c.lines %}checked{% endif %}> {{ n }}</label>{% endfor %}</div></fieldset>
+  <div class="row" style="margin-top:10px;gap:10px"><button class="btn primary" type="submit">{% if c %}Save{% else %}Add check{% endif %}</button>
+    {% if c %}<button type="button" class="btn ghost" hx-post="/kiosk/do/setupCheckEdit" hx-target="#setuppanel" hx-swap="outerHTML">Cancel</button>{% endif %}
+    {% if err %}<span class="note" style="color:var(--bad)" role="alert">{{ err }}</span>{% endif %}</div>
+</form>{% endwith %}
+</div>

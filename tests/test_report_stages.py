@@ -1,0 +1,107 @@
+"""Reports: filters made and machine throughput (filters per running hour) by stage. Supervisor › Shift logs: OEE and
+scrap % instead of uptime. The shift report: when the line first ran against the scheduled start."""
+import json
+from datetime import timedelta
+
+from django.core.cache import cache
+from django.test import Client, TestCase
+from django.utils import timezone
+
+from hmi.kscreen import first_start
+from hmi.logoee import for_logs
+from hmi.models import MoRun, PpmReading, QCCheck, ShiftRun
+from plant.demo import seed_demo
+from plant.models import Machine
+from plant.util import shift_at
+from reports import engine as reports
+
+
+class StageTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+
+    def test_filters_and_throughput_by_stage(self):
+        wil = Machine.objects.get(name="William")       # Stage 2 · End Bands
+        PpmReading.objects.filter(line="William").delete()
+        t = timezone.now().replace(second=0, microsecond=0) - timedelta(hours=1)
+        PpmReading.objects.bulk_create([PpmReading(machine=wil, line="William", t=t + timedelta(minutes=i), ppm=6, units=6 if i < 30 else 0,
+                                                   run=i < 30) for i in range(40)])
+        T = reports.report("plant", f"day:{timezone.localdate().isoformat()}")["total"]
+        st = {x["stage"]: x for x in T["byStage"]}
+        self.assertEqual(st["eb"]["label"], "Stage 2 · End Bands")
+        self.assertEqual((st["eb"]["units"], st["eb"]["perHr"]), (180, 360))   # 180 filters in 30 running minutes
+        self.assertIn("s1", st)
+        self.assertEqual(sum(x["units"] for x in T["byStage"]), T["units"])
+
+
+class ShiftLogTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+        self.sh = ShiftRun.objects.filter(line="Barbara").exclude(count=0).order_by("-start").first()
+
+    def test_oee_and_scrap_pct(self):
+        sh = self.sh
+        ShiftRun.objects.filter(pk=sh.pk).update(count=1000, uptime=80)
+        sh.refresh_from_db()
+        PpmReading.objects.filter(shift=sh).delete()
+        rated = float(sh.machine.ppm)
+        PpmReading.objects.bulk_create([PpmReading(machine=sh.machine, line="Barbara", shift=sh, t=sh.start + timedelta(minutes=i + 1),
+                                                   ppm=rated / 2, run=True) for i in range(10)])
+        QCCheck.objects.filter(shift=sh).delete()
+        MoRun.objects.filter(shift=sh).update(scrap=0)
+        MoRun.objects.create(shift=sh, line="Barbara", mo="1", item="X", qty=500, scrap=100, start_time=sh.start, end_time=sh.start + timedelta(hours=1))
+        f = for_logs([sh])[sh.pk]
+        self.assertEqual((f["scrapPct"], f["oee"]), (10.0, round(0.8 * 0.5 * 0.9 * 100)))
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        r = c.get(f"/supervisor/?tab=logs&line=Barbara&from={timezone.localtime(sh.start).date()}&to={timezone.localdate()}").content.decode()
+        self.assertIn(">OEE</th>", r)
+        self.assertIn(">Scrap</th>", r)
+        self.assertNotIn('class="n">Uptime</th>', r)
+        self.assertIn("10.0%", r)
+        csv = c.get(f"/supervisor/?tab=logs&line=Barbara&from={timezone.localtime(sh.start).date()}&to={timezone.localdate()}&csv=1").content.decode()
+        self.assertIn("OEE %,Scrap %", csv)
+
+
+class FirstStartTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+        self.m = Machine.objects.get(name="Salvatore")
+        day = timezone.localtime().replace(hour=7, minute=30, second=0, microsecond=0) - timedelta(days=7)
+        while day.weekday() > 4:   # a weekday the demo's 1st shift works
+            day -= timedelta(days=1)
+        from plant.util import from_ms, ms
+        w = shift_at(ms(day))
+        self.sched = from_ms(w["s"])
+        PpmReading.objects.filter(line="Salvatore", t__gte=self.sched - timedelta(hours=4), t__lte=self.sched + timedelta(hours=3)).delete()
+        self.sh = ShiftRun.objects.create(machine=self.m, line="Salvatore", shift_name=w["name"], start=self.sched,
+                                          end=self.sched + timedelta(hours=2), active=False)
+
+    def readings(self, start, n, run):
+        PpmReading.objects.bulk_create([PpmReading(machine=self.m, line="Salvatore", shift=self.sh if start + timedelta(minutes=i + 1) > self.sched else None,
+                                                   t=start + timedelta(minutes=i + 1), ppm=150 if run else 0, run=run) for i in range(n)])
+
+    def test_late(self):
+        self.readings(self.sched, 56, False)
+        self.readings(self.sched + timedelta(minutes=56), 30, True)
+        s = first_start(self.sh)
+        self.assertEqual(s["late"], 56)
+        self.assertIn("56 min late against the", s["words"])
+
+    def test_early(self):
+        self.readings(self.sched - timedelta(minutes=30), 10, False)
+        self.readings(self.sched - timedelta(minutes=20), 60, True)     # running 20 minutes before the shift began
+        s = first_start(self.sh)
+        self.assertEqual(s["late"], -20)
+        self.assertIn("20 min early", s["words"])
+
+    def test_on_the_report(self):
+        self.readings(self.sched + timedelta(minutes=10), 30, True)
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        r = c.get(f"/supervisor/log/{self.sh.pk}/").content.decode()
+        self.assertIn("First running", r)
+        self.assertIn("10 min late", r)

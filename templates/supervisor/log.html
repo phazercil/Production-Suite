@@ -2,48 +2,89 @@
 {% block title %}{{ P.sh.line }} · {{ P.sh.start|day }} · Supervisor{% endblock %}
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
-{% block content %}<div class="sv">
-  <div class="sv-head no-print"><a class="btn ghost" href="/supervisor/{% if back %}?{{ back }}{% endif %}">‹ Back to history</a><span class="grow"></span><a class="btn go" href="/supervisor/build/{{ P.sh.pk }}/">{% if canEdit %}Check and correct{% else %}Open in History builder{% endif %}</a><button type="button" class="btn ghost" id="sv-print">Print</button><button type="button" class="btn ghost" id="sv-copy" data-text="{{ P.text }}">Copy report</button></div>
+{% block content %}<div class="sv sv-report">
+    <div class="sv-head no-print"><a class="btn ghost" href="/supervisor/{% if back %}?{{ back }}{% endif %}">‹ Back to history</a><span class="grow"></span><a class="btn go" href="/supervisor/build/{{ P.sh.pk }}/">{% if canEdit %}Check and correct{% else %}Open in History builder{% endif %}</a><button type="button" class="btn ghost" id="sv-print">Print</button><button type="button" class="btn ghost" id="sv-copy" data-text="{{ P.text }}">Copy report</button></div>
   {% if msg %}<div class="flash ok no-print" role="status">{{ msg }}</div>{% endif %}
-  <h1>End of Shift report · {{ P.sh.line }}</h1>
+  <div class="sv-title"><h1>End of Shift report · {{ P.sh.line }}</h1><span class="pill {{ P.review.status.0 }}">{{ P.review.status.1 }}</span></div>
   <p class="muted">{% if P.sh.shift_name %}{{ P.sh.shift_name }} · {% endif %}{% if P.who %}{{ P.who }}{% else %}{{ nobody }}{% endif %} · {{ P.sh.start|day }} {{ P.sh.start|clock }} – {% if P.sh.active %}now (still running){% else %}{{ P.sh.end|clock }}{% endif %}</p>
+  <nav class="sv-jump no-print" aria-label="Sections of this report">{% for x in P.sections %}<a href="#{{ x.id }}">{{ x.label }}{% if x.n %} <small>{{ x.n }}</small>{% endif %}</a>{% endfor %}</nav>
+
+  <section id="overview" class="sv-sec" aria-label="Overview">
   <div class="sv-kpis">
     <div class="kpi"><span>Units made</span><b>{{ P.sh.count|num }}</b></div>
     <div class="kpi"><span>Uptime</span><b>{% if P.st.mins %}{{ P.st.uptime }}%{% else %}—{% endif %}</b></div>
     <div class="kpi"><span>Downtime</span><b>{% if P.st.mins %}{{ P.st.down }} min{% else %}—{% endif %}</b></div>
-    <div class="kpi"><span>QC checks</span><b>{{ P.qc }}{% if P.qcFail %} <small class="bad">{{ P.qcFail }} fail</small>{% endif %}</b></div>
+    <div class="kpi"><span>QC checks</span><b>{{ P.qc }}</b></div>
+    <div class="kpi"><span>QC failures</span><b class="{% if P.qcFail %}bad{% endif %}">{{ P.qcFail }}</b></div>
     <div class="kpi"><span>Scrap</span><b>{{ P.scrap }}</b></div>
     <div class="kpi"><span>Rolls run</span><b>{{ P.rolls|length }}</b></div>
+        {% if P.started %}<div class="kpi" title="The first minute the line ran in this shift, against the shift's scheduled start (Plant Calendar)"><span>First running</span><b>{{ P.started.t|clock }}</b>
+      <small class="{% if P.started.late > 0 %}bad{% else %}muted{% endif %}">{{ P.started.words }}</small></div>{% endif %}
   </div>
-  {% if P.sh.issues or P.sh.end_issues %}<div class="card">{% if P.sh.issues %}<div><b>Start-of-shift issue:</b> {{ P.sh.issues }}</div>{% endif %}{% if P.sh.end_issues %}<div><b>End-of-shift issue:</b> {{ P.sh.end_issues }}</div>{% endif %}</div>{% endif %}
-  <div class="card sv-charts"><h2>Line rate</h2><p class="note">{{ P.sh.line }} · this shift · against the rated speed</p>{{ P.charts.speed|safe }}
-    <h2 style="margin-top:14px">Filters made</h2><p class="note">against the goal (target speed ÷ pleats per filter)</p>{% if P.charts.count %}{{ P.charts.count|safe }}{% else %}<p class="muted">{{ P.charts.countWhy }}</p>{% endif %}
-    {% if P.charts.startup %}<p class="note">{{ P.charts.startup }}</p>{% endif %}</div>
   <div class="sv-grid">
-    <div class="card"><h2>MOs run</h2><table class="st"><thead><tr><th>MO</th><th>Item</th><th class="n">Qty</th><th class="n">Scrap</th><th>Start</th><th>End</th></tr></thead><tbody>
-      {% for m in P.mos %}<tr><td>{{ m.mo }}</td><td>{{ m.item }}</td><td class="n">{{ m.qty|num }}</td><td class="n">{{ m.scrap|default:0 }}</td><td>{{ m.start|clock }}</td><td>{% if m.end %}{{ m.end|clock }}{% else %}running{% endif %}{% if canEdit and m.id %} <a class="edit no-print" href="/supervisor/build/{{ P.sh.pk }}/#rec-morun-{{ m.id }}">Edit</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="empty">None</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card sv-review"><h2>Supervisor review</h2>
+      {% for x in P.review.all %}<a class="sv-rv{% if x.n %} on{% endif %}" href="#{{ x.go }}"><span>{{ x.label }}</span><b>{{ x.n }}</b></a>{% endfor %}
+      <a class="sv-rv" href="#corrections"><span>Corrections to this log</span><b>{{ P.review.edits }}</b></a>
+      <p class="note">{% if P.review.todo %}Worked out from the records themselves: each count goes to 0 once it's dealt with (a decision on the QC check, a reason on the stop, the note acknowledged, the request closed).{% else %}Every failed check has a decision, every stop a reason, and the notes and requests are dealt with.{% endif %}</p></div>
+    <div class="card"><h2>Shift handover</h2>
+      {% if P.sh.issues or P.sh.end_issues %}{% if P.sh.issues %}<div><b>Start-of-shift issue:</b> {{ P.sh.issues }}</div>{% endif %}{% if P.sh.end_issues %}<div><b>End-of-shift issue:</b> {{ P.sh.end_issues }}</div>{% endif %}
+      {% else %}<p class="muted">No start- or end-of-shift issues reported.</p>{% endif %}</div>
+  </div></section>
+
+  <section id="production" class="sv-sec" aria-label="Production"><h2 class="sv-h">Production</h2>
+  <div class="card sv-charts sv-charts2"><div><h2>Line rate</h2><p class="note">{{ P.sh.line }} · this shift · against the rated speed</p>{{ P.charts.speed|safe }}</div>
+    <div><h2>Filters made</h2><p class="note">against the goal (target speed ÷ pleats per filter)</p>{% if P.charts.count %}{{ P.charts.count|safe }}{% else %}<p class="muted">{{ P.charts.countWhy }}</p>{% endif %}
+    {% if P.charts.startup %}<p class="note">{{ P.charts.startup }}</p>{% endif %}</div></div>
+      <div class="card"><h2>MOs run</h2><table class="st"><thead><tr><th>MO</th><th>Item</th><th class="n">Qty</th><th class="n">Scrap</th><th>Start</th><th>End</th></tr></thead><tbody>
+        {% for m in P.mos %}<tr><td>{{ m.mo }}</td><td>{{ m.item }}</td><td class="n">{{ m.qty|num }}</td><td class="n">{{ m.scrap|default:0 }}</td><td>{{ m.start|clock }}</td><td>{% if m.end %}{{ m.end|clock }}{% else %}running{% endif %}{% if canEdit and m.id %} <a class="edit no-print" href="/supervisor/build/{{ P.sh.pk }}/#rec-morun-{{ m.id }}">Edit</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="empty">None</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section id="downtime" class="sv-sec" aria-label="Downtime"><h2 class="sv-h">Downtime</h2>
+  <div class="sv-grid">
+    <div class="card"><div class="sv-kpis sv-kpis-in"><div class="kpi"><span>Total downtime</span><b>{% if P.st.mins %}{{ P.st.down }} min{% else %}—{% endif %}</b></div><div class="kpi"><span>Stops</span><b>{{ P.downs|length }}</b></div>
+      <div class="kpi"><span>No reason entered</span><b class="{% if P.noReason %}warn{% endif %}">{{ P.noReason }}</b></div></div></div>
     <div class="card"><h2>Downtime by reason</h2>{% for b in P.byReason %}<div class="hbar"><span>{{ b.k }}</span><i style="width:{{ b.pct|floatformat:1 }}%"></i><span class="n">{{ b.v }} min</span></div>{% empty %}<p class="muted">No stops.</p>{% endfor %}</div>
   </div>
-  <div class="card"><h2>QC checks</h2><div class="tblwrap"><table class="st"><thead><tr><th>Time</th><th>MO · item</th><th>By</th><th>Result</th><th>Values</th><th class="n">Scrap</th><th>Review</th></tr></thead><tbody>
-    {% for q in P.qcList %}<tr><td class="nw">{{ q.t|clock }}</td><td class="nw">{{ q.mo }} · {{ q.item }}</td><td>{{ q.by }}</td><td>{% if q.passed %}<span class="pill ok">Pass</span>{% else %}<span class="pill bad">Fail</span>{% endif %}{% if q.late_reason %}<div class="note">Late: {{ q.late_reason }}</div>{% endif %}</td>
+    <div class="card"><h2>Stops in time order</h2><div class="tblwrap"><table class="st"><thead><tr><th>Start</th><th>End</th><th class="n">Min</th><th>Reason</th><th>Notes</th><th>MO</th></tr></thead><tbody>
+    {% for d in P.downs %}<tr{% if not d.reason %} class="sv-flag"{% endif %}><td class="nw">{{ d.start_time|clock }}</td><td class="nw">{{ d.end_time|clock }}</td><td class="n">{{ d.minutes }}</td><td>{% if d.reason %}{{ d.reason }}{% else %}<span class="warn">Not entered</span>{% endif %}</td><td>{{ d.notes }}</td><td>{{ d.mo }}{% if canEdit %} <a class="edit no-print" href="/supervisor/build/{{ P.sh.pk }}/#rec-downtime-{{ d.pk }}">Edit</a>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="empty">No stops.</td></tr>{% endfor %}</tbody></table></div></div>
+    <div class="card"><h2>Breaks and planned time</h2><p class="muted" style="margin:0 0 8px">Stops during these aren't downtime.</p><div class="tblwrap"><table class="st"><thead><tr><th>What</th><th>Time</th><th class="n">Min</th><th>From</th></tr></thead><tbody>
+    {% for b in P.breaks %}<tr><td>{{ b.label }}</td><td class="nw"><span class="muted">{{ b.s|date:"D n/j" }}</span> {{ b.s|clock }} – {{ b.e|clock }}</td><td class="n">{{ b.mins }}</td><td>{{ b.src }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">None in this shift.</td></tr>{% endfor %}</tbody></table></div></div>
+  </section>
+
+  <section id="quality" class="sv-sec" aria-label="Quality"><h2 class="sv-h">Quality</h2>
+    <div class="card"><h2>QC checks</h2>{% if P.qcFail %}<p class="note">Failed checks first.</p>{% endif %}<div class="tblwrap"><table class="st"><thead><tr><th>Time</th><th>MO · item</th><th>By</th><th>Result</th><th>Values</th><th class="n">Scrap</th><th>Review</th></tr></thead><tbody>
+    {% for q in P.qcList %}<tr{% if not q.passed %} class="sv-flag"{% endif %}><td class="nw">{{ q.t|clock }}</td><td class="nw">{{ q.mo }} · {{ q.item }}</td><td>{{ q.by }}</td><td>{% if q.passed %}<span class="pill ok">Pass</span>{% else %}<span class="pill bad">Fail</span>{% endif %}{% if q.late_reason %}<div class="note">Late: {{ q.late_reason }}</div>{% endif %}</td>
       <td class="vals">{% for v in q.vals %}<span class="{% if v.bad %}bad{% endif %}">{{ v.k }} <b>{{ v.v }}</b></span>{% endfor %}</td><td class="n">{{ q.scrap }}</td>
       <td>{% if q.review %}<span class="pill {% if q.review == 'approved' %}ok{% elif q.review == 'pending' %}warn{% else %}bad{% endif %}">{{ q.review|capfirst }}</span>{% if q.reviewed_by %}<div class="note">{{ q.reviewed_by }}</div>{% endif %}{% endif %}{% if q.issue %}<div class="note">Processed out {{ q.scrapped }} · {{ q.issue }}</div>{% endif %}{% include "quality/_recheck.html" with rs=q.recheck_status %}{% if not q.passed %} <a class="edit no-print" href="/supervisor/processout/{{ q.pk }}/?back={{ request.get_full_path|urlencode }}">Process out</a>{% endif %}{% if canEdit %} <a class="edit no-print" href="/supervisor/build/{{ P.sh.pk }}/#rec-qc-{{ q.pk }}">Edit</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="7" class="empty">No QC checks.</td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="card"><h2>Breaks and planned time</h2><p class="muted" style="margin:0 0 8px">Stops during these aren't downtime.</p><div class="tblwrap"><table class="st"><thead><tr><th>What</th><th>Time</th><th class="n">Min</th><th>From</th></tr></thead><tbody>
-    {% for b in P.breaks %}<tr><td>{{ b.label }}</td><td class="nw"><span class="muted">{{ b.s|date:"D n/j" }}</span> {{ b.s|clock }} – {{ b.e|clock }}</td><td class="n">{{ b.mins }}</td><td>{{ b.src }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">None in this shift.</td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="card"><h2>Downtime</h2><div class="tblwrap"><table class="st"><thead><tr><th>Start</th><th>End</th><th class="n">Min</th><th>Reason</th><th>Notes</th><th>MO</th></tr></thead><tbody>
-    {% for d in P.downs %}<tr><td class="nw">{{ d.start_time|clock }}</td><td class="nw">{{ d.end_time|clock }}</td><td class="n">{{ d.minutes }}</td><td>{% if d.reason %}{{ d.reason }}{% else %}<span class="warn">Not entered</span>{% endif %}</td><td>{{ d.notes }}</td><td>{{ d.mo }}{% if canEdit %} <a class="edit no-print" href="/supervisor/build/{{ P.sh.pk }}/#rec-downtime-{{ d.pk }}">Edit</a>{% endif %}</td></tr>
-    {% empty %}<tr><td colspan="6" class="empty">No stops.</td></tr>{% endfor %}</tbody></table></div></div>
-  {% for c in P.changeovers %}<div class="card"><h2>Changeover{% if c.old %} from MO {{ c.old }}{% endif %}{% if c.new %} to MO {{ c.new }}{% endif %} · {{ c.mins }} min{% if not c.finished %} · not finished yet{% endif %}</h2><div class="tblwrap"><table class="st"><thead><tr><th>Who</th><th>Shift</th><th>Time</th><th class="n">Min</th><th>Steps they checked off</th><th>How it ended</th></tr></thead><tbody>
+  </section>
+
+  <section id="changeovers" class="sv-sec" aria-label="Changeovers"><h2 class="sv-h">Changeovers</h2>
+    {% for c in P.changeovers %}<div class="card"><h2>Changeover{% if c.old %} from MO {{ c.old }}{% endif %}{% if c.new %} to MO {{ c.new }}{% endif %} · {{ c.mins }} min{% if not c.finished %} · not finished yet{% endif %}</h2><div class="tblwrap"><table class="st"><thead><tr><th>Who</th><th>Shift</th><th>Time</th><th class="n">Min</th><th>Steps they checked off</th><th>How it ended</th></tr></thead><tbody>
     {% for x in c.pieces %}<tr><td>{% if x.by %}{{ x.by }}{% else %}<span class="muted">{{ nobody }}</span>{% endif %}</td><td>{{ x.shift_name }}</td><td class="nw">{{ x.start|clock }} – {{ x.end|clock }}</td><td class="n">{{ x.minutes }}</td><td>{% if x.steps %}{{ x.steps|length }} of {{ x.steps_total }}<div class="note">{{ x.steps|join:"; " }}</div>{% else %}<span class="muted">none</span>{% endif %}</td><td>{{ x.ended|capfirst }}{% if x.note %}<div class="note">“{{ x.note }}”</div>{% endif %}{% if canEdit %} <a class="edit no-print" href="/supervisor/build/{{ P.sh.pk }}/#rec-co-{{ x.pk }}">Edit</a>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div></div>{% endfor %}
-  <div class="sv-grid">
-    <div class="card"><h2>Roll tags</h2><table class="st"><thead><tr><th>Roll</th><th>Material</th><th>Lot</th><th>MO</th><th>Loaded</th></tr></thead><tbody>{% for x in P.rolls %}<tr><td>{{ x.roll }}</td><td>{{ x.material }}</td><td>{{ x.lot }}</td><td>{{ x.mo }}</td><td>{{ x.t|clock }}</td></tr>{% empty %}<tr><td colspan="5" class="empty">None scanned</td></tr>{% endfor %}</tbody></table>
+  {% if not P.changeovers %}<div class="card"><p class="muted">No changeovers this shift.</p></div>{% endif %}
+  </section>
+
+  <section id="materials" class="sv-sec" aria-label="Materials"><h2 class="sv-h">Materials &amp; traceability</h2>
+      <div class="card"><h2>Roll tags</h2><table class="st"><thead><tr><th>Roll</th><th>Material</th><th>Lot</th><th>MO</th><th>Loaded</th></tr></thead><tbody>{% for x in P.rolls %}<tr><td>{{ x.roll }}</td><td>{{ x.material }}</td><td>{{ x.lot }}</td><td>{{ x.mo }}</td><td>{{ x.t|clock }}</td></tr>{% empty %}<tr><td colspan="5" class="empty">None scanned</td></tr>{% endfor %}</tbody></table>
       {% for label, xs in P.rollPicSets %}<h3 style="font-size:13px;margin:12px 0 4px">{{ label }}</h3>{% if xs %}<div class="sv-pics">{% for x in xs %}<a href="/api/hmi/roll-photo/{{ x.id }}" target="_blank" rel="noopener" title="{{ x.get_what_display }} · {{ x.by }} {{ x.t|clock }}"><img src="/api/hmi/roll-photo/{{ x.id }}?size=thumb" alt="{{ x.get_what_display }}"><span class="note">{{ x.get_what_display }} · {{ x.t|clock }}</span></a>{% endfor %}</div>{% else %}<p class="muted">No pictures.</p>{% endif %}{% endfor %}</div>
-    <div class="card"><h2>Tickets and notes</h2>{% for x in P.tickets %}<div><b>Ticket</b> {{ x.t.machine }} · {{ x.t.type }} · {{ x.t.status }}{% if x.pics %} · {{ x.pics }} picture{{ x.pics|pluralize }}{% endif %}</div>{% endfor %}
-      {% for n in P.notes %}<div><b>{{ n.t|clock }}</b> {{ n.text }}</div>{% endfor %}{% if not P.tickets and not P.notes %}<p class="muted">Nothing reported.</p>{% endif %}</div>
-  </div>
-  {% if edits %}<div class="card no-print"><h2>Changes to this log</h2><table class="st"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Was</th><th>Now</th><th>Why</th></tr></thead><tbody>
-    {% for e in edits %}<tr><td class="nw">{{ e.t|day }} {{ e.t|clock }}</td><td>{{ e.by }}</td><td>{{ e.field }}</td><td>{{ e.old|default:"—" }}</td><td>{{ e.new|default:"—" }}</td><td>{{ e.why }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  </section>
+
+  <section id="notes" class="sv-sec" aria-label="Maintenance and operator notes"><h2 class="sv-h">Maintenance &amp; operator notes</h2>
+  <div class="sv-grid">
+    <div class="card"><h2>Maintenance requests</h2>{% for x in P.tickets %}<div class="sv-item"><div class="sv-title"><b class="grow">{{ x.t.machine }} · {{ x.t.type }}</b><span class="pill {% if x.t.status == 'Closed' %}ok{% elif x.t.status == 'Cancelled' %}idle{% else %}warn{% endif %}">{{ x.t.status_label }}</span></div>
+      <div class="note">{{ x.t.t|clock }} · {{ x.t.by }}{% if x.pics %} · {{ x.pics }} picture{{ x.pics|pluralize }}{% endif %} · <a href="/maintenance/?tab=requests#r{{ x.t.pk }}">Open request #{{ x.t.pk }}</a></div>{% if x.t.notes %}<div>{{ x.t.notes }}</div>{% endif %}</div>
+      {% empty %}<p class="muted">No maintenance requests from this shift.</p>{% endfor %}</div>
+    <div class="card"><h2>Operator notes</h2>{% for n in P.notes %}<div class="sv-item"><div><b>{{ n.t|clock }}</b> · {{ n.by }}</div><div>{{ n.text }}</div>
+      <div class="note">{% if n.acked_by %}Acknowledged by {{ n.acked_by }}{% else %}<span class="warn">Not acknowledged yet</span>{% endif %}</div></div>
+      {% empty %}<p class="muted">No notes from this shift.</p>{% endfor %}</div>
+  </div></section>
+
+  <section id="corrections" class="sv-sec" aria-label="Corrections"><h2 class="sv-h">Supervisor corrections</h2>
+    <div class="card"><h2>Changes to this log</h2>{% if edits %}<table class="st"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Was</th><th>Now</th><th>Why</th></tr></thead><tbody>
+    {% for e in edits %}<tr><td class="nw">{{ e.t|day }} {{ e.t|clock }}</td><td>{{ e.by }}</td><td>{{ e.field }}</td><td>{{ e.old|default:"—" }}</td><td>{{ e.new|default:"—" }}</td><td>{{ e.why }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="muted">No corrections: this log is as it was recorded.</p>{% endif %}</div>
+  </section>
 </div>{% endblock %}
 {% block scripts %}<script src="{% static 'supervisor/supervisor.js' %}"></script>{% endblock %}

@@ -1,4 +1,4 @@
-## What's new in the next update
+## What's new in 1.9.41
 
 **More fixes from the code check.**
 - **Windows servers:** S2K posting, maintenance notes and dates, the daily email and the goal line no longer fail on dates like "Mar 5".
@@ -33,6 +33,47 @@
 4. **Issues or notes:** anything the next shift or the supervisor should know.
 
 The End of Shift report and its copied text show the roll left off on.
+
+**Scheduler: run times from each part's real runs.** A part with 3 or more runs in the last 180 days, on any line, is now planned at the rate those runs really made: their downtime, speed and scrap carried in, instead of the rated speed less the line's flat downtime %.
+- **Why each run is timed as it is:** its details say so, e.g. *Past runs: 7 runs of MG4062 (Barbara, Salvatore) · OEE 72% · 168 PPM → 412/hr*.
+- **Turn it off** in Lines & Shifts: *Use how long each part really ran*.
+- **The kiosk's finish time** uses the same rate.
+
+**Reports: filters made and machine throughput by stage.** The *Filters made* tile lists each stage when a report covers more than one. *Average speed* is now *Machine throughput*: filters per running hour, by stage.
+
+**Shift logs: OEE and scrap %.** Supervisor › Shift logs shows each log's **OEE** (uptime × speed × good) and **Scrap %** in place of uptime. Uptime shows when you point at the OEE. The CSV has all three.
+
+**Shift report: when the line first ran.** The End of Shift report shows *First running* and how late or early that was against the shift's scheduled start, e.g. *56 min late against the 7:00 am start (26 min after start-up ended at 7:30 am)*. A line already running when the shift began shows how early it started.
+
+**Setup checks: the machine's setup against the filter it's making.** In Admin › Setup checks, pick a machine value already wired (recipe loaded, pleats, PPM, set speed, filter size, gap, inkjet job, print orientation or message) and the design value it should match (from the 3D viewer, the part spec or the recipe on file), with a tolerance and mm-to-inch conversion where needed.
+- **A mismatch warns on the kiosk**, e.g. *Pleat count: the machine has 52, the filter (MG4062) says 54*. It stays until the operator taps **Verified** (they checked it and it's right) or the machine changes to match.
+- **During a changeover** the new MO is checked, not the one finishing.
+- **Every mismatch is logged** with how long it lasted: Maintenance › Error log and the reports show it as *Setup: <check name>*.
+
+**End of Shift report, rearranged for review.** Supervisor › a shift log now opens with what needs attention:
+- **NEEDS REVIEW or NOTHING TO REVIEW** beside the title.
+- **Supervisor review** counts what's still open: failed QC checks with no decision yet, stops with no reason, operator notes nobody has acknowledged, maintenance requests still open and an unfinished changeover. These come from the records themselves, so each count goes to 0 once it's dealt with; each one jumps to its section.
+- **A jump list** (Overview, Production, Downtime, Quality, Changeovers, Materials, Maintenance & notes, Corrections) stays at the top as you scroll.
+- **Production:** the Line rate and Filters made charts side by side, then the MOs run.
+- **Downtime:** total, stops and how many have no reason, the reasons chart, then every stop in time order with the ones missing a reason marked.
+- **Quality:** failed checks first, marked.
+- **Maintenance & operator notes:** each request with its status, who and when, and a link to it in Maintenance; each note with who acknowledged it.
+- **Corrections** print with the report now.
+The numbers are the same ones as before: nothing is worked out a second way.
+
+**Work instructions on the kiosk are grouped by kind:** Changeover, Maintenance, Operation and the others each get a heading, with a jump list at the top.
+
+**Work instructions: more ways to say when they apply.** In the instruction's details:
+- **Only on machines with the asset:** e.g. *Glue Head*. It shows only on machines that have that asset in Maintenance › Assets.
+- **Machine errors that bring it up:** error or alarm codes, e.g. *1005*. When one shows on the machine, the operator's attention list says *Error 1005 on Barbara: see WI-012 Cleaning Inkjet*, and the instruction itself says *The machine is showing error 1005: this is what to do*.
+- **Who does it** (Maintenance instructions): the operator, or the operator asks Maintenance. The second gives the operator a **Request maintenance** button that opens a maintenance request naming the instruction and the error.
+- **Every N minutes:** due again that often while the line runs (5 minutes or more). The operator taps **Done** to restart the timer; when it's due, it shows in the attention list. Each Done is kept with who, which machine and when.
+- **Tools and consumables** from Inventory are listed on the instruction, with where they're kept.
+These are set on the instruction, not on each revision, so changing them doesn't need a new approval.
+
+**Inventory: tools and consumables.** Each item in Maintenance › Inventory now has a **Kind**: Spare part, Consumable or Tool. Filter the list by kind; existing items are spare parts.
+
+**Database changes in this update:** four, applied by the update on its own: shift logs keep the roll left off on (hmi 0036) and a counter drop being watched (hmi 0037), work instructions get the extra details above and a record of each Done (instructions 0004), and inventory items get a kind (maintenance 0010).
 
 ## What's new in 1.9.40
 

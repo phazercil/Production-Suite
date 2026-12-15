@@ -292,6 +292,8 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         for k in ("obs", "run", "runPlan", "runStart", "units"):
             total[k] = tot[k] or 0
         total["ppmAvg"] = round(tot["ppmAvg"], 1) if tot["ppmAvg"] is not None else None
+        if with_rows:   # by stage (each line's stage, Admin › Machines): filters made and filters per running hour
+            total["byStage"] = by_stage(qs)
         if grp and grp != "mo":
             for r in qs.values(grp).annotate(**ann):
                 x = row(r[grp])
@@ -540,6 +542,23 @@ def report(scope, period, lead=False, by=None, who=None):
                        "start": per["start"].isoformat(), "end": per["end"].isoformat()},
             "total": total, "rows": out_rows, "buckets": buckets, "labor": bool(labor), "stopPpm": stop,
             "drill": {"rows": sc["level"] != "mo" or sc.get("by") == "operator", "buckets": per["kind"] != "day"}}
+
+
+def by_stage(qs):
+    """[{"stage", "label", "units", "run" (running minutes), "perHr" (filters per running hour), "lines"}] in stage order,
+    from the scope's machine readings."""
+    from plant.models import STAGES, Machine
+    stage_of = dict(Machine.objects.values_list("name", "stage"))
+    out = {}
+    for r in qs.values("line").annotate(u=Sum("units"), n=Count("id", filter=Q(run=True))):
+        st = stage_of.get(r["line"]) or "s1"
+        x = out.setdefault(st, {"units": 0, "run": 0, "lines": []})
+        x["units"] += r["u"] or 0
+        x["run"] += r["n"] or 0
+        x["lines"].append(r["line"])
+    return [{"stage": k, "label": lbl, "units": out[k]["units"], "run": out[k]["run"], "lines": sorted(out[k]["lines"]),
+             "perHr": round(out[k]["units"] / out[k]["run"] * 60) if out[k]["run"] else None}
+            for k, lbl in STAGES if k in out]
 
 
 def alarm_intel(sc, a, b):

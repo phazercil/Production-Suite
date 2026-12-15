@@ -41,6 +41,11 @@
     </tbody></table></div>{% else %}<p class="note">No finished runs of this part in the last {{ R.avg.days|default:180 }} days.</p>{% endif %}</div>{% endif %}
   </div>
   {% endif %}
+  {% if R.setup %}<div class="panel ink-check" role="alert"><span class="eyebrow">Setup check</span>
+    <h2>The machine's setup doesn't match the filter</h2>
+    <ul>{% for x in R.setup %}<li><b>{{ x.name }}:</b> the machine has <b>{{ x.got }}</b>, the filter ({{ x.part }}) says <b>{{ x.want }}</b>
+      {% if x.action == "verify" %}<button class="btn go" style="margin-left:8px" hx-post="/kiosk/do/setupVerify" hx-vals='{"id": "{{ x.id|escapejs }}"}'>Verified</button>{% endif %}</li>{% endfor %}</ul>
+    <p class="sub">Check the machine against the filter. Where it says Verified: if it's right (or you've fixed it), tap it. It's logged with your name.</p></div>{% endif %}
   {% if R.ink %}{% with I=R.ink %}
   {% if I.problems %}<div class="panel ink-check" role="alert"><span class="eyebrow">Inkjet check</span>
     <h2>The inkjet doesn't match the filter</h2>

@@ -223,13 +223,25 @@ def _who(name):
 def csv_rows(tab, qs):
     fmt = lambda dt: local(dt).strftime("%Y-%m-%d %H:%M") if dt else ""   # noqa: E731
     if tab == "logs":
-        yield ["Line", "Shift", "Operator", "Start", "End", "Units", "Uptime %", "Downtime min", "QC checks", "QC failed", "Start issue", "End issue"]
+        yield ["Line", "Shift", "Operator", "Start", "End", "Units", "OEE %", "Scrap %", "Uptime %", "Downtime min", "QC checks", "QC failed",
+               "Start issue", "End issue"]
+        from hmi.engine import shift_stats, uptime_down
+        from hmi.logoee import for_logs
+        batch = []
+
+        def out(xs):
+            figs = for_logs(xs)
+            for x in xs:
+                yield [x.line, x.shift_name, _who(x.user_name), fmt(x.start), fmt(x.end) if not x.active else "running", x.count,
+                       figs[x.pk]["oee"], figs[x.pk]["scrapPct"], x.uptime, x.down_mins, x.qc_n, x.qc_fail, x.issues, x.end_issues]
         for x in qs:
             if x.active or x.uptime is None or x.down_mins is None:
-                from hmi.engine import shift_stats, uptime_down
                 x.uptime, x.down_mins = uptime_down(shift_stats(x))
-            yield [x.line, x.shift_name, _who(x.user_name), fmt(x.start), fmt(x.end) if not x.active else "running", x.count,
-                   x.uptime, x.down_mins, x.qc_n, x.qc_fail, x.issues, x.end_issues]
+            batch.append(x)
+            if len(batch) == 200:
+                yield from out(batch)
+                batch = []
+        yield from out(batch)
     elif tab == "qc":
         labels = _qc_labels()
         yield ["Time", "Line", "MO", "Item", "By", "Result", "Out of spec", "Values", "Scrap", "Review", "Reviewed by", "Late reason"]
@@ -402,6 +414,10 @@ def page(request):
         for x in rows:
             if x.active or x.uptime is None or x.down_mins is None:
                 x.uptime, x.down_mins = uptime_down(shift_stats(x))
+        from hmi.logoee import for_logs
+        figs = for_logs(rows)
+        for x in rows:
+            x.oee, x.scrap_pct = figs[x.pk]["oee"], figs[x.pk]["scrapPct"]
     if f["tab"] == "qc":
         labels = _qc_labels()
         for q in rows:
@@ -442,10 +458,41 @@ def log(request, pk):
     back = back if back.startswith("tab=") or not back else ""
     from .models import HistoryEdit
     P["charts"] = shift_charts(sh)
+    edits = list(HistoryEdit.objects.filter(kind="log", obj_id=sh.pk)[:50])
+    P.update(review_for(P, edits))
     return render(request, "supervisor/log.html", {"mode": "supervisor", "me": me, "P": P, "back": back, "nobody": NOBODY,
                                                    "canEdit": perms.can(me, EDIT_PERM), "here": f"/supervisor/log/{sh.pk}/" + (f"?back={quote(back)}" if back else ""),
                                                    "msg": request.GET.get("msg", "")[:200],
-                                                   "edits": HistoryEdit.objects.filter(kind="log", obj_id=sh.pk)[:50]})
+                                                   "edits": edits})
+
+
+def review_for(P, edits):
+    """The End of Shift report's review summary, from the records as they stand: failed QC checks with no decision
+    yet, stops with no reason, operator notes nobody has acknowledged, maintenance requests still open and an
+    unfinished changeover. Also the failed checks first in the QC list, and the downtime totals and section counts."""
+    fails = [q for q in P["qcList"] if not q.passed]
+    undecided = [q for q in fails if q.review in ("", "pending")]
+    no_reason = [d for d in P["downs"] if not d.reason]
+    unread = [n for n in P["notes"] if not n.acked_by]
+    open_t = [x for x in P["tickets"] if x["t"].status not in ("Closed", "Cancelled")]
+    co_open = [c for c in P["changeovers"] if not c.get("finished")]
+    items = [
+        {"n": len(undecided), "label": "Failed QC check" + ("s" if len(undecided) != 1 else "") + " with no decision yet", "go": "quality"},
+        {"n": len(no_reason), "label": "Stop" + ("s" if len(no_reason) != 1 else "") + " with no reason entered", "go": "downtime"},
+        {"n": len(unread), "label": "Operator note" + ("s" if len(unread) != 1 else "") + " nobody has acknowledged", "go": "notes"},
+        {"n": len(open_t), "label": "Maintenance request" + ("s" if len(open_t) != 1 else "") + " still open", "go": "notes"},
+        {"n": len(co_open), "label": "Changeover not finished", "go": "changeovers"},
+    ]
+    todo = [x for x in items if x["n"]]
+    sections = [("overview", "Overview", None), ("production", "Production", len(P["mos"])),
+                ("downtime", "Downtime", len(P["downs"])), ("quality", "Quality", P["qc"]),
+                ("changeovers", "Changeovers", len(P["changeovers"])), ("materials", "Materials", len(P["rolls"])),
+                ("notes", "Maintenance & notes", len(P["tickets"]) + len(P["notes"])), ("corrections", "Corrections", len(edits))]
+    return {"review": {"todo": todo, "all": items, "edits": len(edits),
+                       "status": ("warn", "NEEDS REVIEW") if todo else ("ok", "NOTHING TO REVIEW")},
+            "qcList": fails + [q for q in P["qcList"] if q.passed],
+            "noReason": len(no_reason),
+            "sections": [{"id": a, "label": b, "n": c} for a, b, c in sections]}
 
 
 def shift_charts(sh):

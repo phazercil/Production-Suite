@@ -4,11 +4,11 @@ import fnmatch
 
 from django.db.models import Max
 
-from hmi.engine import audit, cmd, need, notify
+from hmi.engine import Need, audit, cmd, need, notify
 from plant import perms
 from plant.models import Machine
 
-from .models import Ack, Instruction, Media, Revision
+from .models import Ack, Done, Instruction, Media, Revision
 
 MAX_STEPS = 80
 MAX_CASES = 12   # cases per "only if it changes" step
@@ -63,6 +63,38 @@ def _meta(x, p):
         x.see_also = ", ".join(docs)[:200]
     need(x.kind != "note" or x.condition or x.parts, "A special note card needs a Show when condition (or the parts it's for), "
          "or it would show on every changeover.")
+    _extra(x, p)
+
+
+def _words_list(v, n=40):
+    return list(dict.fromkeys(w.strip() for w in str(v or "").replace(";", ",").replace("\n", ",").split(",") if w.strip()))[:n]
+
+
+def _extra(x, p):
+    """Only on machines with an asset, the machine error codes that bring it up, its tools and consumables, who does a
+    maintenance instruction, and how often it's due (Instruction.extra)."""
+    from maintenance.models import InventoryItem
+    e = dict(x.extra or {})
+    if "assets" in p:
+        e["assets"] = [a[:120] for a in _words_list(p.get("assets"))]
+    if "errors" in p:
+        e["errors"] = [c[:80] for c in _words_list(p.get("errors"), 60)]
+    if "every" in p:
+        v = str(p.get("every") or "").strip()
+        try:
+            n = int(float(v)) if v else None
+        except ValueError:
+            raise Need("Every: type the minutes as a whole number (e.g. 30), or leave it blank.")
+        need(n is None or 5 <= n <= 7 * 24 * 60, "Every: from 5 minutes to a week (10,080 minutes).")
+        e["every"] = n
+    if "doer" in p:
+        e["doer"] = "request" if p.get("doer") == "request" and x.kind == "maintenance" else "operator"
+    for key, kind in (("tools", "tool"), ("consumables", "consumable")):
+        if key in p:
+            ids = p.get(key) if isinstance(p.get(key), list) else [i for i in str(p.get(key) or "").split(",") if i]
+            ok = set(InventoryItem.objects.filter(pk__in=[int(i) for i in ids if str(i).isdigit()], kind=kind).values_list("pk", flat=True))
+            e[key] = [int(i) for i in ids if str(i).isdigit() and int(i) in ok]
+    x.extra = {k: v for k, v in e.items() if v not in (None, [], "")}
 
 
 def _machines(x, p):
@@ -363,10 +395,23 @@ def wi_ack(p, ctx):
     return {"msg": f"{r.label}: read and understood."}
 
 
-def matches(x, machine_id, part):
-    """Is this instruction for this machine and part?"""
+def has_asset(x, machine_name):
+    """Only on a machine with one of its assets (Maintenance › Assets, by name): True when it names none."""
+    names = {a.strip().lower() for a in (x.extra or {}).get("assets") or [] if a.strip()}
+    if not names:
+        return True
+    if not machine_name:
+        return False
+    from maintenance.models import Asset
+    return any(n.strip().lower() in names for n in Asset.objects.filter(machine=machine_name).values_list("name", flat=True))
+
+
+def matches(x, machine_id, part, machine_name=None):
+    """Is this instruction for this machine and part (and, when it names assets, does the machine have one)?"""
     ms = {m.pk for m in x.machines.all()}
     if ms and machine_id not in ms:
+        return False
+    if (x.extra or {}).get("assets") and machine_name is not None and not has_asset(x, machine_name):
         return False
     p = (part or "").upper()
     if p and any(fnmatch.fnmatchcase(p, pat) for pat in x.except_patterns()):
@@ -415,7 +460,7 @@ def for_station(machine, part, who=None):
     out = []
     vals = _Vals(part)
     for x in Instruction.objects.filter(active=True).prefetch_related("machines"):
-        if not matches(x, machine.pk if machine else None, part):
+        if not matches(x, machine.pk if machine else None, part, machine.name if machine else ""):
             continue
         ok, missing = applies(x, part, vals)
         if ok is False:
@@ -427,6 +472,72 @@ def for_station(machine, part, who=None):
         out.append({"x": x, "r": r, "read": read, "unchecked": missing if ok is None else []})
     order = {k: i for i, (k, _) in enumerate(Instruction.KINDS)}
     return sorted(out, key=lambda d: (d["read"], order.get(d["x"].kind, 9), d["x"].doc_no))
+
+
+def due(x, line, sh, now):
+    """An instruction on a timer (every N minutes): {"every", "last", "at", "due"}; the first is due N minutes into the
+    shift. None when it isn't on a timer or no shift is running."""
+    every = (x.extra or {}).get("every")
+    if not every or not sh:
+        return None
+    from datetime import timedelta
+    last = Done.objects.filter(instruction=x, machine=line, t__gte=sh.start).values_list("t", flat=True).first()
+    at = (last or sh.start) + timedelta(minutes=int(every))
+    return {"every": int(every), "last": last, "at": at, "due": now >= at}
+
+
+def for_errors(machine, part, codes):
+    """Approved instructions that list one of these machine error codes (shown to the operator when one shows)."""
+    codes = {str(c).strip().upper() for c in codes if str(c).strip()}
+    if not codes or not machine:
+        return []
+    out = []
+    for x in Instruction.objects.filter(active=True).exclude(extra={}).prefetch_related("machines"):
+        hit = sorted(codes & {str(c).strip().upper() for c in (x.extra or {}).get("errors") or []})
+        if hit and matches(x, machine.pk, part, machine.name) and x.current():
+            out.append({"x": x, "codes": hit})
+    return out
+
+
+def timed_for(machine, part, sh, now):
+    """Approved instructions on a timer for this machine and part that are due now: [{"x", "due"}]."""
+    if not sh or not machine:
+        return []
+    out = []
+    for x in Instruction.objects.filter(active=True).exclude(extra={}).prefetch_related("machines"):
+        if not (x.extra or {}).get("every") or not matches(x, machine.pk, part, machine.name) or not x.current():
+            continue
+        d = due(x, machine.name, sh, now)
+        if d and d["due"]:
+            out.append({"x": x, "due": d})
+    return out
+
+
+@cmd("wiDone")
+def wi_done(p, ctx):
+    """An instruction on a timer was done on this line: the next one is due that many minutes from now."""
+    x = Instruction.objects.filter(pk=p.get("id") or 0, active=True).first()
+    need(x and (x.extra or {}).get("every"), "That instruction isn't on a timer.")
+    line = str(p.get("line") or ctx.line or "")[:60]
+    need(line, "Which line? Open it on the line's screen.")
+    Done.objects.create(instruction=x, revision=x.current(), who=ctx.by or "", machine=line, t=ctx.now)
+    audit(ctx, f"Work instructions: {x.doc_no} {x.title} done on {line}")
+    return {"msg": f"{x.doc_no} done. Next due in {x.extra['every']} min."}
+
+
+@cmd("wiRequest")
+def wi_request(p, ctx):
+    """A maintenance instruction Maintenance does: the operator asks for it with a maintenance request."""
+    from hmi.engine import execute
+    x = Instruction.objects.filter(pk=p.get("id") or 0, active=True).first()
+    need(x, "That instruction is no longer on file.")
+    line = str(p.get("line") or ctx.line or "")[:60]
+    codes = str(p.get("codes") or "").strip()
+    r = execute("ticketAdd", {"machine": line, "type": "Work instruction", "priority": "Medium",
+                              "notes": f"{x.doc_no} {x.title}" + (f" (machine error {codes})" if codes else "")}, ctx)
+    need(r.get("ok"), r.get("error") or "The maintenance request didn't save.")
+    audit(ctx, f"Work instructions: maintenance asked to do {x.doc_no} on {line}")
+    return {"msg": f"Maintenance request made for {x.doc_no}."}
 
 
 @cmd("wiImportSaved", "wi.edit")
@@ -495,7 +606,7 @@ def changeover_for(machine, part, inkjet=False):
     best = None
     vals = _Vals(part)
     for x in Instruction.objects.filter(active=True, kind__in=kinds).prefetch_related("machines"):
-        if not matches(x, machine.pk if machine else None, part):
+        if not matches(x, machine.pk if machine else None, part, machine.name if machine else ""):
             continue
         ok, missing = applies(x, part, vals)
         if ok is False or (ok is None and x.condition and not _exclusion_only(missing, x, vals)):
@@ -522,7 +633,7 @@ def notes_for(machine, part):
     out = []
     vals = _Vals(part)
     for x in Instruction.objects.filter(active=True, kind="note").prefetch_related("machines"):
-        if not matches(x, machine.pk if machine else None, part):
+        if not matches(x, machine.pk if machine else None, part, machine.name if machine else ""):
             continue
         ok, missing = applies(x, part, vals)
         r = x.current()
