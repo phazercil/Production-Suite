@@ -586,15 +586,21 @@ def meter_read(p, ctx):
     need(v >= m.value or str(p.get("reset") or "") in ("1", "on"),
          f"That's below the last reading ({m.value:g}). Tick 'Meter was reset or replaced' if it was.")
     if v < m.value:   # reset: PMs on it count from zero again
-        from hmi.models import PMTask
-        for task in PMTask.objects.filter(meter=m):
-            used = max(0.0, m.value - (task.meter_at if task.meter_at is not None else m.value))
-            PMTask.objects.filter(pk=task.pk).update(meter_at=v - used)
+        rebase_pms(m, v)
     reset = v < m.value
     m.value, m.read_at, m.read_by = v, ctx.now, ctx.by
     m.save(update_fields=["value", "read_at", "read_by"])
     MeterReading.objects.create(meter=m, value=v, t=ctx.now, by=ctx.by, reset=reset)
     return {"msg": f"{m.name}: {v:g} {m.unit}."}
+
+
+def rebase_pms(m, v):
+    """The meter went down to v (reset or replaced): each PM on it keeps what it had used since it was last done, and
+    counts on from the new reading, so it still comes due after the same amount more."""
+    from hmi.models import PMTask
+    for task in PMTask.objects.filter(meter=m):
+        used = max(0.0, m.value - (task.meter_at if task.meter_at is not None else m.value))
+        PMTask.objects.filter(pk=task.pk).update(meter_at=v - used)
 
 
 def meters_from_sample(machine, sample, t):
@@ -614,6 +620,8 @@ def meters_from_sample(machine, sample, t):
         if m.fault or not m.checked_at or (t - m.checked_at) >= timedelta(minutes=5):   # seen, at most one write per 5 minutes
             Meter.objects.filter(pk=m.pk).update(fault="", checked_at=t)
         if v != m.value:
+            if v < m.value:
+                rebase_pms(m, v)   # the machine's counter was reset: its PMs count on from the new reading
             Meter.objects.filter(pk=m.pk).update(value=v, read_at=t, read_by="machine data")
             # an hourly reading is kept, for the rate; and every time the count went down (the counter was reset)
             if v < m.value or not m.read_at or (t - m.read_at) >= timedelta(hours=1):

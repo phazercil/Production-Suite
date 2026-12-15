@@ -204,6 +204,11 @@ class SequenceStationsS2K(TestCase):
         self.assertIn(mo.number, r)
         self.assertIn("to post", r)
         self.assertIn("MO run", c.get("/scheduler/s2k/?csv=1").content.decode())
-        c.post("/scheduler/s2k/mark", {})
+        c.post("/scheduler/s2k/mark", {})   # nothing shown sent back: nothing marked
+        self.assertIn("MO run", c.get("/scheduler/s2k/?csv=1").content.decode())
+        import re
+        shown = re.findall(r'name="e" value="([^"]+)"', r)   # the entries the page showed (and its CSV holds)
+        self.assertTrue(shown)
+        c.post("/scheduler/s2k/mark", {"e": shown})
         self.assertNotIn("MO run", c.get("/scheduler/s2k/?csv=1").content.decode())
         self.assertNotContains(Client().get("/scheduler/s2k/"), mo.number)   # signed in only

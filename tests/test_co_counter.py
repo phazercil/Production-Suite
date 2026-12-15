@@ -99,6 +99,22 @@ class CounterResetTests(TestCase):
         made = [PpmReading.objects.filter(machine=self.m, t=x).order_by("-id").values_list("units", flat=True).first() for x in times]
         self.assertEqual(made, [0, 10, 4, 5])   # (each minute's own reading: a shift change in between doesn't matter)
 
+    def _made(self, counts):
+        from hmi.models import PpmReading
+        t = timezone.now().replace(second=0, microsecond=0)
+        times = [t + timezone.timedelta(minutes=i) for i in range(len(counts))]
+        for x, c in zip(times, counts):
+            engine.tick(self.m, {"ppm": 300, "count": c}, x)
+        return [PpmReading.objects.filter(machine=self.m, t=x).order_by("-id").values_list("units", flat=True).first() for x in times]
+
+    def test_a_short_glitch_to_zero_is_not_the_lifetime_total(self):
+        # a logger restarting sends 0 for a minute, then the true total again: only the 10 new filters count
+        self.assertEqual(self._made([14300900, 0, 14300910]), [0, 0, 10])
+        self.assertEqual(self._made([14300920, 0, 0, 14300935, 14300940]), [10, 0, 0, 15, 5])
+
+    def test_a_glitch_to_a_low_value_is_not_counted_either(self):
+        self.assertEqual(self._made([50000, 50020, 3, 50030]), [0, 20, 3, 7])
+
     def test_rewiring_the_counter_starts_afresh(self):
         # wired to the speed's column first, then to the lifetime counter's own rows: that jump isn't filters made
         sh = ShiftRun.objects.get(machine=self.m, active=True)

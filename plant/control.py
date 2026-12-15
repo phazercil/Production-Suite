@@ -335,7 +335,10 @@ def make_handler(suite, sessions):
                 return suite.port_changed(int(p.get("port") or 0))
             if path == "/run":
                 args = [str(a) for a in (p.get("args") or [])]
-                ok = (len(args) >= 2 and args[0] == "suiteadmin" and args[1] in SUITEADMIN) or \
+                # only the shapes Production Suite Admin sends: no extra options (manage.py reads --settings and
+                # --pythonpath for every command, which would import any module as the system account)
+                ok = (len(args) in (2, 3) and args[0] == "suiteadmin" and args[1] in SUITEADMIN
+                      and all(re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", a) for a in args[2:])) or \
                      (len(args) == 3 and args[:2] == ["install_plant", "--check"] and args[2] in CHECKS) or \
                      args in (["migrate", "--noinput", "--database", "default"], ["collectstatic", "--noinput"])
                 if not ok:
@@ -345,7 +348,8 @@ def make_handler(suite, sessions):
                     params = dict(params, _as=by)
                 with suite.lock:
                     self.note(by, " ".join(args[:3]))
-                    code, lines = suite.manage(args, params, str(p.get("paramFlag") or "--params"))
+                    # the params file's option is set here, never taken from the request
+                    code, lines = suite.manage(args, params, "--answers" if args[0] == "install_plant" else "--params")
                 if args[0] in ("suiteadmin", "install_plant"):
                     return suite.result(code, lines)
                 return {"ok": code == 0, "code": code, "lines": lines[-40:]}

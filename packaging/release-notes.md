@@ -1,5 +1,15 @@
 ## What's new in the next update
 
+**Fixes from the code check.**
+- **Employee codes stay private.** The kiosk's live data, which needs no sign-in, no longer carries Paycom employee codes (by default also the PIN), departments or positions. Team managers still see them.
+- **Restore default settings** puts back only the lists and rules it names. Permissions, QC items and tolerances, inkjet set-up, targets and per-machine checklists stay as they are.
+- **A counter glitch isn't counted.** When a machine's total counter drops (a logger restarting sends 0) and then comes back to its old total, only the filters made since count, not the whole lifetime total.
+- **Updates on Linux:** the root-owned updater and keys are taken from the update file only after each file is checked again against the signed list.
+- **Production Suite Admin's control service** runs only the commands it sends, with no extra options.
+- **S2K Mark these as posted** marks only the entries the page showed, at the quantity shown. Anything tagged or changed after the page loaded stays to post.
+- **Supervisor › History:** correcting or deleting a later-stage machine's MO run moves that stage's progress, not the pleated count. Runs added from a paper log no longer move the MO's totals when edited or deleted.
+- **Meter PMs** keep coming due after the machine's counter resets.
+
 **Line Display with no MO: the filter from the recipe.** When no MO is running or queued on a line, the Line Display now shows the filter for the recipe loaded in the machine, with a **FROM RECIPE** tag: its 3D model or drawing, the tooling and the dimensions.
 - **The recipe is the filter's part number** (an AQ number, or any part the 3D library, the specs or an MO knows): that filter.
 - **A recipe number:** the filter whose **Recipe** is set to it in the 3D filter builder's info sheet, else the filter of the last MO run on that line with that recipe loaded.
