@@ -85,7 +85,7 @@
         : kpi('Uptime', `<span class="${T.uptime == null ? '' : T.uptime >= 85 ? 'ok' : T.uptime >= 70 ? 'warn' : 'bad'}">${pct(T.uptime)}</span>`, `${hrs(T.run)} running of ${hrs(T.obs)} observed`),
       kpi('Downtime', hrs(T.down), T.reasons[0] ? `Top: ${esc(T.reasons[0].reason)}` : ''),
       isMo ? '' : kpi('OEE', `<span class="${T.oee == null ? '' : T.oee >= 75 ? 'ok' : T.oee >= 55 ? 'warn' : 'bad'}">${pct(T.oee)}</span>`, `${T.availBasis === 'planned' ? 'availability ' + pct(T.avail) : 'uptime (observed) ' + pct(T.uptime)} × ${T.oeeBasis === 'throughput' ? 'throughput ' + pct(T.tput) + ' (speed ' + pct(T.perf) + ')' : 'speed ' + pct(T.perf) + ' (no throughput: needs a counter and each part\'s pleat count)'} × good ${pct(T.quality)}` + (T.lowCoverage ? ' · incomplete readings' : '')),
-      isMo ? '' : kpi('Speed loss', T.speedLossMin == null ? '—' : hrs(T.speedLossMin), T.perf == null ? 'set each line\'s rated speed in Admin › Machines' : `running at ${pct(T.perf)} of rated speed`),
+      isMo ? '' : kpi('Speed loss', T.speedLossMin == null ? '—' : hrs(T.speedLossMin), T.perf == null ? 'set each line\'s rated speed in Maintenance › Machines' : `running at ${pct(T.perf)} of rated speed`),
       isMo ? '' : stageTput(T.byStage),
       kpi('Operator QC', pct(T.qcPass), `${n0(T.qc)} checks · ${n0(T.qcFail)} failed`),
       T.aq ? kpi('Machine vision QC', pct(T.aqPass), `${n0(T.aq)} measured · ${n0(T.aqFail)} failed`) : '',

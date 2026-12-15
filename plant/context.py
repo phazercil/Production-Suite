@@ -1,5 +1,5 @@
 # The sections of the suite, in the top bar (key, address, name)
-MODES = [("operator", "/operator/", "Operator Kiosk"), ("packaging", "/packaging/", "Packaging Kiosk"), ("stations", "/stations/", "Stations"), ("schedule", "/schedule/", "Plant Calendar"), ("scheduler", "/scheduler/", "Production Scheduler"), ("data", "/data/", "Live Production Board"),
+MODES = [("operator", "/operator/", "Operator Kiosk"), ("packaging", "/packaging/", "Packaging Kiosk"), ("stations", "/stations/", "Stations"), ("schedule", "/schedule/", "Plant Calendar"), ("scheduler", "/scheduler/", "Production Scheduler"), ("shifts", "/scheduler/shifts/", "Machine schedule"), ("data", "/data/", "Live Production Board"),
          ("reports", "/reports/", "Reports"), ("labor", "/labor/", "Labor Budget"), ("supervisor", "/supervisor/", "Supervisor"),
          ("quality", "/quality/", "Quality"),
          ("maintenance", "/maintenance/", "Maintenance"), ("admin", "/admin/", "Admin")]
@@ -12,7 +12,7 @@ MORE = {"schedule", "reports", "labor", "admin"}   # back-office modes (the Labo
 
 # The top bar by workflow: a group with one mode is a link, with more a menu (key, name, modes in it)
 GROUPS = [("production", "Production", ["operator", "packaging", "stations"]),
-          ("planning", "Planning", ["scheduler", "schedule"]),
+          ("planning", "Planning", ["scheduler", "schedule", "shifts"]),
           ("oversight", "Oversight", ["supervisor", "reports", "data", "labor"]),
           ("quality", "Quality", ["quality"]),
           ("maintenance", "Maintenance", ["maintenance"]),

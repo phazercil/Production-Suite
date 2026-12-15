@@ -263,7 +263,7 @@ def is_belt(machine):
 
 
 def utc_times(machine):
-    """The table's newest-row column holds UTC times with no zone (Admin › Machines › Times are UTC)."""
+    """The table's newest-row column holds UTC times with no zone (Maintenance › Machines › Times are UTC)."""
     return bool((machine.feed_src or {}).get("utc"))
 
 

@@ -1,4 +1,4 @@
-"""Supervisor › Line status "target so far": what a line should have made by now this shift. Per line (Admin › Rules ›
+"""Supervisor › Line status "target so far": what a line should have made by now this shift. Per line (Supervisor › Rules ›
 Target so far), from its rated speed and the expected efficiency, from its own average over recent shifts, or from a
 filters-per-minute rate that is set. Kept in the plant settings (config "targets"), not on the machine."""
 from datetime import timedelta

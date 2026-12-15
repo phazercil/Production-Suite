@@ -1,4 +1,4 @@
-"""Admin › Machines: lines, their data feeds and tag systems."""
+"""Maintenance › Machines: lines, their data feeds and tag systems."""
 import json
 import re
 
@@ -109,7 +109,7 @@ def machine_tables(p, ctx):
 
 
 def tag_systems():
-    """The other systems machines have a tag in (besides S2K's process code), e.g. PIM: Admin › Machines."""
+    """The other systems machines have a tag in (besides S2K's process code), e.g. PIM: Maintenance › Machines."""
     return [str(x) for x in config().get("tagSystems") or []]
 
 
@@ -194,7 +194,7 @@ def line_set(p, ctx):
     if f == "code":
         m.code = str(v or "").strip().upper()
         need(len(m.code) <= 12, "Process codes can be up to 12 characters.")
-    elif f == "tag":   # this machine's tag in another system (Admin › Machines, one column per system)
+    elif f == "tag":   # this machine's tag in another system (Maintenance › Machines, one column per system)
         sysname = str(p.get("sys") or "")
         need(sysname in tag_systems(), "Unknown system.")
         tag = str(v or "").strip()
@@ -318,7 +318,7 @@ def line_del(p, ctx):
 
 @cmd("inkjetSet", "machines.edit")
 def inkjet_set(p, ctx):
-    """Admin › Machines › Inkjet: where a line's inkjet data is (database, table, newest-row column, the printer's
+    """Maintenance › Machines › Inkjet: where a line's inkjet data is (database, table, newest-row column, the printer's
     row if the table has several), which column holds what, and which values mean right side up / upside down."""
     from hmi import inkjet
     from hmi.machinedata import TABLE_DBS
@@ -362,7 +362,7 @@ def inkjet_set(p, ctx):
 
 @cmd("machineParamsSave", "machines.edit")
 def machine_params_save(p, ctx):
-    """Admin › Machine parameters: one machine's whole list. rows: [{name, target, min, max, unit, desc}]; a row with
+    """Maintenance › Machine parameters: one machine's whole list. rows: [{name, target, min, max, unit, desc}]; a row with
     no name is dropped. Targets and limits can be formulas on the filter's data (as in a work instruction)."""
     from instructions.cmds import _clean_params
     m = str(p.get("machine") or "")
@@ -391,7 +391,7 @@ def machine_names():
 
 @cmd("setupCheckSave", "machines.edit")
 def setup_check_save(p, ctx):
-    """Admin › Setup checks: add or change a check (a machine value against the filter's design)."""
+    """Quality › Setup checks: add or change a check (a machine value against the filter's design)."""
     import uuid
 
     from hmi import setupchecks as sc

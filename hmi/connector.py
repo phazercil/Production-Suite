@@ -3,7 +3,7 @@ and saving a set of links (a "group": one machine's readings, S2K's open MOs, or
 
 It is a visual front end over the settings the rest of Admin already uses, so nothing is stored twice:
 - a machine's readings go into its feed settings (feed_type "db", feed_src, ppm/count/recipe fields, run signal,
-  error fields), exactly as Admin › Machines sets them;
+  error fields), exactly as Maintenance › Machines sets them;
 - S2K's open MOs and the changeover queries are saved as the same SQL the S2K and Changeover data builders make.
 Table and column names are always checked against the database's own list before anything is saved.
 """
@@ -15,7 +15,7 @@ from . import integrations, machinedata
 
 DB_LABEL = {"machines": "Machine data database", "assets": "Asset database", "s2k": "S2K database", "viewer": "3D viewer part library"}
 MACHINE_SLOTS = [("orderCol", "Newest row (time stamp or ID)", True, "Which row is the latest reading"),
-                 ("ppm", "Speed (in the machine's speed unit)", True, "Pleats per minute, mm per second or parts per minute: Admin › Machines › Speed unit"),
+                 ("ppm", "Speed (in the machine's speed unit)", True, "Pleats per minute, mm per second or parts per minute: Maintenance › Machines › Speed unit"),
                  ("count", "Filters made (counter)", False, "Without it, filters are worked out from the speed"),
                  ("recipe", "Recipe loaded", False, ""),
                  ("pleats", "Pleats per filter (the machine's recipe)", False, "When the machine reports its pleat count: Throughput uses it instead of Part data's"),

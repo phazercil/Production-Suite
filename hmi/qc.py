@@ -85,7 +85,7 @@ def in_tol(v, target_v, spec, part, tols=None):
     return target_v - under - EPS <= v <= target_v + over + EPS
 
 
-# Filter sizes are kept in inches. With Admin › Rules › Show filter sizes in mm on, the operator screens show them in
+# Filter sizes are kept in inches. With Supervisor › Rules › Show filter sizes in mm on, the operator screens show them in
 # mm and QC measurements are typed in mm (converted back to inches as they're read).
 _MM = {"t": -1e9, "v": False}
 

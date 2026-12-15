@@ -1,7 +1,7 @@
 """Later-stage machines with operators on the Operator Kiosk (End Band, Arts & Crafts, Glue Bead).
 
 A pleater's MOs come from its Stage 1 queue (MO.line, set by the Scheduler) and what it makes is the order's pleated
-count (MO.produced). A later-stage machine with operators (Machine.operated, Admin › Machines) runs the same kiosk, but:
+count (MO.produced). A later-stage machine with operators (Machine.operated, Maintenance › Machines) runs the same kiosk, but:
 
 - its orders are its own stage's jobs on the Scheduler (Job, op = the machine's stage, not yet completed), in order;
   an order whose pleating is finished (status CLOSE) can still be run here while its stage is still to do;

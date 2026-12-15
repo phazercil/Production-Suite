@@ -170,7 +170,7 @@ def stat(kind, text=None):
 
 @register.filter
 def dim(v, places=2):
-    """A filter size kept in inches, as the operator screens show it: inches, or mm with Admin › Rules › Show filter
+    """A filter size kept in inches, as the operator screens show it: inches, or mm with Supervisor › Rules › Show filter
     sizes in mm. {{ p.len|dim }} → 7.68 or 195.1; {{ d.v|dim:3 }} for 3 places in inches."""
     from hmi.qc import shown
     s = shown(v, int(places))

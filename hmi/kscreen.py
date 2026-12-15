@@ -29,7 +29,7 @@ def machinedata_is_belt(m):
 
 
 def unit_words(machine):
-    """The chart's unit: the machine's speed unit (Admin › Machines), short (P/m) and in words (Pleats per minute)."""
+    """The chart's unit: the machine's speed unit (Maintenance › Machines), short (P/m) and in words (Pleats per minute)."""
     from plant import units
     k = units.unit(machine) if machine else "ppm"
     return {"unit": units.UNITS[k][1], "unit_name": units.UNITS[k][0]}
@@ -169,7 +169,7 @@ class Screen:
         return list(Downtime.objects.filter(reason__isnull=True, line=self.station, shift=self.shift).order_by("start_time"))
 
     def older_reasons(self):
-        """Admin › Downtime reasons: every line's stops still without a reason from shifts that are over (or with
+        """Supervisor › Downtime reasons: every line's stops still without a reason from shifts that are over (or with
         no shift), the ones the operator screens no longer show."""
         from .models import ShiftRun
         live = ShiftRun.objects.filter(active=True).values("pk")
@@ -341,7 +341,7 @@ class Screen:
             a.append({"sev": "warn", "go": "status", "text": rx})
         for x in self.wi_alerts():   # work instructions due on their timer, or for an error the machine shows
             a.append(x)
-        for x in self.setup_problems():   # Admin › Setup checks (hmi/setupchecks.py)
+        for x in self.setup_problems():   # Quality › Setup checks (hmi/setupchecks.py)
             a.append({"sev": "bad" if x["action"] == "verify" else "warn", "go": "status",
                       "text": f"Setup check: {x['words']}." + (" Check it and tap Verified." if x["action"] == "verify" else "")})
         ink = self.inkjet()

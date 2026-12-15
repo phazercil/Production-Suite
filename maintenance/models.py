@@ -237,7 +237,7 @@ class Reservation(models.Model):
 
 
 class TicketLabor(models.Model):
-    """Hours someone worked on a request. Costed at the maintenance labor rate (Admin › Rules), not anyone's wage."""
+    """Hours someone worked on a request. Costed at the maintenance labor rate (Supervisor › Rules), not anyone's wage."""
     ticket = models.ForeignKey("hmi.Ticket", related_name="labor", on_delete=models.CASCADE)
     who = models.CharField(max_length=120)
     hours = models.FloatField()

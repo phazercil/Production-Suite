@@ -11,7 +11,7 @@ STATUS = dict(Ticket.STATUSES)
 
 
 def machines():
-    """The machines a request or a part can be for: the lines, then the other equipment (Admin › Maintenance lists)."""
+    """The machines a request or a part can be for: the lines, then the other equipment (Maintenance › Maintenance lists)."""
     names = list(Machine.objects.filter(active=True).order_by("sort", "id").values_list("name", flat=True))
     return list(dict.fromkeys(names + [str(x) for x in (config().get("equipment") or []) if str(x).strip()]))
 

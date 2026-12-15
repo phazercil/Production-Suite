@@ -24,7 +24,9 @@ EDIT_PERM = "history.edit"   # Correct history: change, split or delete past rec
 PER_PAGE = 100
 TABS = [("status", "Line status"), ("review", "Review & approve"), ("flags", "Red flags"), ("logs", "Shift logs"), ("qc", "QC records"), ("down", "Downtime"), ("co", "Changeovers"), ("morun", "MO runs"),
         ("events", "Timeline")]
-TAB_GROUPS = [("Now", ["status", "review", "flags", "events"]), ("Shift history", ["logs", "qc", "down", "co", "morun", "build"])]
+TAB_GROUPS = [("Now", ["status", "review", "flags", "events"]), ("Shift history", ["logs", "qc", "down", "co", "morun", "build"]),
+              ("Setup", ["reasons", "rules"])]
+HOSTED = [("reasons", "Downtime reasons"), ("rules", "Rules")]   # plant setup kept here, not in Admin (suite/hosted.py)
 NOBODY = "Nobody logged in"
 
 
@@ -33,8 +35,16 @@ def _tabs(f):
     where any of it is corrected)."""
     from suite.nav import tab_groups
     tabq = {k: _query(f, tab=k, result="", page="") for k, _ in TABS}
-    return {"tabq": tabq, "tabgroups": tab_groups(TAB_GROUPS, TABS + [("build", "History builder")], f["tab"],
-                                                  lambda k: "/supervisor/build/" if k == "build" else "?" + tabq[k])}
+    return {"tabq": tabq, "tabgroups": sv_tabgroups(f["tab"], tabq)}
+
+
+def sv_tabgroups(current, tabq=None):
+    """Supervisor's tab bar, the plant setup pages included."""
+    from suite.nav import tab_groups
+    tabq = tabq or {k: f"tab={k}" for k, _ in TABS}
+    hosted = dict(HOSTED)
+    return tab_groups(TAB_GROUPS, TABS + [("build", "History builder")] + HOSTED, current,
+                      lambda k: "/supervisor/build/" if k == "build" else f"/supervisor/{k}/" if k in hosted else ("/supervisor/?" + tabq[k]))
 
 
 def _gate(request):

@@ -78,7 +78,7 @@ def machine_state(m, ls, sh, now):
     t = feed.get("t")
     age = (now.timestamp() * 1000 - t) / 1000 if t else None
     if (m.feed_type or "none") == "none":
-        return "no feed", "No machine feed is set (Admin › Machines)."
+        return "no feed", "No machine feed is set (Maintenance › Machines)."
     stale = not feed or age is None or age > 180
     if not sh:   # nothing running on it: no data is expected to matter
         return "no shift", ("No log open, and no reading lately." if stale or not feed.get("ok") else "Data is coming in; no log is open.")

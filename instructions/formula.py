@@ -20,7 +20,7 @@ MP = "Machine · "   # a machine parameter as a variable: [Machine · Glue tempe
 
 @contextmanager
 def on_machine(name):
-    """Work steps and parameters out for this machine: its parameters (Admin › Machine parameters) are variables."""
+    """Work steps and parameters out for this machine: its parameters (Maintenance › Machine parameters) are variables."""
     tok = MACHINE.set(name or "")
     try:
         yield

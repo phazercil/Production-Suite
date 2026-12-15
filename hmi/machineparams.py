@@ -1,4 +1,4 @@
-"""Machine parameters (Admin › Machine parameters): each machine's own settings for the operators, like a work
+"""Machine parameters (Maintenance › Machine parameters): each machine's own settings for the operators, like a work
 instruction's process parameters: a name, a target, a minimum and maximum, a unit and what it is. The target and
 limits can be numbers or formulas on the filter being run ([Pleat height (mm)] + 1; instructions/formula.py).
 Operators see them on the kiosk's Controls screen; work instructions use them as [Machine · Name] in a formula and

@@ -1,6 +1,6 @@
 """Keeps the Labor Budget plan and the rest of the suite in step.
 
-The suite's lines (Admin › Machines, the Scheduler's Lines & Shifts) are their own: the Labor Budget is a plan,
+The suite's lines (Maintenance › Machines, the Scheduler's Lines & Shifts) are their own: the Labor Budget is a plan,
 not the master.
 - A production line (Stage 1, Stage 2, Stage 3, Glue Bead) added in budget A starts the suite's machine with the
   budget's shifts and running-through-lunch (per shift) when the budget is saved (`apply_to_suite`). After that
@@ -8,7 +8,7 @@ not the master.
   suite, and `budget_diff()` says where the budget differs (shown on Lines & Shifts). A line deleted in the budget
   stays in service; it shows as not in the Labor Budget. Labor-only lines (Packaging Only, Non Production,
   Backup) aren't machines.
-- The shifts (times, days, lunch and authorized downtimes) belong to Admin › Machine schedule.
+- The shifts (times, days, lunch and authorized downtimes) belong to Planning › Machine schedule.
 - `merge()` puts the suite into the plan whenever it is read or saved: each line's name, stage, color and speed,
   and machines added in the suite (with their shifts and lunch to start with). The plan's own shifts and lunch
   per line stay the plan's. Crew names are offered from the Team list; wages stay in the plan (shift leads only).

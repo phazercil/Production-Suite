@@ -27,7 +27,9 @@ TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Con
 # The Admin sidebar: the tabs by what they're for (every tab is in one group), with a line on each for the page and
 # the Admin search (words people might look for, beyond the name)
 GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above the groups
-          ("setup", "Plant setup", ["machines", "shifts", "codata", "reasons", "checklists", "maintenance", "rules", "setupchecks", "machineparams"]),
+          # machines, machine schedule, downtime reasons, rules, maintenance lists, setup checks and machine parameters are
+          # kept in their own sections now (suite/hosted.py); Admin keeps what connects the suite to things
+          ("setup", "Plant setup", ["codata", "checklists"]),
           ("integrations", "Integrations", ["connections", "connector"]),
           ("people", "People & access", ["permissions"]),
           ("monitoring", "Monitoring", ["health", "sensors", "cameras", "audit"]),
@@ -74,7 +76,8 @@ def admin_nav(tab):
     labels = dict(TABS)
     placed = {k for _, _, ks in GROUPS for k in ks}
     groups = [(g, lbl, [k for k in ks if k in labels]) for g, lbl, ks in GROUPS]
-    rest = [k for k, _ in TABS if k not in placed]
+    from suite import hosted
+    rest = [k for k, _ in TABS if k not in placed and not hosted.where(k)]   # (plant setup is in its own sections)
     if rest:
         groups.append(("other", "Other", rest))
     out, here = [], None
@@ -1630,7 +1633,7 @@ def a_connector_values(request, s, p):
     return HttpResponse("".join(f'<option value="{escape(v)}"></option>' for v in vals))
 
 
-# Admin › Rules, in sections. Each rule: key, name, what it does, smallest value, unit, choices (value, label) or None.
+# Supervisor › Rules, in sections. Each rule: key, name, what it does, smallest value, unit, choices (value, label) or None.
 # "set:" keys are plant settings (QC interval, Auto QC reminder, sizes in mm) rather than rules.
 RULE_GROUPS = [
     ("Downtime", "When the line counts as stopped and when operators are asked why.", [
@@ -1666,7 +1669,7 @@ RULE_GROUPS = [
 
 
 def inkjet_rows(s, lines):
-    """Admin › Machines › Inkjet: each line's set-up, the tables of its database and the columns of its table (to pick
+    """Maintenance › Machines › Inkjet: each line's set-up, the tables of its database and the columns of its table (to pick
     from), and what it reads now."""
     from . import inkjet, machinedata
     tables, out = {}, []

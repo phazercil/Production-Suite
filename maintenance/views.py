@@ -35,7 +35,17 @@ TABS = [("requests", "Work orders"), ("board", "Board"), ("workload", "Workload"
 # the tab bar in groups, by what the work is (every tab in one group)
 TAB_GROUPS = [("Work", ["requests", "board", "workload", "done"]), ("Preventive", ["pm", "history", "windows"]),
               ("Equipment", ["assets", "meters", "calibration", "errors"]), ("Parts", ["inventory", "machines"]),
-              ("Reliability", ["reliability"]), ("Setup", ["procedures", "setup"])]
+              ("Reliability", ["reliability"]), ("Setup", ["procedures", "setup", "machine-setup", "parameters", "lists"])]
+# plant setup kept here, not in Admin (suite/hosted.py): their own addresses
+HOSTED = [("machine-setup", "Machines"), ("parameters", "Machine parameters"), ("lists", "Maintenance lists")]
+
+
+def maint_tabgroups(current, tabq=None, extra=None):
+    """Maintenance's tab bar, the plant setup pages included."""
+    from suite.nav import tab_groups
+    tabq = tabq or {k: urlencode({"tab": k}) for k, _ in TABS}
+    hosted = dict(HOSTED)
+    return tab_groups(TAB_GROUPS, TABS + HOSTED, current, lambda k: f"/maintenance/{k}/" if k in hosted else "?" + tabq[k], extra)
 PM_ACTIONS = {"pmSave", "pmDelete", "pmDone", "pmOpenNow"}   # posted to the page itself, so a refused PM task form keeps what was typed
 STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn", "DUE SOON"), "ok": ("ok", "OK"), "off": ("idle", "PAUSED")}
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
@@ -372,9 +382,8 @@ def page(request):
                                  .annotate(n=Sum("qty"), last=Max("t"), times=Count("id")).order_by("-last"))
             ctx["uses"] = list(InventoryMove.objects.filter(kind="used", machine=sel).select_related("item", "ticket")[:200])
     ctx["tabq"] = {k: urlencode({"tab": k}) for k, _ in TABS}
-    from suite.nav import tab_groups
-    ctx["tabgroups"] = tab_groups(TAB_GROUPS, TABS, tab, lambda k: "?" + ctx["tabq"][k],
-                                  {"requests": ctx["counts"]["open"] + ctx["counts"]["work"] + ctx["counts"]["parts"]} if ctx.get("counts") else None)
+    ctx["tabgroups"] = maint_tabgroups(tab, ctx["tabq"],
+                                       {"requests": ctx["counts"]["open"] + ctx["counts"]["work"] + ctx["counts"]["parts"]} if ctx.get("counts") else None)
     if tab in ("pm", "history"):
         ctx["pmq"] = {k: urlencode({"tab": k, **({"machine": mach} if mach else {})}) for k in ("pm", "history")}
     return render(request, "maintenance/page.html", ctx)

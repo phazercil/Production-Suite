@@ -108,7 +108,7 @@ def list_set(p, ctx):
 
 @cmd("targetSet", "lists.edit")
 def target_set(p, ctx):
-    """Admin › Rules › Target so far: how one line's target on Supervisor › Line status is worked out."""
+    """Supervisor › Rules › Target so far: how one line's target on Supervisor › Line status is worked out."""
     from hmi.targets import MODES
     m = str(p.get("m") or "")
     need(Machine.objects.filter(name=m).exists(), "That machine is no longer on file. Reload the page.")

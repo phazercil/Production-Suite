@@ -1,0 +1,7 @@
+{# A plant setup page in its own section (suite/hosted.py): an Admin page's panel without Admin around it. #}
+<div class="adm hosted-setup"><section class="adm-main">
+  <div class="adm-top"><header class="adm-head grow"><h1 class="h1">{{ tabLabel }}</h1>{% if tabDesc %}<p class="sub">{{ tabDesc }}</p>{% endif %}</header>
+    {% if me %}<span class="pill">{{ me.name }}</span><button class="btn ghost" hx-post="/kiosk/do/logout">Log out</button>{% endif %}</div>
+  {% if not tabCan %}<div class="panel row" style="border-color:var(--warn)"><span class="grow">View only. Changing this needs permission for <b>{{ tabPermLabel }}</b>.</span><button class="btn primary" hx-get="/kiosk/m/login?perm={{ tabPerm }}" hx-target="#modal" hx-swap="innerHTML">Log in</button></div>{% endif %}
+  {% include "hmi/k/admin/_"|add:tab|add:".html" with C=A %}
+</section></div>

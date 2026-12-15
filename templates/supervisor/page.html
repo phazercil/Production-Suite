@@ -29,7 +29,7 @@
         {% if c.cams %}<a class="btn sm" href="/operator/cameras/?line={{ c.m.name|urlencode }}">Cameras</a>{% endif %}
         {% if c.sh %}<a class="btn sm ghost" href="/supervisor/log/{{ c.sh.pk }}/?back=tab%3Dstatus">Shift report</a>{% endif %}
       </div></div>
-  {% empty %}<div class="card"><p class="muted">No machines yet (Admin › Machines).</p></div>{% endfor %}</div>
+  {% empty %}<div class="card"><p class="muted">No machines yet (Maintenance › Machines).</p></div>{% endfor %}</div>
   {% else %}
   <form class="sv-filter" method="get">
     <input type="hidden" name="tab" value="{{ f.tab }}">
@@ -54,7 +54,7 @@
     <div class="tblwrap"><table class="st"><thead><tr><th>Line</th><th class="n">Changeovers</th><th class="n">Finished</th><th class="n">Average</th><th class="n">Median</th><th class="n">Target</th><th class="n">Over target</th><th class="n">Longest</th><th class="n">Handoff wait</th></tr></thead><tbody>
     {% for r in coRep.lines %}<tr><td>{{ r.line }}</td><td class="n">{{ r.n }}</td><td class="n">{{ r.done }}</td><td class="n">{% if r.avg is not None %}{{ r.avg }} min{% else %}—{% endif %}</td><td class="n">{% if r.median is not None %}{{ r.median|floatformat:0 }} min{% else %}—{% endif %}</td>
       <td class="n">{% if r.target %}{{ r.target|floatformat:0 }} min{% else %}—{% endif %}</td><td class="n">{% if r.over %}<b class="bad">{{ r.over }}</b>{% else %}0{% endif %}</td><td class="n">{% if r.longest is not None %}{{ r.longest }} min{% else %}—{% endif %}</td><td class="n">{{ r.wait }} min</td></tr>{% endfor %}</tbody></table></div>
-    <p class="note">Target is each line's changeover time (Admin › Machines). Handoff wait is changeover time with nobody logged in (passed over to the next operator or shift).</p>
+    <p class="note">Target is each line's changeover time (Maintenance › Machines). Handoff wait is changeover time with nobody logged in (passed over to the next operator or shift).</p>
     <div class="grid2">
     {% if coRep.steps %}<div><h3>Slowest steps</h3><table class="st"><thead><tr><th>Line</th><th>Step</th><th class="n">Times</th><th class="n">Average</th><th class="n">Longest</th></tr></thead><tbody>{% for x in coRep.steps %}<tr><td>{{ x.line }}</td><td>{{ x.step }}</td><td class="n">{{ x.n }}</td><td class="n">{{ x.avg }} min</td><td class="n">{{ x.max }} min</td></tr>{% endfor %}</tbody></table><p class="note">Time from the step before (or the start) to each step being checked off.</p></div>{% endif %}
     {% if coRep.pairs %}<div><h3>Part to part</h3><table class="st"><thead><tr><th>Line</th><th>From → to</th><th class="n">Times</th><th class="n">Average</th><th class="n">Median</th></tr></thead><tbody>{% for x in coRep.pairs %}<tr><td>{{ x.line }}</td><td>{{ x.from }} → {{ x.to }}</td><td class="n">{{ x.n }}</td><td class="n">{{ x.avg }} min</td><td class="n">{{ x.median|floatformat:0 }} min</td></tr>{% endfor %}</tbody></table><p class="note">The Scheduler can plan these instead of a flat changeover time (Lines &amp; Shifts › Use how long changeovers really took): changes seen 3 or more times in the last 180 days.</p></div>{% endif %}

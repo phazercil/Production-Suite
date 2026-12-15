@@ -1,4 +1,4 @@
-{# Admin › Setup checks (hmi/setupchecks.py): each machine's setup checked against the filter it's making. #}
+{# Quality › Setup checks (hmi/setupchecks.py): each machine's setup checked against the filter it's making. #}
 <div id="setuppanel">
 <div class="panel">
   <h2 class="h2">Setup checks</h2>
@@ -18,7 +18,7 @@
   <input type="hidden" name="id" value="{{ c.id|default:'' }}">
   <div class="grid3" style="margin-top:8px">
     <label class="f">Name<input type="text" name="name" maxlength="80" value="{{ c.name|default:'' }}" placeholder="e.g. Inkjet orientation"></label>
-    <label class="f">The machine's<select name="machine">{% for k, n, t in A.MACHINE %}<option value="{{ k }}" {% if c.machine == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select><span class="note">Values already wired: Connector builder, Admin › Machines › Inkjet.</span></label>
+    <label class="f">The machine's<select name="machine">{% for k, n, t in A.MACHINE %}<option value="{{ k }}" {% if c.machine == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select><span class="note">Values already wired: Connector builder, Maintenance › Machines › Inkjet.</span></label>
     <label class="f">Against the filter's<select name="design">{% for k, n, t in A.DESIGN %}<option value="{{ k }}" {% if c.design == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
     <label class="f">Tolerance ±<input type="text" name="tol" inputmode="decimal" value="{{ c.tol|default_if_none:'' }}" placeholder="blank = exactly"><span class="note">Numbers only, in the machine's unit.</span></label>
     <label class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="toInches" value="1" {% if c.toInches %}checked{% endif %}> The machine sends inches (the 3D library's sizes are mm)</label>

@@ -25,13 +25,14 @@ TOL_PERM = "quality.tolerances"
 TABS = [("report", "Quality report"), ("spc", "SPC"), ("trace", "Traceability"), ("checks", "QC check setup"), ("parts", "Filter catalog"), ("tol", "Tolerances"),
         ("viewer", "3D viewer"), ("wi", "Work instructions")]
 TAB_GROUPS = [("Performance", ["report", "spc", "trace"]), ("Inspection setup", ["checks", "tol"]), ("Product & specs", ["parts", "viewer"]),
-              ("Documentation", ["wi"])]
+              ("Documentation", ["wi", "setup-checks"])]
 
 
 def quality_tabs(current, tabq=None):
     """Quality's grouped tab bar (Work instructions has its own pages)."""
     from suite.nav import tab_groups
-    return tab_groups(TAB_GROUPS, TABS, current, lambda k: "/instructions/" if k == "wi" else ("?" + tabq[k] if tabq else f"/quality/{k}/"))
+    return tab_groups(TAB_GROUPS, TABS + [("setup-checks", "Setup checks")], current,
+                      lambda k: "/instructions/" if k == "wi" else "/quality/setup-checks/" if k == "setup-checks" else ("?" + tabq[k] if tabq and k in tabq else f"/quality/{k}/"))
 ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "scrapReasonsSet": "checks", "listReplace": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
            "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}

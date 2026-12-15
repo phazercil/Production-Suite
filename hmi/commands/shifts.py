@@ -245,7 +245,7 @@ def end_shift(p, ctx):
         return {"msg": f"Shift ended on {sh.line}. The changeover was passed over to the next operator."}
     if sh.mo:   # the MO carries on into the next shift: the roll it was left on
         sh.end_roll = str(p.get("endRoll") or "").strip()[:80]
-        need(sh.end_roll or not int(engine.rules().get("rollsLog", 1) or 0),   # Admin › Rules: rolls logged
+        need(sh.end_roll or not int(engine.rules().get("rollsLog", 1) or 0),   # Supervisor › Rules: rolls logged
              f"Enter the roll you left off on for MO {sh.mo.floor_number}.")
     if needs_counter(sh):   # a backup of the machine data: what the machine's own counter shows, as the operator reads it
         raw = str(p.get("counter") if p.get("counter") is not None else "").replace(",", "").strip()

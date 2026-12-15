@@ -441,7 +441,7 @@ def del_mo(request):
 def save_config(request):
     """Lines & Shifts saves the Scheduler's planning settings for each line: its stage, speed basis, rate per hour
     (later stages), planning scrap % and downtime %, which shifts it runs and through which lunches, and the
-    changeover options. Each line's name, rated speed and changeover minutes are edited in Admin › Machines, where
+    changeover options. Each line's name, rated speed and changeover minutes are edited in Maintenance › Machines, where
     lines are also added and removed, and the shifts on the Plant Calendar (/schedule/): this save leaves them as they are.
     Everything is checked before anything is written; any problem rejects the whole save and nothing changes."""
     from hmi.models import ShiftRun
@@ -478,7 +478,7 @@ def save_config(request):
             raise BadRequest("A line didn't come through. Reload the page and try again.")
         obj = Machine.objects.filter(pk=m.get("id")).first() if isinstance(m.get("id"), int) else None
         if not obj:
-            raise BadRequest("Lines are added and removed in Admin › Machines. Reload the page.")
+            raise BadRequest("Lines are added and removed in Maintenance › Machines. Reload the page.")
         stage = m.get("stage") if m.get("stage") in STAGE_ORDER else obj.stage
         if obj.stage != stage and ShiftRun.objects.filter(machine=obj, active=True).exists():
             raise BadRequest(f"{obj.name} has a shift running, so its stage can't change. End the shift on the Operator Kiosk first.")
