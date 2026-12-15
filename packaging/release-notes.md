@@ -23,6 +23,22 @@
 
 **Error log: every code, by machine, and codes you can switch off.** In Maintenance › Error log, set Show to **Every code, by machine** to list each code each machine has sent as it comes in, with how many times and when it was first and last seen. Switch a code **Off** (with machine-edit permission) to stop it being attached to downtime or shown anywhere: kiosk, wall screen, reports, timeline and the Error log lists. It's still recorded, and **On** brings it back.
 
+## What's new in 1.9.42
+
+**Connector builder, easier to see at a glance.** Each machine's box now lists only the inputs it has wired (and the ones it needs). The rest are folded under *N more inputs you can wire*: open it, or drag a wire over it, to wire one.
+- An input that reads its own rows (*rows where source = BARB_ppm*) shows the tag in its line: **BARB_ppm**. Click ⚑ to change it.
+- **Belt inputs** (set speed, filter size, gap, filters per report, seconds in cycle) only show on a belt line. A line becomes a belt line when **Goal worked out from** is set to **Belt** in Admin › Connections › Machine data. A belt input that's already wired stays visible.
+- *Copy the wires of* takes one line.
+- **Current error code** and **Current error text** are renamed from *Error / alarm code* and *Error / alarm text*, to set them apart from the **Alarm** inputs. Use them only for a column that always holds the machine's error right now. For the Mec-Vil loggers' rows (one per alarm), use the Alarm inputs.
+
+**John Sr and Barbara: no more doubled alarms.** Any line whose `<M>_alarm_on` and `<M>_alarm_text` rows were wired to the error inputs has them moved to **Alarm: code** and **Alarm: code and text** by the update. Read as a "current error", those rows kept the last alarm open after it cleared, and the same alarm showed twice. Any error left open that way is closed. No table changes.
+
+**Data kiosk: "Production lines", in each line's own unit.** The board's heading now reads *Production lines*. Each line shows its own speed unit (John Sr: *linear mm per second · rated 30*), and the built-in chart is titled *Line rate · this shift*.
+
+**A slow line's speed chart fits its speed.** A line rated under 75 in its own unit (John Sr's mm per second) gets a chart top of about its speed ÷ 0.75, so 32 mm/s sits about three-quarters of the way up instead of near the bottom of a 0–100 scale. Pleaters are drawn as before.
+
+**No goal on a belt line, explained.** When a line has its belt inputs wired but its goal is still worked out from pleats, the Filters made chart now says to set **Goal worked out from** to **Belt** in Admin › Connections › Machine data.
+
 ## What's new in 1.9.41
 
 **More fixes from the code check.**

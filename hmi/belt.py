@@ -1,4 +1,4 @@
-"""Belt lines (Admin › Machines › Goal worked out from: Belt), such as John Sr: whole filters ride a belt and are cut
+"""Belt lines (Admin › Connections › Machine data › Goal worked out from: Belt), such as John Sr: whole filters ride a belt and are cut
 apart at the gap between them, so there are no pleats. Its rate is the belt speed in mm/s:
 
   goal filters per minute = set speed (mm/s) × 60 ÷ (filter size + maximum gap)

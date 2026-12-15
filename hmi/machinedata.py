@@ -257,7 +257,7 @@ def slot_fields(machine):
 
 
 def is_belt(machine):
-    """A belt line (Admin › Machines › Rate: belt): whole filters ride a belt and are cut apart at the gap, so its
+    """A belt line (Admin › Connections › Machine data › Goal worked out from: Belt): whole filters ride a belt and are cut apart at the gap, so its
     goal is set speed ÷ (filter size + gap), with no pleats and no part data (hmi/belt.py)."""
     return bool(((machine.feed_src or {}).get("belt") or {}).get("on"))
 

@@ -114,7 +114,7 @@ class ChartTests(TestCase):
         t = now()
         pts = [(t - timedelta(minutes=10 - i), 25) for i in range(10)] + [(t, 6731100)]
         html = svg.speed_chart(pts, 30, unit="parts/min", unit_name="Parts per minute")
-        self.assertIn(">100<", html.replace(" ", ""))          # top of the scale: rated 30 → 100, not 6.8 million
+        self.assertIn(">40<", html.replace(" ", ""))           # top of the scale: rated 30 → 40, not 6.8 million
         self.assertNotIn("6731100<", html)
         self.assertIn("6,731,100 parts/min", html)             # the reading still says what it was
         self.assertIn("Parts per minute now", html)

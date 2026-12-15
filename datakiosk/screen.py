@@ -81,7 +81,7 @@ def layout(focus=None):
     if g and not dash:
         panels = [{"title": p.get("title") or "", "panel": p.get("panel")} for p in (k.get("panels") or []) if p.get("panel")]
     else:
-        panels = [] if g else [{"title": "Pleater speed · this shift", "builtin": True}]
+        panels = [] if g else [{"title": "Line rate · this shift", "builtin": True}]
     cols = max(1, min(int(float(k.get("cols") or 3)), len(panels) or 1))
     bands = [{"name": m.name, "panels": [{**p, "src": panel_src(g, k, p["panel"], m.name)} if not p.get("builtin") else p for p in panels]}
              for m in show]
@@ -124,7 +124,7 @@ def line_card(name):
             if st and qual is not None:
                 oee = st["uptime"] * p * qual / 10000
     return {
-        "name": m.name, "color": m.color, "rated": int(m.ppm), "on": on, "pill": pill,
+        "name": m.name, "color": m.color, "rated": int(m.ppm), "on": on, "pill": pill, "unitName": unit_words(m)["unit_name"].lower(),
         "speed": pts[-1][1] if pts else 0,
         "mo": {"number": mo.number, "item": mo.part, "good": good, "qty": mo.qty, "pct": min(100, good / mo.qty * 100) if mo.qty else 0} if mo else None,
         "changeover": on and sh.state == "changeover",

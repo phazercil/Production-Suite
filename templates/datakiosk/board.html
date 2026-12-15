@@ -6,7 +6,7 @@
 {% block content %}
 <div class="dk{% if L.focus %} focus{% endif %}{% if view %} viewonly{% endif %}">
   <header class="dk-head">
-    <div><h1>{% if L.focus %}{{ L.focus }}{% else %}Pleating lines{% endif %}</h1><p>Live from the plant floor{% if view %} · view only{% endif %}</p></div>
+    <div><h1>{% if L.focus %}{{ L.focus }}{% else %}Production lines{% endif %}</h1><p>Live from the plant floor{% if view %} · view only{% endif %}</p></div>
     {% include "datakiosk/_status.html" %}
     <div class="dk-clock num" data-clock></div>
   </header>

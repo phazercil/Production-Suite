@@ -136,6 +136,10 @@ def why_no_goal(sh):
             return (f"{w[1]} until {strf(local(w[0]), '%-I:%M %p')}: planned time, so the goal starts counting then, "
                     "or as soon as the line runs.")
         return "Planned time so far this shift (start-up, break): the goal starts counting once it ends."
+    from hmi.machinedata import is_belt
+    if not is_belt(m) and ((m.feed_src or {}).get("fields") or {}).get("filterMm"):   # belt inputs wired, belt goal off
+        return (f"No goal yet: {sh.line}'s belt inputs are wired, but its goal is still worked out from pleats. In Admin › "
+                f"Connections › Machine data, on {sh.line}'s card set Goal worked out from to Belt: set speed ÷ (filter + maximum gap).")
     if not sh.mo and not MoRun.objects.filter(shift=sh).exists():
         if not PpmReading.objects.filter(machine=m, pleats__isnull=False).exists():
             return (f"No goal yet: scan an MO. {sh.line} doesn't send its pleats per filter, so there's no goal without an MO "
