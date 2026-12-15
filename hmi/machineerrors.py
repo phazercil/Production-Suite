@@ -20,6 +20,20 @@ SLACK = timedelta(minutes=2)  # an error just before a stop explains it too
 LOG_BATCH = 200
 
 
+def off_codes():
+    """{line: [codes]} switched off in Maintenance › Error log › Every code: still recorded, but never attached to
+    downtime and never shown (kiosk, wall screen, reports, timeline, Error log lists)."""
+    from .engine import config
+    return {k: list(v) for k, v in (config().get("errorsOff") or {}).items() if v}
+
+
+def hide_off(qs):
+    """A machine errors query without the codes switched off."""
+    for line, codes in off_codes().items():
+        qs = qs.exclude(line=line, code__in=codes)
+    return qs
+
+
 def no_error_values(machine):
     extra = str((machine.error_src or {}).get("ok") or "")
     return NO_ERROR | {x.strip().lower() for x in extra.split(",") if x.strip()}
@@ -189,7 +203,7 @@ def for_downtime(downs, limit=20):
     if not downs:
         return {}
     lo, hi = min(d.start_time for d in downs) - SLACK, max(d.end_time for d in downs)
-    errs = list(MachineError.objects.filter(line__in={d.line for d in downs}, start__lte=hi).exclude(source="rate")
+    errs = list(hide_off(MachineError.objects.filter(line__in={d.line for d in downs}, start__lte=hi).exclude(source="rate"))
                 .exclude(end__lt=lo).order_by("start")[:5000])
     out = {}
     for d in downs:

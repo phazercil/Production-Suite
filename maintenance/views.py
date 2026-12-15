@@ -41,7 +41,7 @@ STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"listReplace", "ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink", "assetNumbers", "procDelete", "woProcedure"}
+         "assetDelete", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "errorCodeOnOff", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink", "assetNumbers", "procDelete", "woProcedure"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -344,7 +344,7 @@ def page(request):
         days = _int(q.get("days")) if _int(q.get("days")) in errorlog.DAYS else 30
         code = str(q.get("code") or "")[:80]
         fq = str(q.get("q") or "")[:80]
-        view = "order" if q.get("view") == "order" else ""
+        view = q.get("view") if q.get("view") in ("order", "master") else ""
         keep = {k: v for k, v in (("machine", mach), ("days", days), ("q", fq), ("view", view)) if v}
         link = lambda **kw: "?" + urlencode({"tab": "errors", **keep, **kw})   # noqa: E731
         rows = [{**r, "href": link(code=r["code"])} for r in errorlog.codes(now, days, mach, fq)]
@@ -353,7 +353,8 @@ def page(request):
             x["replyHref"] = link(code=code, error=x["e"].pk) + "#reply"
         log = [{**x, "href": link(code=x["key"])} for x in errorlog.in_order(now, days, mach, fq)] if view == "order" else []
         ctx.update(days=days, dayChoices=errorlog.DAYS, fq=fq, code=code, codes=rows, E=E, canReply=perms.can(me, "tickets.work"),
-                   pickError=str(q.get("error") or ""), view=view, log=log)
+                   pickError=str(q.get("error") or ""), view=view, log=log,
+                   master=errorlog.master(mach) if view == "master" else {}, canOff=perms.can(me, "machines.edit"))
     elif tab == "windows":
         from .models import MaintWindow
         ctx.update(wins=list(MaintWindow.objects.filter(end__gte=now - timedelta(days=7)).select_related("machine", "ticket").order_by("start")),

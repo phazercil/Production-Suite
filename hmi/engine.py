@@ -773,7 +773,7 @@ def co_units(sh, units, recipe, t):
     old_rx = co.get("oldRecipe")
     same = bool(recipe and old_rx and recipe == old_rx)
     if co.get("newMo"):
-        if co.get("inkjet") or not same:
+        if co.get("inkjet") or co.get("rxSame") or not same:   # the recipe can't tell old from new: the tap does
             stagework.add_made(sh.machine, co["newMo"], units)
             co["made"] = int(co.get("made") or 0) + units
         else:
@@ -984,8 +984,8 @@ def valid_date(s):
         return None
 
 
-LISTS = ["reasons", "safety", "pm", "coSteps", "endSteps", "inkjetSteps", "issueTypes", "equipment"]
-PER_MACHINE = ("coSteps", "endSteps", "inkjetSteps")   # each machine can have its own copy of these
+LISTS = ["reasons", "safety", "pm", "coSteps", "endSteps", "inkjetSteps", "rxSteps", "issueTypes", "equipment"]
+PER_MACHINE = ("coSteps", "endSteps", "inkjetSteps", "rxSteps")   # each machine can have its own copy of these
 
 
 def machine_list(k, machine_name, cfg=None):

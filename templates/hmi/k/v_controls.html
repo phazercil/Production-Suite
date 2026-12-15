@@ -68,8 +68,12 @@
   {% endwith %}{% endif %}
   <div class="panel chartpanel"><div class="row"><span class="eyebrow">Line rate · {% if R.chartDay %}today{% else %}this shift{% endif %}</span><span class="small">{% if R.grafana %}Grafana panel{% else %}{{ R.unitName }}{% endif %}</span></div>
     <div class="chartcard {% if R.alert %}alert{% endif %}">{% if R.grafana %}<iframe src="{{ R.grafana }}" title="Pleater speed (Grafana)" loading="lazy" id="gf-ppm"></iframe><span class="src">Grafana</span>{% else %}{{ R.chart|safe }}{% endif %}</div></div>
-  {% if R.countChart or R.countWhy %}<div class="panel chartpanel"><div class="row"><span class="eyebrow">Filters made · this shift</span><span class="small">against the goal (target speed ÷ pleats per filter)</span></div>
-    {% if R.countChart %}<div class="chartcard">{{ R.countChart|safe }}</div>{% else %}<p class="note">{{ R.countWhy }}</p>{% endif %}</div>{% endif %}
+  {% if R.machineParams %}<div class="panel"><div class="row"><span class="eyebrow">Machine parameters · {{ R.sh.line }}</span><span class="small">set for this machine{% if R.sh.mo %}, worked out for {{ R.sh.mo.part }}{% endif %}</span></div>
+    <table class="xl" style="margin-top:6px"><thead><tr><th>Parameter</th><th>Target</th><th>Range</th><th>What it is</th></tr></thead><tbody>
+    {% for p in R.machineParams %}<tr><td><b>{{ p.name }}</b></td><td class="num">{% if p.missing or p.err %}<span class="note" title="{% if p.err %}{{ p.err }}{% else %}Needs {{ p.missing|join:', ' }} from the filter{% endif %}">—</span>{% else %}{{ p.target|default:"—" }} {{ p.unit }}{% endif %}</td>
+      <td class="num">{% if p.min or p.max %}{{ p.min|default:"…" }} – {{ p.max|default:"…" }} {{ p.unit }}{% else %}—{% endif %}</td><td class="note">{{ p.desc }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if R.countChart or R.countWhy %}<div class="panel chartpanel"><div class="row"><span class="eyebrow">Filters made · this shift</span><span class="small">against the goal ({{ R.goalHow }})</span></div>
+    {% if R.countChart %}<div class="chartcard">{{ R.countChart|safe }}</div>{% if R.lostWords %}<p class="note" title="Downtime: the goal of the minutes stopped. Speed: what the running minutes fell short of the goal.">{{ R.lostWords }}.</p>{% endif %}{% else %}<p class="note">{{ R.countWhy }}</p>{% endif %}</div>{% endif %}
 </div>
 <aside class="panel upnext"><div class="row"><span class="eyebrow">Up next</span><span class="small">from planner{% if R.planAt %} · {{ R.planAt|clock }}{% endif %}</span></div>
   {% if R.nextCo %}<div class="job nextco"><div class="t"><b>MO {{ R.nextCo.m.floor_number }}</b><span>next changeover</span></div><div class="p">{{ R.nextCo.m.part }} · {{ R.nextCo.left|num }} pcs</div>
@@ -85,8 +89,8 @@
     {% empty %}<div class="note">Nothing reported on {{ station }} in the last day.</div>{% endfor %}</div>
   <div class="spacer"></div>
   {% if R.on and not R.unattended %}
-    {% if R.sh.co and R.sh.co.step >= 2 %}<button class="btn warn bigbtn" hx-get="/kiosk/m/changeover" hx-target="#modal" hx-swap="innerHTML">{% icon "co" %}{% if R.sh.co.newMo %}Continue changeover{% else %}Start changeover{% endif %}</button>
-    {% elif R.sh.mo and R.sh.mo.source != "floor" %}<button class="btn warn bigbtn" hx-get="/kiosk/m/changeover" hx-target="#modal" hx-swap="innerHTML">{% icon "co" %}End order</button>
+    {% if R.sh.co and R.sh.co.step >= 2 %}<button class="btn warn bigbtn" hx-get="/kiosk/m/changeover" hx-target="#modal" hx-swap="innerHTML">{% icon "co" %}{% if R.sh.co.newMo %}Continue changeover{% elif R.next_short %}Start short changeover <small>MO {{ R.next_short.m.floor_number }} · same recipe {{ R.next_short.recipe }}</small>{% else %}Start changeover{% endif %}</button>
+    {% elif R.sh.mo and R.sh.mo.source != "floor" %}{% with nx=R.next_short %}<button class="btn {% if nx %}go{% else %}warn{% endif %} bigbtn" hx-get="/kiosk/m/changeover" hx-target="#modal" hx-swap="innerHTML">{% icon "co" %}{% if nx %}End order: short changeover <small>next MO {{ nx.m.floor_number }} · same recipe {{ nx.recipe }}</small>{% else %}End order{% endif %}</button>{% endwith %}
     {% else %}<div class="row" style="gap:8px"><button class="btn primary bigbtn grow" hx-get="/kiosk/m/attach" hx-target="#modal" hx-swap="innerHTML">Pick MO</button><button class="btn warn bigbtn grow" hx-get="/kiosk/m/changeover" hx-target="#modal" hx-swap="innerHTML">{% icon "co" %}{% if R.sh.mo %}End order{% else %}Start changeover{% endif %}</button></div>{% endif %}
   {% endif %}
 </aside></div>

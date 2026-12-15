@@ -277,3 +277,61 @@ class ForceEndTests(TestCase):
         k.post("/kiosk/do/login", {"pin": "1111"})
         self.assertContains(k.get("/kiosk/m/changeover"), "Force end - Supervisor")
         self.assertContains(k.get("/kiosk/m/coforce"), "Force-ending a changeover needs a supervisor")
+
+
+class SameRecipeChangeoverTests(TestCase):
+    """The next MO's filter runs on the same recipe as the last one (its Recipe in the 3D viewer, or what the line ran
+    it on): the kiosk's button says so, the changeover is the short same-recipe list (then the inkjet steps when the
+    part number changes), and the tap decides the count, as on an inkjet changeover."""
+    def setUp(self):
+        no_planned_time(self)
+        p = mock.patch.object(engine, "roll_over", side_effect=lambda sh, t: sh)
+        p.start()
+        self.addCleanup(p.stop)
+        cache.clear()
+        seed_demo(reset=True)
+        from plant.models import FilterModel3D
+        for part in ("AQ5001", "AQ5002", "AQ5003"):
+            FilterModel3D.objects.create(pid=part, part=part, data={"info": {"recipe": "77" if part != "AQ5003" else "12"}})
+        self.bar = Machine.objects.get(name="Barbara")
+        MO.objects.filter(line=self.bar, status="OPEN").update(line=None)
+        self.a = MO.objects.create(number="910001", part="AQ5001", qty=100, status="OPEN", line=self.bar, seq=1)
+        self.b = MO.objects.create(number="910002", part="AQ5002", qty=100, status="OPEN", line=self.bar, seq=2)
+        self.sh = ShiftRun.objects.filter(line="Barbara", active=True).first()
+        ShiftRun.objects.filter(pk=self.sh.pk).update(mo=self.a, mo_count=0)
+        self.lead = engine.Ctx(user=Person.objects.get(pin="4444"), line="Barbara")
+
+    def do(self, name, p=None):
+        return engine.execute(name, p or {}, self.lead)
+
+    def controls(self):
+        k = Client(HTTP_HX_REQUEST="true")
+        k.post("/kiosk/do/station", {"line": "Barbara"})
+        k.post("/kiosk/do/login", {"pin": "4444"})
+        return k.get("/kiosk/v/controls").content.decode()
+
+    def test_short_changeover(self):
+        self.assertIn("End order: short changeover", self.controls())
+        self.assertTrue(self.do("coOpen")["ok"])
+        r = self.do("coEnd", {"rolls": 1, "qty": 0, "checks": ALL}); self.assertTrue(r["ok"], r)
+        self.assertIn("Start short changeover", self.controls())
+        self.assertTrue(self.do("coPick", {"mo": self.b.number})["ok"])
+        sh = ShiftRun.objects.get(pk=self.sh.pk)
+        self.assertEqual(sh.co["rxSame"], "77")
+        self.assertEqual([s["text"] for s in sh.co["steps"]],
+                         engine.machine_list("rxSteps", "Barbara") + engine.machine_list("inkjetSteps", "Barbara"))
+        before = MO.objects.get(pk=self.b.pk).produced
+        t = now()
+        engine.tick(self.bar, {"ppm": 200, "count": 1000, "recipe": "77"}, t)
+        engine.tick(self.bar, {"ppm": 200, "count": 1009, "recipe": "77"}, t + engine.timedelta(minutes=1))
+        self.assertEqual(MO.objects.get(pk=self.b.pk).produced, before + 9)   # the new MO's, though the recipe didn't change
+
+    def test_other_recipe_is_a_full_changeover(self):
+        MO.objects.filter(pk=self.b.pk).update(part="AQ5003")
+        self.assertNotIn("short changeover", self.controls())
+        self.assertTrue(self.do("coOpen")["ok"])
+        r = self.do("coEnd", {"rolls": 1, "qty": 0, "checks": ALL}); self.assertTrue(r["ok"], r)
+        self.assertTrue(self.do("coPick", {"mo": self.b.number})["ok"])
+        sh = ShiftRun.objects.get(pk=self.sh.pk)
+        self.assertEqual(sh.co["rxSame"], "")
+        self.assertNotEqual(sh.co["src"], "recipe")

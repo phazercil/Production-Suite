@@ -1,0 +1,23 @@
+{% load suite %}{# Admin › Machine parameters (hmi/machineparams.py): each machine's own settings for its operators. #}
+<div id="mparams">
+<div class="panel">
+  <h2 class="h2">Machine parameters</h2>
+  <p class="sub" style="margin-top:4px">Each machine's own settings, like a work instruction's process parameters: the operators see them on the kiosk's Controls screen, worked out for the filter being run. Target, Min and Max can be a number or a formula on the filter's data, e.g. <code>[Pleat height (mm)] + 1</code>. Work instructions use them as <code>[Machine · Name]</code> in a formula and <code>{Machine · Name}</code> in a step, for whichever machine the instruction is shown on.</p>
+  {% if msg %}<p class="note" style="color:var(--ok);margin-top:6px">{{ msg }}</p>{% endif %}
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">{% for n in A.lineNames %}<button type="button" class="chip{% if n == A.m %} on{% endif %}" hx-post="/kiosk/do/machineParamsPick" hx-vals='{"machine": "{{ n|escapejs }}"}' hx-target="#mparams" hx-swap="outerHTML" {% if n == A.m %}aria-current="true"{% endif %}>{{ n }}{% with c=A.count|get:n %}{% if c %} · {{ c }}{% endif %}{% endwith %}</button>{% endfor %}</div>
+  {% if A.m %}<form hx-post="/kiosk/do/machineParamsSave" hx-target="#mparams" hx-swap="outerHTML" style="margin-top:10px" autocomplete="off">
+    <input type="hidden" name="machine" value="{{ A.m }}">
+    <div class="tblwrap"><table class="xl"><thead><tr><th>Name</th><th>Target</th><th>Min</th><th>Max</th><th>Unit</th><th>What it is</th></tr></thead><tbody>
+      {% for r in A.rows %}<tr><td><input type="text" name="name" value="{{ r.name|default:'' }}" maxlength="80" placeholder="{% if forloop.first and not r.name %}e.g. Glue temperature{% endif %}" aria-label="Name"></td>
+        <td><input type="text" name="target" value="{{ r.target|default:'' }}" maxlength="200" style="width:130px" aria-label="Target"></td>
+        <td><input type="text" name="min" value="{{ r.min|default:'' }}" maxlength="200" style="width:110px" aria-label="Minimum"></td>
+        <td><input type="text" name="max" value="{{ r.max|default:'' }}" maxlength="200" style="width:110px" aria-label="Maximum"></td>
+        <td><input type="text" name="unit" value="{{ r.unit|default:'' }}" maxlength="20" style="width:70px" aria-label="Unit"></td>
+        <td><input type="text" name="desc" value="{{ r.desc|default:'' }}" maxlength="200" aria-label="What it is"></td></tr>{% endfor %}
+    </tbody></table></div>
+    <p class="note" style="margin-top:6px">Clear a name to remove that parameter. Save, then fill the empty rows for more.</p>
+    {% if err %}<p class="note badt" role="alert">{{ err }}</p>{% endif %}
+    {% if S.perms.machines_edit %}<div class="row" style="margin-top:8px"><button class="btn go" type="submit">Save {{ A.m }}'s parameters</button></div>{% endif %}
+  </form>{% endif %}
+</div>
+</div>

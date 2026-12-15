@@ -161,7 +161,7 @@ def build(me=None, station=None, light=False):
         errors = []
         if (m.error_src or {}).get("type"):
             from . import machineerrors
-            errors = [machineerrors.as_json(x) for x in MachineError.objects.exclude(source="rate").filter(line=m.name, start__gte=sh.start if sh else t - timedelta(hours=8))
+            errors = [machineerrors.as_json(x) for x in machineerrors.hide_off(MachineError.objects.exclude(source="rate")).filter(line=m.name, start__gte=sh.start if sh else t - timedelta(hours=8))
                       .order_by("-start")[:30]]
         runs[m.name] = {"shift": shift_json(last), "hist": hist, "qcLast": ms(sh.qc_last) if sh else 0, "feed": (ls.feed if ls else {}) or {},
                         "stats": stats, "errors": errors, "errLog": (ls.err_state or {}) if ls else {}}

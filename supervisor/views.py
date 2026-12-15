@@ -510,12 +510,15 @@ def shift_charts(sh):
         k = math.ceil(len(rows) / 1000)
         rows = [(rows[i][0], round(sum(v for _, v in rows[i:i + k]) / len(rows[i:i + k]))) for i in range(0, len(rows), k)]
     m = sh.machine
-    kw = {"start": sh.start, "end": end, "now": None if sh.end else end, "marks": [(sh.start, sh.shift_name)]}
+    from hmi.recipes import recipe_marks
+    kw = {"start": sh.start, "end": end, "now": None if sh.end else end, "marks": [(sh.start, sh.shift_name)],
+          "rx": recipe_marks(sh.line, sh.start, end, starts=[sh.start])}
     out = {"speed": speed_chart(rows, m.ppm if m else 0, empty="No machine readings on this log", label=f"Speed of {sh.line}, {sh.shift_name}",
                                 **kw, **unit_words(m))}
     g = filter_goal(sh, end)
     if g and g.get("series"):
         out["count"] = count_chart(g["series"], label=f"Filters made on {sh.line}, {sh.shift_name}", **kw)
+        out["lost"] = g.get("lostWords", "")
     else:
         out["countWhy"] = why_no_goal(sh)
     from hmi import startup

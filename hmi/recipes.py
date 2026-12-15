@@ -26,6 +26,13 @@ def recipe_for(part, line):
     return "", ""
 
 
+def same_recipe(a, b, line):
+    """The recipe two parts share on a line ("" when either isn't known or they differ): the next MO needs only a
+    short changeover."""
+    ra, rb = recipe_for(a, line)[0] if a else "", recipe_for(b, line)[0] if b else ""
+    return ra if ra and rb and ra.strip().upper() == rb.strip().upper() else ""
+
+
 def part_for_recipe(recipe, line):
     """The filter a recipe loaded in the machine is for, when no MO says: (part, how) or ("", "").
     "named": the recipe is the filter's own part number (an AQ number, or one the 3D library or the specs know);
@@ -50,3 +57,27 @@ def part_for_recipe(recipe, line):
     if run:
         return run.item.upper(), "learned"
     return "", ""
+
+
+def recipe_marks(line, start, end, starts=()):
+    """The chart's recipe lines between start and end: [(time, recipe)] each time the machine's recipe changed, and
+    at each shift start in `starts` the recipe it was running then (a shift carrying on with the same recipe)."""
+    from datetime import timedelta
+    rows = list(PpmReading.objects.filter(line=line, t__gte=start - timedelta(hours=12), t__lte=end).exclude(recipe="")
+                .order_by("t").values_list("t", "recipe"))
+    out, prev = [], None
+    for t, rx in rows:
+        if rx != prev:
+            if prev is not None and t >= start:
+                out.append((t, rx))
+            prev = rx
+    for s in starts:   # the recipe running at a shift's start (the last one seen before it, or the first after)
+        if not (start <= s <= end):
+            continue
+        before = [rx for t, rx in rows if t <= s]
+        rx = before[-1] if before else next((rx for t, rx in rows if t > s), None)
+        if rx and not any(abs((t - s).total_seconds()) < 120 for t, _ in out):
+            out.append((s, rx))
+    if rows and not starts and rows[0][0] >= start and not any(t == rows[0][0] for t, _ in out):
+        out.append(rows[0])   # the first recipe seen, when no shift start marks it
+    return sorted(out)

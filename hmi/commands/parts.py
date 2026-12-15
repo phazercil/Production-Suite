@@ -117,6 +117,8 @@ def pull_drawing(key, ctx=None):
             extra[k] = to_inches(n, o.get(k + "_uom") or o.get("uom"), k)
         elif ps and k in hand and (ps.extra or {}).get(k) is not None:
             extra[k] = ps.extra[k]
+    if ps and (ps.extra or {}).get("speedBy"):   # its own speed on each line is typed in the Filter catalog: kept
+        extra["speedBy"] = ps.extra["speedBy"]
     PartSpec.objects.update_or_create(key=key, defaults={**keep, "rev": rev, "media": media, "drawing_url": url, "extra": extra})
     missing = [SPEC_LABEL[f] for f in SPEC_NUMS if keep[f] is None]
     return f"Drawing rev {rev or '—'} loaded from the asset database ({fmt_t(ctx.now)})." + (
@@ -265,6 +267,15 @@ def parts_save(p, ctx):
                 v = to_number(r.get("speed"))
                 need(v is not None and 0 < v < 100000, f"{ps.key}: enter its own speed as a number above 0, or leave it blank to use the machine's.")
                 new["speed"] = v
+        by = dict((ps.extra or {}).get("speedBy") or {})   # its own speed on each line (Filter catalog)
+        for k in [k for k in r if str(k).startswith("speed@")]:
+            line, raw = k[6:], str(r.get(k) if r.get(k) is not None else "").strip()
+            if raw == "":
+                by.pop(line, None)
+                continue
+            v = to_number(raw)
+            need(v is not None and 0 < v < 100000, f"{ps.key}: enter its speed on {line} as a number above 0, or leave it blank.")
+            by[line] = v
         new["rev"] = str(r.get("rev") or "").strip()[:20] or ps.rev
         new["media"] = str(r.get("media") or "").strip()[:80]
         from hmi import qc
@@ -280,6 +291,11 @@ def parts_save(p, ctx):
                 need(v is not None and v > 0, f"{ps.key}: enter a number above 0 for {x['label'].lower()}, or leave it blank.")
                 new[k] = v
         diff = [f for f, v in new.items() if (ext.get(f) if f.startswith("x") else getattr(ps, f)) != v]
+        if by != ((ps.extra or {}).get("speedBy") or {}):
+            ext["speedBy"] = by
+            if not by:
+                ext.pop("speedBy")
+            diff.append("speedBy")
         if diff:
             for f, v in new.items():
                 if f.startswith("x"):
@@ -291,7 +307,7 @@ def parts_save(p, ctx):
                     setattr(ps, f, v)
             ps.extra = ext
             # typed by hand: kept when the asset database doesn't have it (blanked: not known any more)
-            ps.hand = sorted((set(ps.hand or []) | {f for f in diff if new[f] not in (None, "")}) - {f for f in diff if new[f] in (None, "")})
+            ps.hand = sorted((set(ps.hand or []) | {f for f in diff if f in new and new[f] not in (None, "")}) - {f for f in diff if f in new and new[f] in (None, "")})
             ps.save()
             changed.append(f"{ps.key} ({', '.join(diff)})")
     if changed:

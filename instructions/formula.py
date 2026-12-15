@@ -10,8 +10,22 @@ abs(), ceil(), floor(). Nothing else is run. A formula whose variable the part d
 import ast
 import math
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 VAR = re.compile(r"\[([^\[\]]{1,80})\]")
+MACHINE = ContextVar("wi_machine", default="")   # the machine the steps are worked out for (its parameters)
+MP = "Machine · "   # a machine parameter as a variable: [Machine · Glue temperature], {Machine · Glue temperature}
+
+
+@contextmanager
+def on_machine(name):
+    """Work steps and parameters out for this machine: its parameters (Admin › Machine parameters) are variables."""
+    tok = MACHINE.set(name or "")
+    try:
+        yield
+    finally:
+        MACHINE.reset(tok)
 FUNCS = {"round": round, "min": min, "max": max, "abs": abs, "ceil": math.ceil, "floor": math.floor}
 MAX_LEN = 200
 
@@ -68,6 +82,9 @@ def variables():
         out.append({"name": f"{lbl} minus (mm)", "key": f"tol.{k}.minus", "src": "3d", "group": "3D viewer · Tolerances as numbers", "type": "number"})
     out += [{"name": f"Info sheet · {lbl}", "key": f"extra.{_norm(lbl)}", "src": "3d", "group": "3D viewer · Info sheet rows added",
              "type": "text"} for lbl in _extra_labels()]
+    from hmi.machineparams import all_names
+    out += [{"name": MP + n, "key": "mp." + _norm(n), "src": "machine", "group": "Machine parameters (the machine it's run on)", "type": "number"}
+            for n in all_names()]
     seen, uniq = set(), []
     for v in out:   # the first of two with the same name wins (they never should clash, but a name must mean one thing)
         if _norm(v["name"]) not in seen:
@@ -121,7 +138,7 @@ def _num(v):
     return f if math.isfinite(f) else None
 
 
-def values_for(part):
+def _filter_values(part):
     """The variables' values for a part, from its filter in the 3D viewer's library: {normalized name: value}. Only
     what's on file: a setting the viewer still flags for review (a default nobody entered) isn't used."""
     from quality import viewer
@@ -162,6 +179,31 @@ def values_for(part):
             vals[_norm(dict(SIZE_VARS).get(k, ""))] = n
     vals.pop("", None)
     return vals
+
+
+def values_for(part):
+    """The variables' values for a part (its filter in the 3D viewer's library) and, when worked out for a machine,
+    that machine's parameters: {normalized name: value}."""
+    vals = _filter_values(part) if part else {}
+    return with_machine(vals, part)
+
+
+def with_machine(vals, part):
+    """The filter's values plus the parameters of the machine being worked out for (on_machine), each its target
+    worked out for the filter: [Machine · Glue temperature]."""
+    name = MACHINE.get()
+    if not name:
+        return vals
+    from hmi.machineparams import params_of
+    out = dict(vals)
+    for p in params_of(name):
+        raw = str(p.get("target") or "").strip()
+        if not raw:
+            continue
+        v, miss, err = evaluate(raw, vals, allow_text=True)
+        if v is not None and not miss and not err:
+            out[_norm(MP + p["name"])] = v
+    return out
 
 
 class _ListCompare(ast.NodeTransformer):
@@ -531,7 +573,7 @@ class Filled:
     @property
     def vals(self):
         if self._vals is None:
-            self._vals = values_for(self.part) if self.part else {}
+            self._vals = values_for(self.part)   # (with no part: the machine's parameters only)
         return self._vals
 
     def raw(self, name):
@@ -556,9 +598,14 @@ def _show(name, part, f):
             val = p.get(part) or ""
         return f"{val}{unit}" if val else f"({p['name']}: no {('value' if part == 'target' else part)} set)"
     byname = {_norm(x["name"]): x["name"] for x in variables()}
-    if not f.part or _norm(name) not in byname:
+    mp = _norm(name).startswith(_norm(MP))   # a machine parameter: known without a filter, with its unit
+    if (not f.part and not mp) or _norm(name) not in byname:
         return None   # not a parameter or one of the filter's values: left as written
     v = f.vals.get(_norm(name))
+    if mp and v is not None:
+        from hmi.machineparams import params_of
+        unit = next((p.get("unit") for p in params_of(MACHINE.get()) if _norm(MP + p["name"]) == _norm(name)), "")
+        return (fmt(v) if not isinstance(v, str) else v) + (f" {unit}" if unit else "")
     if v is None:
         return f"(not on file: {byname[_norm(name)]})"
     return fmt(v) if not isinstance(v, str) else v

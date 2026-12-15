@@ -360,6 +360,35 @@ def inkjet_set(p, ctx):
     return {"msg": f"{line}: inkjet saved." + ("" if r.get("ok") else f" Reading it failed: {r.get('err')}")}
 
 
+@cmd("machineParamsSave", "machines.edit")
+def machine_params_save(p, ctx):
+    """Admin › Machine parameters: one machine's whole list. rows: [{name, target, min, max, unit, desc}]; a row with
+    no name is dropped. Targets and limits can be formulas on the filter's data (as in a work instruction)."""
+    from instructions.cmds import _clean_params
+    m = str(p.get("machine") or "")
+    need(m and m in machine_names(), "Pick a machine.")
+    rows = _clean_params(p.get("rows") or [])
+    names = [" ".join(r["name"].lower().split()) for r in rows]
+    need(len(names) == len(set(names)), "Two parameters have the same name: give each its own.")
+    st = settings_obj()
+    cfg = st.config
+    by = dict(cfg.get("machineParams") or {})
+    if rows:
+        by[m] = rows
+    else:
+        by.pop(m, None)
+    cfg["machineParams"] = by
+    st.config = cfg
+    st.save()
+    audit(ctx, f"Machine parameters for {m}: {len(rows)} saved")
+    return {"msg": f"{m}: {len(rows)} parameter{'s' if len(rows) != 1 else ''} saved."}
+
+
+def machine_names():
+    from plant.models import Machine
+    return set(Machine.objects.filter(active=True).values_list("name", flat=True))
+
+
 @cmd("setupCheckSave", "machines.edit")
 def setup_check_save(p, ctx):
     """Admin › Setup checks: add or change a check (a machine value against the filter's design)."""

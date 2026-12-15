@@ -179,16 +179,18 @@ def runhist_words(mo, h):
     return words(mo.get("part") or "", h)
 
 
-def own_speed(part):
+def own_speed(part, line=""):
     """A filter's own speed from Part data (0: none set), read once every 30 seconds for the whole board."""
     import time
 
     from plant.models import PartSpec
     from plant.util import part_key
     if time.monotonic() - _OWN["t"] > 30:
-        _OWN["d"] = dict(PartSpec.objects.filter(speed__gt=0).values_list("key", "speed"))
+        _OWN["d"] = {k: {"speed": sp, "speedBy": (ex or {}).get("speedBy") or {}}
+                     for k, sp, ex in PartSpec.objects.values_list("key", "speed", "extra") if sp or (ex or {}).get("speedBy")}
         _OWN["t"] = time.monotonic()
-    return float(_OWN["d"].get(part_key(part)) or 0)
+    from plant.util import own_speed as own
+    return own(_OWN["d"].get(part_key(part)), line)
 
 
 def rate_for(m, item, mo):
@@ -202,7 +204,7 @@ def rate_for(m, item, mo):
         else:
             ppm = m["ppm"]
         from plant import units
-        own = own_speed(mo.get("part") or "")   # the filter's own speed (Part data) overrides the rest
+        own = own_speed(mo.get("part") or "", m.get("name") or "")   # the filter's own speed (Part data) overrides the rest
         note = " (this filter's own speed)" if own else ""
         if units.unit(m) != "ppm":   # speed in mm/s or parts per minute: the machine's own speed, per part
             from plant.util import part_spec

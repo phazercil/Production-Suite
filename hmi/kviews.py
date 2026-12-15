@@ -427,7 +427,7 @@ def changeover_modal(request, s):
             return st
         shown = set(engine.co_shown(co, sh.line))   # yes / no questions: only the steps for the answers given
         answers = co.get("answers") or {}
-        c.update(nmo=nmo, p=p, steps=[{**step(i, st), "ans": answers.get(str(i), "")} for i, st in enumerate(steps) if i in shown], inkjet=co.get("inkjet"), ovr=co.get("override"),
+        c.update(nmo=nmo, p=p, steps=[{**step(i, st), "ans": answers.get(str(i), "")} for i, st in enumerate(steps) if i in shown], inkjet=co.get("inkjet"), rxSame=co.get("rxSame") or "", ovr=co.get("override"),
                  oldMo=s.mo(co.get("oldMo")) if co.get("oldMo") else None,
                  settingsRows=co.get("settings") or [], src=co.get("src"), cacheT=co.get("cacheT"),
                  wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [],
@@ -452,7 +452,9 @@ def wi_modal(request, s, xid, msg=""):
     nmo = s.mo(co.get("newMo")) if co.get("newMo") else None
     part = nmo.part if nmo else (sh.mo.part if sh and sh.mo else "")
     old = sh.mo.part if (sh and sh.mo and nmo) else ""
-    filled, params = fill_steps(r.steps, r.params, part, old)
+    from instructions.formula import on_machine
+    with on_machine(s.station):   # its machine parameters: {Machine · Glue temperature}
+        filled, params = fill_steps(r.steps, r.params, part, old)
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
     steps = [{**st, "m": [media[i] for i in st.get("media", []) if i in media]} for st in filled]
     read = bool(s.me) and Ack.objects.filter(revision=r, who=s.me.name).exists()

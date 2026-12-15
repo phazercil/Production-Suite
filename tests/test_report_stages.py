@@ -105,3 +105,52 @@ class FirstStartTests(TestCase):
         r = c.get(f"/supervisor/log/{self.sh.pk}/").content.decode()
         self.assertIn("First running", r)
         self.assertIn("10 min late", r)
+
+
+class RecipeAndSpeedLossTests(TestCase):
+    """Reports: filters made with each recipe loaded, and the filters slow running cost (the running minutes'
+    shortfall against the target speed)."""
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+
+    def test_by_recipe_and_lost_to_speed(self):
+        wil = Machine.objects.get(name="William")
+        PpmReading.objects.filter(line="William").delete()
+        t = timezone.now().replace(second=0, microsecond=0) - timedelta(hours=1)
+        PpmReading.objects.bulk_create([PpmReading(machine=wil, line="William", t=t + timedelta(minutes=i), ppm=6, units=6, run=True,
+                                                   recipe="R7" if i < 20 else "R9") for i in range(30)])
+        T = reports.report("plant", f"day:{timezone.localdate().isoformat()}")["total"]
+        rows = {(x["line"], x["recipe"]): x for x in T["byRecipe"]}
+        self.assertEqual((rows[("William", "R7")]["units"], rows[("William", "R7")]["perHr"]), (120, 360))
+        self.assertEqual(rows[("William", "R9")]["units"], 60)
+        self.assertIn("lostSpeed", T)
+
+
+class ByPartTests(TestCase):
+    """Reports: each filter number, and the ones running slower than their speed goal (most filters lost first)."""
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+
+    def test_by_filter_and_slow_ones(self):
+        from plant.models import PartSpec
+        bar = Machine.objects.get(name="Barbara")
+        Machine.objects.filter(pk=bar.pk).update(ppm=300, speed_unit="ppm")
+        PartSpec.objects.update_or_create(key="BP30", defaults={"pleats": 30})
+        PartSpec.objects.update_or_create(key="BP20", defaults={"pleats": 20, "speed": 200})
+        t = timezone.now().replace(second=0, microsecond=0) - timedelta(hours=2)
+        PpmReading.objects.filter(line="Barbara", t__gte=t).delete()
+        MoRun.objects.create(line="Barbara", mo="880001", item="BP30", qty=200, start_time=t, end_time=t + timedelta(minutes=30))
+        MoRun.objects.create(line="Barbara", mo="880002", item="BP20", qty=300, start_time=t + timedelta(minutes=30), end_time=t + timedelta(minutes=60))
+        PpmReading.objects.bulk_create(
+            [PpmReading(machine=bar, line="Barbara", t=t + timedelta(minutes=i, seconds=30), ppm=240, units=8, run=True) for i in range(30)]       # BP30: 240 of 300
+            + [PpmReading(machine=bar, line="Barbara", t=t + timedelta(minutes=30 + i, seconds=30), ppm=200, units=10, run=True) for i in range(30)])  # BP20: its own 200
+        T = reports.report("line:Barbara", f"day:{timezone.localdate().isoformat()}")["total"]
+        rows = {x["part"]: x for x in T["byPart"]}
+        self.assertEqual((rows["BP30"]["units"], rows["BP30"]["speed"], rows["BP30"]["target"], rows["BP30"]["speedPct"]), (240, 240, 300, 80))
+        self.assertEqual(rows["BP30"]["lostSpeed"], 60)                       # 30 min × 10 a minute = 300, made 240
+        self.assertEqual((rows["BP20"]["target"], rows["BP20"]["speedPct"]), (200, 100))
+        slow = [x["part"] for x in T["slowParts"]]
+        self.assertIn("BP30", slow)
+        self.assertNotIn("BP20", slow)

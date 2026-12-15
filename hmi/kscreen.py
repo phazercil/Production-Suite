@@ -23,6 +23,11 @@ from .models import Downtime, LineState, MachineError, Notice, PpmReading, Shift
 
 PAGES = [("controls", "Run screen"), ("schedule", "Schedule"), ("part-info", "Part Info"), ("instructions", "Instructions"), ("cameras", "Cameras"), ("qc-log", "QC Log"), ("downtime", "Downtime"), ("maintenance", "Maintenance"),
          ("status", "Status"), ("end-of-shift", "End of Shift"), None, ("team", "Team")]
+def machinedata_is_belt(m):
+    from .machinedata import is_belt
+    return is_belt(m)
+
+
 def unit_words(machine):
     """The chart's unit: the machine's speed unit (Admin › Machines), short (P/m) and in words (Pleats per minute)."""
     from plant import units
@@ -249,7 +254,8 @@ class Screen:
             return []
         sh = self.shift if line == self.station else ShiftRun.objects.filter(machine=m, active=True).first()
         since = (sh.stop_start - timedelta(minutes=2)) if sh and sh.stop_start else self.t - timedelta(minutes=10)
-        return list(MachineError.objects.filter(line=line).exclude(source="rate").filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
+        from .machineerrors import hide_off
+        return list(hide_off(MachineError.objects.filter(line=line).exclude(source="rate")).filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
 
     def wi_alerts(self):
         """Work instructions to point the operator to now (Quality › Work instructions): one on a timer that's due, and one
@@ -565,16 +571,27 @@ class Screen:
         if not win:
             return count_chart(g["series"], label=f"Filters made on {self.station}")
         start, end, marks, shade = win
-        return count_chart(g["series"], start=start, end=end, now=self.t, marks=marks, shade=shade, label=f"Filters made on {self.station}, this shift")
+        return count_chart(g["series"], start=start, end=end, now=self.t, marks=marks, shade=shade, label=f"Filters made on {self.station}, this shift",
+                           rx=self.rx_marks(start, end, marks))
+
+    def rx_marks(self, start, end, marks):
+        """The charts' recipe lines: each recipe change, and the recipe running at each shift start in view."""
+        from .recipes import recipe_marks
+        starts = [t for t, _ in marks] + ([self.shift.start] if self.shift else [])
+        return recipe_marks(self.station, start, min(end, self.t), starts=sorted(set(starts)))
 
     def speed_chart(self, empty="No readings yet"):
         win = self.chart_window()
         rated = self.machine.ppm if self.machine else 0
+        if self.cur_mo and self.machine:   # the running filter's own speed on this line, when it has one
+            from plant.util import own_speed, part_spec
+            rated = own_speed(part_spec(self.cur_mo.part), self.station) or rated
         u = unit_words(self.machine)
         if not win:
             return speed_chart(self.history(), rated, empty=empty, label=f"Speed of {self.station}", **u)
         start, end, marks, shade = win
         return speed_chart(self.history(start, end), rated, empty=empty, start=start, end=end, now=self.t, marks=marks, shade=shade,
+                           rx=self.rx_marks(start, end, marks),
                            label=f"Speed of {self.station}, {'today' if self.is_lead else 'this shift'}", **u)
 
     def up_next(self, line=None):
@@ -593,6 +610,19 @@ class Screen:
                         "left": max(0, m.qty - (m.produced - m.scrap))})
             prev = m.part
         return out
+
+    def next_short(self):
+        """The next MO on the schedule when it runs on the same recipe as the one running (or just ended): its
+        changeover is the short one. {"m", "recipe"}, or None."""
+        if not self.shift or (self.shift.co or {}).get("newMo"):
+            return None
+        from .recipes import same_recipe
+        nxt = self.up_next()
+        prev = self.cur_mo or ((self.shift.co or {}).get("oldMo") and self.co_mo("oldMo"))
+        if not nxt or not prev:
+            return None
+        rx = same_recipe(prev.part, nxt[0]["m"].part, self.station)
+        return {"m": nxt[0]["m"], "recipe": rx} if rx and not nxt[0]["ink"] else None
 
     def eta(self):
         if not (self.shift and self.cur_mo and self.shift.state != "changeover"):
@@ -620,7 +650,9 @@ class Screen:
             new = self.mo(sh.co.get("newMo")) if sh.co.get("newMo") else None
             handoff = {"by": h.get("by") or "", "at": _e.fmt_t(from_ms(h["t"])) if h.get("t") else "", "note": h.get("note") or "",
                        "done": _e.co_counts(sh.co, sh.line)[1], "n": _e.co_counts(sh.co, sh.line)[0], "new": new}
-        out = {"on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
+        from .machineparams import for_screen
+        mp_part = (self.co_mo("newMo").part if sh and (sh.co or {}).get("newMo") and self.co_mo("newMo") else mo.part if mo else "")
+        out = {"machineParams": for_screen(self.station, mp_part) if self.machine else [], "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "belt": self.feed.get("belt") or None, "setup": self.setup_problems(), "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
@@ -628,6 +660,8 @@ class Screen:
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
                "countChart": self.count_chart() if sh else None,
                "countWhy": self.count_why() if sh else "",
+               "lostWords": (self.fgoal() or {}).get("lostWords", "") if sh else "",
+               "goalHow": "set speed ÷ (filter + maximum gap)" if self.machine and machinedata_is_belt(self.machine) else "target speed ÷ pleats per filter",
                "unitName": unit_words(self.machine)["unit_name"],
                "chartDay": self.is_lead,
                "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),

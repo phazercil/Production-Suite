@@ -288,7 +288,8 @@ class PartSpec(models.Model):
     def as_dict(self):
         return {**{k: v for k, v in (self.extra or {}).items() if isinstance(k, str) and k.startswith("x")},
                 "key": self.key, "pleats": self.pleats, "speed": self.speed, "len": self.len, "wid": self.wid, "ph": self.ph, "sb": self.sb,
-                "tol": self.tol, "rev": self.rev, "media": self.media, "url": self.drawing_url, "sheetTol": self.sheet_tol or {}}
+                "tol": self.tol, "rev": self.rev, "media": self.media, "url": self.drawing_url, "sheetTol": self.sheet_tol or {},
+                "speedBy": dict((self.extra or {}).get("speedBy") or {})}
 
 
 class CostItem(models.Model):
@@ -440,6 +441,8 @@ DEFAULT_CONFIG = {
                  "Inkjet message and labels for this order cleared", "Paperwork / MO traveler filled out"],
     # A changeover between filters with the same base part (AQ1278 to AQ1278C): only the inkjet branding changes
     "inkjetSteps": ["Change the inkjet branding to the new part number", "Check the first printed filters read correctly"],
+    # A short changeover: the next MO's filter runs on the same recipe as the last one (its inkjet steps follow when the part differs)
+    "rxSteps": ["Check the machine still has the same recipe loaded", "Labels and paperwork changed to the new MO"],
     "issueTypes": ["Pleater jam", "Blade / cutter", "Glue system", "Side band applicator", "Electrical / sensor", "Air / pneumatics",
                    "Guarding / safety", "Other"],
     "equipment": ["Glue system", "Conveyor", "Compressor", "Other"],

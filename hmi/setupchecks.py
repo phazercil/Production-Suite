@@ -78,8 +78,9 @@ def design_values(part, line):
     spec = part_spec(part)
     if "pleats" not in out and spec.get("pleats"):
         out["pleats"] = spec["pleats"]
-    if spec.get("speed"):
-        out["speed"] = spec["speed"]
+    from plant.util import own_speed
+    if own_speed(spec, line):
+        out["speed"] = own_speed(spec, line)
     r, _ = recipe_for(part, line)
     out["recipe"] = r or part
     return out
