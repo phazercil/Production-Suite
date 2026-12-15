@@ -34,9 +34,8 @@
     <div class="row"><div class="grow"><div class="h2">{{ nmo.part }} · MO {{ nmo.floor_number }}</div><div class="sub">{{ nmo.qty|num }} units · {{ p.pleats|default_if_none:"—" }} pleats/unit · drawing rev {{ p.rev|default:"—" }} {% include "hmi/k/_open_drawing.html" %}</div></div><div class="bigtimer num" {% if co.start %}data-since="{{ co.first|default:co.start }}"{% endif %}>0:00:00</div></div>
     {% if co.loading %}<div class="panel empty">Loading steps for this part from the database…</div>{% else %}
       {% if src == "wi" %}<p class="note">From work instruction <b>{{ wi.label }}</b> · {{ wi.title }}. Finishing the changeover counts as reading it.</p>
-      {% elif src == "recipe" %}<p class="note">The same-recipe checklist for {{ sh.line }} (Admin › Checklists){% if nmo.part != oldMo.part %}, then its inkjet-only steps{% endif %}.</p>
-      {% elif src == "inkjet" %}<p class="note">The inkjet checklist for {{ sh.line }} (Admin › Checklists). No approved Inkjet change work instruction for it yet.</p>
-      {% else %}<p class="note">The standard changeover checklist (Admin › Checklists). No approved changeover work instruction for {{ nmo.part }} on {{ sh.line }} yet.</p>{% endif %}
+      {% elif src == "none" %}<p class="note">No approved work instruction for this changeover ({{ nmo.part }} on {{ sh.line }}): write one in Quality › Work instructions.</p>
+      {% else %}<p class="note">The {% if src == "recipe" %}same-recipe{% elif src == "inkjet" %}inkjet{% else %}standard changeover{% endif %} checklist from before work instructions held it: write it as a work instruction in Quality › Work instructions.</p>{% endif %}
       {% if settingsRows %}<div><h3 class="h2">Settings for {{ p.key }}</h3>{% include "hmi/k/_co_settings.html" with rows=settingsRows %}</div>{% endif %}
       {% if alsoRead %}<div class="panel" style="border-color:var(--accent)"><b>Also read</b> <span class="note">for {{ nmo.part }} on {{ sh.line }}</span>
         <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">{% for a in alsoRead %}<button type="button" class="btn sm" hx-get="/kiosk/m/wi?id={{ a.id }}" hx-target="#modal" hx-swap="innerHTML">{{ a.doc }} · {{ a.title }} <span class="note">({{ a.kind }})</span></button>{% endfor %}</div></div>{% endif %}

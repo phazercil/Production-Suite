@@ -23,6 +23,8 @@ from plant.models import MO, STAGES, Machine, Person
 from plant.util import ms, now
 from suite import thin
 
+from instructions.cmds import end_steps
+
 from . import engine, kscreen, stagework
 from .models import ShiftRun
 from .views import current_person, pin_login, touch
@@ -237,7 +239,7 @@ def view_data(s, page, request):
         from . import kadmin
         from plant import perms
         tab = request.GET.get("tab") or ""
-        if tab not in hosted.WHERE:
+        if tab not in {v[0] for v in hosted.PAGES.values()}:
             raise Http404("No such page")
         tperm = perms.TAB_PERM.get(tab, "permissions.manage")
         return {"tab": tab, "tabLabel": dict(kadmin.TABS)[tab], "tabDesc": kadmin.DESC.get(tab, ""), "tabPerm": tperm,
@@ -417,7 +419,7 @@ def changeover_modal(request, s):
                  close=bool(mo and (stagework.made(sh.machine, mo) >= stagework.total(sh.machine, mo) if stagework.is_stage(sh.machine)
                                     else mo.produced - mo.scrap >= mo.qty)),
                  stageName=dict(STAGES).get(sh.machine.stage, "") if stagework.is_stage(sh.machine) else "",
-                 endSteps=engine.machine_list("endSteps", sh.line),
+                 endSteps=end_steps(sh.machine, mo.part if mo else ""),
                  logged=engine.run_scrap(sh, mo) if mo else 0)
     elif c["step"] == 2:
         from .stagework import queue as line_queue
@@ -997,7 +999,9 @@ ACTIONS["coCancel"] = simple("coCancel", toast=False, close=True)
 @action("coEnd")
 def a_co_end(request, s, p):
     """End Order: the run's final count and scrap, and every end-of-order item checked; then the changeover opens."""
-    n = len(engine.machine_list("endSteps", s.station))
+    sh = s.shift
+    old = s.mo((sh.co or {}).get("oldMo")) if sh else None
+    n = len(end_steps(s.machine, old.part if old else ""))
     on = set(request.POST.getlist("end"))
     r = run(request, s, "coEnd", {"qty": p.get("qty", ""), "scrap": p.get("scrap", ""), "rolls": p.get("rolls", ""), "close": p.get("close"),
                                   "checks": [str(i) in on for i in range(n)]})
