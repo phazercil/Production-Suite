@@ -652,7 +652,7 @@ class Screen:
                        "done": _e.co_counts(sh.co, sh.line)[1], "n": _e.co_counts(sh.co, sh.line)[0], "new": new}
         from .machineparams import for_screen
         mp_part = (self.co_mo("newMo").part if sh and (sh.co or {}).get("newMo") and self.co_mo("newMo") else mo.part if mo else "")
-        out = {"machineParams": for_screen(self.station, mp_part) if self.machine else [], "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
+        out = {"machineParams": for_screen(self.station, mp_part, (self.feed or {}).get("mp")) if self.machine else [], "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "belt": self.feed.get("belt") or None, "setup": self.setup_problems(), "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),

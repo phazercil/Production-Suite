@@ -24,11 +24,30 @@ def all_names():
     return out
 
 
-def for_screen(machine, part):
-    """A machine's parameters worked out for the filter being run: [{name, desc, unit, target, min, max, missing, err}]."""
+def for_screen(machine, part, live=None):
+    """A machine's parameters worked out for the filter being run: [{name, desc, unit, target, min, max, missing, err,
+    actual, off}]. live: the machine's live values this minute ({"mp:<name>": value}, wired in Admin › Connector
+    builder); off: "low" / "high" when the actual value is outside the limits."""
     rows = params_of(machine)
     if not rows:
         return []
     from instructions.formula import on_machine, resolve_params
+
+    from .connector import mp_key
     with on_machine(machine):
-        return resolve_params(rows, part or "")
+        out = resolve_params(rows, part or "")
+    for p in out:
+        a = (live or {}).get(mp_key(p["name"]))
+        p["actual"], p["off"] = a, ""
+        v, lo, hi = _num(a), _num(p.get("min")), _num(p.get("max"))
+        if v is not None:
+            p["actual"] = f"{v:g}" if v == round(v, 3) else f"{v:.3f}".rstrip("0")
+            p["off"] = "low" if lo is not None and v < lo else "high" if hi is not None and v > hi else ""
+    return out
+
+
+def _num(x):
+    try:
+        return float(str(x).replace(",", ""))
+    except (TypeError, ValueError):
+        return None

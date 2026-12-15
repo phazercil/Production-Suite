@@ -251,7 +251,7 @@ def slot_fields(machine):
         if e.get("textField"):
             out["errText"] = e["textField"]
     for k, col in ((machine.feed_src or {}).get("fields") or {}).items():
-        if k in EXTRA and col:
+        if (k in EXTRA or k.startswith("mp:")) and col:   # (mp: a machine parameter's live value)
             out[k] = col
     return out
 
@@ -468,7 +468,7 @@ def fetch_feed(machine, prev, t_ms):
     if "count" in vals:
         out["count"] = vals["count"]["value"]
     add_extras(machine, out, None, slot=lambda name, f: (vals.get(name) or {}).get("value"))
-    extra = {k: vals[k]["value"] for k in EXTRA if k in vals and not vals[k]["err"]}
+    extra = {k: v["value"] for k, v in vals.items() if (k in EXTRA or k.startswith("mp:")) and not v["err"]}
     if extra:   # the alarm state, and a belt line's set speed and filter size (hmi/alarms.py, hmi/belt.py)
         out["extra"] = extra
     return out, state

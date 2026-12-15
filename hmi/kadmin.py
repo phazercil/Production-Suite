@@ -43,7 +43,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
         "checklists": "End-of-order, changeover and inkjet-only changeover steps (each machine can have its own). QC and safety checklist: Quality › QC checks; shift PM: Maintenance › Maintenance setup.",
         "maintenance": "Issue types, other equipment, and failure, cause and remedy codes: edited in Maintenance › Maintenance setup.",
         "setupchecks": "Automatic checks of each machine's setup against the filter it's making: recipe, pleats, sizes, the inkjet.",
-        "machineparams": "Each machine's own settings for the operators (target, limits, unit), shown on its kiosk and usable in work instructions.",
+        "machineparams": "Each machine's own settings for the operators (target, limits, unit), shown on its kiosk beside the machine's actual value, and usable in work instructions.",
         "rules": "How the plant runs: stop speed, short stops, changeover times, QC timing, idle sign-out and more.",
         "connections": "Machine data, databases and accounts, S2K, Paycom, Grafana, the people list and copying records out.",
         "connector": "Wire database columns to what the suite needs, by dragging.",
