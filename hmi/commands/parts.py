@@ -222,7 +222,8 @@ def part_set(p, ctx):
     ps = PartSpec.objects.filter(key=p.get("k")).first()
     need(ps, "Part not found.")
     f, v = p.get("f"), p.get("v")
-    need(f in ("pleats", "speed", "len", "wid", "ph", "sb", "tol", "rev", "media"), "Unknown field.")
+    need(f != "speed", "A filter's speed is set in Quality › Filter catalog: pick the filter, then Speed goal.")
+    need(f in ("pleats", "len", "wid", "ph", "sb", "tol", "rev", "media"), "Unknown field.")
     if f in ("rev", "media"):
         v = str(v or "").strip()
     elif str(v or "").strip() == "":
