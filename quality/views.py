@@ -368,8 +368,8 @@ def page(request):
         a = a if a in ACTIONS else "qcTolSet"
         p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "action")}
         if a == "partsSave":   # the whole table: one list per column, in row order
-            cols = {f: request.POST.getlist(f) for f in ["k", *(x[0] for x in PART_FIELDS), *(x["key"] for x in qc.features()), "rev", "media",
-                                                         *(f"speed@{n}" for n in speed_lines())]}
+            cols = {f: request.POST.getlist(f) for f in ["k", *(x[0] for x in PART_FIELDS if x[0] != "speed"), *(x["key"] for x in qc.features()),
+                                                         "rev", "media"]}   # speeds: Filter catalog only (one editor, every number alike)
             p = {"rows": [{f: (v[i] if i < len(v) else "") for f, v in cols.items()} for i in range(len(cols["k"]))]}
         r = engine.execute(a, p, engine.Ctx(user=me))
         if r.get("ok"):
