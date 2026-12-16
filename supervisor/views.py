@@ -782,7 +782,7 @@ def build_approve(request, pk):
 
 def _rows_posted(post):
     from .build import MAX_ROWS
-    keys = ("who", "from", "to", "mo", "item", "qty", "scrap")
+    keys = ("who", "from", "to", "mo", "item", "qty", "scrap", "recipe")
     return [{k: post.get(f"{k}_{i}", "") for k in keys} for i in range(MAX_ROWS)]
 
 
@@ -872,7 +872,7 @@ def build_fill(request, pk):
     from hmi import engine
     from hmi.models import MoRun, RollTag
 
-    from .build import hours, not_scheduled
+    from .build import blank, hours, not_scheduled
     from .edit import LABEL, summary
     from .models import HistoryEdit
     me, denied = _gate(request)
@@ -886,12 +886,21 @@ def build_fill(request, pk):
         rows = _rows_posted(request.POST)
         if not perms.can(me, EDIT_PERM):
             err = "You don't have permission to correct history (Admin › Permissions › Correct history)."
+        elif request.POST.get("split", "").isdigit():   # work out where a second part on the same recipe started; saves nothing
+            from .build import split_row
+            try:
+                rows = [r for r in split_row(sh, rows, int(request.POST["split"])) if not blank(r)]
+            except engine.Need as e:
+                err = str(e)
         else:
             r = engine.execute("histFill", {"id": sh.pk, "rows": rows, "why": request.POST.get("why", "")}, engine.Ctx(user=me))
             if r.get("ok"):
                 return HttpResponseRedirect(f"/supervisor/build/{sh.pk}/?{urlencode({'msg': r.get('msg') or 'Saved.'})}")
             err = r.get("error") or "That didn't save."
-    if rows is None:   # start with one row for the whole log: its operator and MO, if it has them
+    if rows is None and not sh.active:   # one row per recipe the machine had loaded, when it sends its recipe
+        from .build import recipe_rows
+        rows = recipe_rows(sh) or None
+    if rows is None:   # otherwise one row for the whole log: its operator and MO, if it has them
         rows = [{"who": sh.user_name, "from": local(sh.start).strftime("%H:%M"), "to": local(sh.end).strftime("%H:%M") if sh.end else "",
                  "mo": sh.mo.number if sh.mo else "", "item": sh.mo.part if sh.mo else "", "qty": "", "scrap": ""}]
     st = engine.shift_stats(sh)
