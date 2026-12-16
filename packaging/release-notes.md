@@ -1,3 +1,7 @@
+## What's new in 1.9.51
+
+**Charts: the recipe name no longer covers the lines.** On the kiosk's Line rate and Filters made charts, the gold recipe name now sits at the top of its dotted line, under the shift's name, on a dark backing. Before, it sat at the bottom, where the speed and count lines start.
+
 ## What's new in 1.9.50
 
 **The scheduler's parts come from the 3D filter catalog.** Once the catalog has filters, **Planning › Scheduler › Parts** lists them instead of the cost sheet: AQ number, each customer number, media and pleat count. The cost sheet isn't read while the catalog has filters.
