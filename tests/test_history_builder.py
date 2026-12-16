@@ -175,3 +175,33 @@ class RowsByRecipe(HistoryBuilderTests):
         self.assertContains(r, 'name="from_2" value="10:40"')
         self.assertContains(r, 'id="paper" open')   # the rows stay in view
         self.assertFalse(MoRun.objects.filter(shift=self.sh).exists())   # Split saves nothing
+
+
+class RecipeSummary(HistoryBuilderTests):
+    """The builder shows the log's totals by recipe at the top, opens the paper log while nothing is on an MO, and fills
+    in the MO when only one open MO fits the recipe's filter."""
+    def setUp(self):
+        super().setUp()
+        PpmReading.objects.filter(shift=self.sh, t__lte=self.t0 + timedelta(hours=3)).update(recipe="RX-A")
+        PpmReading.objects.filter(shift=self.sh, t__gt=self.t0 + timedelta(hours=3)).update(recipe="MG4062HP")
+
+    def test_mo_filled_when_one_fits(self):
+        from supervisor.build import open_mo_for, recipe_rows
+        MO.objects.filter(part__in=["MG4062HP"]).exclude(pk=self.mo.pk).update(status="CLOSE")
+        self.assertEqual(open_mo_for("MG4062HP", self.sh), "999001")
+        self.assertEqual(recipe_rows(self.sh)[1]["mo"], "999001")
+        MO.objects.create(number="999002", part="MG4062HP", qty=10)
+        self.assertEqual(open_mo_for("MG4062HP", self.sh), "")   # two fit, neither on this line: the supervisor picks
+        MO.objects.filter(number="999002").update(line=self.m)
+        self.assertEqual(open_mo_for("MG4062HP", self.sh), "999002")   # the one planned on this line
+        self.assertEqual(open_mo_for("", self.sh), "")
+
+    def test_summary_on_the_page(self):
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "4444", "perm": "section.supervisor"}), content_type="application/json")
+        page = c.get(f"/supervisor/build/{self.sh.pk}/").content.decode()
+        self.assertIn("By recipe loaded in the machine", page)
+        self.assertIn("RX-A", page)
+        self.assertIn('id="paper" open', page)   # nothing on an MO yet: the rows are in view
+        PpmReading.objects.filter(shift=self.sh).update(recipe="")
+        self.assertIn("has no recipe for this log", c.get(f"/supervisor/build/{self.sh.pk}/").content.decode())

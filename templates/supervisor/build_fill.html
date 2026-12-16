@@ -21,6 +21,11 @@
     <div class="kpi"><span>Downtime</span><b>{% if st.mins %}{{ st.down }} min{% else %}—{% endif %}</b></div>
     <div class="kpi"><span>Scrap on QC checks</span><b>{{ scrap|num }}</b></div>
   </div>
+  {% if not sh.active %}<div class="card sv-grp" style="padding:12px 16px"><b>By recipe loaded in the machine</b>
+    {% if byRecipe %}<div class="tblwrap"><table class="sv-rows"><thead><tr><th>Recipe</th><th>Filter</th><th>From</th><th>To</th><th class="n">Counted</th><th>MO</th></tr></thead><tbody>
+      {% for r in byRecipe %}<tr><td class="mono">{{ r.recipe }}</td><td>{{ r.item|default:"not known" }}</td><td>{{ r.from }}</td><td>{{ r.to }}</td><td class="n">{{ r.qty|num }}</td><td>{{ r.mo|default:"pick one" }}</td></tr>{% endfor %}</tbody></table></div>
+      <p class="muted">These are filled in below under <a href="#paper">Fill in from the paper log</a>: check the MO, add scrap and Save. Two filters on one recipe: enter the first one's quantity and press Split.</p>
+    {% else %}<p class="muted">{{ sh.line }}'s machine data has no recipe for this log, so it can't be split by recipe. The recipe is read when it's wired in Admin › Connections › Machine data.</p>{% endif %}</div>{% endif %}
 
   <details class="card sv-grp" id="rec-log"><summary><b>Shift log</b><span>{{ summary }}</span></summary>
     <form method="post" action="/supervisor/edit/log/{{ sh.pk }}/" class="sv-form sv-recform">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}#rec-log">
@@ -57,7 +62,7 @@
       <div class="row"><button class="btn go">Mark it not scheduled</button></div>
     </form></details>{% endif %}
 
-  {% if not sh.active %}<details class="card sv-grp" id="paper" {% if request.method == "POST" %}open{% endif %}><summary><b>Fill in from the paper log</b><span class="muted">operators and MOs by time, for a log with nobody logged in</span></summary>
+  {% if not sh.active %}<details class="card sv-grp" id="paper" {% if paperOpen %}open{% endif %}><summary><b>Fill in from the paper log</b><span class="muted">operators and MOs by time, for a log with nobody logged in</span></summary>
     <form method="post" class="sv-form">{% csrf_token %}
     <p class="muted">One row per operator and part. A new operator splits the log at the time their row starts, so each person gets their own units, uptime and downtime. Leave Qty blank to use what the machine counted in that time. Leave Operator blank for time nobody was on it.</p>
     {% if rows.0.r.recipe %}<p class="muted">The rows start as one per recipe the machine had loaded, with the filter that recipe is for and what the machine counted. <b>Two parts on the same recipe</b> (no changeover pressed): enter the first part's quantity in its row's Qty and press <b>Split</b>. The row ends at the minute the machine's count reached that quantity, and a new row takes the rest for the second part. Enter its part, then Save.</p>{% endif %}
