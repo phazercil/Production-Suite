@@ -8,6 +8,7 @@
   if (!root) return;
   var ALL = JSON.parse(document.getElementById("fc-data").textContent || "[]");
   var canEdit = root.dataset.canEdit === "1";
+  var LINES = JSON.parse((document.getElementById("fc-lines") || {}).textContent || "[]");   // [[line, speed unit]]
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var csrf = function () { var m = document.cookie.match(/csrftoken=([^;]+)/); return m ? m[1] : ""; };
@@ -139,6 +140,7 @@
         "<h4>Construction</h4>" + kv([["Pleats", r.pleats == null ? null : Math.round(r.pleats)], ["Pleat height", r.ph == null ? null : n1(r.ph) + " mm"],
           ["Side band", r.sides ? (r.sb == null ? null : n1(r.sb) + " mm") : "none"], ["Glue", r.glue || "—"], ["Screw #", r.screw || "—"], ["Helix #", r.helix || "—"]]) +
         "<h4>Features</h4>" + (r.features.length ? '<div class="fc-feats">' + r.features.map(function (f) { return '<span class="fc-tag">' + esc(f) + "</span>"; }).join("") + "</div>" : '<p class="muted">None: a plain pleat pack.</p>') +
+        speedBox(r) +
         '<p class="muted fc-small">Last saved ' + (r.updated ? when(r.updated) : "—") + (r.by ? " by " + esc(r.by) : "") + "</p>";
     } else if (st.tab === "tol") {
       h += r.tols.length ? kv(r.tols) + '<p class="muted fc-small">From the filter\'s information sheet. QC checks use these first, then Quality › Tolerances.</p>' : '<p class="muted">No tolerances on its information sheet: QC checks use Quality › Tolerances.</p>';
@@ -152,6 +154,17 @@
     h += '</div><div class="fc-actions"><a class="btn go" href="/quality/viewer/?part=' + encodeURIComponent(r.part) + '">' + (canEdit ? "Open in 3D viewer to edit" : "Open in 3D viewer") + "</a></div>";
     P.innerHTML = h;
     if (st.tab === "rev") revisions(r);
+  }
+  // Speed goal: the filter's own speed for every line and on each line (Parts & specs; hmi/commands/parts.py partSpeeds)
+  function speedBox(r) {
+    var sp = r.speeds || { all: null, by: {} }, v = function (x) { return x == null ? "" : esc(x); };
+    var box = function (name, label, val, ph) {
+      return '<label class="fc-speed"><span>' + label + "</span>" + (canEdit ? '<input type="number" step="any" min="0" data-speed="' + esc(name) + '" value="' + v(val) + '" placeholder="' + ph + '">' : "<b>" + (val == null ? ph : esc(val)) + "</b>") + "</label>";
+    };
+    return "<h4>Speed goal</h4>" + '<div class="fc-speeds">' + box("", "Every line", sp.all, "rated speed") +
+      LINES.map(function (l) { return box(l[0], esc(l[0]) + ' <small class="muted">' + esc(l[1]) + "</small>", sp.by[l[0]], sp.all == null ? "rated speed" : "every line"); }).join("") + "</div>" +
+      '<p class="muted fc-small">The speed this filter should run at, in each machine\'s unit. Blank: the every-line value, else the machine\'s rated speed (Maintenance › Machines). The kiosk\'s goal and Reports use it.</p>' +
+      (canEdit ? '<button type="button" class="btn sm" data-speeds>Save speed goal</button>' : "");
   }
   async function revisions(r) {
     var box = $("fc-revs");
@@ -283,6 +296,12 @@
     } else if (e.target.closest("[data-unflag]")) {
       j = await post("/api/quality/fv/parts/flag", { id: r.id, on: 0 });
       if (j.ok) { r.flag = false; r.flagNote = ""; if (j.status) r.status = j.status; draw(); panel(); toast("Flag cleared."); } else toast(j.error || "Not cleared.", true);
+    } else if (e.target.closest("[data-speeds]")) {
+      var by = {}, all = "";
+      document.querySelectorAll("#fc-panel [data-speed]").forEach(function (i) { if (i.dataset.speed) by[i.dataset.speed] = i.value; else all = i.value; });
+      j = await post("/api/hmi/cmd", { name: "partSpeeds", p: { id: r.id, speed: all, by: by } });
+      if (j.ok) { r.speeds = j.speeds; panel(); }
+      toast(j.ok ? j.msg : (j.error || "Not saved."), !j.ok);
     } else if ((b = e.target.closest("[data-note]"))) {
       var inp = document.querySelector('[data-rid="' + b.dataset.note + '"]');
       j = await post("/api/quality/fv/revisions/note", { id: +b.dataset.note, note: inp ? inp.value : "" });
