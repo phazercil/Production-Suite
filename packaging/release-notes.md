@@ -5,6 +5,7 @@
 - **Enter the rest on each filter.** In **Quality › Filter catalog**, a filter's panel has a new **Scheduling** section under Speed goal: **Pieces**, **Stage 2 /hr**, **Mask qty** and **Stage 3 (A&C) /hr**. Press **Save speed and scheduling**. Until they're entered, Stage 2 and Stage 3 plan at each line's own fixed rate.
 - **Stage 1 speed.** The machine's rated speed (Maintenance › Machines), unless the filter has its own speed goal for that line in the catalog. The catalog has no PPM per part, so a line set to *Cost sheet PPM* runs at its rated speed too.
 - The Parts page's per-line rates use each filter's own speed goal.
+- **One pleat count.** The scheduler plans with the pleat count from Parts & specs (filled from the catalog), the same one the kiosk's goal, Reports and QC use. Before, it used the cost sheet's, which could differ.
 - A filter listing a customer number with a stage prefix (2MG7002) is found when an MO is for MG7002.
 - No catalog filters yet: the cost sheet is used as before, and it can still be re-imported there.
 
