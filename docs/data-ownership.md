@@ -1,0 +1,55 @@
+# Data ownership
+
+Who owns each important piece of information in Production-Suite: where it's edited, where it's kept, and who reads it.
+Written from the code on main at 1.9.49 r70 (December 2026). "Open PR" marks changes waiting to merge.
+
+Rule: **one owner, one place to edit, one lookup.** Every other screen reads it. An import or an outside system
+changes it only through its owner's own path (see `docs/engineering-checklist.md`).
+
+## Filters (products)
+
+| Information | Owner (where it's edited) | Kept in | Shared lookup | Read by |
+|---|---|---|---|---|
+| Filter design: pleats, pitch, media width, pleat height, bands, foam, materials, glue, info sheet | Quality › Filter catalog / 3D viewer | `FilterModel3D.data` (+ `data["db"]`, the asset database's row) | `quality.viewer.resolved()` → `dims()` | Parts & specs refresh, Filter catalog, scheduler parts (open PR), work-instruction values |
+| Customer / OE numbers of a filter | 3D viewer information sheet (`info.cust`) | `FilterModel3D.data["info"]["cust"]` (comma list) | `hmi.commands.parts.filter_numbers()`, `quality.viewer.find()` | Catalog, scheduler parts, Parts & specs keys |
+| Part number normal form (1MG/2MG → MG) | Code | `plant.models.part_key()` | `part_key()` | Everything keyed by part |
+| QC specification (the sizes QC checks against) | Copied from the catalog: Quality › Parts & specs (Refresh); hand values allowed where the library has none | `PartSpec` (key = part number) | `plant.util.part_spec()` | Kiosk QC, Reports, filter goal, SPC, scheduler pleats (open PR) |
+| QC tolerances | Information sheet tolerances, else Quality › Tolerances, else the part's Tol ± (documented order) | `FilterModel3D` info sheet / `PlantSettings.settings` / `PartSpec.tol` | `hmi.qc.tol_for()` | QC judging, SPC |
+| Speed goal per filter, every line and per machine | Quality › Filter catalog (only editor after open PR "one speed editor") | `PartSpec.speed`, `PartSpec.extra["speedBy"]` (machine **name** keys), written under every number of the filter | `plant.util.own_speed()`; scheduler `own_speed()` (30 s cache) | Kiosk goal, Reports, scheduler |
+| Scheduling values: pieces, Stage 2/3 rates, mask (open PR) | Quality › Filter catalog › Scheduling | `PartSpec.extra["plan"]` | `plant.util.library_items()` | Scheduler |
+| Cost sheet (legacy parts list) | Planning › Scheduler › Parts import | `CostItem` | `plant.util.Catalog` (only when the library is empty, after open PR) | Scheduler, Labor Budget line rates |
+| Recipe ↔ filter | Machine data (the PLC) and Admin recipe table | `hmi.recipes` (settings) | `hmi.recipes.part_for_recipe()`, `recipe_for()` | Kiosk, History builder, changeover |
+
+## Machines and time
+
+| Information | Owner | Kept in | Shared lookup | Read by |
+|---|---|---|---|---|
+| Machine identity, name, stage, rated speed, unit, in service | Maintenance › Machines | `Machine` | `engine.line_of()`, `Machine.kiosk_q()` | Everything |
+| Machine name used as a key in other records | Same | Strings in 36 fields (`RENAMED`, `RENAMED_ONCE`, `RENAMED_LISTS` in `hmi/engine.py`), plus `PlantSettings.config` maps, `PartSpec.extra["speedBy"]` | `engine.rename_machine_records()` (coverage test: `tests/test_rename_machine.py`) | Everything |
+| Machine parameters (values, limits) | Maintenance › Machine parameters | `PlantSettings.config["machineParams"]` by machine name | `hmi.machineparams` | Kiosk Controls, work instructions |
+| Live machine values, counts, recipe, alarms | Machine data feeds (Admin › Connections) | `PpmReading`, feed cache | `hmi.machinedata`, `hmi.ticker` | Kiosk, Reports, Supervisor |
+| Shifts, breaks, holidays | Planning › Plant Calendar | `Shift`, `ShiftBreak`, day overrides | `engine.planned_windows()`, `hmi.engine` window helpers | Kiosk, Reports, scheduler calendar |
+| Crew and wages | Labor Budget | `LaborPlan` | `labor.sync` | Labor Budget, scheduler (crew) |
+| Asset tree, numbers, settings by filter | Maintenance › Assets | `Asset`; settings in `PlantSettings.config["assetSettings"]` (open PR) | `maintenance.assets`, `maintenance.assetsettings` | Maintenance, work instructions |
+
+## Orders, people, production
+
+| Information | Owner | Kept in | Shared lookup | Read by |
+|---|---|---|---|---|
+| Orders (MO number, part, qty, due) | S2K where connected; else workbook import or the Scheduler's order form | `MO` | `plant.mofamily.upsert()` | Scheduler, kiosk, Reports |
+| What was made (counts) | Machine counter; operator and supervisor corrections | `ShiftRun.count`, `MoRun`, `MO.produced` | `hmi.engine`, `supervisor.build` | Reports, S2K posting |
+| Corrections to history | Supervisor › History builder / edits | `HistoryEdit` (who, when, why, before/after) | `supervisor.edit` | Reports |
+| People, PINs, roles | Paycom import (identity), Team page (roles, PINs) | `Person` | `apply_paycom()`, `apply_people()` | Everything |
+| Permissions | Admin › Permissions | `PlantSettings` | `plant.perms.can()` | Everything |
+| Roll / lot traceability | Kiosk roll tags | `RollTag` | `hmi.trace` | Quality traceability |
+| QC results | Kiosk QC | `QCCheck` (measurements, verdict, fails) | `hmi.qc` | Quality, SPC, Reports |
+| Spare parts and stock | Maintenance › Parts | `InventoryItem`, `InventoryMove` | `maintenance.parts` | Maintenance |
+
+## Calculated, not kept
+
+| Figure | Where it's worked out | Note |
+|---|---|---|
+| OEE, availability, performance, quality | **Four places**: `reports.engine.oee_parts`, `hmi.logoee.for_logs`, `datakiosk.screen`, `scheduler.runhist` | Not the same formula: see the audit, finding D1 |
+| Filter goal (how many should have been made) | `hmi.filtergoal` | Kiosk and Reports share it |
+| Run time of an order | `scheduler.engine.rate_for` | Pleats and speed from the shared lookups (open PR) |
+| Missing machine data | `reports.engine.missing_data` | |

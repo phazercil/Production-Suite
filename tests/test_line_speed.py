@@ -43,7 +43,10 @@ class LineSpeed(TestCase):
         self.save(**{"speed@Barbara": "280"})
         r = c.get("/quality/?tab=parts&q=AQ6001").content.decode()
         self.assertIn("Speed on Barbara", r)
-        self.assertIn('name="speed@Barbara" value="280', r)
-        r = c.post("/quality/", {"action": "partsSave", "k": ["AQ6001"], "pleats": ["40"], "speed": ["250"], "speed@Barbara": ["290"],
-                                 "speed@Salvatore": [""], "rev": ["A"], "media": [""]})
-        self.assertEqual(PartSpec.objects.get(pk=self.ps.pk).extra["speedBy"], {"Barbara": 290})
+        self.assertNotIn('name="speed@Barbara"', r)   # shown, not edited here: one editor (the Filter catalog)
+        self.assertIn(">280<", r.replace(".0<", "<"))
+        r = c.post("/quality/", {"action": "partsSave", "k": ["AQ6001"], "pleats": ["41"], "speed": ["999"], "speed@Barbara": ["290"],
+                                 "rev": ["A"], "media": [""]})
+        ps = PartSpec.objects.get(pk=self.ps.pk)
+        self.assertEqual((ps.pleats, ps.speed, ps.extra["speedBy"]), (41, 250, {"Barbara": 280}))   # the table's save leaves speeds alone
+        self.assertIn("Filter catalog", engine.execute("partSet", {"k": "AQ6001", "f": "speed", "v": "1"}, self.admin)["error"])

@@ -15,6 +15,7 @@ from contextvars import ContextVar
 
 VAR = re.compile(r"\[([^\[\]]{1,80})\]")
 MACHINE = ContextVar("wi_machine", default="")   # the machine the steps are worked out for (its parameters)
+AS = "Asset · "   # an asset on the machine it's run on, in a step: {Asset · Glue Head LH}, {Asset · Glue pressure dial}
 MP = "Machine · "   # a machine parameter as a variable: [Machine · Glue temperature], {Machine · Glue temperature}
 
 
@@ -85,6 +86,14 @@ def variables():
     from hmi.machineparams import all_names
     out += [{"name": MP + n, "key": "mp." + _norm(n), "src": "machine", "group": "Machine parameters (the machine it's run on)", "type": "number"}
             for n in all_names()]
+    try:   # the machines' assets, for a step's text (by name: each machine's own asset of that name)
+        from maintenance.models import Asset
+        names = sorted({n.strip() for n in Asset.objects.filter(active=True, template=False, retired__isnull=True).values_list("name", flat=True)
+                        if n.strip()}, key=str.lower)
+    except Exception:  # noqa: BLE001 - before the first migration
+        names = []
+    out += [{"name": AS + n, "key": "asset." + _norm(n), "src": "asset", "group": "Assets (on the machine it's run on, in a step's text)",
+             "type": "text"} for n in names]
     seen, uniq = set(), []
     for v in out:   # the first of two with the same name wins (they never should clash, but a name must mean one thing)
         if _norm(v["name"]) not in seen:
@@ -485,7 +494,7 @@ def resolve_params(params, part):
 # variables ({Screw #}); {Name:min}, {Name:max} and {Name:range} a parameter's limits; {Name:was} the value for the
 # filter the machine is changing from; {[Pleat height (mm)] + 1} works a formula out on the spot (a number, no unit).
 PLACE = re.compile(r"\{([^{}\n]{1,200})\}")
-PARTS = {"target": "target", "min": "min", "max": "max", "range": "range"}
+PARTS = {"target": "target", "min": "min", "max": "max", "range": "range", "name": "name"}   # name: {Asset · X:name}
 
 
 def _split(ref):
@@ -584,8 +593,33 @@ class Filled:
         return self.vals.get(_norm(name))
 
 
+def _asset(name, how, part):
+    """{Asset · Name} in a step: the machine's asset of that name, with its number, or its setting for the filter
+    being run when it has settings by filter (Maintenance › Assets). {Asset · Name:name} always names it."""
+    label = name.strip()[len(AS):].strip()
+    machine = MACHINE.get()
+    if not machine:
+        return f"{label} (on the machine it's run on)"
+    from maintenance.models import Asset
+    a = (Asset.objects.filter(machine=machine, name__iexact=label, template=False, retired__isnull=True).order_by("-active", "pk").first())
+    if not a:
+        return f"({label}: no asset of that name on {machine})"
+    named = a.name + (f" ({a.tag})" if a.tag else "")
+    if how == "name":
+        return named
+    from maintenance.assetsettings import get, value_for
+    if not get(a.pk):
+        return named
+    v, unit = value_for(a, part)
+    if v is None:
+        return f"({named}: no setting for {part or 'this filter'})"
+    return f"{v}{' ' + unit if unit else ''}"
+
+
 def _show(name, part, f):
     """One {Name…} for one filter, as text."""
+    if _norm(name).startswith(_norm(AS)):
+        return _asset(name, part, f.part if f.part != "x" else "")
     p = f.by.get(_norm(name))
     if p is not None:
         unit = f" {p['unit']}" if p.get("unit") else ""

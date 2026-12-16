@@ -97,6 +97,30 @@ Run only the test files for the app you touched while working; run the full suit
   tag or publish.
 - The plant network has no internet: nothing may load from a CDN. Third-party scripts go in `static/vendor/`.
 
+## Data integrity
+
+Production-Suite is a manufacturing system: a wrong count, spec or goal reaches the floor. Correctness and
+traceability come before speed of delivery. The documents: `docs/data-ownership.md` (who owns what),
+`docs/data-lineage.md` (how it flows), `docs/architecture-decisions.md` (why), `docs/engineering-checklist.md`
+(go through it before calling a change done), `docs/data-audit-2026-12.md` (open findings).
+
+- **One owner, one editor, one lookup.** Before adding a model, field, setting, import or calculation, find the
+  existing one in `docs/data-ownership.md` and reuse it. Filter sizes: `part_spec()` (designs: `viewer.resolved()` →
+  `dims()`); filter speeds: `own_speed()`; part numbers: `part_key()` / `filter_numbers()`; planned time:
+  `planned_windows()`; machines: `line_of()`. A second copy of the same value is a bug.
+- **No silent fallbacks.** Missing or conflicting data shows as missing ("not on file", "no reading"), never a default
+  or another source's number. Any fallback order is written in the lookup's docstring and has a test per step.
+- **History stays as it was.** Changing master data never rewrites past production, QC or corrections. A correction
+  keeps the old value, new value, who, when and why (`HistoryEdit`).
+- **Stable keys.** Records that name a machine are moved by `rename_machine_records`; a new one goes in its lists.
+- **Imports** normalise (`part_key`), match on a stable id, are safe to run twice, run in one transaction, and never
+  overwrite a value a person typed without saying so.
+- **Calculations** document inputs, units, rounding and missing-data behaviour, and keep planned, actual and corrected
+  figures apart. OEE is worked out in four places today (audit D1): don't add a fifth.
+- **Schema changes** follow expand → backfill → switch readers → remove later, and need the owner's go-ahead first.
+- **Finishing a change:** say which files, data and screens it touched, which tests ran, any migration, what's left
+  and what wasn't checked. Never call a test passed that didn't run.
+
 ## Design reviews
 
 `.claude/skills/checklist-design` (Checklist Design's review skill, MIT) audits a screen against their published

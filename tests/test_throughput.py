@@ -104,7 +104,7 @@ class OwnSpeedAndPleatsTests(ThroughputTests):
         self.assertIn("this filter's own speed", basis)
         self.assertEqual(sched.rate_for(mm, {"pleats": 50}, {"part": "TP100"})[0], 300 * 60 / 50)
 
-    def test_set_in_parts_and_specs(self):
+    def test_shown_not_set_in_parts_and_specs(self):
         import json
 
         from django.test import Client
@@ -116,8 +116,8 @@ class OwnSpeedAndPleatsTests(ThroughputTests):
             post[f] = [("" if getattr(p, f) is None else str(getattr(p, f))) for p in [PartSpec.objects.get(key=k) for k in keys]]
         r = c.post("/quality/?tab=parts", post)
         self.assertEqual(r.status_code, 302, r.content.decode()[:300])
-        self.assertEqual(PartSpec.objects.get(key="TP200").speed, 240)
-        self.assertIn("Own speed", c.get("/quality/?tab=parts").content.decode())
+        self.assertIsNone(PartSpec.objects.get(key="TP200").speed)   # speeds are set in the Filter catalog only
+        self.assertIn("Own speed", c.get("/quality/?tab=parts").content.decode())   # shown here, read-only
 
 
 class PleatsFilterTests(TestCase):

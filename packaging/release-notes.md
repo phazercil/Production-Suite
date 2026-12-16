@@ -1,3 +1,61 @@
+## What's new in 1.9.57
+
+**A reminder to pull for the next order.** A set time before the running MO is predicted to finish, the kiosk reminds the operator to pull what the next MO needs, until they tap **Pulled**.
+
+- **Set it in Supervisor › Rules › Pulling for the next order:** **Pull materials** and **Pull tooling**, each in minutes before the running MO finishes. Both start at 0, which is off.
+- **On the kiosk** the banner shows *Pull materials and tooling · MO …: this MO finishes in about N min.* Tapping it lists the next filter's materials from the Filter catalog (media, side band, end band and foam material numbers, and glue) and its tooling from the asset database.
+- **Pulled** records who pulled it and when, for that MO; the audit log keeps it too. The reminder only comes when the next MO is another filter.
+- **On the Scheduler**, the dialog for scheduling an order lists the same materials and tooling.
+- A filter with no material numbers in the catalog, or the asset database not connected, is said so plainly in the dialog.
+
+## What's new in 1.9.56
+
+**Assets in work instructions.** A step can name one of the machine's assets or show its setting for the filter being run.
+
+- **`{Asset · Glue Head LH}`** in a step shows that machine's asset of that name with its number, for example "Glue Head LH (BAR-M07)". On a machine without it, the step says so.
+- **`{Asset · Glue pressure dial}`** shows the dial's setting for the filter being run, for example "4.5 bar", when the asset has **Settings by filter**. Add `:name` (`{Asset · Glue pressure dial:name}`) to always show its name.
+- **Settings by filter** is a new section on each asset's page in **Maintenance › Assets**: a unit, a setting for any other filter, and one line per filter (`AQ1042 = 4.5`). Changing it needs the Assets, meters and calibration permission.
+- The step editor lists every asset name under **Assets** with the other values you can put in a step.
+- Limiting an instruction to machines that have a named asset works as before.
+
+## What's new in 1.9.55
+
+**Admin › Data check.** A new page under Admin › Monitoring lists where the suite's filter and machine data disagree with itself, so it's found before it shows up in a plan, a goal or a report. It changes nothing: each check says where to fix it.
+
+- **Pleat counts that disagree** between the Filter catalog and Parts & specs.
+- **Part numbers on more than one filter** in the catalog (an MO for that number could get either).
+- **Filters whose numbers have different speeds** or scheduling values.
+- **Speeds for machines that don't exist** (a machine renamed before 1.9.54, or removed).
+- **Open MOs missing filter data:** not in the catalog, or no pleat count.
+- **Cost sheet rows that disagree** with the catalog, while both are there.
+
+Up to 50 rows are shown per check, with the full count.
+
+## What's new in 1.9.54
+
+**Renaming a machine keeps each filter's speed on it.** A filter's own speed goal on a machine (Quality › Filter catalog) moves to the machine's new name when the machine is renamed. Before, it stayed under the old name and the filter quietly fell back to its every-line speed or the machine's rated speed.
+
+A speed left under a name from an earlier rename can be found in Admin › Data check (coming in the next update) and fixed by saving the filter's Speed goal again.
+
+## What's new in 1.9.53
+
+**QC checks against the sizes the 3D viewer shows.** When a filter has a row in the asset database's 3D filter data, the viewer shows it laid over the saved design. The sizes Parts & specs copies from the catalog (for QC, goals and Reports) now include that row in the same way. Before, they were worked out from the saved design alone and could differ from what the viewer showed.
+
+- Values in inches in that row are converted the same way the viewer converts them.
+- A value the row gives is a real value, so it no longer waits as "needs review".
+- The saved design isn't changed. Press **Refresh** in Parts & specs (What QC checks use) to copy the sizes again for filters that have a row.
+
+## What's new in 1.9.52
+
+**One place to set a filter's speed.** A filter's speed goal (every line and each machine) is set only in **Quality › Filter catalog** (pick the filter, then Speed goal). The catalog saves the same speed under every number the filter goes by, so an MO on any of them runs to the same goal.
+
+- **Parts & specs** (What QC checks use) still shows each part's speeds, read-only. Saving that table leaves them as they are.
+- Before, the table could change one number's speed and leave the filter's other numbers different.
+
+## What's new in 1.9.51
+
+**Charts: the recipe name no longer covers the lines.** On the kiosk's Line rate and Filters made charts, the gold recipe name now sits at the top of its dotted line, under the shift's name, on a dark backing. Before, it sat at the bottom, where the speed and count lines start.
+
 ## What's new in 1.9.50
 
 **The scheduler's parts come from the 3D filter catalog.** Once the catalog has filters, **Planning › Scheduler › Parts** lists them instead of the cost sheet: AQ number, each customer number, media and pleat count. The cost sheet isn't read while the catalog has filters.

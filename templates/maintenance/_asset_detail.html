@@ -114,6 +114,14 @@
     {% if a.updated %}<div><dt>Last changed</dt><dd class="num">{{ a.updated|day }} <span class="note">{{ a.updated_by }}</span></dd></div>{% endif %}
   </dl>
   {% if a.specs %}<h3 class="eyebrow">Information</h3><dl class="mt-facts">{% for k, v in a.specs.items %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>{% endif %}
+  {% if D.settings or canAssets %}<h3 class="eyebrow">Settings by filter</h3>
+  <p class="note">A dial or adjustment set differently for each filter. A work instruction step shows it as <code>{Asset · {{ a.name }}}</code>: the setting for the filter being run, on that machine's {{ a.name }}.</p>
+  {% if canAssets %}<form method="post" action="/maintenance/do/assetSettings" class="mt-grid">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="asset" value="{{ a.pk }}">
+    <label>Unit<input name="unit" value="{{ D.settings.unit|default:'' }}" placeholder="bar, turns, °C…" maxlength="20"></label>
+    <label>Any other filter<input name="default" value="{{ D.settings.default|default:'' }}" placeholder="blank: not set"></label>
+    <label class="wide">Filter = setting, one a line<textarea name="rows" rows="5" placeholder="AQ1042 = 4.5&#10;MG3961 = 5">{{ D.settingsText }}</textarea></label>
+    <div><button class="btn go">Save settings</button></div></form>
+  {% elif D.settings %}<p class="mt-text">{{ D.settingsText|linebreaksbr }}{% if D.settings.default %}<br>Any other filter: {{ D.settings.default }}{% endif %} {{ D.settings.unit }}</p>{% endif %}{% endif %}
   {% if a.issues %}<h3 class="eyebrow">Issues a request can pick</h3><p class="mt-text">{{ a.issues|join:" · " }}</p>{% endif %}
   {% if a.notes %}<h3 class="eyebrow">Notes</h3><p class="mt-text">{{ a.notes|linebreaksbr }}</p>{% endif %}
   {% if D.meters %}<h3 class="eyebrow">Meters</h3>{% for r in D.meters %}<div class="mt-urow"><span><a href="?tab=meters&amp;m={{ r.m.pk }}"><b>{{ r.m.name }}</b></a> <span class="num">{% if r.has %}{{ r.m.value|floatformat:"-1" }} {{ r.m.unit }}{% else %}no reading{% endif %}</span></span>{% stat r.badge r.words %}</div>{% endfor %}{% endif %}
