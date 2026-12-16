@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% load static suite %}
+{% block title %}RACI · Supervisor{% endblock %}
+{% block body_class %}scroll{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
+{% block content %}<div class="sv">
+  <div class="sv-head"><h1>RACI</h1><span class="muted">Who does each task, who owns it, who's asked and who's told</span><span class="grow"></span><span class="who">{{ me.name }}</span></div>
+  {% include "suite/_tabgroups.html" with aria="What to look at" %}
+  {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
+  {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
+  {% if not can %}<div class="flash">You can look but not change it: changing the RACI needs the <b>Manage the team</b> permission (Admin › Permissions).</div>{% endif %}
+  <p class="muted">{% for k, v in words.items %}<b>{{ k }}</b> {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}. Each task needs exactly one A and at least one R.</p>
+  {% if problems and not err %}<div class="flash bad">{% for p in problems %}{{ p }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="n" value="{{ n }}">
+    {% if can %}<label class="sv-filter" style="display:block">Roles across the top, separated by commas<input name="roles" value="{{ roles|join:', ' }}" style="width:100%"></label>{% endif %}
+    <div class="tblwrap"><table class="sv-rows"><thead><tr><th>Area</th><th>Task</th>{% for r in roles %}<th>{{ r }}</th>{% endfor %}</tr></thead><tbody>
+    {% for x in rows %}<tr>
+      {% if can %}<td><input name="area_{{ x.i }}" value="{{ x.t.area }}" placeholder="Production, Quality…" aria-label="Row {{ x.i|add:1 }} area" style="width:130px"></td>
+        <td><input name="task_{{ x.i }}" value="{{ x.t.task }}" placeholder="{% if not x.t.task %}New task{% endif %}" aria-label="Row {{ x.i|add:1 }} task" style="width:260px"></td>
+        {% for j, role, v in x.cells %}<td><select name="c_{{ x.i }}_{{ j }}" aria-label="{{ x.t.task|default:'New task' }}: {{ role }}">{% for l in letters %}<option {% if l == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>{% endfor %}
+      {% else %}<td class="muted">{{ x.t.area }}</td><td><b>{{ x.t.task }}</b></td>{% for j, role, v in x.cells %}<td><b>{{ v }}</b></td>{% endfor %}{% endif %}
+    </tr>{% empty %}<tr><td colspan="{{ roles|length|add:2 }}" class="muted">No tasks yet.</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if can %}<p><button class="btn go">Save</button> <span class="muted">Five blank rows are added each time: save, and more appear. Clear a task's name to remove it.</span></p>{% endif %}
+  </form>
+</div>{% endblock %}

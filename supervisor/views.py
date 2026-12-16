@@ -25,7 +25,7 @@ PER_PAGE = 100
 TABS = [("status", "Line status"), ("review", "Review & approve"), ("flags", "Red flags"), ("logs", "Shift logs"), ("qc", "QC records"), ("down", "Downtime"), ("co", "Changeovers"), ("morun", "MO runs"),
         ("events", "Timeline")]
 TAB_GROUPS = [("Now", ["status", "review", "flags", "events"]), ("Shift history", ["logs", "qc", "down", "co", "morun", "build"]),
-              ("Setup", ["reasons", "rules"])]
+              ("Setup", ["reasons", "rules", "raci"])]
 HOSTED = [("reasons", "Downtime reasons"), ("rules", "Rules")]   # plant setup kept here, not in Admin (suite/hosted.py)
 NOBODY = "Nobody logged in"
 
@@ -43,8 +43,8 @@ def sv_tabgroups(current, tabq=None):
     from suite.nav import tab_groups
     tabq = tabq or {k: f"tab={k}" for k, _ in TABS}
     hosted = dict(HOSTED)
-    return tab_groups(TAB_GROUPS, TABS + [("build", "History builder")] + HOSTED, current,
-                      lambda k: "/supervisor/build/" if k == "build" else f"/supervisor/{k}/" if k in hosted else ("/supervisor/?" + tabq[k]))
+    return tab_groups(TAB_GROUPS, TABS + [("build", "History builder"), ("raci", "RACI")] + HOSTED, current,
+                      lambda k: "/supervisor/build/" if k == "build" else f"/supervisor/{k}/" if k in hosted or k == "raci" else ("/supervisor/?" + tabq[k]))
 
 
 def _gate(request):
@@ -971,3 +971,34 @@ def down_batch(request):
     from hmi import engine
     r = engine.execute("logsApprove", {"ids": request.POST.getlist("ids"), "undo": request.POST.get("undo")}, engine.Ctx(user=me))
     return HttpResponseRedirect("/supervisor/?" + back + "&" + urlencode({"msg": r.get("msg") if r["ok"] else r["error"]}))
+
+
+def raci_page(request):
+    """Supervisor › RACI: who is Responsible, Accountable, Consulted and Informed for each task (supervisor/raci.py).
+    Anyone in Supervisor sees it; Manage the team changes it. The form keeps what was typed when it can't be saved."""
+    from hmi import engine
+
+    from . import raci
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    can = perms.can(me, "team.manage")
+    data, err, msg = raci.get(), "", request.GET.get("msg", "")[:200]
+    if request.method == "POST":
+        roles = [r for r in (request.POST.get("roles") or "").replace("\n", ",").split(",")]
+        n = int(request.POST.get("n") or 0)
+        old = data["roles"]
+        new = [" ".join(x.split()) for x in roles if x.strip()]
+        cols = new if len(new) == len(old) else old   # same number of roles: renamed in place, so each column keeps its letters
+        tasks = [{"area": request.POST.get(f"area_{i}", ""), "task": request.POST.get(f"task_{i}", ""),
+                  "cells": {role: request.POST.get(f"c_{i}_{j}", "") for j, role in enumerate(cols)}} for i in range(min(n, 400))]
+        r = engine.execute("raciSave", {"roles": roles, "tasks": tasks}, engine.Ctx(user=me))
+        if r.get("ok"):
+            return HttpResponseRedirect("/supervisor/raci/?" + urlencode({"msg": r.get("msg") or "Saved."}))
+        err = r.get("error") or "That didn't save."
+        data = {"roles": cols, "tasks": tasks}
+    rows = [{"i": i, "t": t, "cells": [(j, role, (t.get("cells") or {}).get(role, "")) for j, role in enumerate(data["roles"])]}
+            for i, t in enumerate(data["tasks"] + ([{"area": "", "task": "", "cells": {}}] * 5 if can else []))]
+    return render(request, "supervisor/raci.html", {
+        "mode": "supervisor", "me": me, "can": can, "roles": data["roles"], "rows": rows, "n": len(rows), "letters": raci.LETTERS,
+        "words": raci.WORDS, "err": err, "msg": msg, "problems": raci.problems(raci.get()["tasks"]), "tabgroups": sv_tabgroups("raci")})

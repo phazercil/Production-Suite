@@ -137,6 +137,7 @@ urlpatterns = [
     path("quality/viewer/refresh-all/", fviewer.refresh_all),
     path("supervisor/log/<int:pk>/", supervisor.log, name="supervisor-log"),
     path("supervisor/edit/<str:kind>/<int:pk>/", supervisor.edit, name="supervisor-edit"),
+    path("supervisor/raci/", supervisor.raci_page, name="supervisor-raci"),
     path("supervisor/build/", supervisor.build_list, name="supervisor-build"),
     path("supervisor/build/new/", supervisor.build_add, name="supervisor-build-add"),
     path("supervisor/build/<int:pk>/", supervisor.build_fill, name="supervisor-build-fill"),
