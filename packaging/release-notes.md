@@ -1,3 +1,12 @@
+## What's new in 1.9.58
+
+**RACI: who does what.** A new page under **Oversight › Supervisor › Setup › RACI** shows, for each of the plant's tasks, who is **R**esponsible (does the work), **A**ccountable (owns the outcome), **C**onsulted (asked before) and **I**nformed (told after).
+
+- Tasks go down the side, with the area they belong to; roles go across the top. It starts with the suite's own roles (Operator, Maintenance, Shift lead, Admin): rename them or add your own, separated by commas.
+- Each cell is R, A, A/R (accountable and does it), C or I. A task needs exactly one A and at least one R, or it isn't saved.
+- Five blank rows are added each time: save, and more appear. Clear a task's name to remove it.
+- Anyone in Supervisor sees it. Changing it needs the **Manage the team** permission. Each save is in the audit log.
+
 ## What's new in 1.9.57
 
 **A reminder to pull for the next order.** A set time before the running MO is predicted to finish, the kiosk reminds the operator to pull what the next MO needs, until they tap **Pulled**.
