@@ -1,0 +1,65 @@
+# Architecture decisions
+
+Significant decisions, newest last. Don't reverse one silently: add a new entry that says what changed and why.
+
+## AD-1 · Thin client (before 2026-10)
+
+- **Context.** Kiosks are cheap tablets on a plant network; logic in the browser drifted from the server's.
+- **Decision.** All plant logic is Python on the server. Templates and JavaScript display values and post taps.
+- **Consequences.** A calculation has one home in Python; screens can't disagree with each other by their own maths.
+- **Affects.** Every screen.
+
+## AD-2 · Commands with a role check, in one transaction
+
+- **Decision.** Every change a screen makes is a named command (`@cmd`) run by `engine.execute`, which checks the
+  permission and runs the handler in one database transaction. Rule failures raise `Need` with operator wording.
+- **Consequences.** Authorization is server-side; a failed rule leaves nothing half-written.
+
+## AD-3 · Small configuration in `PlantSettings`, not tables
+
+- **Decision.** Settings that are a few values per machine or asset (machine parameters, recipe maps, asset settings by
+  filter) live in `PlantSettings.config` JSON.
+- **Alternatives.** A table each: more migrations for data with no history of its own.
+- **Consequences.** No schema change to add one. Keys that name a machine must be moved by
+  `rename_machine_records` (see AD-6). Not suitable for anything with history or many rows.
+
+## AD-4 · The 3D library is the filter design master; Parts & specs is its QC copy
+
+- **Context.** Filter sizes came from the asset database, the cost sheet and the 3D viewer.
+- **Decision.** The 3D viewer's library (`FilterModel3D`) owns the design. Parts & specs (`PartSpec`, by part number)
+  is the copy QC, goals and Reports read (`part_spec`), filled from the library (`pull_specs_3d`). Values the library
+  doesn't have can be typed there; unknown values are never guessed.
+- **Consequences.** Two stores for sizes, kept in step by Refresh. Admin › Data check (open PR) lists where they differ.
+
+## AD-5 · The scheduler reads parts from the Filter catalog (2026-12, 1.9.50, open PR)
+
+- **Problem.** The scheduler planned from the cost sheet (`CostItem`) while the kiosk used Parts & specs: the same
+  filter could be planned with one pleat count and measured against another.
+- **Decision.** With filters in the library, the scheduler's parts come from it (`library_items`); pieces, Stage 2/3
+  rates and mask are entered on each filter (Scheduling, stored with its speed in `PartSpec.extra["plan"]`). Stage 1
+  pleats come from `part_spec` first. The cost sheet is used only when the library is empty.
+- **Alternatives.** A separate process/routing table (the audit's recommendation): needs a schema change; proposed in
+  the audit report as a later step.
+- **Consequences.** The cost sheet's PPM per part is no longer used; Stage 1 runs at the machine's rated speed unless
+  the filter has a speed goal.
+
+## AD-6 · Per-machine values are keyed by machine name and moved on rename
+
+- **Decision.** Records and settings name the machine (`ShiftRun.line`, `Asset.machine`, `speedBy`, config maps).
+  `rename_machine_records` moves every one; `tests/test_rename_machine.py` fails when a model field is added and not
+  covered. Filter speeds are covered from the open PR "rename keeps speeds".
+- **Alternatives.** Stable machine ids everywhere: the audit's recommendation. A schema change across 36 fields;
+  proposed, not done.
+- **Consequences.** A name typed in two places must match exactly; a missed key silently stops matching.
+  Admin › Data check lists speeds for machines that don't exist.
+
+## AD-7 · One editor for filter speeds and scheduling values (2026-12, open PR)
+
+- **Decision.** Quality › Filter catalog is the only place to edit them; it writes the same values under every number
+  the filter goes by. Parts & specs shows them read-only and its save leaves them alone.
+
+## AD-8 · QC uses the sizes the 3D viewer shows (2026-12, open PR)
+
+- **Problem.** The viewer laid the asset database's row over the saved design in JavaScript; `dims()` didn't.
+- **Decision.** `quality.viewer.resolved` applies the same rules on the server before `dims()`.
+- **Consequences.** The viewer's merge (`__fvMerge` in `fv_app.html`) and `resolved` must change together.
