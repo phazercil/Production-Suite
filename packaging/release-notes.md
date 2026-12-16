@@ -1,3 +1,12 @@
+## What's new in 1.9.48
+
+**Speed goals in the Filter catalog.** Pick a filter in **Quality › Filter catalog**. Its panel has a **Speed goal** section with a box for every line and one for each machine, in that machine's speed unit. Press **Save speed goal**.
+
+- Blank on a machine: the every-line value is used. Blank there too: the machine's rated speed (Maintenance › Machines).
+- The speed is saved under every number the filter goes by: its AQ number and each customer number. An MO on any of them gets that speed for the kiosk's goal and Reports. A number not yet in Parts & specs is added from the 3D library.
+- Changing it needs the Tolerances permission. Everyone else sees the values but can't change them.
+- **Fixed:** a filter whose customer number is listed with a stage prefix (2MG7002) is now found when looking up MG7002. 1MG and 2MG share the MG spec everywhere else already.
+
 ## What's new in 1.9.47
 
 **Reports: where a line's machine data is missing.** When a line's readings cover too little of its planned time, the ⚠ *Incomplete machine data* note now lists the stretches with no readings, for example "Mon 12/14 11:10 am – 2:30 pm (3.3 h)". Open the line's own report and a **Where the machine data is missing** card shows the same list.
