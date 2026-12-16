@@ -18,6 +18,7 @@ PAGES = {
     "/scheduler/shifts/": ("shifts", "shifts", "", "Machine schedule"),
 }
 WHERE = {v[0]: k for k, v in PAGES.items()}   # Admin page → its address now
+WHERE["checklists"] = "/instructions/?kind=endorder"   # the changeover checklists are work instructions now
 NAMES = {"maintenance": "Maintenance", "supervisor": "Oversight › Supervisor", "quality": "Quality", "shifts": "Planning"}
 
 

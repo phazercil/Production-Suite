@@ -62,7 +62,7 @@ table.st a{color:var(--s-accent);font-weight:600;text-decoration:none;white-spac
 @media print{.suitebar,.no-print,.suite-rev{display:none!important}.sv{max-width:none}.card,.kpi{break-inside:avoid}}
 .sv-narrow{max-width:860px}
 .sv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.sv-form h2,.sv-form p,.sv-form .row,.sv-form .chk{grid-column:1/-1}
+.sv-form h2,.sv-form p,.sv-form .row,.sv-form .chk,.sv-form>.tblwrap{grid-column:1/-1}
 .sv-form .row{display:flex;gap:10px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--s-ink-2);text-transform:uppercase;letter-spacing:.04em}
 .fld input,.fld select,.fld textarea{font:500 15px var(--s-body);color:var(--s-ink);background:var(--s-ground,#111);border:1px solid var(--s-rule);border-radius:8px;padding:8px 10px;min-height:42px;text-transform:none;letter-spacing:0}

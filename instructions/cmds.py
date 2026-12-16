@@ -586,6 +586,7 @@ def wi_import_saved(p, ctx):
 
 
 CO_KINDS = {False: ("changeover",), True: ("inkjet",)}
+LIST_OF = {"changeover": "coSteps", "inkjet": "inkjetSteps", "samerecipe": "rxSteps", "endorder": "endSteps"}   # the lists they replaced
 
 
 def _specific(x, part):
@@ -598,11 +599,11 @@ def _specific(x, part):
     return (1 if exact else 0, longest, 1 if x.machines.all() else 0)
 
 
-def changeover_for(machine, part, inkjet=False):
+def changeover_for(machine, part, inkjet=False, kinds=None):
     """The approved changeover instruction for changing this machine over to this part (Inkjet change instructions
-    for an inkjet-only change): the one aimed most closely at them, which replaces the more general ones (they are
-    not combined). None if none."""
-    kinds = CO_KINDS[bool(inkjet)]
+    for an inkjet-only change; or any kinds, e.g. ("endorder",)): the one aimed most closely at them, which replaces
+    the more general ones (they are not combined). None if none."""
+    kinds = kinds or CO_KINDS[bool(inkjet)]
     best = None
     vals = _Vals(part)
     for x in Instruction.objects.filter(active=True, kind__in=kinds).prefetch_related("machines"):
@@ -716,6 +717,30 @@ def changeover_checklist(x, r, part="", old_part=""):
         sets.append({"name": p["name"], "value": p["target"], "range": rng, "unit": p["unit"], "desc": note,
                      "warn": bool(p["missing"] or p["err"]), "formula": " · ".join(f for f in (p["f_target"], p["f_min"], p["f_max"]) if f)})
     return steps, sets, {"id": x.pk, "rev": r.pk, "label": r.label, "title": x.title}
+
+
+def kind_checklist(kind, machine, part="", old_part=""):
+    """A changeover-time checklist from its work instruction (End of order, Changeover, Inkjet change, Same-recipe
+    changeover): (steps, settings, wi) as changeover_checklist, or None when no approved one is for this machine and
+    part. Before any instruction of that kind exists, the old list (Quality › Work instructions, kept from earlier
+    versions) is used, so a plant that hasn't converted yet still has its checklist."""
+    from hmi.engine import machine_list
+
+    from .formula import on_machine
+    x, r = changeover_for(machine, part, kinds=(kind,))
+    if r:
+        with on_machine(machine.name if machine else ""):
+            return changeover_checklist(x, r, part, old_part)
+    if not Instruction.objects.filter(kind=kind).exists():
+        steps = machine_list(LIST_OF[kind], machine.name if machine else "")
+        return ([{"text": t} for t in steps], [], None) if steps else None
+    return None
+
+
+def end_steps(machine, part=""):
+    """The end-of-order items to check off, as text (End of order work instruction)."""
+    got = kind_checklist("endorder", machine, part)
+    return [s["text"] for s in got[0]] if got else []
 
 
 def ack_from_changeover(co, person, machine, t):

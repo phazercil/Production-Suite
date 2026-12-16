@@ -29,7 +29,8 @@ TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Con
 GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above the groups
           # machines, machine schedule, downtime reasons, rules, maintenance lists, setup checks and machine parameters are
           # kept in their own sections now (suite/hosted.py); Admin keeps what connects the suite to things
-          ("setup", "Plant setup", ["codata", "checklists"]),
+          # (the changeover checklists are work instructions now: Quality › Work instructions)
+          ("setup", "Plant data", ["codata"]),
           ("integrations", "Integrations", ["connections", "connector"]),
           ("people", "People & access", ["permissions"]),
           ("monitoring", "Monitoring", ["health", "sensors", "cameras", "audit"]),

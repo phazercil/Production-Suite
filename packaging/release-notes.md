@@ -1,3 +1,22 @@
+## What's new in 1.9.46
+
+**History builder: filling in a log by the machine's recipe.** On a closed log, *Fill in from the paper log* now starts with one row per recipe the machine had loaded. Each row has the times that recipe ran, the filter that recipe is for, and what the machine counted then. A shift of 2,580 that ran 1,000 on one recipe and 1,580 on another shows as two rows, ready to save as two MO runs.
+
+- **Two filters on the same recipe** (the machine doesn't stop, and nobody pressed changeover): type how many of the first filter were made in its row's Qty and press **Split**. The suite finds the minute the machine's count reached that number and ends the row there. A new row after it gets the rest of the time and the rest of the count. Enter the second filter's part number, then Save. Split saves nothing by itself.
+- A recipe whose filter isn't known shows a blank Part: enter it before saving.
+- Logs from machines that don't send a recipe start with one row for the whole log, as before.
+- The paper-log table now uses the full width of the page, so Part, Qty and Scrap no longer need sideways scrolling.
+
+## What's new in 1.9.45
+
+**Changeover checklists are work instructions now.** The four lists that used to live in Admin › Changeover steps (end of order, changeover, inkjet change, same-recipe changeover) are written, revised and approved in **Quality › Work instructions**, like any other instruction. Two new kinds are there to pick from: **End of order** and **Same-recipe changeover**.
+
+- **Nothing to retype.** This update turns each list into an approved work instruction (revision 1). A machine that had its own copy of a list gets its own instruction, set to that machine. If you had already written a general work instruction of that kind, that one is kept and the list isn't added.
+- **Which one the kiosk uses.** The most specific approved instruction for the machine and filter, as for other work instructions. A machine's own instruction wins over the plant-wide one.
+- **Same recipe, different filter number.** The same-recipe changeover shows its own steps, then the inkjet steps, so the date code and part number still get changed.
+- **If there's no instruction of a kind,** the kiosk says so on the changeover screen and points to Quality › Work instructions. The End order button then has no items to tick.
+- **Admin › Changeover steps is gone.** Its old address opens Quality › Work instructions.
+
 ## What's new in 1.9.44
 
 **Plant setup moved out of Admin, to the people who use it.** Admin keeps what connects the suite to other systems (Connections, Connector builder, Part data, Permissions, monitoring, system). The settings that change over the life of the plant now live in their sections, in each one's tab bar:

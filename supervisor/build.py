@@ -18,7 +18,7 @@ from hmi import engine
 from hmi.engine import Need, audit, cmd, fmt_t, need
 from hmi.models import (AutoQC, ChangeoverPiece, Downtime, MoRun, PlannedTime, PpmReading, QCCheck, RollTag, ShiftNote, ShiftRun,
                         Ticket)
-from plant.models import MO, Machine, Person
+from plant.models import MO, Machine, Person, part_key
 from plant.util import local
 
 from .edit import PERM, restat, show, summary
@@ -378,3 +378,64 @@ def hours(sh):
         if recipe and recipe not in r["recipes"]:
             r["recipes"].append(recipe)
     return [rows[k] for k in sorted(rows)]
+
+
+# ------------------------------------------------------------------ rows from the machine's recipe
+def _hm(t):
+    return local(t).strftime("%H:%M")
+
+
+def recipe_rows(sh):
+    """The paper-log rows to start from on a closed log: one per stretch of the same recipe loaded in the machine,
+    with the filter that recipe is for and what the machine counted then. [] when the machine sends no recipe."""
+    from hmi.recipes import part_for_recipe
+    marks = []   # (recipe, time of its last reading)
+    for t, rx in PpmReading.objects.filter(shift=sh).order_by("t").values_list("t", "recipe"):
+        rx = (rx or "").strip()
+        if rx and (not marks or marks[-1][0] != rx):
+            marks.append([rx, t])
+        elif marks:
+            marks[-1][1] = t   # a minute with no recipe carries on the one before
+    if not marks:
+        return []
+    mo = sh.mo.number if sh.mo else ""
+    rows, s = [], sh.start
+    for i, (rx, last) in enumerate(marks):
+        e = sh.end if i == len(marks) - 1 else last
+        item = part_for_recipe(rx, sh.line)[0]
+        on_mo = bool(mo and sh.mo.part and item and part_key(sh.mo.part) == part_key(item))
+        rows.append({"who": sh.user_name, "from": _hm(s), "to": _hm(e), "mo": mo if on_mo else "", "item": item,
+                     "qty": counted(sh, s, e), "scrap": "", "recipe": rx})
+        s = e
+    return rows
+
+
+def split_row(sh, rows, i):
+    """Two parts made on one recipe without a changeover: row i's Qty is how many of the first part were made; the
+    row ends at the minute the machine's count reached that, and a new row after it takes the rest of the time and
+    the rest of the count, for the second part. Returns the rows (nothing is saved)."""
+    rows = [dict(r) for r in rows]
+    need(0 <= i < len(rows) and not blank(rows[i]), "Pick a row to split.")
+    need(len([r for r in rows if not blank(r)]) < MAX_ROWS, f"A log can have up to {MAX_ROWS} rows.")
+    r = rows[i]
+    s = when(r.get("from"), sh.start, f"row {i + 1} from", slack=timedelta(hours=2))
+    e = when(r.get("to"), s, f"row {i + 1} to")
+    if e <= s:
+        e += timedelta(days=1)
+    s, e = max(s, sh.start), min(e, sh.end or e)
+    n = counted(sh, s, e)
+    qty = number(r.get("qty"), f"row {i + 1} qty")
+    need(n > 0, f"The machine counted nothing from {fmt_t(s)} to {fmt_t(e)}, so there's no count to split by. Enter the times by hand.")
+    need(qty and 0 < qty < n, f"To split row {i + 1}, enter in its Qty how many of the first part were made: fewer than the {n:,} the "
+                              "machine counted in that time.")
+    got, cut = 0, None
+    for t, u in PpmReading.objects.filter(shift=sh, t__gt=s, t__lte=e).order_by("t").values_list("t", "units"):
+        got += u or 0
+        if got >= qty:
+            cut = t
+            break
+    need(cut and cut < e, f"The machine reached {qty:,} only at the end of row {i + 1}. Check the Qty.")
+    r["to"] = _hm(cut)
+    rows.insert(i + 1, {"who": r.get("who", ""), "from": _hm(cut), "to": _hm(e), "mo": "", "item": "", "qty": n - qty, "scrap": "",
+                        "recipe": r.get("recipe", "")})
+    return rows

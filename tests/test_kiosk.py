@@ -50,9 +50,9 @@ class KioskTests(TestCase):
         self.login_lead()
         from suite import hosted
         for tab, _ in kadmin.TABS:
-            if hosted.where(tab):   # plant setup, kept in its own section: its panel there
-                r = self.c.get(f"/kiosk/v/setup?tab={tab}")
-                self.assertEqual(r.status_code, 200, tab)
+            if hosted.where(tab):   # plant setup, kept in its own section: its panel there (the checklists: work instructions)
+                if tab in {v[0] for v in hosted.PAGES.values()}:
+                    self.assertEqual(self.c.get(f"/kiosk/v/setup?tab={tab}").status_code, 200, tab)
                 continue
             r = self.c.get(f"/kiosk/v/admin?tab={tab}")
             self.assertEqual(r.status_code, 200, tab)
