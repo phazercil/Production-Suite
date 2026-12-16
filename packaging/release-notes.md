@@ -1,3 +1,11 @@
+## What's new in 1.9.53
+
+**QC checks against the sizes the 3D viewer shows.** When a filter has a row in the asset database's 3D filter data, the viewer shows it laid over the saved design. The sizes Parts & specs copies from the catalog (for QC, goals and Reports) now include that row in the same way. Before, they were worked out from the saved design alone and could differ from what the viewer showed.
+
+- Values in inches in that row are converted the same way the viewer converts them.
+- A value the row gives is a real value, so it no longer waits as "needs review".
+- The saved design isn't changed. Press **Refresh** in Parts & specs (What QC checks use) to copy the sizes again for filters that have a row.
+
 ## What's new in 1.9.52
 
 **One place to set a filter's speed.** A filter's speed goal (every line and each machine) is set only in **Quality › Filter catalog** (pick the filter, then Speed goal). The catalog saves the same speed under every number the filter goes by, so an MO on any of them runs to the same goal.
