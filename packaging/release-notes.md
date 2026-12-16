@@ -1,3 +1,9 @@
+## What's new in 1.9.54
+
+**Renaming a machine keeps each filter's speed on it.** A filter's own speed goal on a machine (Quality › Filter catalog) moves to the machine's new name when the machine is renamed. Before, it stayed under the old name and the filter quietly fell back to its every-line speed or the machine's rated speed.
+
+A speed left under a name from an earlier rename can be found in Admin › Data check (coming in the next update) and fixed by saving the filter's Speed goal again.
+
 ## What's new in 1.9.53
 
 **QC checks against the sizes the 3D viewer shows.** When a filter has a row in the asset database's 3D filter data, the viewer shows it laid over the saved design. The sizes Parts & specs copies from the catalog (for QC, goals and Reports) now include that row in the same way. Before, they were worked out from the saved design alone and could differ from what the viewer showed.
