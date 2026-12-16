@@ -1,3 +1,13 @@
+## What's new in 1.9.57
+
+**A reminder to pull for the next order.** A set time before the running MO is predicted to finish, the kiosk reminds the operator to pull what the next MO needs, until they tap **Pulled**.
+
+- **Set it in Supervisor › Rules › Pulling for the next order:** **Pull materials** and **Pull tooling**, each in minutes before the running MO finishes. Both start at 0, which is off.
+- **On the kiosk** the banner shows *Pull materials and tooling · MO …: this MO finishes in about N min.* Tapping it lists the next filter's materials from the Filter catalog (media, side band, end band and foam material numbers, and glue) and its tooling from the asset database.
+- **Pulled** records who pulled it and when, for that MO; the audit log keeps it too. The reminder only comes when the next MO is another filter.
+- **On the Scheduler**, the dialog for scheduling an order lists the same materials and tooling.
+- A filter with no material numbers in the catalog, or the asset database not connected, is said so plainly in the dialog.
+
 ## What's new in 1.9.56
 
 **Assets in work instructions.** A step can name one of the machine's assets or show its setting for the filter being run.
