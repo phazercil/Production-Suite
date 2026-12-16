@@ -541,8 +541,9 @@ def catalog(request):
     q = request.GET.get("q", "").strip().upper()
     lst = [i for i in cat.items if not q or q in i["aq"].upper() or q in i["cust"].upper() or q in i["cat"].upper()]
     s1 = [m for m in load_world()["cfg"]["machines"] if m["stage"] == "s1"]
-    rows = [{**i, "rates": [round(rate_for(m, i, {})[0]) for m in s1]} for i in lst[:250]]
-    return ok(items=rows, total=len(lst), lines=[m["name"] for m in s1], source=PlantSettings.load().catalog_source, count=len(cat.items))
+    rows = [{**i, "rates": [round(rate_for(m, i, {"part": i["cust"] or i["aq"]})[0]) for m in s1]} for i in lst[:250]]   # its own speed goal too
+    src = {"source": "the 3D filter catalog (Quality › Filter catalog)", "library": True} if cat.library else PlantSettings.load().catalog_source
+    return ok(items=rows, total=len(lst), lines=[m["name"] for m in s1], source=src, count=len(cat.items))
 
 
 @json_api

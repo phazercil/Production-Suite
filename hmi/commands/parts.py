@@ -406,6 +406,9 @@ def filter_numbers(x):
     return out
 
 
+PLAN_FIELDS = [("pieces", "pieces"), ("s2", "Stage 2 per hour"), ("mask", "mask quantity"), ("s3", "Stage 3 per hour")]
+
+
 @cmd("partSpeeds", "quality.tolerances")
 def part_speeds(p, ctx):
     """Quality › Filter catalog › a filter's Speed goal: its own speed for every line and on each line, in each
@@ -428,6 +431,11 @@ def part_speeds(p, ctx):
         v = val(raw, f"on {line}")
         if v is not None:
             by[str(line)[:60]] = v
+    plan = {}   # scheduling (Planning › Scheduler › Parts): pieces, Stage 2 and 3 rates per hour, mask quantity
+    for f, words in PLAN_FIELDS:
+        v = val((p.get("plan") or {}).get(f) if isinstance(p.get("plan"), dict) else None, f"({words})")
+        if v is not None:
+            plan[f] = v
     saved, skipped = [], []
     for k in filter_numbers(x):
         ps = PartSpec.objects.filter(key=k).first()
@@ -441,21 +449,26 @@ def part_speeds(p, ctx):
             skipped.append(k)
             continue
         ext = dict(ps.extra or {})
-        if ps.speed == speed and (ext.get("speedBy") or {}) == by:
+        if ps.speed == speed and (ext.get("speedBy") or {}) == by and (ext.get("plan") or {}) == plan:
             saved.append(k)
             continue
         ps.speed = speed
-        if by:
-            ext["speedBy"] = by
-        else:
-            ext.pop("speedBy", None)
+        for name, v in (("speedBy", by), ("plan", plan)):
+            if v:
+                ext[name] = v
+            else:
+                ext.pop(name, None)
         ps.extra = ext
         ps.hand = sorted(set(ps.hand or []) | {"speed"}) if speed is not None else sorted(set(ps.hand or []) - {"speed"})
         ps.save()
         saved.append(k)
     need(saved, f"{x.part} isn't in Parts & specs and couldn't be added (" + ", ".join(skipped) + "). Add it under What QC checks use › "
                 "Parts & QC specs first.")
-    words = ", ".join(f"{ln} {v:g}" for ln, v in by.items())
+    from django.core.cache import cache
+
+    from plant.util import LIB_GEN
+    cache.set(LIB_GEN, ctx.now.timestamp(), None)   # the scheduler's parts list reads it again
+    words = ", ".join(f"{ln} {v:g}" for ln, v in [*by.items(), *plan.items()])
     audit(ctx, f"Speed goal for {x.part} ({', '.join(saved)}): every line {speed if speed is not None else 'rated'}" + (f"; {words}" if words else ""))
     return {"msg": f"Speed goal saved for {', '.join(saved)}." + (f" Not in Parts & specs, so not saved: {', '.join(skipped)}." if skipped else ""),
-            "speeds": {"all": speed, "by": by}}
+            "speeds": {"all": speed, "by": by, "plan": plan}}

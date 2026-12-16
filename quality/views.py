@@ -282,7 +282,9 @@ def catalog(q=""):
     def speeds(x):   # its Speed goal (Parts & specs, under the numbers it goes by): the first one that has one
         have = [specs[k] for k in filter_numbers(x) if k in specs]
         ps = next((p for p in have if p.speed or (p.extra or {}).get("speedBy")), have[0] if have else None)
-        return {"all": ps.speed if ps else None, "by": dict((ps.extra or {}).get("speedBy") or {}) if ps else {}}
+        ex = (ps.extra or {}) if ps else {}
+        plan = next(((p.extra or {}).get("plan") for p in have if (p.extra or {}).get("plan")), {})
+        return {"all": ps.speed if ps else None, "by": dict(ex.get("speedBy") or {}), "plan": dict(plan or {})}
     rows = []
     for x in FilterModel3D.objects.order_by("part"):
         data = x.data or {}
