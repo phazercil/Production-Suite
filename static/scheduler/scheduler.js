@@ -654,7 +654,9 @@ function openJobDialog(moId,op,pre){
       <dt>Run time</dt><dd>${fmtDur(r.runMin)} of shift time</dd>
       ${r.laborCost!=null?`<dt>Crew wages</dt><dd>${fmtMoney(r.laborCost)}${r.qty?` <span class="muted">(${fmtMoney(r.laborCost/r.qty,3)} per piece, base wages from the Labor Budget)</span>`:""}</dd>`:""}
       <dt>Estimated start</dt><dd>${fmtDT(r.start)}${r.coMin?` <span class="muted">(running from ${fmtDT(r.runStart)})</span>`:""}</dd>
-      <dt>Estimated end</dt><dd class="big">${fmtDT(r.end)}</dd></dl>
+      <dt>Estimated end</dt><dd class="big">${fmtDT(r.end)}</dd>
+      ${j.pull?`<dt>Materials</dt><dd>${j.pull.materials.length?j.pull.materials.map(([w,v])=>`${esc(w)} <b>${esc(v)}</b>`).join(" · "):`<span class="muted">none in the Filter catalog</span>`}</dd>
+      <dt>Tooling</dt><dd>${j.pull.tooling.length?j.pull.tooling.map(g=>`${esc(g.label)} <b>${g.items.map(i=>esc(i.name)).join(", ")||"—"}</b>`).join(" · "):`<span class="muted">${({off:"asset database not connected",noquery:"tooling lookup not set up",error:"asset database didn't answer"})[j.pull.toolSrc]||"none listed"}</span>`}</dd>`:""}</dl>
       ${r.overlap?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Runs alongside Stage 1${r.paced?", paced so it never runs out of Stage 1 parts":""}. Stage 1 finishes ${fmtDT(j.s1End||r.start)}.</div>`:""}${r.warn.map(w=>`<div class="note">${esc(w)}</div>`).join("")}${r.late?`<div class="note bad">Finishes after the due date (${fmtD(mo.due)}).</div>`:""}${deps?`<div class="note">Downstream stages for this order will move to follow the new Stage 1 end time.</div>`:""}${m.stage==="s1"?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Saving updates the ${esc(m.name)} queue on the Operator Kiosk.</div>`:""}`;
   },150)};
   est();

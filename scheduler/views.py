@@ -270,7 +270,15 @@ def preview(request):
     s1 = sch["res"].get(f"{p.get('moId')}__s1")
     me, _ = current_person(request)
     from plant import perms
-    return ok(res=result_json(r, perms.can(me, "costs.view")) if r else None, s1End=s1["end"] if s1 else None)
+    pull = None
+    mo = world["mos"].get(to_int(p.get("moId"), "order"))
+    if mo and p.get("op") == "s1":   # what to pull for it: materials from the Filter catalog, tooling from the asset database
+        from hmi.pull import materials
+        from hmi.runinfo import tooling
+        line = next((m["name"] for m in world["cfg"]["machines"] if m["id"] == to_int(p.get("machineId"), "line")), "")
+        t = tooling(mo["part"], line)
+        pull = {"materials": materials(mo["part"]), "tooling": t.get("groups") or [], "toolSrc": t.get("src", "")}
+    return ok(res=result_json(r, perms.can(me, "costs.view")) if r else None, s1End=s1["end"] if s1 else None, pull=pull)
 
 
 @json_api

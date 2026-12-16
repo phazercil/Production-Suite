@@ -465,6 +465,15 @@ class Screen:
             parts.append({"page": "instructions", "pre": "Work instruction" + ("s" if len(new) > 1 else "") + " to read · ",
                           "text": ", ".join(f"{d['x'].doc_no} rev {d['r'].rev}" for d in new[:3]) + ("…" if len(new) > 3 else ""),
                           "post": ": open Instructions and tap Read and understood."})
+        try:
+            from .pull import due
+            pull = due(self)
+        except Exception:  # noqa: BLE001 - the banner never fails over this
+            pull = None
+        if pull:
+            what = " and ".join(k for k in pull["kinds"])
+            parts.append({"modal": "pull", "pre": f"Pull {what} · ", "text": f"MO {pull['m'].floor_number} ({pull['m'].part})",
+                          "post": f": this MO finishes in about {pull['mins']} min."})
         sh = self.shift
         if sh and (sh.rx or {}).get("off") and sh.mo_id and not sh.co:
             cut = from_ms(sh.rx["changed"])

@@ -60,7 +60,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
 WORDS = {"overview": "overview dashboard home status summary health", "machines": "line pleater speed s2k code screen station", "shifts": "shift break lunch calendar holiday schedule",
          "codata": "part data tooling drawing specs 3d filter library asset", "reasons": "downtime stop reason",
          "checklists": "checklist safety pm changeover inkjet end of order", "maintenance": "failure cause remedy issue equipment codes",
-         "rules": "minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
+         "rules": "pull materials tooling next order minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
          "connections": "database s2k paycom grafana influx webhook people machine data feed counter",
          "connector": "connector builder wire columns sql", "permissions": "users roles pin access who can",
          "health": "ticker heartbeat feed status errors", "sensors": "sensor alarm temperature pressure", "cameras": "camera video",
@@ -1650,6 +1650,12 @@ RULE_GROUPS = [
         ("set:autoQC", "Auto QC reminder", "Remind the operator when a QC check is due.", 0, "", "bool"),
         ("set:qcEvery", "QC check every", "How often the QC reminder comes due.", 5, "min", None),
         ("qcLate", "A check is late after", "A QC check saved this long after it was due needs a reason. The first check after a changeover is due as soon as the machine runs.", 0, "min", None)]),
+    ("Pulling for the next order", "A reminder on the kiosk to pull what the next MO needs, a set time before the running MO is predicted to "
+     "finish. The operator taps Pulled. Only when the next MO is another filter.", [
+        ("pullMaterials", "Pull materials", "The next filter's media, side band, end band and foam material numbers and glue, from the Filter "
+         "catalog. Minutes before the running MO finishes; 0 is off.", 0, "min", None),
+        ("pullTooling", "Pull tooling", "The next filter's tooling, from the asset database's tooling lookup. Minutes before the running MO "
+         "finishes; 0 is off.", 0, "min", None)]),
     ("Media rolls", "What operators record about the rolls they use.", [
         ("rollPhotos", "Roll pictures at start and end of shift", "At Start of shift, a picture of the roll they start with and its tag; at End shift, of the roll and tag they leave for the next shift.", 0, "",
          [(0, "Off"), (1, "Ask (can skip)"), (2, "Require")]),

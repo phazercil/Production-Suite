@@ -797,6 +797,13 @@ class _Blank(dict):
         return ""
 
 
+@modal("pull")
+def m_pull(request, s):
+    """What to pull for the next MO now (hmi/pull.py), with Pulled."""
+    from .pull import due
+    return modal_response(request, "hmi/k/m_pull.html", **ctx_for(s, P=due(s)))
+
+
 @modal("downPrompt")
 def m_down_prompt(request, s):
     rows = downtime_rows(s, s.need_reason())
@@ -852,6 +859,11 @@ def simple(cmd, toast=True, close=False, then=None):
             return then(request, screen(request), r)
         return thin.done(toast=r.get("msg") if toast else None, close=close)
     return handler
+
+
+@action("pullDone")
+def a_pull_done(request, s, p):
+    return simple("pullDone", close=True)(request, s, p)
 
 
 @action("login")
