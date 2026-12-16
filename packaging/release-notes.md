@@ -1,3 +1,16 @@
+## What's new in 1.9.55
+
+**Admin › Data check.** A new page under Admin › Monitoring lists where the suite's filter and machine data disagree with itself, so it's found before it shows up in a plan, a goal or a report. It changes nothing: each check says where to fix it.
+
+- **Pleat counts that disagree** between the Filter catalog and Parts & specs.
+- **Part numbers on more than one filter** in the catalog (an MO for that number could get either).
+- **Filters whose numbers have different speeds** or scheduling values.
+- **Speeds for machines that don't exist** (a machine renamed before 1.9.54, or removed).
+- **Open MOs missing filter data:** not in the catalog, or no pleat count.
+- **Cost sheet rows that disagree** with the catalog, while both are there.
+
+Up to 50 rows are shown per check, with the full count.
+
 ## What's new in 1.9.54
 
 **Renaming a machine keeps each filter's speed on it.** A filter's own speed goal on a machine (Quality › Filter catalog) moves to the machine's new name when the machine is renamed. Before, it stayed under the old name and the filter quietly fell back to its every-line speed or the machine's rated speed.
