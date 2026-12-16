@@ -156,18 +156,58 @@ def shift_at(t_ms, shifts=None):
     return None
 
 
-# ---------------------------------------------------------------- cost sheet
+# ---------------------------------------------------------------- the scheduler's parts
+_LIB = {"sig": None, "items": []}
+LIB_GEN = "suite:libItemsGen"   # bumped when a filter's scheduling values change (hmi.commands.parts partSpeeds)
+
+
+def library_items():
+    """The scheduler's parts from the 3D filter catalog (Quality › Filter catalog), one row per customer number
+    like the cost sheet's: AQ number, customer number, media, pleat count, and the pieces, Stage 2 and 3 rates and
+    mask quantity entered on the filter. No PPM: Stage 1 runs at the machine's rated speed unless the filter has
+    its own speed goal. None when the library has no filters (the cost sheet is used)."""
+    import re
+
+    from django.core.cache import cache
+    from django.db.models import Count, Max
+
+    from .models import FilterModel3D
+    agg = FilterModel3D.objects.aggregate(n=Count("id"), t=Max("updated"))
+    if not agg["n"]:
+        return None
+    sig = (agg["n"], agg["t"], cache.get(LIB_GEN))
+    if _LIB["sig"] == sig:
+        return _LIB["items"]
+    from hmi.commands.parts import filter_numbers
+    from quality.viewer import dims
+    plans = {k: ex["plan"] for k, ex in PartSpec.objects.values_list("key", "extra") if (ex or {}).get("plan")}
+    items = []
+    for x in FilterModel3D.objects.order_by("part"):
+        info = (x.data or {}).get("info") or {}
+        plan = next((plans[k] for k in filter_numbers(x) if k in plans), {})
+        custs = [c.strip() for c in re.split(r"[,;\n]+", str(info.get("cust") or "")) if c.strip()] or [""]
+        pleats = dims(x)["pleats"]
+        for c in custs:
+            items.append({"uid": f"3d|{x.pid}|{c}", "aq": x.part, "cust": c[:40], "cat": str(info.get("mtype") or ""), "pleats": pleats,
+                          "ppm": None, "nppm": None, **{f: plan.get(f) for f in ("pieces", "s2", "s3", "mask")}})
+    _LIB.update(sig=sig, items=items)
+    return items
+
+
 class Catalog:
-    """Cost sheet index: customer part numbers match first, then AQ numbers."""
+    """The scheduler's parts: the 3D filter catalog when it has filters, else the cost sheet. Customer part numbers
+    match first, then AQ numbers."""
 
     def __init__(self, items=None):
-        self.items = [i.as_dict() for i in (items if items is not None else CostItem.objects.all())]
+        lib = library_items() if items is None else None
+        self.library = lib is not None
+        self.items = lib if lib is not None else [i.as_dict() for i in (items if items is not None else CostItem.objects.all())]
         self.by_uid = {i["uid"]: i for i in self.items}
         self.index = {}
         for it in self.items:
-            for key, pri in ((it["cust"], 0), (it["aq"], 1)):
+            for key, pri in ((it["cust"], 0), (part_key(it["cust"] or ""), 0), (it["aq"], 1)):
                 k = str(key or "").strip().upper()
-                if k:
+                if k and it not in [x for _, x in self.index.get(k, [])]:   # 2MG7002 listed: MG7002 finds it too
                     self.index.setdefault(k, []).append((pri, it))
         for v in self.index.values():
             v.sort(key=lambda x: x[0])

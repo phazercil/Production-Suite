@@ -8,6 +8,7 @@
   if (!root) return;
   var ALL = JSON.parse(document.getElementById("fc-data").textContent || "[]");
   var canEdit = root.dataset.canEdit === "1";
+  var PLAN = [["pieces", "Pieces"], ["s2", "Stage 2 /hr"], ["mask", "Mask qty"], ["s3", "Stage 3 (A&amp;C) /hr"]];
   var LINES = JSON.parse((document.getElementById("fc-lines") || {}).textContent || "[]");   // [[line, speed unit]]
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
@@ -164,7 +165,9 @@
     return "<h4>Speed goal</h4>" + '<div class="fc-speeds">' + box("", "Every line", sp.all, "rated speed") +
       LINES.map(function (l) { return box(l[0], esc(l[0]) + ' <small class="muted">' + esc(l[1]) + "</small>", sp.by[l[0]], sp.all == null ? "rated speed" : "every line"); }).join("") + "</div>" +
       '<p class="muted fc-small">The speed this filter should run at, in each machine\'s unit. Blank: the every-line value, else the machine\'s rated speed (Maintenance › Machines). The kiosk\'s goal and Reports use it.</p>' +
-      (canEdit ? '<button type="button" class="btn sm" data-speeds>Save speed goal</button>' : "");
+      "<h4>Scheduling</h4>" + '<div class="fc-speeds">' + PLAN.map(function (f) { return box("plan:" + f[0], f[1], (sp.plan || {})[f[0]], "—"); }).join("") + "</div>" +
+      '<p class="muted fc-small">What the scheduler plans this filter with (Planning › Scheduler › Parts). Stage 2 and 3 are filters per hour on those lines; blank: the line\'s own rate.</p>' +
+      (canEdit ? '<button type="button" class="btn sm" data-speeds>Save speed and scheduling</button>' : "");
   }
   async function revisions(r) {
     var box = $("fc-revs");
@@ -298,8 +301,12 @@
       if (j.ok) { r.flag = false; r.flagNote = ""; if (j.status) r.status = j.status; draw(); panel(); toast("Flag cleared."); } else toast(j.error || "Not cleared.", true);
     } else if (e.target.closest("[data-speeds]")) {
       var by = {}, all = "";
-      document.querySelectorAll("#fc-panel [data-speed]").forEach(function (i) { if (i.dataset.speed) by[i.dataset.speed] = i.value; else all = i.value; });
-      j = await post("/api/hmi/cmd", { name: "partSpeeds", p: { id: r.id, speed: all, by: by } });
+      var plan = {};
+      document.querySelectorAll("#fc-panel [data-speed]").forEach(function (i) {
+        var k = i.dataset.speed;
+        if (k.indexOf("plan:") === 0) plan[k.slice(5)] = i.value; else if (k) by[k] = i.value; else all = i.value;
+      });
+      j = await post("/api/hmi/cmd", { name: "partSpeeds", p: { id: r.id, speed: all, by: by, plan: plan } });
       if (j.ok) { r.speeds = j.speeds; panel(); }
       toast(j.ok ? j.msg : (j.error || "Not saved."), !j.ok);
     } else if ((b = e.target.closest("[data-note]"))) {

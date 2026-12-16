@@ -335,13 +335,106 @@ def _n(v):
     return f if f == f and f not in (float("inf"), float("-inf")) else None
 
 
+# The viewer's defaults (fv_app.html BAND_DEFAULT, FOAM_DEFAULT, WHERE, YES/NO), for laying the asset
+# database's row over a saved design as the viewer does (window.__fvMerge).
+_BAND_DEF = {"sb": 30, "bt": 1.5, "ob": 1, "ot": 1}
+_FOAM_DEF = {"where": "all", "w": 10, "t": 6}
+_WHERE = {"all": "all around (sides + ends)", "side0": "side a (front)", "side1": "side b (back)", "end0": "end a (right)", "end1": "end b (left)"}
+_YES, _NO = ("y", "yes", "true", "1", "x", "on"), ("n", "no", "false", "0", "off")
+
+
+def resolved(x):
+    """A library filter's design as the 3D viewer shows it: its saved settings with the asset database's row laid
+    over them by the viewer's rules (window.__fvMerge in fv_app.html), for the settings the sizes are built from:
+    pleats, pitch, media width, pleat height, side and end bands, foam. A setting the row supplies is a real value,
+    so it's no longer "needs review". Without a row: the saved settings as they are. Returns the data dict."""
+    import copy
+    data = x.data or {}
+    row = (data.get("db") or {}).get("row") or {}
+    if not row:
+        return data
+    from hmi.snapshot import fv_columns
+    d = copy.deepcopy(data)
+    cfg = d.setdefault("config", {})
+    cfg["P"] = dict(cfg.get("P") or {})   # no defaults: a missing setting stays unknown (dims)
+    ui = cfg.setdefault("ui", {})
+    groups = cfg.setdefault("groups", {})
+    for g in ("side", "end"):
+        bs = [{**_BAND_DEF, **b} for b in ((groups.setdefault(g, {})).get("bands") or []) if isinstance(b, dict)]
+        while len(bs) < 2:
+            bs.append(dict(bs[0] if bs else _BAND_DEF))
+        groups[g]["bands"] = bs
+    foams = cfg.setdefault("foams", [])
+    inch = str(row.get("uom") or "").strip().lower() in ("in", "inch", "inches", '"', "″")
+    needs, heights, set_bands = set(d.get("needs") or []), {}, {"side": False, "end": False}
+
+    def parse(c, raw):
+        t = str(raw).strip()
+        if c["type"] in ("num", "int"):
+            v = _n(t.replace(",", "."))
+            if v is None:
+                return None
+            v = round(v) if c["type"] == "int" else v
+            return round(v * 25.4, 3) if inch and "(mm)" in c["h"] else v
+        if c["type"] == "bool":
+            return True if t.lower() in _YES else False if t.lower() in _NO else None
+        if c["type"] == "enum" and c["key"].endswith(".where"):
+            return next((k for k, lbl in _WHERE.items() if t.lower() in (k, lbl)), None)
+        return None
+    for c in fv_columns():
+        key, raw = c.get("key") or "", row.get(c["db"])
+        if raw is None or str(raw).strip() == "" or c.get("group") == "Review":
+            continue
+        parts = key.split(".")
+        if not (key in ("P.pc", "P.pp", "P.mw", "P.ph", "ui.side_c_on", "ui.end_c_on")
+                or (parts[0] == "band" and len(parts) == 4 and parts[3] in ("sb", "bt", "ob", "ot"))
+                or (parts[0] == "foam" and len(parts) == 3 and parts[2] in ("where", "t"))):
+            continue   # the rest doesn't change the sizes
+        v = parse(c, raw)
+        if v is None:
+            continue
+        if parts[0] == "P":
+            cfg["P"][parts[1]] = v
+        elif parts[0] == "ui":
+            ui[parts[1]] = v
+        elif parts[0] == "band":
+            g, i, k = parts[1], int(parts[2]), parts[3]
+            set_bands[g] = True
+            if k == "sb":
+                heights[(g, i)] = v   # a height sets the top offset (the viewer's _h)
+            else:
+                groups[g]["bands"][i][k] = v
+        else:
+            n = int(parts[1])
+            while len(foams) <= n:
+                foams.append({**_FOAM_DEF, "where": ""})
+            foams[n][parts[2]] = v
+        needs.discard(key)
+    for g in ("side", "end"):
+        bs = groups[g]["bands"]
+        if not set_bands[g] and ui.get(g + "_c_sym") is not False:
+            bs[1] = dict(bs[0])
+        if (g, 0) in heights:
+            heights.setdefault((g, 1), heights[(g, 0)])
+        ph = _n(cfg["P"].get("ph"))
+        for i, b in enumerate(bs):
+            if ph is None:
+                continue
+            if (g, i) in heights:
+                b["ot"] = round(heights[(g, i)] - ph - b["ob"], 2)
+            b["sb"] = round(ph + b["ob"] + b["ot"], 2)
+    cfg["foams"] = [f for f in foams if isinstance(f, dict) and f.get("where")]
+    d["needs"] = sorted(needs)
+    return d
+
+
 def dims(x):
     """A library filter's size in mm, worked out as the viewer works it out (dimsOf in fv_app.html): pack length
     (pleats × pitch), overall length (plus end bands and foam), width (media width plus side bands and foam),
     height, pleat height, pleats and side band height. A value is None when anything it's built from wasn't
     entered: missing from the filter, or still flagged in the viewer's "needs review" list (a default, not a
-    real value). Only the filter as saved in the library is used, nothing from outside the suite."""
-    data = x.data or {}
+    real value). The asset database's row, when the filter has one, is laid over it as the viewer does (resolved)."""
+    data = resolved(x)   # with the asset database's row laid over it, as the viewer shows it
     cfg = data.get("config") or {}
     P = cfg.get("P") or {}
     ui = cfg.get("ui") or {}
