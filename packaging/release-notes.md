@@ -1,3 +1,11 @@
+## What's new in 1.9.47
+
+**Reports: where a line's machine data is missing.** When a line's readings cover too little of its planned time, the ⚠ *Incomplete machine data* note now lists the stretches with no readings, for example "Mon 12/14 11:10 am – 2:30 pm (3.3 h)". Open the line's own report and a **Where the machine data is missing** card shows the same list.
+
+- A stretch is 5 minutes or more of planned production time with no minute reading from the line. Breaks, time off the schedule and time after now aren't counted.
+- The longest 8 are listed in time order, with a count of any shorter ones.
+- Use the times to check the line's data Pi and the connection in Admin › Connections. If the machine was off on purpose (no operator), mark that time as not planned: an extra break on the Plant Calendar, or *Not scheduled to run* in the History builder.
+
 ## What's new in 1.9.46
 
 **History builder: filling in a log by the machine's recipe.** On a closed log, *Fill in from the paper log* now starts with one row per recipe the machine had loaded. Each row has the times that recipe ran, the filter that recipe is for, and what the machine counted then. A shift of 2,580 that ran 1,000 on one recipe and 1,580 on another shows as two rows, ready to save as two MO runs.
