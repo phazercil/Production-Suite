@@ -282,7 +282,9 @@ def catalog(q=""):
     def speeds(x):   # its Speed goal (Parts & specs, under the numbers it goes by): the first one that has one
         have = [specs[k] for k in filter_numbers(x) if k in specs]
         ps = next((p for p in have if p.speed or (p.extra or {}).get("speedBy")), have[0] if have else None)
-        return {"all": ps.speed if ps else None, "by": dict((ps.extra or {}).get("speedBy") or {}) if ps else {}}
+        ex = (ps.extra or {}) if ps else {}
+        plan = next(((p.extra or {}).get("plan") for p in have if (p.extra or {}).get("plan")), {})
+        return {"all": ps.speed if ps else None, "by": dict(ex.get("speedBy") or {}), "plan": dict(plan or {})}
     rows = []
     for x in FilterModel3D.objects.order_by("part"):
         data = x.data or {}
@@ -366,8 +368,8 @@ def page(request):
         a = a if a in ACTIONS else "qcTolSet"
         p = {k: request.POST.get(k) for k in request.POST if k not in ("csrfmiddlewaretoken", "action")}
         if a == "partsSave":   # the whole table: one list per column, in row order
-            cols = {f: request.POST.getlist(f) for f in ["k", *(x[0] for x in PART_FIELDS), *(x["key"] for x in qc.features()), "rev", "media",
-                                                         *(f"speed@{n}" for n in speed_lines())]}
+            cols = {f: request.POST.getlist(f) for f in ["k", *(x[0] for x in PART_FIELDS if x[0] != "speed"), *(x["key"] for x in qc.features()),
+                                                         "rev", "media"]}   # speeds: Filter catalog only (one editor, every number alike)
             p = {"rows": [{f: (v[i] if i < len(v) else "") for f, v in cols.items()} for i in range(len(cols["k"]))]}
         r = engine.execute(a, p, engine.Ctx(user=me))
         if r.get("ok"):

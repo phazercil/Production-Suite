@@ -18,8 +18,8 @@ STAGES = [
 STAGE_ORDER = [s for s, _ in STAGES]
 SPEED_MODES = {
     "s1": [("old", "Cost sheet PPM (current machine)"), ("new", "Cost sheet PPM (new machine)"), ("fixed", "Fixed PPM")],
-    "eb": [("sheet", "Cost sheet Stage 2 rate"), ("mask", "Mask qty × 30 (3rd/4th bander)"), ("fixed", "Fixed filters/hr")],
-    "ac": [("sheet", "Cost sheet Stage 3 rate"), ("fixed", "Fixed filters/hr")],
+    "eb": [("sheet", "The part's Stage 2 rate"), ("mask", "Mask qty × 30 (3rd/4th bander)"), ("fixed", "Fixed filters/hr")],
+    "ac": [("sheet", "The part's Stage 3 rate"), ("fixed", "Fixed filters/hr")],
     "gb": [("fixed", "Fixed filters/hr")],
     "pk": [("fixed", "Fixed filters/hr")],
 }
