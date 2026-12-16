@@ -104,8 +104,12 @@ class HistoryBuilderTests(TestCase):
         c.get("/supervisor/")
         c.post("/api/hmi/login", json.dumps({"pin": "4444", "perm": "section.supervisor"}), content_type="application/json",
                HTTP_X_CSRFTOKEN=c.cookies["csrftoken"].value)
+        idle = ShiftRun.objects.create(machine=self.m, line=self.m.name, shift_name="No shift", start=self.t1, end=self.t1 + timedelta(hours=8),
+                                       active=False, state="idle", count=0)   # the night between shifts: nobody on, nothing made
         r = c.get(f"/supervisor/build/?from={self.day.isoformat()}")
         self.assertContains(r, f"/supervisor/build/{self.sh.pk}/")
+        self.assertNotContains(r, f"/supervisor/build/{idle.pk}/")
+        self.assertContains(c.get(f"/supervisor/build/?from={self.day.isoformat()}&empty=1"), f"/supervisor/build/{idle.pk}/")
         page = c.get(f"/supervisor/build/{self.sh.pk}/")
         self.assertContains(page, "What the machine recorded")
         self.assertContains(page, 'name="who_0"')

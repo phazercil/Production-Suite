@@ -815,6 +815,9 @@ def build_list(request):
     qs = ShiftRun.objects.filter(start__gte=f["A"], start__lt=f["B"]).order_by("-start")
     if f["line"]:
         qs = qs.filter(line=f["line"])
+    if not f["empty"]:   # as in History: time between shifts with nobody on and nothing made isn't listed
+        from hmi.engine import NO_SHIFT
+        qs = qs.exclude(Q(person__isnull=True) & Q(count=0) & Q(shift_name__in=[NO_SHIFT, ""]))
     if want in ("operator", "parts"):
         qs = qs.filter(pk__in=[k for k, v in needs.items() if v == want])
     elif want == "approve":

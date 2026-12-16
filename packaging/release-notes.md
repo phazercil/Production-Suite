@@ -1,3 +1,7 @@
+## What's new in 1.9.49
+
+**History builder: no more empty "No shift" logs in the list.** The time between shifts with nobody on and nothing made (nights, and the minutes before a shift when a machine is switched on early) is no longer listed, as History already does. Tick **Include time between shifts with nobody on and nothing made** to see it. A scheduled shift is always listed, even with nothing made, so it can be marked *Not scheduled to run*.
+
 ## What's new in 1.9.48
 
 **Speed goals in the Filter catalog.** Pick a filter in **Quality › Filter catalog**. Its panel has a **Speed goal** section with a box for every line and one for each machine, in that machine's speed unit. Press **Save speed goal**.

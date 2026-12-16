@@ -12,6 +12,7 @@
     <label>From<input type="date" name="from" value="{{ f.from|date:'Y-m-d' }}"></label>
     <label>To<input type="date" name="to" value="{{ f.to|date:'Y-m-d' }}"></label>
     <label>Show<select name="need"><option value="">Every log</option><option value="operator" {% if need == "operator" %}selected{% endif %}>Missing the operator</option><option value="parts" {% if need == "parts" %}selected{% endif %}>Missing parts</option><option value="approve" {% if need == "approve" %}selected{% endif %}>Waiting for approval</option></select></label>
+    <label class="chk"><input type="checkbox" name="empty" value="1" {% if f.empty %}checked{% endif %}> Include time between shifts with nobody on and nothing made</label>
     <button class="btn go" type="submit">Show</button>
   </form>
   <div class="sv-kpis">{% for k, v in totals.items %}<div class="kpi"><span>{{ k }}</span><b>{{ v|num }}</b></div>{% endfor %}</div>
