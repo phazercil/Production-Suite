@@ -189,7 +189,7 @@ def missing_data(line, a, b):
     minute readings for GAP_MIN minutes or more. ([{"from", "to", "min", "label"}] the longest GAPS_SHOWN in time
     order, how many more there are)."""
     from hmi.engine import fmt_t
-    from plant.util import local
+    from plant.util import local, strf
     m = _machines.get(line) if line in _machines else _machines.setdefault(line, Machine.objects.filter(name=line).first())
     if not m or b <= a:
         return [], 0
@@ -217,9 +217,9 @@ def missing_data(line, a, b):
     top = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:GAPS_SHOWN])
     out = []
     for s, e in top:
-        day = local(s).strftime("%a %-m/%-d")
+        day = strf(local(s), "%a %-m/%-d")
         out.append({"from": s.isoformat(), "to": e.isoformat(), "min": round((e - s).total_seconds() / 60),
-                    "label": f"{day} {fmt_t(s)} – {fmt_t(e)}" + ("" if local(e).date() == local(s).date() else f" ({local(e).strftime('%a %-m/%-d')})")})
+                    "label": f"{day} {fmt_t(s)} – {fmt_t(e)}" + ("" if local(e).date() == local(s).date() else f" ({strf(local(e), '%a %-m/%-d')})")})
     return out, len(gaps) - len(out)
 
 
