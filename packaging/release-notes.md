@@ -1,3 +1,10 @@
+## What's new in 1.9.52
+
+**One place to set a filter's speed.** A filter's speed goal (every line and each machine) is set only in **Quality › Filter catalog** (pick the filter, then Speed goal). The catalog saves the same speed under every number the filter goes by, so an MO on any of them runs to the same goal.
+
+- **Parts & specs** (What QC checks use) still shows each part's speeds, read-only. Saving that table leaves them as they are.
+- Before, the table could change one number's speed and leave the filter's other numbers different.
+
 ## What's new in 1.9.51
 
 **Charts: the recipe name no longer covers the lines.** On the kiosk's Line rate and Filters made charts, the gold recipe name now sits at the top of its dotted line, under the shift's name, on a dark backing. Before, it sat at the bottom, where the speed and count lines start.
