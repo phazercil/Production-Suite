@@ -274,7 +274,15 @@ def catalog(q=""):
     from hmi.snapshot import fv_columns
     from plant.models import FilterModel3D
     from quality import viewer
+    from hmi.commands.parts import filter_numbers
+    from plant.models import PartSpec
     labels = {c["key"]: c["h"] for c in fv_columns() if c.get("key")}
+    specs = {p.key: p for p in PartSpec.objects.all()}
+
+    def speeds(x):   # its Speed goal (Parts & specs, under the numbers it goes by): the first one that has one
+        have = [specs[k] for k in filter_numbers(x) if k in specs]
+        ps = next((p for p in have if p.speed or (p.extra or {}).get("speedBy")), have[0] if have else None)
+        return {"all": ps.speed if ps else None, "by": dict((ps.extra or {}).get("speedBy") or {}) if ps else {}}
     rows = []
     for x in FilterModel3D.objects.order_by("part"):
         data = x.data or {}
@@ -291,12 +299,13 @@ def catalog(q=""):
             "glue": info.get("glue") or "", "screw": info.get("screw") or "", "helix": info.get("helix") or "",
             "info": [[lbl, info.get(k)] for k, lbl in _info_labels() if str(info.get(k) or "").strip() and not k.startswith("tol_")]
                     + [[str(r.get("label") or ""), r.get("value")] for r in (data.get("extra") or []) if isinstance(r, dict) and str(r.get("value") or "").strip()],
-            "features": features(x), "needs": needs,
+            "features": features(x), "needs": needs, "speeds": speeds(x),
             "status": catalog_status(x, needs, empty),
             "rev": x.rev, "flag": x.flag, "flagNote": x.flag_note, "flagBy": x.flag_by,
             "flagAt": int(x.flag_at.timestamp() * 1000) if x.flag_at else None,
             "updated": int(x.updated.timestamp() * 1000) if x.updated else None, "by": x.by})
-    return {"cat": rows, "catTotal": len(rows), "catHints": catalog_hints(rows)}
+    return {"cat": rows, "catTotal": len(rows), "catHints": catalog_hints(rows),
+            "catLines": [[n, u] for n, u in speed_lines().items()]}   # each line's speed box, with its unit
 
 
 # What can be typed in the catalog's search box, suggested as you type (static/quality/catalog.js): sizes as

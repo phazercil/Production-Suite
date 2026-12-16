@@ -118,6 +118,9 @@
     const D = R.downtime || { pareto: [], repeats: [] };
     const pareto = D.pareto.length ? `<div class="card"><h2>Downtime Pareto</h2><table class="rt pareto"><thead><tr><th>Reason</th><th>Stops</th><th>Time</th><th>Share</th><th>Running share</th></tr></thead><tbody>${D.pareto.map(x => `<tr class="${x.cum - x.pct < 80 ? 'vital' : ''}"><td>${esc(x.reason)}</td><td>${n0(x.n)}</td><td>${hrs(x.min)}</td><td><i class="pb" style="width:${x.pct}%"></i> ${n1(x.pct)}%</td><td>${n1(x.cum)}%</td></tr>`).join('')}</tbody></table>
       <p class="muted" style="font-size:13px;margin:8px 0 0">Bold rows are the few reasons that make up the first 80% of the downtime. The stops cost about <b>${n0(D.lostFilters)}</b> filters (each line's own filters per running minute × its downtime)${D.wages != null ? `, and <b>${money(D.wages, 0)}</b> of crew wages paid while stopped` : ''}.${T.lostSpeed > 0 ? ` Running below the target speed cost about <b>${n0(T.lostSpeed)}</b> more.` : ''}</p></div>` : '';
+    // where the line's machine data is missing (reports/engine.py missing_data): planned time with no readings
+    const gaps = T.gaps && T.gaps.length ? `<div class="card"><h2>Where the machine data is missing</h2><table class="rt"><thead><tr><th>No readings</th><th>For</th></tr></thead><tbody>${T.gaps.map(g => `<tr><td>${esc(g.label)}</td><td>${hrs(g.min)}</td></tr>`).join('')}</tbody></table>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">Planned production time with no minute readings from the line for 5 minutes or more${T.gapsMore ? ` (the longest ${T.gaps.length}; ${n0(T.gapsMore)} shorter ones not listed)` : ''}. Those minutes count as not running. Check the machine data connection (Admin › Connections) and the line's data Pi for those times.</p></div>` : '';
     const BP = T.byPart || [], SP = T.slowParts || [];   // each filter number (reports/engine.py by_part)
     const ofGoal = x => x.speedPct != null ? `${n0(x.speedPct)}%` : '—';
     const spd = x => x.speed != null ? `${n1(x.speed)} / ${x.target != null ? n1(x.target) : '—'} ${esc(x.unit)}` : '—';
@@ -138,7 +141,7 @@
       ${A.top.length ? `<h3 style="margin:12px 0 6px">Most frequent</h3><table class="rt"><thead><tr><th>Code</th><th>Description</th><th>Times</th><th>Lines</th></tr></thead><tbody>${A.top.map(t => `<tr><td class="mono">${esc(t.code)}</td><td>${esc(t.text || '—')}</td><td>${n0(t.n)}</td><td>${esc(t.lines.join(', '))}</td></tr>`).join('')}</tbody></table>` : ''}
       <p class="muted" style="font-size:13px;margin:8px 0 0">Codes are the PLC's alarm word × 100 + bit (0 is a real alarm). Time in alarm can be while running too: it isn't downtime. Each downtime shows the alarms during it in its record. Maintenance › Error log has every alarm in time order.</p></div>` : '';
     const asOf = R.asOf ? `<p class="rp-asof">Figures as of ${esc(R.asOf)}</p>` : '';
-    $('#rp-body').innerHTML = `${asOf}<div class="kpis">${kpis}</div>${opsBar}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${slow}${parts}${recipes}${alarms}${gsec}`;
+    $('#rp-body').innerHTML = `${asOf}<div class="kpis">${kpis}</div>${opsBar}${gaps}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${slow}${parts}${recipes}${alarms}${gsec}`;
     if (gp) drawGrafana();
   }
 
@@ -185,7 +188,8 @@
   // why an OEE has a ⚠: the readings cover too little of the planned time to trust it
   function covNote(r) {
     return `Incomplete machine data: readings for ${pct(r.coverage)} of the ${hrs(r.planned)} planned (under ${R.coverageMin || 90}%). `
-      + 'Minutes with no readings count as not running, so this OEE is too low. Check the machine data connection (Admin › Connections).';
+      + 'Minutes with no readings count as not running, so this OEE is too low. Check the machine data connection (Admin › Connections).'
+      + (r.gaps && r.gaps.length ? '\n\nNo readings:\n' + r.gaps.map(g => `${g.label} (${hrs(g.min)})`).join('\n') + (r.gapsMore ? `\nand ${r.gapsMore} shorter` : '') : '');
   }
   function csv() {
     if (!R) return;

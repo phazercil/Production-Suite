@@ -165,6 +165,7 @@
   </div>
   {{ cat|json_script:"fc-data" }}
   {{ catHints|json_script:"fc-hints" }}
+  {{ catLines|json_script:"fc-lines" }}
   <script src="{% static 'quality/catalog.js' %}" defer></script>
   <link rel="stylesheet" href="{% static 'quality/catalog.css' %}">
   <details class="card" style="margin-top:14px" {% if qcOpen %}open{% endif %}><summary><b>What QC checks use</b> <span class="muted">· Parts &amp; specs in inches, read from the filters above: tolerance, rev and drawing link for each part</span></summary>
