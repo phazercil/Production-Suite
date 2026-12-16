@@ -80,15 +80,26 @@ class SchedulerFromCatalog(CatalogSpeeds):
         from scheduler.engine import rate_for
         it = Catalog().matches("MG7001")[0]
         m = {"stage": "s1", "mode": "old", "ppm": 180, "name": "Barbara", "unit": "ppm"}
-        self.assertEqual(rate_for(m, it, {"part": "MG7001"})[0], 180 * 60 / it["pleats"])   # the machine's rated speed
+        self.assertEqual(rate_for(m, it, {"part": "MG7001"})[0], 180 * 60 / 40)   # the machine's rated speed (40 pleats on file)
         self.save({"by": {"Barbara": "240"}})
         from scheduler import engine as se
         se._OWN["t"] = 0
         rate, basis = rate_for(m, it, {"part": "MG7001"})
-        self.assertEqual(rate, 240 * 60 / it["pleats"])   # its own speed goal on that line
+        self.assertEqual(rate, 240 * 60 / 40)   # its own speed goal on that line
         self.assertIn("own speed", basis)
         eb = {"stage": "eb", "mode": "sheet", "rate": 100}
         self.assertEqual(rate_for(eb, it, {})[1], "No rate for this part · line default 100/hr")
+
+    def test_same_pleats_as_the_kiosk(self):
+        """The scheduler plans with the pleat count the kiosk's goal and Reports use (Parts & specs)."""
+        from plant.util import Catalog, part_spec
+        from scheduler.engine import rate_for
+        it = Catalog().matches("MG7001")[0]
+        m = {"stage": "s1", "mode": "fixed", "ppm": 180, "name": "Barbara", "unit": "ppm"}
+        self.assertEqual(part_spec("MG7001")["pleats"], 40)   # on file in Parts & specs (the library says otherwise)
+        self.assertNotEqual(it["pleats"], 40)
+        self.assertEqual(rate_for(m, it, {"part": "MG7001"})[0], 180 * 60 / 40)
+        self.assertEqual(rate_for(m, it, {"part": "AQ7"})[0], 180 * 60 / it["pleats"])   # not in Parts & specs: the catalog's
 
     def test_no_library_uses_the_cost_sheet(self):
         from plant.util import Catalog

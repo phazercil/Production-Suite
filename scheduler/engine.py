@@ -186,17 +186,27 @@ def own_speed(part, line=""):
     from plant.models import PartSpec
     from plant.util import part_key
     if time.monotonic() - _OWN["t"] > 30:
-        _OWN["d"] = {k: {"speed": sp, "speedBy": (ex or {}).get("speedBy") or {}}
-                     for k, sp, ex in PartSpec.objects.values_list("key", "speed", "extra") if sp or (ex or {}).get("speedBy")}
+        rows = list(PartSpec.objects.values_list("key", "speed", "extra", "pleats"))
+        _OWN["d"] = {k: {"speed": sp, "speedBy": (ex or {}).get("speedBy") or {}} for k, sp, ex, _ in rows if sp or (ex or {}).get("speedBy")}
+        _OWN["p"] = {k: pl for k, _, _, pl in rows if pl}
         _OWN["t"] = time.monotonic()
     from plant.util import own_speed as own
     return own(_OWN["d"].get(part_key(part)), line)
 
 
+def spec_pleats(part):
+    """A filter's pleat count from Parts & specs, the same place the kiosk's goal, Reports and QC read it (None: not
+    there). Read with own_speed, once every 30 seconds for the whole board."""
+    from plant.util import part_key
+    own_speed(part)
+    return (_OWN.get("p") or {}).get(part_key(part or ""))
+
+
 def rate_for(m, item, mo):
     st = m["stage"]
     if st == "s1":
-        pleats = (item and item.get("pleats")) or float(mo.get("pleats") or 0)
+        # pleats as the kiosk and Reports have them (Parts & specs), else the parts list's, else the MO's
+        pleats = spec_pleats(mo.get("part") or "") or (item and item.get("pleats")) or float(mo.get("pleats") or 0)
         if m["mode"] == "old":
             ppm = (item and item.get("ppm")) or m["ppm"]
         elif m["mode"] == "new":
