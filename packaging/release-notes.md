@@ -1,3 +1,13 @@
+## What's new in 1.9.50
+
+**The scheduler's parts come from the 3D filter catalog.** Once the catalog has filters, **Planning › Scheduler › Parts** lists them instead of the cost sheet: AQ number, each customer number, media and pleat count. The cost sheet isn't read while the catalog has filters.
+
+- **Enter the rest on each filter.** In **Quality › Filter catalog**, a filter's panel has a new **Scheduling** section under Speed goal: **Pieces**, **Stage 2 /hr**, **Mask qty** and **Stage 3 (A&C) /hr**. Press **Save speed and scheduling**. Until they're entered, Stage 2 and Stage 3 plan at each line's own fixed rate.
+- **Stage 1 speed.** The machine's rated speed (Maintenance › Machines), unless the filter has its own speed goal for that line in the catalog. The catalog has no PPM per part, so a line set to *Cost sheet PPM* runs at its rated speed too.
+- The Parts page's per-line rates use each filter's own speed goal.
+- A filter listing a customer number with a stage prefix (2MG7002) is found when an MO is for MG7002.
+- No catalog filters yet: the cost sheet is used as before, and it can still be re-imported there.
+
 ## What's new in 1.9.49
 
 **History builder: no more empty "No shift" logs in the list.** The time between shifts with nobody on and nothing made (nights, and the minutes before a shift when a machine is switched on early) is no longer listed, as History already does. Tick **Include time between shifts with nobody on and nothing made** to see it. A scheduled shift is always listed, even with nothing made, so it can be marked *Not scheduled to run*.

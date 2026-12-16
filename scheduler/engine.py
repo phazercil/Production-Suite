@@ -221,13 +221,13 @@ def rate_for(m, item, mo):
     r = float(m["rate"] or 0)
     basis = f"Fixed {fmt_n(r)}/hr"
     if st == "eb" and m["mode"] == "sheet" and item and item.get("s2"):
-        r, basis = item["s2"], f"Cost sheet Stage 2: {fmt_n(item['s2'])}/hr"
+        r, basis = item["s2"], f"This part's Stage 2: {fmt_n(item['s2'])}/hr"
     if st == "eb" and m["mode"] == "mask" and item and item.get("mask"):
         r, basis = item["mask"] * 30, f"Mask qty {fmt_n(item['mask'])} × 30 = {fmt_n(item['mask'] * 30)}/hr"
     if st == "ac" and m["mode"] == "sheet" and item and item.get("s3"):
-        r, basis = item["s3"], f"Cost sheet Stage 3: {fmt_n(item['s3'])}/hr"
+        r, basis = item["s3"], f"This part's Stage 3: {fmt_n(item['s3'])}/hr"
     if st != "gb" and m["mode"] != "fixed" and basis.startswith("Fixed"):
-        basis = f"No sheet rate · line default {fmt_n(r)}/hr"
+        basis = f"No rate for this part · line default {fmt_n(r)}/hr"
     return r, basis
 
 
