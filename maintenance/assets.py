@@ -131,7 +131,9 @@ def detail(a, now, sched):
     cal = cal_state(a, today)
     par = a.parent
     year = now - timedelta(days=365)
-    return {"a": a, "badge": STATE_BADGE[a.state], "kids": len(ids) - 1,
+    from .assetsettings import get, rows_text
+    st = get(a.pk)
+    return {"a": a, "badge": STATE_BADGE[a.state], "kids": len(ids) - 1, "settings": st, "settingsText": rows_text(st),
             "problem": (f"It's listed under {par.name}, which is on {par.machine}, not {a.machine}. Pick the asset it goes under again."
                         if par and par.machine != a.machine else ""),
             "work": work, "pms": pms, "parts": parts, "bom": list(InventoryItem.objects.filter(fit_assets__in=ids, active=True).distinct().order_by("name")),

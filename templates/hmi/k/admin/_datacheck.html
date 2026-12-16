@@ -1,0 +1,15 @@
+{% with D=C.D %}
+<div class="panel health">
+  <div class="row"><h2 class="h2 grow">Data check</h2><span class="pill {% if D.problems %}warn{% else %}ok{% endif %}">{% if D.problems %}{{ D.problems }} to look at{% else %}All agree{% endif %}</span>
+    <button class="btn ghost" hx-get="/kiosk/v/admin?tab=datacheck" hx-target="#view">Check again</button></div>
+  <p class="sub" style="margin-top:4px">Where the suite's filter and machine data disagree with itself, found before it shows up in a plan, a goal or a report. Nothing is changed for you: each check says where to fix it.</p>
+  <div class="hgrid">{% for s in D.sections %}
+    <div class="hcard {% if s.n %}bad{% endif %}"><span>{{ s.title }}</span><b>{% if s.n %}{{ s.n }}{% else %}None{% endif %}</b></div>{% endfor %}</div>
+  {% for s in D.sections %}{% if s.n %}
+  <h3 class="h3" style="margin-top:18px">{{ s.title }} · {{ s.n }}</h3>
+  <p class="sub">{{ s.fix }}</p>
+  <div class="tblwrap"><table class="xl"><thead><tr><th>What</th><th>Found</th></tr></thead><tbody>{% for r in s.rows %}<tr><td class="mono">{{ r.what }}</td><td>{{ r.detail }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if s.n > s.rows|length %}<p class="sub">The first {{ s.rows|length }} of {{ s.n }}.</p>{% endif %}
+  {% endif %}{% endfor %}
+</div>
+{% endwith %}

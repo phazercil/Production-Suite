@@ -936,6 +936,13 @@ def rename_machine_records(old, new):
     if moved:
         st.config = c
         st.save(update_fields=["config"])
+    from plant.models import PartSpec   # each filter's own speed on the machine (Quality › Filter catalog)
+    for ps in PartSpec.objects.filter(extra__has_key="speedBy"):
+        by = dict((ps.extra or {}).get("speedBy") or {})
+        if old in by:
+            by[new] = by.pop(old)
+            ps.extra = {**ps.extra, "speedBy": by}
+            ps.save(update_fields=["extra"])
 
 
 # ------------------------------------------------------------------ commands
