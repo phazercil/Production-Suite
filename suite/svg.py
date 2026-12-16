@@ -72,7 +72,7 @@ def _frame(t0, t1, span, X, Y, top, marks, now, shade, rx=()):
             svg.append(f'<line class="c-mark" x1="{X(t):.1f}" x2="{X(t):.1f}" y1="0" y2="100"/>')
             right = X(t) > 880   # near the right edge: the label goes on the line's left
             labels.append(f'<span class="c-mlab{" r" if right else ""}" style="left:{X(t) / 10:.2f}%">{escape(text)}</span>')
-    for t, text in rx:   # the recipe the machine loaded from then on (gold, dotted, named at the bottom)
+    for t, text in rx:   # the recipe the machine loaded from then on (gold, dotted, named at the top under the shift's name, clear of the lines)
         if t0 <= t < t1:
             svg.append(f'<line class="c-rx" x1="{X(t):.1f}" x2="{X(t):.1f}" y1="0" y2="100"/>')
             right = X(t) > 880
