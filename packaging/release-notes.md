@@ -1,3 +1,33 @@
+## What's new in 1.9.53
+
+**QC checks against the sizes the 3D viewer shows.** When a filter has a row in the asset database's 3D filter data, the viewer shows it laid over the saved design. The sizes Parts & specs copies from the catalog (for QC, goals and Reports) now include that row in the same way. Before, they were worked out from the saved design alone and could differ from what the viewer showed.
+
+- Values in inches in that row are converted the same way the viewer converts them.
+- A value the row gives is a real value, so it no longer waits as "needs review".
+- The saved design isn't changed. Press **Refresh** in Parts & specs (What QC checks use) to copy the sizes again for filters that have a row.
+
+## What's new in 1.9.52
+
+**One place to set a filter's speed.** A filter's speed goal (every line and each machine) is set only in **Quality › Filter catalog** (pick the filter, then Speed goal). The catalog saves the same speed under every number the filter goes by, so an MO on any of them runs to the same goal.
+
+- **Parts & specs** (What QC checks use) still shows each part's speeds, read-only. Saving that table leaves them as they are.
+- Before, the table could change one number's speed and leave the filter's other numbers different.
+
+## What's new in 1.9.51
+
+**Charts: the recipe name no longer covers the lines.** On the kiosk's Line rate and Filters made charts, the gold recipe name now sits at the top of its dotted line, under the shift's name, on a dark backing. Before, it sat at the bottom, where the speed and count lines start.
+
+## What's new in 1.9.50
+
+**The scheduler's parts come from the 3D filter catalog.** Once the catalog has filters, **Planning › Scheduler › Parts** lists them instead of the cost sheet: AQ number, each customer number, media and pleat count. The cost sheet isn't read while the catalog has filters.
+
+- **Enter the rest on each filter.** In **Quality › Filter catalog**, a filter's panel has a new **Scheduling** section under Speed goal: **Pieces**, **Stage 2 /hr**, **Mask qty** and **Stage 3 (A&C) /hr**. Press **Save speed and scheduling**. Until they're entered, Stage 2 and Stage 3 plan at each line's own fixed rate.
+- **Stage 1 speed.** The machine's rated speed (Maintenance › Machines), unless the filter has its own speed goal for that line in the catalog. The catalog has no PPM per part, so a line set to *Cost sheet PPM* runs at its rated speed too.
+- The Parts page's per-line rates use each filter's own speed goal.
+- **One pleat count.** The scheduler plans with the pleat count from Parts & specs (filled from the catalog), the same one the kiosk's goal, Reports and QC use. Before, it used the cost sheet's, which could differ.
+- A filter listing a customer number with a stage prefix (2MG7002) is found when an MO is for MG7002.
+- No catalog filters yet: the cost sheet is used as before, and it can still be re-imported there.
+
 ## What's new in 1.9.49
 
 **History builder: no more empty "No shift" logs in the list.** The time between shifts with nobody on and nothing made (nights, and the minutes before a shift when a machine is switched on early) is no longer listed, as History already does. Tick **Include time between shifts with nobody on and nothing made** to see it. A scheduled shift is always listed, even with nothing made, so it can be marked *Not scheduled to run*.
