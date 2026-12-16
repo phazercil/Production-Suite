@@ -1,3 +1,13 @@
+## What's new in 1.9.56
+
+**Assets in work instructions.** A step can name one of the machine's assets or show its setting for the filter being run.
+
+- **`{Asset · Glue Head LH}`** in a step shows that machine's asset of that name with its number, for example "Glue Head LH (BAR-M07)". On a machine without it, the step says so.
+- **`{Asset · Glue pressure dial}`** shows the dial's setting for the filter being run, for example "4.5 bar", when the asset has **Settings by filter**. Add `:name` (`{Asset · Glue pressure dial:name}`) to always show its name.
+- **Settings by filter** is a new section on each asset's page in **Maintenance › Assets**: a unit, a setting for any other filter, and one line per filter (`AQ1042 = 4.5`). Changing it needs the Assets, meters and calibration permission.
+- The step editor lists every asset name under **Assets** with the other values you can put in a step.
+- Limiting an instruction to machines that have a named asset works as before.
+
 ## What's new in 1.9.55
 
 **Admin › Data check.** A new page under Admin › Monitoring lists where the suite's filter and machine data disagree with itself, so it's found before it shows up in a plan, a goal or a report. It changes nothing: each check says where to fix it.
