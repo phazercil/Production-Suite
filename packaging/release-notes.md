@@ -1,3 +1,7 @@
+## What's new in 1.9.62
+
+**Recipe names on the speed chart no longer overlap.** When the recipe changes twice close together, the second name moves down a row instead of sitting on top of the first, so both stay readable and neither covers the line.
+
 ## What's new in 1.9.61
 
 **Set the OEE colours yourself.** Two new rules in **Supervisor › Rules**: **OEE shown green at** (75% to start) and **OEE shown red below** (55% to start). Between the two, OEE is amber.
