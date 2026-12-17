@@ -464,7 +464,7 @@ def changeover_modal(request, s):
     return modal_response(request, "hmi/k/m_changeover.html", **ctx_for(s, **c))
 
 
-def wi_modal(request, s, xid, msg=""):
+def wi_modal(request, s, xid, msg="", ts=None):
     """One work instruction over the kiosk's screen (from a changeover's Also read, or a note card): its steps and
     settings worked out for the part being changed to (else the one running), with Read and understood."""
     from instructions.formula import fill_steps
@@ -486,13 +486,24 @@ def wi_modal(request, s, xid, msg=""):
     read = bool(s.me) and Ack.objects.filter(revision=r, who=s.me.name).exists()
     from instructions.skills import warning
     return modal_response(request, "hmi/k/m_wi.html", **ctx_for(s, x=x, r=r, steps=steps, params=params, part=part, read=read,
-                                                                back=bool(co.get("step")), msg=msg,
+                                                                back=bool(co.get("step")), msg=msg, ts=ts if str(ts or "").isdigit() else None,
                                                                 skillWarn=warning(x, s.me or (sh.person if sh else None), s.t)))
 
 
 @modal("wi")
 def m_wi(request, s):
-    return wi_modal(request, s, request.GET.get("id") or 0)
+    return wi_modal(request, s, request.GET.get("id") or 0, ts=request.GET.get("ts"))
+
+
+@modal("trouble")
+def m_trouble(request, s):
+    """The troubleshooting guide (instructions/troubleshoot.py): pick the problem, narrow it down to the fix and its
+    work instruction; if that doesn't fix it, send it on to Maintenance or Quality."""
+    from instructions.troubleshoot import kiosk
+    g = kiosk(request.GET.get("node"), request.GET.get("area") if request.GET.get("area") in ("machine", "product") else None,
+              engine.line_of(s.station))
+    return modal_response(request, "hmi/k/m_trouble.html", **ctx_for(s, g=g, picked=bool(request.GET.get("area") or request.GET.get("node")),
+                                                                    sending=request.GET.get("send") == "1"))
 
 
 @modal("copass", login=True)
@@ -1314,7 +1325,8 @@ def a_wi_done_request(request, s, p):
 def a_wi_capture(request, s, p):
     """A value recorded at a work instruction step (instructions/capture.py): the window or page it came from comes
     back showing it."""
-    r = run(request, s, "wiCapture", {"id": p.get("id"), "step": p.get("step"), "value": p.get("value"), "line": s.station})
+    step = str(p.get("step") or "")
+    r = run(request, s, "wiCapture", {"id": p.get("id"), "step": step, "value": p.get("value") or p.get(f"cap_{step}"), "line": s.station})
     if not r["ok"]:
         return login_needed(request, s, r) if r.get("login") else thin.refused(r["error"])
     s = screen(request)
@@ -1324,6 +1336,17 @@ def a_wi_capture(request, s, p):
         return thin.trigger(wi_modal(request, s, p.get("id") or 0), toast=r.get("msg"), kind="bad" if r.get("bad") else None)
     return thin.trigger(render(request, "hmi/k/v_instructions.html", ctx_for(s, page="instructions", **view_data(s, "instructions", request))),
                         toast=r.get("msg"), kind="bad" if r.get("bad") else None, changed=True)
+
+
+@action("tsFixed")
+@action("tsSend")
+def a_ts(request, s, p):
+    """The troubleshooting guide's end: the fix worked, or it's sent on to Maintenance or Quality."""
+    name = "tsFixed" if request.path.rstrip("/").endswith("tsFixed") else "tsSend"
+    r = run(request, s, name, {"node": p.get("node"), "area": p.get("area"), "notes": p.get("notes", ""), "line": s.station})
+    if not r["ok"]:
+        return login_needed(request, s, r) if r.get("login") else err_in_modal(r["error"])
+    return thin.done(toast=r.get("msg"), close=True, changed=True)
 
 
 @action("train")

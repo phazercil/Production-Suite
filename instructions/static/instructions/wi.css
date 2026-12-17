@@ -199,3 +199,12 @@ form[data-wi-form]{padding-bottom:110px}   /* the floating Save bar never covers
 .wi-cap-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
 .wi-cap-row label{display:flex;flex-direction:column;gap:2px;font-size:13px}
 .wi-cap-row label.grow{flex:1 1 200px}
+.ts-tree{list-style:none;margin:0;padding-left:18px;border-left:2px solid var(--s-rule)}
+.ts-tree > li{margin:6px 0}
+.ts-tree li.off > details > summary{opacity:.6}
+.ts-edit{margin:8px 0 8px 4px;padding:10px;border:1px solid var(--s-rule);border-radius:8px}
+.ts-form{flex-wrap:wrap}
+.ts-form .wide{flex:1 1 100%}
+.ts-form label.wide input,.ts-form label.wide textarea{width:100%}
+.ts-form fieldset{border:1px solid var(--s-rule);border-radius:8px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.ts-form label.chk{display:inline-flex;flex-direction:row;align-items:center;gap:6px;text-transform:none}

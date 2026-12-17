@@ -26,6 +26,7 @@ def num(v):
 
 
 ICONS = {
+    "path": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 12h10"/>',
     "start": '<path d="M8 5v14l11-7Z"/>', "end": '<rect x="6" y="6" width="12" height="12" rx="1"/>', "co": '<path d="M4 7h13l-3-3M20 17H7l3 3"/>',
     "maint": '<path d="M14 6l4 4-8 8H6v-4zM12 8l4 4"/>', "camera": '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     "draw": '<path d="M5 5h14v14H5zM9 9h6M9 13h6"/>', "qc": '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M8.5 11l2 2 3.5-4"/>',

@@ -26,7 +26,7 @@ from .translate import second as second_language
 from .capture import KINDS as CAP_KINDS
 from .skills import warning as skill_warning
 from .formula import fill_steps, resolve_params, variables
-from .models import Ack, Instruction, Media, Revision
+from .models import Ack, Instruction, Media, Revision, TsNode
 
 PERM = "section.quality"
 VIDEO_MAX = 300 * 1024 * 1024
@@ -214,14 +214,16 @@ def do(request, name):
                                                      "err": r.get("error") or "That didn't save."})
     pk = (r.get("data") or {}).get("id") or p.get("id")
     base = f"/instructions/{pk}/" if pk else "/instructions/"
+    frag = ""
     if name in BACK:
-        base = BACK[name] + (f"{p['back']}" if str(p.get("back") or "").startswith("#") else "")
+        base = BACK[name]
+        frag = str(p["back"])[:40] if str(p.get("back") or "").startswith("#") else ""
     from urllib.parse import urlencode
     if name == "wiCreate" and not r.get("ok"):   # the New + form comes back open with what was typed
         keep = {k: str(P.get(k) or "")[:400] for k in ("title", "kind", "parts", "condition", "exclude", "except_parts", "see_also")}
         return HttpResponseRedirect("/instructions/?" + urlencode({"new": "1", "err": r.get("error") or "That didn't save.", **keep}
                                                                   | {"m": ",".join(P.getlist("machines"))}))
-    return HttpResponseRedirect(base + "?" + urlencode({"msg": r.get("msg") or "Saved."} if r.get("ok") else {"err": r.get("error") or "That didn't save."}))
+    return HttpResponseRedirect(base + "?" + urlencode({"msg": r.get("msg") or "Saved."} if r.get("ok") else {"err": r.get("error") or "That didn't save."}) + frag)
 
 
 def _extra_choices(x, edit):
@@ -507,3 +509,16 @@ def skills(request):
         return denied
     return render(request, "instructions/skills.html", _ctx(me, board=board(timezone.now()), people=list(Person.objects.filter(active=True).order_by("name")),
                                                           today=timezone.localdate(), msg=request.GET.get("msg"), err=request.GET.get("err")))
+
+
+def troubleshoot(request):
+    """The troubleshooting guide's editor: every step as a tree, how often each was where an operator ended up in the
+    last 30 days, and the latest runs."""
+    from .models import TsRun
+    from .troubleshoot import tree
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    wis = list(Instruction.objects.filter(active=True).order_by("doc_no").values("pk", "doc_no", "title"))
+    return render(request, "instructions/troubleshoot.html", _ctx(me, tree=tree(), wis=wis, sends=TsNode.SEND, runs=list(TsRun.objects.select_related("node")[:40]),
+                                                                areas=TsNode.AREAS, msg=request.GET.get("msg"), err=request.GET.get("err")))

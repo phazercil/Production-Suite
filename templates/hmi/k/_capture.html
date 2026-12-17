@@ -1,11 +1,11 @@
 {% load suite %}{% wi_capture cap xid sid station in_co as c %}<div class="wicap{% if c.last %}{% if c.lastOk == False %} out{% else %} got{% endif %}{% endif %}">
   <div class="wicap-h"><b>{{ c.label }}</b>{% if c.limits %} <span class="note">OK: {{ c.limits }}</span>{% endif %}
     {% if c.last %}<span class="wicap-last">{% if c.lastOk == False %}⚠ Out of limits: {% else %}✓ {% endif %}{{ c.last.value }}{% if c.last.unit %} {{ c.last.unit }}{% endif %} · {{ c.last.who }} {{ c.last.t|time:"g:i a" }}</span>{% endif %}</div>
-  <form class="wicap-f" hx-post="/kiosk/do/wiCapture" hx-target="{% if from == 'page' %}#view{% else %}#modal{% endif %}" hx-swap="innerHTML">
-    <input type="hidden" name="id" value="{{ xid }}"><input type="hidden" name="step" value="{{ sid }}"><input type="hidden" name="from" value="{{ from }}">
-    {% if c.kind == "number" %}<input name="value" inputmode="decimal" required aria-label="{{ c.label }}" placeholder="{{ c.label }}">{% if c.unit %}<span class="wicap-u">{{ c.unit }}</span>{% endif %}<button class="btn go">Record</button>
-    {% elif c.kind == "yesno" %}<button class="btn" name="value" value="yes">Yes</button><button class="btn" name="value" value="no">No</button>
-    {% elif c.kind == "text" %}<input name="value" required maxlength="200" autocomplete="off" aria-label="{{ c.label }}" placeholder="Type or scan"><button class="btn go">Record</button>
-    {% else %}<button class="btn go" name="value" value="signed">Sign off{% if me %} as {{ me.name }}{% endif %}</button>{% endif %}
-  </form>
+  {# not a form: it can sit inside a dialog's own form; the input belongs to no form, so Enter records it instead of submitting the dialog #}
+  <div class="wicap-f" hx-post="/kiosk/do/wiCapture" hx-target="{% if from == 'page' %}#view{% else %}#modal{% endif %}" hx-swap="innerHTML" hx-vals='{"id": "{{ xid }}", "step": "{{ sid }}", "from": "{{ from }}"}'>
+    {% if c.kind == "number" %}<input id="cap-{{ xid }}-{{ sid }}" name="cap_{{ sid }}" form="wicap-none" inputmode="decimal" aria-label="{{ c.label }}" placeholder="{{ c.label }}" hx-post="/kiosk/do/wiCapture" hx-trigger="keyup[key=='Enter']" hx-include="this">{% if c.unit %}<span class="wicap-u">{{ c.unit }}</span>{% endif %}<button type="button" class="btn go" form="wicap-none" hx-post="/kiosk/do/wiCapture" hx-include="#cap-{{ xid }}-{{ sid }}">Record</button>
+    {% elif c.kind == "yesno" %}<button type="button" class="btn" form="wicap-none" hx-post="/kiosk/do/wiCapture" hx-vals='{"value": "yes"}'>Yes</button><button type="button" class="btn" form="wicap-none" hx-post="/kiosk/do/wiCapture" hx-vals='{"value": "no"}'>No</button>
+    {% elif c.kind == "text" %}<input id="cap-{{ xid }}-{{ sid }}" name="cap_{{ sid }}" form="wicap-none" maxlength="200" autocomplete="off" aria-label="{{ c.label }}" placeholder="Type or scan" hx-post="/kiosk/do/wiCapture" hx-trigger="keyup[key=='Enter']" hx-include="this"><button type="button" class="btn go" form="wicap-none" hx-post="/kiosk/do/wiCapture" hx-include="#cap-{{ xid }}-{{ sid }}">Record</button>
+    {% else %}<button type="button" class="btn go" form="wicap-none" hx-post="/kiosk/do/wiCapture" hx-vals='{"value": "signed"}'>Sign off{% if me %} as {{ me.name }}{% endif %}</button>{% endif %}
+  </div>
 </div>

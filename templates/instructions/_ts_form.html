@@ -1,0 +1,12 @@
+<form class="sv-filter ts-form" method="post" action="/instructions/do/tsSave">{% csrf_token %}{% if n %}<input type="hidden" name="id" value="{{ n.pk }}">{% endif %}{% if parent %}<input type="hidden" name="parent" value="{{ parent.pk }}">{% endif %}<input type="hidden" name="back" value="#ts-{% if n %}{{ n.pk }}{% elif parent %}{{ parent.pk }}{% else %}top{% endif %}">
+  <label class="wide">Problem <small>(as the operator would say it)</small><input name="title" required maxlength="160" value="{{ n.title|default:'' }}" placeholder="{% if parent %}Glue strings between pleats{% else %}Glue problems{% endif %}"></label>
+  <label class="wide">How to tell <small>(optional: shown under it)</small><input name="hint" maxlength="400" value="{{ n.hint|default:'' }}" placeholder="Thin threads of glue across the pleat tips"></label>
+  {% if not parent and not n.parent_id %}<label>Area<select name="area">{% for k, lab in areas %}<option value="{{ k }}" {% if n.area == k %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></label>{% endif %}
+  <label class="wide">What to do <small>(the fix, when nothing goes under this step)</small><textarea name="fix" rows="3" maxlength="4000" placeholder="Stop the line, clean the nozzle, check the glue temperature.">{{ n.fix|default:'' }}</textarea></label>
+  <label>Work instruction <small>(shows how)</small><select name="instruction"><option value="">None</option>{% for w in wis %}<option value="{{ w.pk }}" {% if n.instruction_id == w.pk %}selected{% endif %}>{{ w.doc_no }} · {{ w.title }}</option>{% endfor %}</select></label>
+  <label>Not fixed: send to<select name="send"><option value="">As above{% if not parent and not n.parent_id %} (by area){% endif %}</option>{% for k, lab in sends %}<option value="{{ k }}" {% if n.send == k %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></label>
+  <label>Order<input name="sort" inputmode="numeric" size="4" value="{{ n.sort|default:'0' }}"></label>
+  <fieldset class="wide"><legend>Machines <small>(none ticked: every machine)</small></legend>{% for m in machines %}<label class="chk"><input type="checkbox" name="machines" value="{{ m.pk }}" {% if m.pk in n.machines %}checked{% endif %}> {{ m.name }}</label>{% endfor %}</fieldset>
+  {% if n %}<input type="hidden" name="active" value="0"><label class="chk"><input type="checkbox" name="active" value="1" {% if n.active %}checked{% endif %}> In use</label>{% endif %}
+  <div class="wide"><button class="btn go">{% if n %}Save{% else %}Add{% endif %}</button></div>
+</form>

@@ -183,3 +183,49 @@ class PersonSkill(models.Model):
 
     class Meta:
         ordering = ["skill__name", "person__name", "-since"]
+
+
+class TsNode(models.Model):
+    """One step of the troubleshooting guide (Quality › Work instructions › Troubleshooting guide): a problem the
+    operator picks, narrowed down step by step. A step with steps under it asks "which of these?"; one without is
+    the fix: what to do, and the work instruction that shows how. If that doesn't fix it, the operator sends it on to
+    Maintenance or Quality (instructions/troubleshoot.py)."""
+    AREAS = [("machine", "Machine"), ("product", "Product")]
+    SEND = [("maint", "Maintenance"), ("qc", "Quality")]
+    parent = models.ForeignKey("self", null=True, blank=True, related_name="children", on_delete=models.PROTECT)
+    area = models.CharField(max_length=8, choices=AREAS, default="machine", help_text="Top-level steps only: a machine or a product problem")
+    title = models.CharField(max_length=160)
+    hint = models.CharField(max_length=400, blank=True, help_text="What to look for to tell it apart")
+    fix = models.TextField(blank=True, help_text="What to do (a step with nothing under it)")
+    instruction = models.ForeignKey(Instruction, null=True, blank=True, on_delete=models.SET_NULL, related_name="ts_nodes")
+    send = models.CharField(max_length=6, choices=SEND, blank=True, help_text="Who it goes to when the fix doesn't work; blank: as the top-level step's area")
+    machines = models.JSONField(default=list, blank=True, help_text="Machine ids it shows on; empty: every machine")
+    sort = models.IntegerField(default=0)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["sort", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class TsRun(models.Model):
+    """One time an operator went through the troubleshooting guide: the path they took, where it ended (fixed, or sent
+    to Maintenance or Quality, with the request or issue it made), on which line, shift and MO, who and when."""
+    OUTCOMES = [("fixed", "Fixed"), ("maint", "Sent to Maintenance"), ("qc", "Sent to Quality")]
+    node = models.ForeignKey(TsNode, null=True, blank=True, on_delete=models.SET_NULL, related_name="runs")
+    path = models.JSONField(default=list, help_text="The titles picked, top first, as they read then")
+    outcome = models.CharField(max_length=6, choices=OUTCOMES)
+    ticket = models.IntegerField(null=True, blank=True, help_text="The maintenance request it made")
+    issue = models.IntegerField(null=True, blank=True, help_text="The quality issue it made")
+    notes = models.TextField(blank=True)
+    line = models.CharField(max_length=60, db_index=True)
+    shift = models.ForeignKey("hmi.ShiftRun", null=True, blank=True, on_delete=models.SET_NULL)
+    mo = models.CharField(max_length=40, blank=True)
+    part = models.CharField(max_length=60, blank=True)
+    who = models.CharField(max_length=120)
+    t = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ["-t", "-id"]

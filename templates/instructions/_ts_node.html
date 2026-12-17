@@ -1,0 +1,8 @@
+<li id="ts-{{ t.n.pk }}" class="{% if not t.n.active %}off{% endif %}"><details>
+  <summary><b>{{ t.n.title }}</b>{% if not t.kids %} <span class="pill {% if t.n.fix or t.n.instruction %}ok{% else %}warn{% endif %}">{% if t.n.instruction %}{{ t.n.instruction.doc_no }}{% elif t.n.fix %}Fix{% else %}No fix yet{% endif %}</span>{% endif %}
+    <span class="note">{% if t.runs %}{{ t.runs }} in 30 days{% if t.sent %} · {{ t.sent }} sent on{% endif %} · {% endif %}not fixed → {{ t.sendName }}{% if t.n.machines %} · some machines{% endif %}{% if not t.n.active %} · switched off{% endif %}</span></summary>
+  {% if canEdit %}<div class="ts-edit">{% include "instructions/_ts_form.html" with n=t.n parent=None %}
+    <details class="wi-step-more"><summary>Add a step under this one</summary>{% include "instructions/_ts_form.html" with n=None parent=t.n %}</details>
+    {% if not t.kids %}<form method="post" action="/instructions/do/tsRemove">{% csrf_token %}<input type="hidden" name="id" value="{{ t.n.pk }}"><button class="btn ghost sm">Remove this step</button></form>{% endif %}</div>{% endif %}
+</details>
+{% if t.kids %}<ul class="ts-tree">{% for t in t.kids %}{% include "instructions/_ts_node.html" %}{% endfor %}</ul>{% endif %}</li>

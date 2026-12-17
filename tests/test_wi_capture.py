@@ -84,5 +84,6 @@ class CaptureOnTheKiosk(TestCase):
         self.assertTrue(self.cmd("coStep", {"i": 0, "checked": True})["ok"])
         page = self.c.get("/kiosk/m/changeover").content.decode()
         self.assertIn("Out of limits: 190 °F", page)
-        self.assertIn('name="step" value="glue"', page)
+        self.assertIn('"step": "glue"', page)
+        self.assertIn('name="cap_glue" form="wicap-none"', page)   # not part of the dialog's own form
         self.assertFalse(self.cmd("wiCapture", {"id": x.pk, "step": "nope", "value": "1"})["ok"])

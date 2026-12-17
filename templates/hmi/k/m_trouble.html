@@ -1,0 +1,32 @@
+{% extends "hmi/k/m_base.html" %}
+{% block title %}Troubleshoot{% if picked %} · {{ g.areaName }}{% endif %}{% endblock %}
+{% block form_attrs %}hx-post="/kiosk/do/tsSend"{% endblock %}
+{% block body %}
+  <input type="hidden" name="node" value="{{ g.node.pk|default:'' }}"><input type="hidden" name="area" value="{{ g.area }}">
+  {% if not picked %}
+    <p class="note">Pick what the problem is with, then narrow it down. Each answer leads to the fix and the work instruction that shows how. If it doesn't fix it, send it on from here.</p>
+    <div class="ts-pick">
+      <button type="button" class="btn ts-big" hx-get="/kiosk/m/trouble?area=machine" hx-target="#modal" hx-swap="innerHTML">⚙ The machine<small>jams, alarms, noises, something not running right</small></button>
+      <button type="button" class="btn ts-big" hx-get="/kiosk/m/trouble?area=product" hx-target="#modal" hx-swap="innerHTML">▦ The filter<small>pleats, glue, bands, size, looks wrong</small></button>
+    </div>
+  {% else %}
+    <nav class="ts-path" aria-label="Where you are"><button type="button" class="btn ghost sm" hx-get="/kiosk/m/trouble" hx-target="#modal" hx-swap="innerHTML">Start over</button>
+      <button type="button" class="btn ghost sm" hx-get="/kiosk/m/trouble?area={{ g.area }}" hx-target="#modal" hx-swap="innerHTML">{{ g.areaName }}</button>
+      {% for n in g.path %}<span aria-hidden="true">›</span>{% if forloop.last %}<b aria-current="step">{{ n.title }}</b>{% else %}<button type="button" class="btn ghost sm" hx-get="/kiosk/m/trouble?node={{ n.pk }}" hx-target="#modal" hx-swap="innerHTML">{{ n.title }}</button>{% endif %}{% endfor %}</nav>
+    {% if sending %}
+      <p><b>Send it to {{ g.sendName }}</b>{% if g.sendName == "Maintenance" %} as a maintenance request{% else %} as a quality issue{% endif %}, with where you got to{% if g.path %} ({% for n in g.path %}{{ n.title }}{% if not forloop.last %} › {% endif %}{% endfor %}){% endif %}.</p>
+      <label class="fld">What did you see, and what did you try?{% if not g.isFix %} <small>(needed: it isn't one of the problems listed)</small>{% endif %}<textarea name="notes" rows="4" maxlength="2000" placeholder="The guide's fix didn't help: the glue still strings after cleaning the nozzle."></textarea></label>
+    {% elif g.isFix %}
+      {% if g.node.hint %}<p class="note">{{ g.node.hint }}</p>{% endif %}
+      <div class="ts-fix"><h3>What to do</h3>{% if g.node.fix %}<p>{{ g.node.fix|linebreaksbr }}</p>{% endif %}
+        {% if g.wi %}<button type="button" class="btn go" hx-get="/kiosk/m/wi?id={{ g.wi.pk }}&amp;ts={{ g.node.pk }}" hx-target="#modal" hx-swap="innerHTML">Open {{ g.wi.doc_no }} · {{ g.wi.title }}</button>{% elif g.node.instruction %}<p class="note">Its work instruction ({{ g.node.instruction.doc_no }}) isn't in use right now: ask your lead.</p>{% endif %}
+        {% if not g.node.fix and not g.node.instruction %}<p class="note">No fix is written for this one yet: send it on.</p>{% endif %}</div>
+    {% else %}
+      <p class="note">Which one is it?</p>
+      <div class="ts-list">{% for n in g.choices %}<button type="button" class="btn ts-opt" hx-get="/kiosk/m/trouble?node={{ n.pk }}" hx-target="#modal" hx-swap="innerHTML"><b>{{ n.title }}</b>{% if n.hint %}<small>{{ n.hint }}</small>{% endif %}</button>{% empty %}<p class="note">Nothing is in the guide here yet. Send it on with a note.</p>{% endfor %}</div>
+    {% endif %}
+  {% endif %}
+{% endblock %}
+{% block foot %}{% if picked %}{% if sending %}<button type="button" class="btn ghost" hx-get="/kiosk/m/trouble?{% if g.node %}node={{ g.node.pk }}{% else %}area={{ g.area }}{% endif %}" hx-target="#modal" hx-swap="innerHTML">‹ Back</button><button class="btn bad">Send to {{ g.sendName }}</button>
+{% elif g.isFix %}<button type="button" class="btn ghost" hx-get="/kiosk/m/trouble?{% if g.node %}node={{ g.node.pk }}{% endif %}&amp;send=1" hx-target="#modal" hx-swap="innerHTML">Still not fixed: send to {{ g.sendName }}</button><button type="button" class="btn go" hx-post="/kiosk/do/tsFixed" hx-vals='{"node": "{{ g.node.pk }}"}'>It's fixed</button>
+{% else %}<button type="button" class="btn ghost" hx-get="/kiosk/m/trouble?{% if g.node %}node={{ g.node.pk }}{% else %}area={{ g.area }}{% endif %}&amp;send=1" hx-target="#modal" hx-swap="innerHTML">None of these: send to {{ g.sendName }}</button>{% endif %}{% endif %}{% endblock %}

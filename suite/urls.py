@@ -83,6 +83,7 @@ urlpatterns = [
     path("instructions/media/<int:mid>", wi.media),
     path("instructions/do/<str:name>", wi.do),
     path("instructions/skills/", wi.skills),
+    path("instructions/troubleshoot/", wi.troubleshoot),
     path("scheduler/s2k/mark", s2kview.mark),
     path("scheduler/<slug:route>/", sch.board_route),
     path("api/scheduler/state", sch.state),

@@ -863,3 +863,11 @@ table.aud th,table.aud td{text-align:left}
 .wicap-f input{min-width:10ch;max-width:22ch}
 .wicap-u{color:var(--ink-2)}
 .wi-skillwarn{margin:6px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--warn) 18%,transparent);border:1px solid var(--warn);font-weight:600}
+.ts-pick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.ts-big{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:22px 18px;font-size:22px;text-align:left;min-height:120px}
+.ts-big small,.ts-opt small{font-size:14px;font-weight:400;color:var(--ink-2)}
+.ts-path{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
+.ts-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.ts-opt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px 16px;text-align:left;min-height:64px}
+.ts-fix{padding:10px 14px;border:1px solid var(--ok);border-radius:10px}
+.ts-fix h3{margin:0 0 6px}

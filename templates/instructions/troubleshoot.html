@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load static suite %}
+{% block title %}Quality · Troubleshooting guide{% endblock %}
+{% block body_class %}scroll{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}"><link rel="stylesheet" href="{% static 'instructions/wi.css' %}">{% endblock %}
+{% block content %}<div class="sv">
+{% include "instructions/_head.html" %}
+  <p><a href="/instructions/">← Work instructions</a></p>
+  <div class="card" id="ts-top"><h2>Troubleshooting guide</h2>
+    <p class="note">What operators see under <b>Troubleshoot</b> on the kiosk's run screen. They pick Machine or Filter, then narrow the problem down one step at a time. A step with nothing under it is a fix: what to do, and the work instruction that shows how. If that doesn't fix it, the kiosk sends it on with the path they took: machine problems as a maintenance request, filter problems as a quality issue, unless a step says otherwise.</p>
+    {% if canEdit %}<details class="wi-step-more"><summary>Add a top-level problem</summary>{% include "instructions/_ts_form.html" with n=None parent=None %}</details>{% endif %}
+  </div>
+  {% for k, lab in areas %}<div class="card"><h2>{{ lab }} problems</h2>
+    <ul class="ts-tree">{% for t in tree %}{% if t.n.area == k %}{% include "instructions/_ts_node.html" %}{% endif %}{% endfor %}</ul></div>{% endfor %}
+  <div class="card"><h2>Latest times it was used</h2><table class="st"><thead><tr><th>When</th><th>Line</th><th>Path</th><th>How it ended</th><th>Who</th></tr></thead><tbody>
+    {% for r in runs %}<tr><td class="num">{{ r.t|date:"n/j g:i a" }}</td><td>{{ r.line }}</td><td>{{ r.path|join:" › " }}{% if r.notes %}<br><span class="note">{{ r.notes }}</span>{% endif %}</td>
+      <td><span class="pill {% if r.outcome == 'fixed' %}ok{% else %}warn{% endif %}">{{ r.get_outcome_display }}</span>{% if r.ticket %} <a href="/maintenance/">request #{{ r.ticket }}</a>{% endif %}{% if r.issue %} <a href="/quality/report/">issue #{{ r.issue }}</a>{% endif %}</td><td>{{ r.who }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="note">Not used yet.</td></tr>{% endfor %}</tbody></table></div>
+</div>{% endblock %}
