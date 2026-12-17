@@ -1,3 +1,10 @@
+## What's new in 1.9.63
+
+**Reports show each machine's speed in its own unit.** The **Avg P/m** column is now **Avg speed**, in the unit the machine is set to: pleats per minute, mm per second or parts per minute. A total that mixes machines with different units shows **—** (hover it to see why) instead of adding numbers that don't belong together.
+
+- New column **Filters/hr**: filters made per running hour, the throughput average.
+- The operator table and the CSV download have both: *Avg speed*, *Speed unit* and *Filters per running hour*.
+
 ## What's new in 1.9.62
 
 **Recipe names on the speed chart no longer overlap.** When the recipe changes twice close together, the second name moves down a row instead of sitting on top of the first, so both stay readable and neither covers the line.
