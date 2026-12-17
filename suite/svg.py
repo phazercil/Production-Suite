@@ -49,6 +49,10 @@ def _head(goal, eff, how):
             f'<span class="c-eff" title="Efficiency: {escape(how)}">Efficiency <b>{escape(eff)}</b></span></div>')
 
 
+RX_GAP = 120   # chart units (1,000 across) a recipe name needs before the next one fits on its row
+RX_ROWS = 4
+
+
 def _frame(t0, t1, span, X, Y, top, marks, now, shade, rx=()):
     """The plot's background: the previous shift shaded, the value grid, a line at every hour and a dotted line at
     every half hour, the marks (shift starts) with their labels, and the line at now. Returns (svg parts, labels)."""
@@ -72,11 +76,19 @@ def _frame(t0, t1, span, X, Y, top, marks, now, shade, rx=()):
             svg.append(f'<line class="c-mark" x1="{X(t):.1f}" x2="{X(t):.1f}" y1="0" y2="100"/>')
             right = X(t) > 880   # near the right edge: the label goes on the line's left
             labels.append(f'<span class="c-mlab{" r" if right else ""}" style="left:{X(t) / 10:.2f}%">{escape(text)}</span>')
+    rows = []   # the x each row of recipe names reaches: a name too close to the one before goes on the next row down
     for t, text in rx:   # the recipe the machine loaded from then on (gold, dotted, named at the top under the shift's name, clear of the lines)
         if t0 <= t < t1:
-            svg.append(f'<line class="c-rx" x1="{X(t):.1f}" x2="{X(t):.1f}" y1="0" y2="100"/>')
-            right = X(t) > 880
-            labels.append(f'<span class="c-rlab{" r" if right else ""}" style="left:{X(t) / 10:.2f}%" title="Recipe {escape(text)} from here">{escape(text)}</span>')
+            x = X(t)
+            svg.append(f'<line class="c-rx" x1="{x:.1f}" x2="{x:.1f}" y1="0" y2="100"/>')
+            right = x > 880
+            row = next((i for i, end in enumerate(rows) if x - end >= RX_GAP), min(len(rows), RX_ROWS - 1))
+            if row < len(rows):
+                rows[row] = x
+            else:
+                rows.append(x)
+            top = f";top:{19 + 15 * row}px" if row else ""
+            labels.append(f'<span class="c-rlab{" r" if right else ""}" style="left:{x / 10:.2f}%{top}" title="Recipe {escape(text)} from here">{escape(text)}</span>')
     if now and t0 < now < t1:
         svg.append(f'<line class="c-now" x1="{X(now):.1f}" x2="{X(now):.1f}" y1="0" y2="100"/>')
     return svg, labels

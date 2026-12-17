@@ -202,3 +202,20 @@ class DowntimeScopeTests(TestCase):
         r = c.get("/kiosk/v/admin?tab=reasons").content.decode()
         self.assertIn("Earlier shifts", r)                        # earlier shifts' are on the Admin page
         self.assertIn(">33<", r)
+
+
+class RecipeNames(TestCase):
+    """Recipe names close together on a chart go on separate rows instead of on top of each other."""
+    def test_stacked(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from suite import svg
+        t0 = timezone.now().replace(minute=0, second=0, microsecond=0)
+        rx = [(t0 + timedelta(minutes=60), "AQ1081"), (t0 + timedelta(minutes=63), "AQ1228"), (t0 + timedelta(minutes=300), "AQ9")]
+        html = str(svg.speed_chart([(t0 + timedelta(minutes=i), 200) for i in range(400)], 300, start=t0, end=t0 + timedelta(hours=8),
+                                   now=t0 + timedelta(minutes=400), rx=rx))
+        import re
+        tops = [m.group(1) for m in re.finditer(r'class="c-rlab[^"]*" style="left:[0-9.]+%(;top:\d+px)?"', html)]
+        self.assertEqual(tops, [None, ";top:34px", None])   # the second is close to the first: next row; the third has room
