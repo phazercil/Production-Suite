@@ -1,0 +1,11 @@
+{% extends "hmi/k/m_base.html" %}
+{% block title %}Pull for the next order{% endblock %}
+{% block body %}{% if not P %}<p class="note">Nothing to pull right now.</p>{% else %}
+  <p class="sub">MO <b>{{ P.m.floor_number }}</b> · <b>{{ P.m.part }}</b> is next. This MO finishes in about {{ P.mins }} min.</p>
+  {% if "materials" in P.kinds %}<h3 class="h3">Materials</h3>
+    {% if P.materials %}<div class="tooling">{% for what, mat in P.materials %}<div class="tg"><span>{{ what }}</span><b>{{ mat }}</b></div>{% endfor %}</div>
+    {% else %}<p class="note">{{ P.m.part }} has no material numbers in the Filter catalog (Quality › Filter catalog, its information sheet).</p>{% endif %}{% endif %}
+  {% if "tooling" in P.kinds %}<h3 class="h3">Tooling</h3>
+    {% include "hmi/k/_tooling.html" with groups=P.tooling tool=P.toolinfo %}{% endif %}
+{% endif %}{% endblock %}
+{% block foot %}{% if P %}{% if S.me %}<button type="button" class="btn go" hx-post="/kiosk/do/pullDone" hx-vals='{"mo": "{{ P.m.pk }}", "kinds": "{{ P.kinds|join:',' }}"}'>Pulled</button>{% else %}<span class="note">Log in to mark it pulled.</span>{% endif %}{% endif %}{% endblock %}

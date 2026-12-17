@@ -22,7 +22,7 @@ from . import engine, integrations
 LEAD_TABS = {"shifts", "reasons", "checklists", "maintenance", "parts", "rules"}   # a shift lead can change these; the rest need an Admin
 TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Connections"), ("connector", "Connector builder"), ("codata", "Part data"), ("shifts", "Machine schedule"),
         ("reasons", "Downtime reasons"), ("checklists", "Changeover steps"), ("maintenance", "Maintenance lists"),
-        ("rules", "Rules"), ("setupchecks", "Setup checks"), ("machineparams", "Machine parameters"), ("health", "Health"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
+        ("rules", "Rules"), ("setupchecks", "Setup checks"), ("machineparams", "Machine parameters"), ("health", "Health"), ("datacheck", "Data check"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
         ("permissions", "Permissions"), ("audit", "Audit log")]
 # The Admin sidebar: the tabs by what they're for (every tab is in one group), with a line on each for the page and
 # the Admin search (words people might look for, beyond the name)
@@ -33,7 +33,7 @@ GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above th
           ("setup", "Plant data", ["codata"]),
           ("integrations", "Integrations", ["connections", "connector"]),
           ("people", "People & access", ["permissions"]),
-          ("monitoring", "Monitoring", ["health", "sensors", "cameras", "audit"]),
+          ("monitoring", "Monitoring", ["health", "datacheck", "sensors", "cameras", "audit"]),
           ("notifications", "Notifications", ["alerts"]),
           ("system", "System", ["network", "updates", "backup"])]
 DESC = {"overview": "How the suite is doing right now: what needs a look, each part's status, and quick actions.",
@@ -50,6 +50,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
         "connector": "Wire database columns to what the suite needs, by dragging.",
         "permissions": "Who can do what: each permission, by role.",
         "health": "The ticker, machine feeds, connections, backups and cameras right now.",
+        "datacheck": "Where the filter and machine data disagree with itself: pleat counts, part numbers, speeds and open MOs.",
         "sensors": "Sensors, their alarm limits and what happens when one trips.",
         "cameras": "Cameras and live video.",
         "alerts": "Who is told about what, and how.",
@@ -60,10 +61,10 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
 WORDS = {"overview": "overview dashboard home status summary health", "machines": "line pleater speed s2k code screen station", "shifts": "shift break lunch calendar holiday schedule",
          "codata": "part data tooling drawing specs 3d filter library asset", "reasons": "downtime stop reason",
          "checklists": "checklist safety pm changeover inkjet end of order", "maintenance": "failure cause remedy issue equipment codes",
-         "rules": "minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
+         "rules": "pull materials tooling next order minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
          "connections": "database s2k paycom grafana influx webhook people machine data feed counter",
          "connector": "connector builder wire columns sql", "permissions": "users roles pin access who can",
-         "health": "ticker heartbeat feed status errors", "sensors": "sensor alarm temperature pressure", "cameras": "camera video",
+         "health": "ticker heartbeat feed status errors", "datacheck": "data integrity conflict pleats alias customer number speed catalog cost sheet", "sensors": "sensor alarm temperature pressure", "cameras": "camera video",
          "alerts": "email text sms notify notification contacts", "network": "ip address dhcp plant networks",
          "updates": "update version install upgrade rollback go back", "backup": "backup restore offsite",
          "audit": "audit log history changes who changed what record compliance export",
@@ -221,6 +222,9 @@ def tab_data(s, tab, request):
     if tab == "health":
         from plant import health
         return {"H": health.build()}
+    if tab == "datacheck":
+        from plant import datacheck
+        return {"D": datacheck.build()}
     if tab == "audit":
         return audit_page(request.GET)
     if tab == "overview":
@@ -1650,6 +1654,12 @@ RULE_GROUPS = [
         ("set:autoQC", "Auto QC reminder", "Remind the operator when a QC check is due.", 0, "", "bool"),
         ("set:qcEvery", "QC check every", "How often the QC reminder comes due.", 5, "min", None),
         ("qcLate", "A check is late after", "A QC check saved this long after it was due needs a reason. The first check after a changeover is due as soon as the machine runs.", 0, "min", None)]),
+    ("Pulling for the next order", "A reminder on the kiosk to pull what the next MO needs, a set time before the running MO is predicted to "
+     "finish. The operator taps Pulled. Only when the next MO is another filter.", [
+        ("pullMaterials", "Pull materials", "The next filter's media, side band, end band and foam material numbers and glue, from the Filter "
+         "catalog. Minutes before the running MO finishes; 0 is off.", 0, "min", None),
+        ("pullTooling", "Pull tooling", "The next filter's tooling, from the asset database's tooling lookup. Minutes before the running MO "
+         "finishes; 0 is off.", 0, "min", None)]),
     ("Media rolls", "What operators record about the rolls they use.", [
         ("rollPhotos", "Roll pictures at start and end of shift", "At Start of shift, a picture of the roll they start with and its tag; at End shift, of the roll and tag they leave for the next shift.", 0, "",
          [(0, "Off"), (1, "Ask (can skip)"), (2, "Require")]),
