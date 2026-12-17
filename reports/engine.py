@@ -364,8 +364,10 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         return rows[k]
 
     # readings: minutes observed and running, filters made, average speed while running
+    readings = None
     if sc["level"] != "mo":
         qs = PpmReading.objects.filter(t__gte=a, t__lt=b, **f)
+        readings = qs
         # a minute stopped during a planned break, lunch or start-up is not counted (same as the kiosk and hmi_downtime)
         # "run" is the machine's run signal when it has one, otherwise speed above the stop speed (set each minute)
         # availability counts only the running minutes inside planned time: not between shifts (No shift) and not
@@ -463,6 +465,11 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
     k_line = {id(x): ln for ln, x in rows.items()} if grp == "line" else {}   # the line each row is, for where its data is missing
     if sc["level"] == "line":
         k_line[id(total)] = sc["line"]
+    from plant.units import short
+    lines = set(readings.values_list("line", flat=True).distinct()) if readings is not None else set()
+    speed_units = {m.name: short(m) for m in Machine.objects.filter(name__in=lines)}
+    scope_unit = next(iter(set(speed_units.values()))) if len(set(speed_units.values())) == 1 else ""
+    row_key = {id(v): k for k, v in rows.items()}
     for x in [total, *rows.values()]:
         x["down"] = round(x["down"], 1)
         x["scrap"] = round(x["scrap"])
@@ -470,6 +477,12 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         per_mo = sc["level"] == "mo" or (x is not total and grp == "mo")  # MOs have run time, not minute readings
         x["uptime"] = round(100 * x["run"] / x["obs"], 1) if x["obs"] and not per_mo else None
         x["fpm"] = round(x["units"] / x["run"], 2) if x["run"] and not per_mo else None   # filters per running minute
+        x["fph"] = round(x["units"] * 60 / x["run"]) if x["run"] and not per_mo else None   # filters per running hour (throughput)
+        # the average speed in the machine's own unit (P/m, mm/s); lines in different units can't be averaged together
+        su = speed_units.get(row_key.get(id(x))) if x is not total and grp == "line" else scope_unit
+        x["speedUnit"] = su or ""
+        if not su:
+            x["ppmAvg"] = None
         if x.get("planned"):
             x["avail"] = round(min(100.0, 100 * x["runPlan"] / x["planned"]), 1)
             x["runOut"] = max(0, x["run"] - x["runPlan"])   # running between shifts or through breaks: not in availability
