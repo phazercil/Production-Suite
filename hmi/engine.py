@@ -728,8 +728,14 @@ def tick(machine, sample, t):
     else:
         if sh.stop_start:
             end = t - timedelta(minutes=1)  # the last stopped minute
+            was = recipe_before(sh, sh.stop_start) if r.get("rxStopCo") and not co and recipe else ""
             if co:
                 add_down(sh, sh.stop_start, end, "Changeover")   # stopped during the changeover
+            elif was and was != recipe:   # Rules › rxStopCo: back running on another recipe, so the stop was a changeover
+                d = add_down(sh, sh.stop_start, end, "Changeover")
+                if d:
+                    Downtime.objects.filter(shift=sh, start_time__gte=sh.stop_start, end_time__lte=end, reason="Changeover").update(
+                        notes=f"Recipe {was} → {recipe} while stopped", by="Machine data")
             elif (end - sh.stop_start).total_seconds() / 60 >= r["minDown"]:
                 add_down(sh, sh.stop_start, end)
             sh.stop_start = None
@@ -856,6 +862,11 @@ def recipe_cut(sh):
     if rx.get("off") and rx.get("mo") == sh.mo_id and rx.get("changed"):
         return from_ms(rx["changed"]), int(rx.get("held") or 0)
     return None, 0
+
+
+def recipe_before(sh, t):
+    """The last recipe the machine reported at or before t on this log ("" when it reported none)."""
+    return (PpmReading.objects.filter(shift=sh, t__lte=t).exclude(recipe="").order_by("-t").values_list("recipe", flat=True).first() or "")
 
 
 def close_stop(sh, t):

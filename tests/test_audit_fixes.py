@@ -335,3 +335,34 @@ class RecipeChange(TestCase):
         sh = ShiftRun.objects.get(pk=self.sh.pk)
         self.assertFalse(sh.rx.get("off"))
         self.assertEqual(MO.objects.get(pk=self.old.pk).produced - before, 28)
+
+
+class StopWithRecipeChange(TestCase):
+    """Rules › A stop with a recipe change is a changeover: stopped on one recipe, running again on another, the whole
+    stop is logged as Changeover (a supervisor can split it or change it afterwards)."""
+    setUp = RecipeChange.setUp
+
+    def go(self, plan):
+        m = Machine.objects.get(pk=self.m.pk)
+        for i, (r, ppm) in enumerate(plan):
+            engine.tick(m, {"ppm": ppm, "count": 7 if ppm else 0, "recipe": r}, self.t + timedelta(minutes=i))
+
+    def test_the_stop_becomes_a_changeover(self):
+        from hmi.models import Downtime
+        self.go([("MG4062HP", 170)] * 3 + [("MG4062HP", 0)] * 4 + [("AQ1234", 0)] * 6 + [("AQ1234", 170)] * 2)
+        d = Downtime.objects.filter(shift=self.sh).order_by("-start_time").first()
+        self.assertEqual((d.reason, d.minutes, d.start_time), ("Changeover", 10, self.t + timedelta(minutes=2)))
+        self.assertIn("MG4062HP → AQ1234", d.notes)
+
+    def test_same_recipe_or_rule_off_asks_for_a_reason(self):
+        from hmi.models import Downtime
+        self.go([("MG4062HP", 170)] * 2 + [("MG4062HP", 0)] * 5 + [("MG4062HP", 170)] * 2)
+        self.assertIsNone(Downtime.objects.filter(shift=self.sh).order_by("-start_time").first().reason)
+        st = PlantSettings.load()
+        cfg = st.config
+        cfg["rules"] = {**cfg["rules"], "rxStopCo": 0}
+        st.config = cfg
+        st.save()
+        self.t += timedelta(minutes=30)
+        self.go([("MG4062HP", 170)] * 2 + [("AQ1234", 0)] * 5 + [("AQ1234", 170)] * 2)
+        self.assertIsNone(Downtime.objects.filter(shift=self.sh).order_by("-start_time").first().reason)
