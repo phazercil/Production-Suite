@@ -3,7 +3,7 @@
 A person holds a skill on a day when they have a PersonSkill for it that started on or before that day, hasn't run out
 (expires blank, or on or after the day) and wasn't taken away before it. A work instruction lists the skills it needs
 in Instruction.extra["skills"] (skill ids). The kiosk shows who is missing which, and with the rule
-"Only certified people sign off steps" (Rules › Changeover: skillsBlock) on, a changeover step, a recorded value or an
+"Only certified people sign off steps" (Supervisor › Rules › Changeovers: skillsBlock) on, a changeover step, a recorded value or an
 instruction done on a timer needs the person to hold them."""
 from datetime import timedelta
 

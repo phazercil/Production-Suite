@@ -8,7 +8,7 @@
 
 **Skills and certifications.** **Quality › Work instructions › Skills**: add skills, certify people from a date, and set when a certification runs out (or let each skill's *Lasts* days set it). Ones running out within 30 days show amber.
 - A work instruction can list the skills it needs (its Details). The kiosk warns when the person on the line isn't certified, or their certification has run out.
-- New rule **Only certified people sign off steps** (Supervisor › Rules › Changeover). With it on, changeover steps, recorded values and timed checks for that instruction need someone certified. It's off after this update.
+- New rule **Only certified people sign off steps** (Supervisor › Rules › Changeovers). With it on, changeover steps, recorded values and timed checks for that instruction need someone certified. It's off after this update.
 - Taking a certification away keeps the record of when and who.
 
 **Record values in work instruction steps.** A step can ask the operator for a measurement (with lowest and highest OK), a yes / no, a serial or lot number (typed or scanned), or a sign-off.

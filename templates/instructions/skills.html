@@ -6,7 +6,7 @@
 {% include "instructions/_head.html" %}
   <p><a href="/instructions/">← Work instructions</a></p>
   <div class="card"><h2>Skills and certifications</h2>
-    <p class="note">A work instruction can need skills (its Details). On the kiosk, the person on the line sees a warning when they aren't certified for them; with <b>Only certified people sign off steps</b> on (Supervisor › Rules › Changeover), they can't tick the steps off or record values until a lead certifies them. Certifications running out within 30 days show amber.</p>
+    <p class="note">A work instruction can need skills (its Details). On the kiosk, the person on the line sees a warning when they aren't certified for them; with <b>Only certified people sign off steps</b> on (Supervisor › Rules › Changeovers), they can't tick the steps off or record values until a lead certifies them. Certifications running out within 30 days show amber.</p>
     {% if canApprove %}<form class="sv-filter" method="post" action="/instructions/do/skillSave">{% csrf_token %}
       <label>New skill<input name="name" required maxlength="120" placeholder="Knife change"></label>
       <label>Lasts <small>(days; blank: no end)</small><input name="valid_days" inputmode="numeric" size="6" placeholder="365"></label>
