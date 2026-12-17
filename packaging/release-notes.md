@@ -1,3 +1,12 @@
+## What's new in 1.9.60
+
+**A stop with a recipe change is logged as a changeover.** When a machine stops and starts running again on a different recipe, the whole stop, from the minute it went down to the minute it ran again, is logged as **Changeover** with the note *Recipe X → Y while stopped*. Nobody is asked for a reason.
+
+- Scheduled breaks and lunch inside it are left out, as with every changeover.
+- Something else happened in it as well (maintenance, waiting on material)? Split it on the kiosk or in Supervisor and give each part its own reason, or change its times.
+- Turn it off in **Supervisor › Rules › Changeover**: *A stop with a recipe change is a changeover*. It's on after this update.
+- Stops that end on the same recipe ask for a reason as before. Machines that don't send their recipe aren't affected.
+
 ## What's new in 1.9.59
 
 **History builder: the log's totals by recipe, filled in for you.** Open a closed log in Oversight › Supervisor › History builder:
