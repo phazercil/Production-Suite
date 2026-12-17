@@ -182,3 +182,13 @@ form[data-wi-form]{padding-bottom:110px}   /* the floating Save bar never covers
 .wi-sign-pick .wi-sign-opt svg{flex:none;width:28px;height:28px}
 .wi-sign-pick .wi-sign-opt span{white-space:nowrap}
 .wi-sign-opt span{font-size:13px}
+.wi-pm-wrap{display:inline-flex;flex-direction:column;align-items:stretch;gap:2px}
+.wi-mk-btn{padding:2px 6px;font-size:12px}
+.wi-markup{max-width:96vw;max-height:94vh;padding:12px;border:1px solid var(--s-rule);border-radius:10px;background:var(--s-surface);color:var(--s-ink)}
+.wi-markup::backdrop{background:rgba(0,0,0,.6)}
+.wi-mk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.wi-mk-bar [aria-pressed="true"]{outline:2px solid var(--s-accent)}
+.wi-mk-col i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.wi-mk-sep{width:1px;height:22px;background:var(--s-rule)}
+.wi-mk-stage{overflow:auto;max-height:76vh}
+.wi-mk-stage canvas{display:block;max-width:100%;height:auto;touch-action:none;cursor:crosshair}

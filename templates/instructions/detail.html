@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load static suite %}
 {% block title %}{{ x.doc_no }} · Work instructions{% endblock %}
 {% block body_class %}scroll{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}"><link rel="stylesheet" href="{% static 'instructions/wi.css' %}"><script src="{% static 'instructions/wi.js' %}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}"><link rel="stylesheet" href="{% static 'instructions/wi.css' %}"><script src="{% static 'instructions/wi.js' %}" defer></script><script src="{% static 'instructions/markup.js' %}" defer></script>{% endblock %}
 {% block content %}<div class="sv">
 {% include "instructions/_head.html" %}
   <p><a href="/instructions/">← All work instructions</a></p>

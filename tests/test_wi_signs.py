@@ -47,3 +47,10 @@ class WiSigns(TestCase):
         self.assertEqual(wi_signs([]), "")
         page = render_to_string("instructions/_edit_step.html", {"s": {"text": "x", "signs": ["ears"]}, "i": 2, "signChoices": signs.choices()})
         self.assertIn('name="s_signs_2" value="ears" data-wi-sign checked', page)
+
+    def test_mark_up_offered_on_photos_only(self):
+        from types import SimpleNamespace as N
+        media = [N(pk=7, kind="image", name="guard.jpg"), N(pk=8, kind="video", name="clip.mp4")]
+        page = render_to_string("instructions/_edit_step.html", {"s": {"text": "x", "media": [7]}, "i": 0, "media": media, "signChoices": []})
+        self.assertIn('data-wi-markup="/instructions/media/7"', page)
+        self.assertNotIn('data-wi-markup="/instructions/media/8"', page)   # a video can't be marked up
