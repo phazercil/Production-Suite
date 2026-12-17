@@ -150,3 +150,36 @@ class Capture(models.Model):
 
     class Meta:
         ordering = ["-t", "-id"]
+
+
+class Skill(models.Model):
+    """A skill or certification a person can hold (Quality › Work instructions › Skills), e.g. "Knife change" or
+    "Forklift". A work instruction can need some (Instruction.extra["skills"]); the kiosk warns when the person on the
+    line doesn't hold them, and with the rule on, won't let them sign the steps off."""
+    name = models.CharField(max_length=120, unique=True)
+    notes = models.CharField(max_length=400, blank=True)
+    valid_days = models.PositiveIntegerField(null=True, blank=True, help_text="How long a certification lasts; blank: it doesn't run out")
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class PersonSkill(models.Model):
+    """Someone certified for a skill: since when, until when (blank: no end), who certified them. Taking it away keeps
+    the row with the date and who did it, so what someone held on a past day can still be told."""
+    person = models.ForeignKey("plant.Person", related_name="skills", on_delete=models.CASCADE)
+    skill = models.ForeignKey(Skill, related_name="holders", on_delete=models.CASCADE)
+    since = models.DateField()
+    expires = models.DateField(null=True, blank=True)
+    by = models.CharField(max_length=120)
+    t = models.DateTimeField()
+    note = models.CharField(max_length=200, blank=True)
+    revoked = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["skill__name", "person__name", "-since"]

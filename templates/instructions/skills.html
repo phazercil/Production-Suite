@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% load static suite %}
+{% block title %}Quality · Skills and certifications{% endblock %}
+{% block body_class %}scroll{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}"><link rel="stylesheet" href="{% static 'instructions/wi.css' %}">{% endblock %}
+{% block content %}<div class="sv">
+{% include "instructions/_head.html" %}
+  <p><a href="/instructions/">← Work instructions</a></p>
+  <div class="card"><h2>Skills and certifications</h2>
+    <p class="note">A work instruction can need skills (its Details). On the kiosk, the person on the line sees a warning when they aren't certified for them; with <b>Only certified people sign off steps</b> on (Supervisor › Rules › Changeover), they can't tick the steps off or record values until a lead certifies them. Certifications running out within 30 days show amber.</p>
+    {% if canApprove %}<form class="sv-filter" method="post" action="/instructions/do/skillSave">{% csrf_token %}
+      <label>New skill<input name="name" required maxlength="120" placeholder="Knife change"></label>
+      <label>Lasts <small>(days; blank: no end)</small><input name="valid_days" inputmode="numeric" size="6" placeholder="365"></label>
+      <label class="grow">Notes<input name="notes" maxlength="400" placeholder="Trained by maintenance; practical check on the line"></label>
+      <button class="btn go">Add skill</button></form>{% endif %}
+  </div>
+  {% for b in board %}<details class="card wi-skill" id="skill-{{ b.s.pk }}" {% if forloop.first or b.people|length < 12 %}open{% endif %}>
+    <summary><b>{{ b.s.name }}</b> <span class="note">{{ b.people|length }} certified{% if b.s.valid_days %} · lasts {{ b.s.valid_days }} days{% else %} · doesn't run out{% endif %}{% if not b.s.active %} · not in use{% endif %}</span></summary>
+    {% if b.s.notes %}<p class="note">{{ b.s.notes }}</p>{% endif %}
+    {% if b.wis %}<p class="note">Needed by: {% for x in b.wis %}<a href="/instructions/{{ x.pk }}/">{{ x.doc_no }} {{ x.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    <table class="st"><thead><tr><th>Person</th><th>Since</th><th>Runs out</th><th>Certified by</th><th></th></tr></thead><tbody>
+    {% for r in b.people %}<tr><td>{{ r.c.person.name }}</td><td>{{ r.c.since|date:"n/j/Y" }}</td>
+      <td>{% if r.c.expires %}<span class="pill {% if r.state == 'out' %}bad{% elif r.state == 'soon' %}warn{% else %}ok{% endif %}">{% if r.state == 'out' %}Ran out {% endif %}{{ r.c.expires|date:"n/j/Y" }}</span>{% else %}—{% endif %}</td>
+      <td class="note">{{ r.c.by }}{% if r.c.note %} · {{ r.c.note }}{% endif %}</td>
+      <td>{% if canApprove %}<form method="post" action="/instructions/do/skillRevoke">{% csrf_token %}<input type="hidden" name="id" value="{{ r.c.pk }}"><input type="hidden" name="back" value="#skill-{{ b.s.pk }}"><button class="btn ghost sm" aria-label="Take {{ b.s.name }} away from {{ r.c.person.name }}">Take away</button></form>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="note">Nobody is certified yet.</td></tr>{% endfor %}</tbody></table>
+    {% if canApprove and b.s.active %}<form class="sv-filter" method="post" action="/instructions/do/skillGrant">{% csrf_token %}<input type="hidden" name="skill" value="{{ b.s.pk }}"><input type="hidden" name="back" value="#skill-{{ b.s.pk }}">
+      <label>Certify<select name="person" required><option value="">Pick a person</option>{% for p in people %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select></label>
+      <label>From<input type="date" name="since" value="{{ today|date:'Y-m-d' }}"></label>
+      <label>Runs out <small>{% if b.s.valid_days %}(blank: {{ b.s.valid_days }} days later){% else %}(blank: no end){% endif %}</small><input type="date" name="expires"></label>
+      <label class="grow">Note<input name="note" maxlength="200" placeholder="Signed off by maintenance"></label>
+      <button class="btn go">Certify</button></form>{% endif %}
+    {% if canApprove %}<details class="wi-step-more"><summary>Change this skill</summary><form class="sv-filter" method="post" action="/instructions/do/skillSave">{% csrf_token %}<input type="hidden" name="id" value="{{ b.s.pk }}"><input type="hidden" name="back" value="#skill-{{ b.s.pk }}">
+      <label>Name<input name="name" required maxlength="120" value="{{ b.s.name }}"></label>
+      <label>Lasts <small>(days)</small><input name="valid_days" inputmode="numeric" size="6" value="{{ b.s.valid_days|default:'' }}"></label>
+      <label class="grow">Notes<input name="notes" maxlength="400" value="{{ b.s.notes }}"></label>
+      <input type="hidden" name="active" value="0"><label class="chk"><input type="checkbox" name="active" value="1" {% if b.s.active %}checked{% endif %}> In use</label>
+      <button class="btn">Save</button></form></details>{% endif %}
+  </details>{% empty %}<p class="note">No skills yet.</p>{% endfor %}
+</div>{% endblock %}

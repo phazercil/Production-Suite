@@ -5,6 +5,7 @@
 {% for d in ds %}<details class="panel wi-k" {% if not d.read %}open{% endif %}>
   <summary class="row" style="gap:8px"><b class="grow">{{ d.x.doc_no }} · {{ d.x.title }}</b><span class="note">{{ d.x.get_kind_display }} · rev {{ d.r.rev }}</span>
     {% if d.read %}<span class="pill ok">READ</span>{% else %}<span class="pill warn">NEW</span>{% endif %}</summary>
+  {% if d.skillWarn %}<p class="wi-skillwarn" role="alert">⚠ {{ d.skillWarn }}</p>{% endif %}
   {% if d.errors %}<p class="note" style="color:var(--bad)">The machine is showing error {{ d.errors|join:", " }}: this is what to do.</p>{% endif %}
   {% if d.request %}<div class="row" style="gap:10px;margin:6px 0"><span class="note grow">Maintenance does this one: ask them with a maintenance request.</span>
     <button type="button" class="btn primary" hx-post="/kiosk/do/wiRequest" hx-target="#view" hx-swap="innerHTML" hx-vals='{"id": "{{ d.x.pk }}", "codes": "{{ d.errors|join:', '|escapejs }}"}'>Request maintenance</button></div>{% endif %}

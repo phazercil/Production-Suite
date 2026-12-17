@@ -862,3 +862,4 @@ table.aud th,table.aud td{text-align:left}
 .wicap-f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
 .wicap-f input{min-width:10ch;max-width:22ch}
 .wicap-u{color:var(--ink-2)}
+.wi-skillwarn{margin:6px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--warn) 18%,transparent);border:1px solid var(--warn);font-weight:600}

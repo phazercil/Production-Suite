@@ -24,13 +24,17 @@ from .cmds import for_station
 from .signs import choices as sign_choices
 from .translate import second as second_language
 from .capture import KINDS as CAP_KINDS
+from .skills import warning as skill_warning
 from .formula import fill_steps, resolve_params, variables
 from .models import Ack, Instruction, Media, Revision
 
 PERM = "section.quality"
 VIDEO_MAX = 300 * 1024 * 1024
 VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime", "video/ogg"}
-POSTS = {"wiImportSaved", "wiSaveAll", "wiCreate", "wiMeta", "wiDraft", "wiSave", "wiDiscard", "wiApprove"}
+POSTS = {"wiImportSaved", "wiSaveAll", "wiCreate", "wiMeta", "wiDraft", "wiSave", "wiDiscard", "wiApprove",
+         "skillSave", "skillGrant", "skillRevoke", "tsSave", "tsRemove"}
+BACK = {"skillSave": "/instructions/skills/", "skillGrant": "/instructions/skills/", "skillRevoke": "/instructions/skills/",
+        "tsSave": "/instructions/troubleshoot/", "tsRemove": "/instructions/troubleshoot/"}   # pages of their own
 
 
 def media_dir():
@@ -183,7 +187,7 @@ def do(request, name):
     p = {k: P.get(k) for k in P if k not in ("csrfmiddlewaretoken",)}
     p["machines"] = P.getlist("machines")
     if "x_extra" in P:   # the Details form's tools and consumables (ticked boxes: none ticked is none)
-        p["tools"], p["consumables"] = P.getlist("tools"), P.getlist("consumables")
+        p["tools"], p["consumables"], p["skills"] = P.getlist("tools"), P.getlist("consumables"), P.getlist("skills")
     skipped = 0
     if name in ("wiSave", "wiSaveAll"):   # the editor: one list per field, in row order
         p["steps"], p["params"] = editor_fields(P)
@@ -210,6 +214,8 @@ def do(request, name):
                                                      "err": r.get("error") or "That didn't save."})
     pk = (r.get("data") or {}).get("id") or p.get("id")
     base = f"/instructions/{pk}/" if pk else "/instructions/"
+    if name in BACK:
+        base = BACK[name] + (f"{p['back']}" if str(p.get("back") or "").startswith("#") else "")
     from urllib.parse import urlencode
     if name == "wiCreate" and not r.get("ok"):   # the New + form comes back open with what was typed
         keep = {k: str(P.get(k) or "")[:400] for k in ("title", "kind", "parts", "condition", "exclude", "except_parts", "see_also")}
@@ -224,7 +230,9 @@ def _extra_choices(x, edit):
     e = x.extra or {}
     items = list(InventoryItem.objects.filter(active=True, kind__in=("tool", "consumable")).order_by("name")) if edit else \
         list(InventoryItem.objects.filter(pk__in=(e.get("tools") or []) + (e.get("consumables") or [])))
+    from .models import Skill
     return {"xe": e, "toolItems": [i for i in items if i.kind == "tool"], "consumableItems": [i for i in items if i.kind == "consumable"],
+            "skillItems": list(Skill.objects.filter(active=True) if edit else Skill.objects.filter(pk__in=e.get("skills") or [])),
             "assetNames": sorted(set(Asset.objects.values_list("name", flat=True))) if edit else []}
 
 
@@ -449,6 +457,7 @@ def kiosk_data(s):
         d["due"] = due(d["x"], s.station, sh, tz.now())
         d["request"] = d["x"].kind == "maintenance" and e.get("doer") == "request"
         d["errors"] = hits.get(d["x"].pk) or []
+        d["skillWarn"] = skill_warning(d["x"], s.me or (sh.person if sh else None), tz.now()) if e.get("skills") else ""
     for d in items:
         media = {m.pk: m for m in Media.objects.filter(instruction=d["x"]).defer("data", "thumb")}
         from .formula import on_machine
@@ -486,3 +495,15 @@ def acks_csv(request, pk):
 
 
 __all__ = ["index", "detail", "do", "upload", "preview", "media", "kiosk_data", "unread", "acks_csv", "Revision"]
+
+
+def skills(request):
+    """Skills and certifications: each skill, who holds it and until when, and the instructions that need it."""
+    from django.utils import timezone
+    from plant.models import Person
+    from .skills import board
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    return render(request, "instructions/skills.html", _ctx(me, board=board(timezone.now()), people=list(Person.objects.filter(active=True).order_by("name")),
+                                                          today=timezone.localdate(), msg=request.GET.get("msg"), err=request.GET.get("err")))

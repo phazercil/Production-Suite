@@ -89,6 +89,10 @@ def _extra(x, p):
         e["every"] = n
     if "doer" in p:
         e["doer"] = "request" if p.get("doer") == "request" and x.kind == "maintenance" else "operator"
+    if "skills" in p:   # the skills it needs (instructions/skills.py)
+        from .models import Skill
+        ids = p.get("skills") if isinstance(p.get("skills"), list) else [i for i in str(p.get("skills") or "").split(",") if i]
+        e["skills"] = list(Skill.objects.filter(pk__in=[int(i) for i in ids if str(i).isdigit()]).values_list("pk", flat=True))
     for key, kind in (("tools", "tool"), ("consumables", "consumable")):
         if key in p:
             ids = p.get(key) if isinstance(p.get(key), list) else [i for i in str(p.get(key) or "").split(",") if i]
@@ -543,6 +547,8 @@ def wi_done(p, ctx):
     need(x and (x.extra or {}).get("every"), "That instruction isn't on a timer.")
     line = str(p.get("line") or ctx.line or "")[:60]
     need(line, "Which line? Open it on the line's screen.")
+    from .skills import check
+    check(x, ctx.user, ctx.now)
     Done.objects.create(instruction=x, revision=x.current(), who=ctx.by or "", machine=line, t=ctx.now)
     audit(ctx, f"Work instructions: {x.doc_no} {x.title} done on {line}")
     return {"msg": f"{x.doc_no} done. Next due in {x.extra['every']} min."}
@@ -803,6 +809,8 @@ def wi_capture(p, ctx):
     line = str(p.get("line") or ctx.line or "")[:60]
     need(line, "Which line? Record it on the line's screen.")
     cap = st["cap"]
+    from .skills import check
+    check(x, ctx.user, ctx.now)
     value, number, lo, hi, ok = judge(cap, p.get("value"), ctx.by)
     sh = ShiftRun.objects.filter(line=line, active=True).select_related("mo").first()
     Capture.objects.create(instruction=x, revision=r, step=sid, label=cap["label"], kind=cap["kind"], value=value, number=number,
