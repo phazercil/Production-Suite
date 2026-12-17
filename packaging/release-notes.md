@@ -1,3 +1,14 @@
+## What's new in 1.9.62
+
+**Recipe names on the speed chart no longer overlap.** When the recipe changes twice close together, the second name moves down a row instead of sitting on top of the first, so both stay readable and neither covers the line.
+
+## What's new in 1.9.61
+
+**Set the OEE colours yourself.** Two new rules in **Supervisor › Rules**: **OEE shown green at** (75% to start) and **OEE shown red below** (55% to start). Between the two, OEE is amber.
+
+- Reports colour the OEE figure at the top and now each row's OEE in the table too.
+- The wall screen shows a line's OEE red below the same setting. Before, it used 60% while Reports used 55%.
+
 ## What's new in 1.9.60
 
 **A stop with a recipe change is logged as a changeover.** When a machine stops and starts running again on a different recipe, the whole stop, from the minute it went down to the minute it ran again, is logged as **Changeover** with the note *Recipe X → Y while stopped*. Nobody is asked for a reason.

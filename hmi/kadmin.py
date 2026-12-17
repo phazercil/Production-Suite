@@ -61,7 +61,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
 WORDS = {"overview": "overview dashboard home status summary health", "machines": "line pleater speed s2k code screen station", "shifts": "shift break lunch calendar holiday schedule",
          "codata": "part data tooling drawing specs 3d filter library asset", "reasons": "downtime stop reason",
          "checklists": "checklist safety pm changeover inkjet end of order", "maintenance": "failure cause remedy issue equipment codes",
-         "rules": "pull materials tooling next order minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
+         "rules": "oee red green threshold colour color pull materials tooling next order minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
          "connections": "database s2k paycom grafana influx webhook people machine data feed counter",
          "connector": "connector builder wire columns sql", "permissions": "users roles pin access who can",
          "health": "ticker heartbeat feed status errors", "datacheck": "data integrity conflict pleats alias customer number speed catalog cost sheet", "sensors": "sensor alarm temperature pressure", "cameras": "camera video",
@@ -1675,6 +1675,8 @@ RULE_GROUPS = [
         ("failRequired", "Failure code to complete a repair", "A repair request (not a PM) can't be completed without its failure code.", 0, "", [(1, "Required"), (0, "Optional")]),
         ("photoDays", "Keep pictures on closed requests for", "Pictures are kept in the records database. 0 keeps them for good.", 0, "days", None)]),
     ("Line status targets", "The target so far on Supervisor › Line status (each line's own way of working it out is below).", [
+        ("oeeGood", "OEE shown green at", "OEE at or above this is shown green in Reports and on the wall screen.", 1, "%", None),
+        ("oeeRed", "OEE shown red below", "OEE under this is shown red in Reports and on the wall screen; between the two it's amber.", 1, "%", None),
         ("eff", "Expected efficiency", "For lines whose target is their rated speed: the share of the rated speed a shift is expected to make, stops and slow running included.", 1, "%", None)]),
     ("Screens", "Sign-out and how sizes are shown.", [
         ("adminTimeout", "Log out a shift lead after idle", "0 keeps admin mode on until someone logs out.", 0, "min", None),
