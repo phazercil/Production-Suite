@@ -75,3 +75,10 @@ body.dkpage .suite-rev{display:none}
 .ld-dims{grid-column:2}
 .ld-empty{font-size:20px;padding:40px}
 @media (max-width:900px){.ld-grid{grid-template-columns:1fr}.ld-model,.ld-dims{grid-row:auto;grid-column:auto}}
+.goalbar{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.goalbar .lbl{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.goalbar .lbl span{font-size:14px;color:var(--ink-2)}
+.goalbar .lbl .warnt{color:var(--warn)}
+.goalbar .lbl b.num{font-family:var(--f-mono)}
+.goalbar .lbl b small{color:var(--ink-2);font-weight:500}
+.goalbar.behind .track i{background:var(--warn)}

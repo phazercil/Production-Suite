@@ -840,3 +840,10 @@ table.aud th,table.aud td{text-align:left}
 /* a plant setup page in its own section (suite/hosted.py): the Admin page's panel, no sidebar */
 .adm.hosted-setup{display:block;width:100%;max-width:1500px;margin:0 auto}
 .sv.hosted-tabs{padding-bottom:0}
+.goalbar{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.goalbar .lbl{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.goalbar .lbl span{font-size:14px;color:var(--ink-2)}
+.goalbar .lbl .warnt{color:var(--warn)}
+.goalbar .lbl b.num{font-family:var(--f-mono)}
+.goalbar .lbl b small{color:var(--ink-2);font-weight:500}
+.goalbar.behind .track i{background:var(--warn)}

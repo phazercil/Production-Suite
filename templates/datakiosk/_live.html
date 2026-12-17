@@ -7,6 +7,7 @@
   {% else %}
     <div class="mo">{% if c.changeover %}Changing over{% else %}No MO running{% endif %}{% if c.next %} · next <b>{{ c.next.number }}</b> {{ c.next.item }}{% endif %}</div>
   {% endif %}
+  {% if c.goal %}{% include "hmi/k/_goalbar.html" with g=c.goal %}{% endif %}
   <div class="stats">
     <div><span>Shift count</span><b>{% if c.on %}{{ c.count|num }}{% else %}—{% endif %}</b></div>
     <div class="{% if c.uptimeBad %}bad{% endif %}"><span>Uptime</span><b>{% if c.on %}{{ c.uptime }}%{% else %}—{% endif %}</b></div>
