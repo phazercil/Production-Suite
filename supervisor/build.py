@@ -404,10 +404,22 @@ def recipe_rows(sh):
         e = sh.end if i == len(marks) - 1 else last
         item = part_for_recipe(rx, sh.line)[0]
         on_mo = bool(mo and sh.mo.part and item and part_key(sh.mo.part) == part_key(item))
-        rows.append({"who": sh.user_name, "from": _hm(s), "to": _hm(e), "mo": mo if on_mo else "", "item": item,
+        rows.append({"who": sh.user_name, "from": _hm(s), "to": _hm(e), "mo": mo if on_mo else open_mo_for(item, sh), "item": item,
                      "qty": counted(sh, s, e), "scrap": "", "recipe": rx})
         s = e
     return rows
+
+
+def open_mo_for(item, sh):
+    """The MO a recipe's filter was made for when only one fits: the open MO for that filter planned on this line, else
+    the only open MO for it anywhere. "" when there's none or more than one (the supervisor picks)."""
+    if not item:
+        return ""
+    k = part_key(item)
+    mos = [m for m in MO.objects.filter(status="OPEN").select_related("line") if part_key(m.part) == k]
+    here = [m for m in mos if m.line_id and sh.machine_id and m.line_id == sh.machine_id]
+    pick = here if len(here) == 1 else mos if len(mos) == 1 else []
+    return pick[0].number if pick else ""
 
 
 def split_row(sh, rows, i):

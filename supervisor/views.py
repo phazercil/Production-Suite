@@ -900,9 +900,12 @@ def build_fill(request, pk):
             if r.get("ok"):
                 return HttpResponseRedirect(f"/supervisor/build/{sh.pk}/?{urlencode({'msg': r.get('msg') or 'Saved.'})}")
             err = r.get("error") or "That didn't save."
-    if rows is None and not sh.active:   # one row per recipe the machine had loaded, when it sends its recipe
+    by_recipe = []
+    if not sh.active:   # one row per recipe the machine had loaded, when it sends its recipe (also shown as a summary)
         from .build import recipe_rows
-        rows = recipe_rows(sh) or None
+        by_recipe = recipe_rows(sh)
+    if rows is None:
+        rows = [dict(r) for r in by_recipe] or None
     if rows is None:   # otherwise one row for the whole log: its operator and MO, if it has them
         rows = [{"who": sh.user_name, "from": local(sh.start).strftime("%H:%M"), "to": local(sh.end).strftime("%H:%M") if sh.end else "",
                  "mo": sh.mo.number if sh.mo else "", "item": sh.mo.part if sh.mo else "", "qty": "", "scrap": ""}]
@@ -925,7 +928,8 @@ def build_fill(request, pk):
                 "newForms": _new_forms(sh), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
                 "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL,
-                "notScheduled": not_scheduled(sh)})
+                "notScheduled": not_scheduled(sh), "byRecipe": by_recipe})
+    ctx["paperOpen"] = request.method == "POST" or (not sh.active and not ctx["units"] and (sh.count or 0) > 0)   # nothing on an MO yet
     return render(request, "supervisor/build_fill.html", ctx)
 
 
