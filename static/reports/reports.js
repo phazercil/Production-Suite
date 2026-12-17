@@ -102,10 +102,10 @@
     }).join('')}</div><div class="legend"><span><i style="background:var(--s-accent)"></i>Filters made</span><span><i style="background:#e3b341;border-radius:50%"></i>Uptime %</span>${R.drill.buckets ? '<span>Click a bar to look closer</span>' : ''}</div></div>`;
     // table
     const childName = byOp ? 'Operator' : { plant: 'Line', line: 'Shift', shift: 'MO' }[R.scope.level];
-    const cols = byOp ? [['Filters', r => n0(r.units)], ['Running', r => hrs(r.run)], ['Rate', r => r.ppmAvg == null ? '—' : `${n1(r.ppmAvg)} P/m`],
+    const cols = byOp ? [['Filters', r => n0(r.units)], ['Running', r => hrs(r.run)], ['Avg speed', r => r.ppmAvg == null ? '—' : `${n1(r.ppmAvg)} ${esc(r.speedUnit)}`],
       ['Uptime', r => pct(r.uptime)], ['Speed', r => pct(r.perf)], ['Throughput', r => pct(r.tput)], ['Filters/min', r => r.fpm == null ? '—' : r.fpm.toFixed(1)], ['Down', r => hrs(r.down)], ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'],
       ['Scrap', r => n0(r.scrap)], ['QC pass', r => pct(r.qcPass)], ['MOs done', r => n0(r.mos)]]
-      : [['Filters', r => n0(r.units)], ...(R.scope.level === 'shift' ? [['Run time', r => hrs(r.obs)]] : [['OEE', r => `<span class="${r.oeeLevel || ''}">${pct(r.oee)}</span>` + (r.lowCoverage ? ` <span class="rp-warn" tabindex="0" title="${esc(covNote(r))}" aria-label="${esc(covNote(r))}">⚠</span>` : '')], [R.scope.level === 'plant' ? 'Availability' : 'Uptime', r => pct(r.avail != null ? r.avail : r.uptime)], ['Speed', r => pct(r.perf)], ['Good', r => pct(r.quality)], ['Running', r => hrs(r.run)], ['Avg P/m', r => n1(r.ppmAvg)]]),
+      : [['Filters', r => n0(r.units)], ...(R.scope.level === 'shift' ? [['Run time', r => hrs(r.obs)]] : [['OEE', r => `<span class="${r.oeeLevel || ''}">${pct(r.oee)}</span>` + (r.lowCoverage ? ` <span class="rp-warn" tabindex="0" title="${esc(covNote(r))}" aria-label="${esc(covNote(r))}">⚠</span>` : '')], [R.scope.level === 'plant' ? 'Availability' : 'Uptime', r => pct(r.avail != null ? r.avail : r.uptime)], ['Speed', r => pct(r.perf)], ['Good', r => pct(r.quality)], ['Running', r => hrs(r.run)], ['Avg speed', r => r.ppmAvg == null ? `<span class="muted" title="${R.rows.length > 1 ? 'Lines run in different units (P/m, mm/s): no one average' : ''}">—</span>` : `${n1(r.ppmAvg)} <small class="muted">${esc(r.speedUnit)}</small>`], ['Filters/hr', r => r.fph == null ? '—' : n0(r.fph)]]),
       ['Down', r => hrs(r.down)], ...(T.runStart ? [['Ran in start-up', r => r.runStart ? `${n0(r.runStart)} min` : '—']] : []), ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'], ['QC pass', r => pct(r.qcPass)],
       ...(T.aq ? [['Vision pass', r => pct(r.aqPass)]] : []), ['MOs done', r => n0(r.mos)], ...(L ? [['Wages', r => money(r.laborCost, 0)], ['$ / filter', r => money(r.laborPerUnit, 4)]] : [])];
     const table = R.rows.length ? `<div class="card"><h2>By ${childName.toLowerCase()}</h2><div class="tw"><table class="rt"><thead><tr><th>${childName}</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
@@ -193,8 +193,8 @@
   }
   function csv() {
     if (!R) return;
-    const head = ['Name', 'Filters', 'OEE %', 'Availability %', 'Uptime %', 'Speed %', 'Throughput %', 'Filters per running min', 'Quality %', 'Speed loss min', 'Running min', 'Observed min', 'Avg P/m', 'Down min', 'Top reason', 'QC checks', 'QC fails', 'Vision measured', 'Vision fails', 'MOs done', ...(R.labor && R.lead ? ['Crew wages', '$ per filter'] : [])];
-    const line = r => [r.label, r.units, r.oee, r.avail, r.uptime, r.perf, r.tput, r.fpm, r.quality, r.speedLossMin, r.run, r.obs, r.ppmAvg, r.down, r.reasons && r.reasons[0] ? r.reasons[0].reason : '', r.qc, r.qcFail, r.aq, r.aqFail, r.mos,
+    const head = ['Name', 'Filters', 'OEE %', 'Availability %', 'Uptime %', 'Speed %', 'Throughput %', 'Filters per running min', 'Quality %', 'Speed loss min', 'Running min', 'Observed min', 'Avg speed', 'Speed unit', 'Filters per running hour', 'Down min', 'Top reason', 'QC checks', 'QC fails', 'Vision measured', 'Vision fails', 'MOs done', ...(R.labor && R.lead ? ['Crew wages', '$ per filter'] : [])];
+    const line = r => [r.label, r.units, r.oee, r.avail, r.uptime, r.perf, r.tput, r.fpm, r.quality, r.speedLossMin, r.run, r.obs, r.ppmAvg, r.speedUnit, r.fph, r.down, r.reasons && r.reasons[0] ? r.reasons[0].reason : '', r.qc, r.qcFail, r.aq, r.aqFail, r.mos,
       ...(R.labor && R.lead ? [r.laborCost, r.laborPerUnit] : [])];
     const rows = [head, ...R.rows.map(line), line({ ...R.total, label: 'Total' })];
     const text = rows.map(r => r.map(v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\r\n');
