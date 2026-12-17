@@ -42,7 +42,7 @@ def _label(s):
 def _shape(s):
     """What counts as the step's content, besides its wording: caution, photos, card, the "only if it changes"
     settings and a question's answers."""
-    return {"caution": str(s.get("caution") or ""), "media": sorted(s.get("media") or []), "card": s.get("card") or "",
+    return {"caution": str(s.get("caution") or ""), "media": sorted(s.get("media") or []), "signs": sorted(s.get("signs") or []), "card": s.get("card") or "",
             "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or [],
             "ask": bool(s.get("ask")), "yes": s.get("yes") or "", "no": s.get("no") or ""}
 
@@ -54,6 +54,8 @@ def _what(a, b):
         out.append("caution")
     if a["media"] != b["media"]:
         out.append("photos / videos")
+    if a["signs"] != b["signs"]:
+        out.append("safety signs")
     if (a["watch"], a["same"], a["cases"]) != (b["watch"], b["same"], b["cases"]):
         out.append("“only if it changes”")
     if (a["yes"], a["no"]) != (b["yes"], b["no"]):

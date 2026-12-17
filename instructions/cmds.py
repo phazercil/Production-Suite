@@ -254,6 +254,9 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
                 for n in watch_names(watch) + [n for c in cases for n in watch_names(c["same"]) + watch_names(c["changed"])]:
                     need(_norm(n) in known, f"Step {len(out) + 1}: Only if it changes: there's no parameter or filter value called {n}.")
             row = {"id": sid, "text": text, "caution": caution, "media": media}
+            from .signs import clean as clean_signs
+            if clean_signs(s.get("signs")):
+                row["signs"] = clean_signs(s.get("signs"))   # safety signs shown above the step (instructions/signs.py)
             if watch:
                 row.update(watch=watch, same=same)
                 if cases:
@@ -700,6 +703,7 @@ def changeover_checklist(x, r, part="", old_part=""):
     from .formula import fill_steps
     filled, resolved = fill_steps(r.steps, r.params, part, old_part)
     steps = [{"text": s.get("text") or "", "caution": s.get("caution") or "", "media": list(s.get("media") or []),
+              **({"signs": list(s["signs"])} if s.get("signs") else {}),
               **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": s["unchanged"]} if s.get("unchanged") else {}),
               **({"detail": _step_detail(s)} if _step_detail(s) else {}),
               # yes / no questions: answered on the kiosk; a step with "gate" shows only for those answers
