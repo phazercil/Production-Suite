@@ -19,6 +19,7 @@
       var n = row.querySelector(".wi-n");
       if (n) n.textContent = String(i + 1);
       row.querySelectorAll("[data-wi-media]").forEach(function (cb) { cb.name = "s_media_" + i; });
+      row.querySelectorAll("[data-wi-sign]").forEach(function (cb) { cb.name = "s_signs_" + i; });
       row.querySelectorAll("[data-wi-files]").forEach(function (inp) { inp.name = "s_files_" + i; });
       var id = row.querySelector("[data-wi-id]");
       if (id && (!id.value || seen[id.value])) id.value = newId();   // a new or copied step

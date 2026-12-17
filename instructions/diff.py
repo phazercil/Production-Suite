@@ -42,7 +42,7 @@ def _label(s):
 def _shape(s):
     """What counts as the step's content, besides its wording: caution, photos, card, the "only if it changes"
     settings and a question's answers."""
-    return {"caution": str(s.get("caution") or ""), "media": sorted(s.get("media") or []), "card": s.get("card") or "",
+    return {"caution": str(s.get("caution") or ""), "media": sorted(s.get("media") or []), "signs": sorted(s.get("signs") or []), "tr": s.get("tr") or {}, "card": s.get("card") or "",
             "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or [],
             "ask": bool(s.get("ask")), "yes": s.get("yes") or "", "no": s.get("no") or ""}
 
@@ -54,6 +54,10 @@ def _what(a, b):
         out.append("caution")
     if a["media"] != b["media"]:
         out.append("photos / videos")
+    if a["signs"] != b["signs"]:
+        out.append("safety signs")
+    if a["tr"] != b["tr"]:
+        out.append("translation")
     if (a["watch"], a["same"], a["cases"]) != (b["watch"], b["same"], b["cases"]):
         out.append("“only if it changes”")
     if (a["yes"], a["no"]) != (b["yes"], b["no"]):
@@ -79,6 +83,8 @@ def steps(old, new):
         a, b = old[i], s
         text_changed = str(a.get("text") or "") != str(b.get("text") or "")
         also = _what(_shape(a), _shape(b))
+        if text_changed and (b.get("tr") or {}).get("text") and "translation" not in also:
+            also.append("translation not updated")   # the English changed, its translation didn't (instructions/translate.py)
         kind = "changed" if text_changed or also else "same"
         rows.append({"kind": kind, "n": j + 1, "was": i + 1, "label": _label(b),
                      "text": words(a.get("text"), b.get("text")) if text_changed else [{"op": "=", "t": _label(b)}],

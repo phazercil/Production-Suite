@@ -219,7 +219,9 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
                     out_names.append(c or n)
                 return ", ".join(out_names)
             fixes_ = fixes if fixes is not None else []
+            tr0 = s.get("tr") if isinstance(s.get("tr"), dict) else {}
             s = {**s, **{k: correct_text(s.get(k), param_names, fixes_) for k in ("text", "caution", "same")},
+                 "tr": {k: correct_text(tr0.get(k), param_names, fixes_) for k in ("text", "caution")},
                  "watch": fix_list(s.get("watch")),
                  "cases": [{**c, "same": fix_list(c.get("same")), "changed": fix_list(c.get("changed")),
                             "text": correct_text(c.get("text"), param_names, fixes_)} for c in (s.get("cases") or []) if isinstance(c, dict)]}
@@ -237,11 +239,15 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
                 cases.append({"same": cs, "changed": cc, "text": ct, **({"go": go} if go else {})})
             else:
                 need(not (ct or go), f"Step {len(out) + 1}: a case needs what stays the same or what changes.")
+        tr_in = s.get("tr") if isinstance(s.get("tr"), dict) else {}
+        tr = {"text": str(tr_in.get("text") or "").strip()[:4000], "caution": str(tr_in.get("caution") or "").strip()[:500]}
         if text or media:
             if param_names is not None:
                 try:
                     check_text(text, param_names)
                     check_text(caution, param_names)
+                    check_text(tr["text"], param_names)
+                    check_text(tr["caution"], param_names)
                     check_text(same, param_names)
                     for c in cases:
                         check_text(c["text"], param_names)
@@ -254,6 +260,16 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
                 for n in watch_names(watch) + [n for c in cases for n in watch_names(c["same"]) + watch_names(c["changed"])]:
                     need(_norm(n) in known, f"Step {len(out) + 1}: Only if it changes: there's no parameter or filter value called {n}.")
             row = {"id": sid, "text": text, "caution": caution, "media": media}
+            from .signs import clean as clean_signs
+            if clean_signs(s.get("signs")):
+                row["signs"] = clean_signs(s.get("signs"))   # safety signs shown above the step (instructions/signs.py)
+            from .translate import second
+            lang = second()
+            if tr["text"] or tr["caution"]:
+                need(lang, f"Step {len(out) + 1}: there's a translation but no second language is set (Admin › Rules › Screens).")
+                row["tr"] = {"lang": lang["code"], **tr}   # typed by the writer (instructions/translate.py)
+            elif isinstance(s.get("tr"), dict) and s["tr"].get("lang") and s["tr"].get("lang") != (lang or {}).get("code"):
+                row["tr"] = dict(s["tr"])   # a translation in a language since switched off: kept as it was, not shown
             if watch:
                 row.update(watch=watch, same=same)
                 if cases:
@@ -700,6 +716,8 @@ def changeover_checklist(x, r, part="", old_part=""):
     from .formula import fill_steps
     filled, resolved = fill_steps(r.steps, r.params, part, old_part)
     steps = [{"text": s.get("text") or "", "caution": s.get("caution") or "", "media": list(s.get("media") or []),
+              **({"signs": list(s["signs"])} if s.get("signs") else {}),
+              **({"tr": s["tr"]} if s.get("tr") else {}),
               **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": s["unchanged"]} if s.get("unchanged") else {}),
               **({"detail": _step_detail(s)} if _step_detail(s) else {}),
               # yes / no questions: answered on the kiosk; a step with "gate" shows only for those answers

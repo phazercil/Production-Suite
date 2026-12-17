@@ -21,6 +21,8 @@ from plant import perms
 from plant.models import Machine
 
 from .cmds import for_station
+from .signs import choices as sign_choices
+from .translate import second as second_language
 from .formula import fill_steps, resolve_params, variables
 from .models import Ack, Instruction, Media, Revision
 
@@ -96,11 +98,14 @@ def index(request):
                                                            newMachines=[m for m in str(q.get("m") or "").split(",") if m], fvars=variables() if perms.can(me, "wi.edit") else [], msg=q.get("msg", ""), err=q.get("err", ""), savedCo=saved))
 
 
-def _changes(revs, shown, cur, draft):
-    """What changed, for the page: a past revision against the one before it; otherwise the draft against the
-    approved one (what the approver is asked to approve); otherwise the approved one against the one it replaced."""
+def _changes(revs, shown, cur, draft, vs=None, this=None):
+    """What changed, for the page: against the revision picked to compare with (vs), when there is one; otherwise a past
+    revision against the one before it; otherwise the draft against the approved one (what the approver is asked to
+    approve); otherwise the approved one against the one it replaced."""
     from .diff import compare
     by = sorted(revs, key=lambda v: v.rev)
+    if vs and this and vs.rev != this.rev:
+        return compare(*sorted((vs, this), key=lambda v: v.rev))
 
     def before(v):
         return next((o for o in reversed(by) if o.rev < v.rev), None)
@@ -129,6 +134,7 @@ def detail(request, pk, rev=None, posted=None):
         raise Http404
     cur = next((r for r in revs if r.status == "approved"), None)
     draft = next((r for r in revs if r.status == "draft"), None)
+    vs = next((r for r in revs if str(r.rev) == request.GET.get("vs", "")), None)   # Compare with, from the Revisions list
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
     edit = draft and perms.can(me, "wi.edit") and not rev and request.GET.get("view") != "1"
     r = shown or (draft if edit else cur or draft)
@@ -150,9 +156,10 @@ def detail(request, pk, rev=None, posted=None):
     acks = list(cur.acks.all()[:200]) if cur else []
     return render(request, "instructions/detail.html", _ctx(
         me, x=x, revs=revs, r=r, cur=cur, draft=draft, edit=edit, steps=steps, params=params, media=list(media.values()),
-        changes=_changes(revs, shown, cur, draft),
+        changes=_changes(revs, shown, cur, draft, vs, r), open=bool(vs),
         acks=acks, mids=mids if mids is not None else [m.pk for m in x.machines.all()], 
         noteCards=list(Instruction.objects.filter(kind="note", active=True).exclude(pk=x.pk)) if edit else [],
+        signChoices=sign_choices() if edit else [], trLang=second_language(),
         goWis=list(Instruction.objects.filter(active=True).exclude(kind="note").exclude(pk=x.pk)) if edit else [],
         goSteps=[{"id": s["id"], "n": i + 1, "t": (f"Special card {s['card']}" if s.get("card") else ("❓ " if s.get("ask") else "") + " ".join(str(s.get("text") or "").split()))[:50]}
                  for i, s in enumerate(steps)] if edit else [],
@@ -227,10 +234,12 @@ def editor_fields(P):
     at = lambda xs, i: xs[i] if i < len(xs) else ""   # noqa: E731
     cs, cc, ct, cg = P.getlist("s_c_same"), P.getlist("s_c_changed"), P.getlist("s_c_text"), P.getlist("s_c_go")
     ask, yes, no = P.getlist("s_ask"), P.getlist("s_yes"), P.getlist("s_no")
+    tr_text, tr_caution = P.getlist("s_tr_text"), P.getlist("s_tr_caution")   # the second language, when it's on
     steps, k = [], 0
     for i in range(len(texts)):
         n = int(at(ncases, i)) if str(at(ncases, i)).isdigit() else 0
-        steps.append({"id": at(ids, i), "text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "card": at(cards, i),
+        steps.append({"id": at(ids, i), "text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "signs": P.getlist(f"s_signs_{i}"), "card": at(cards, i),
+                      "tr": {"text": at(tr_text, i), "caution": at(tr_caution, i)},
                       "watch": at(watch, i), "same": at(same, i),
                       "cases": [{"same": at(cs, j), "changed": at(cc, j), "text": at(ct, j), "go": at(cg, j)} for j in range(k, k + n)],
                       **({"ask": True, "yes": at(yes, i), "no": at(no, i)} if at(ask, i) == "1" else {})})
@@ -276,6 +285,7 @@ def preview(request, pk):
             err = str(e)
             params = [q for q in raw_params if str(q.get("name") or "").strip()]
             steps = [{"id": s.get("id") or "", "text": s["text"], "caution": s["caution"], "media": [int(m) for m in s["media"] if str(m).isdigit()],
+                      "signs": s.get("signs") or [], "tr": s.get("tr") or {},
                       **({"ask": True, "yes": s.get("yes") or "", "no": s.get("no") or ""} if s.get("ask") else {}),
                       "card": s.get("card") or "", "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or []}
                      for s in raw_steps if s["text"].strip() or s["media"] or s.get("card")]

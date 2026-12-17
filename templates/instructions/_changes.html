@@ -1,4 +1,4 @@
-{% if changes %}<details class="card wi-chg" {% if draft and not edit or open %}open{% endif %}>
+{% if changes %}<details class="card wi-chg" id="wi-chg" {% if draft and not edit or open %}open{% endif %}>
   <summary><h2 style="display:inline">What changed · rev {{ changes.from }} → rev {{ changes.to }}</h2>
     <span class="note">{% if changes.n %}{% if changes.counts.changed %}{{ changes.counts.changed }} step{{ changes.counts.changed|pluralize }} changed · {% endif %}{% if changes.counts.added %}{{ changes.counts.added }} added · {% endif %}{% if changes.counts.removed %}{{ changes.counts.removed }} removed · {% endif %}{% if changes.counts.moved %}{{ changes.counts.moved }} moved · {% endif %}{% if changes.params %}{{ changes.params|length }} parameter{{ changes.params|length|pluralize }}{% endif %}{% else %}no differences in the steps or parameters{% endif %}</span></summary>
   {% if changes.n %}<ol class="wi-chg-list">{% for c in changes.steps %}{% if c.kind != "same" %}
