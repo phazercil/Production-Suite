@@ -9,7 +9,7 @@ from datetime import timedelta
 
 from hmi.engine import Need, audit, cmd, need, rules
 from plant.models import Person
-from plant.util import local
+from plant.util import local, strf
 
 from .models import Instruction, PersonSkill, Skill
 
@@ -40,7 +40,7 @@ def missing(person, skills, now):
         if held(person, s, day):
             continue
         last = PersonSkill.objects.filter(person=person, skill=s, revoked__isnull=True).order_by("-since").first() if person else None
-        why = f"ran out {last.expires:%-m/%-d/%Y}" if last and last.expires and last.expires < day else "not certified"
+        why = "ran out " + strf(last.expires, "%-m/%-d/%Y") if last and last.expires and last.expires < day else "not certified"
         out.append({"skill": s.name, "why": why})
     return out
 
@@ -124,7 +124,7 @@ def skill_grant(p, ctx):
     need(expires is None or expires >= since, "It can't run out before it starts.")
     PersonSkill.objects.create(person=person, skill=s, since=since, expires=expires, by=ctx.by, t=ctx.now, note=str(p.get("note") or "").strip()[:200])
     audit(ctx, f"Skills: {person.name} certified for {s.name} from {since}" + (f" to {expires}" if expires else " (no end)"))
-    return {"msg": f"{person.name} certified for {s.name}" + (f" until {expires:%-m/%-d/%Y}." if expires else ".")}
+    return {"msg": f"{person.name} certified for {s.name}" + (" until " + strf(expires, "%-m/%-d/%Y") + "." if expires else ".")}
 
 
 @cmd("skillRevoke", "wi.approve")
