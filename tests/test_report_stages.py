@@ -16,6 +16,16 @@ from plant.util import shift_at
 from reports import engine as reports
 
 
+def ago(hours):
+    """A time `hours` back and its day for the report. Just after midnight that would be yesterday while the report is
+    for today, so the readings go in yesterday afternoon instead and the report is for that day."""
+    now = timezone.now().replace(second=0, microsecond=0)
+    t = now - timedelta(hours=hours)
+    if timezone.localtime(t).date() != timezone.localdate():
+        t = now - timedelta(hours=12)
+    return t, f"day:{timezone.localtime(t).date().isoformat()}"
+
+
 class StageTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -24,10 +34,10 @@ class StageTests(TestCase):
     def test_filters_and_throughput_by_stage(self):
         wil = Machine.objects.get(name="William")       # Stage 2 · End Bands
         PpmReading.objects.filter(line="William").delete()
-        t = timezone.now().replace(second=0, microsecond=0) - timedelta(hours=1)
+        t, day = ago(1)
         PpmReading.objects.bulk_create([PpmReading(machine=wil, line="William", t=t + timedelta(minutes=i), ppm=6, units=6 if i < 30 else 0,
                                                    run=i < 30) for i in range(40)])
-        T = reports.report("plant", f"day:{timezone.localdate().isoformat()}")["total"]
+        T = reports.report("plant", day)["total"]
         st = {x["stage"]: x for x in T["byStage"]}
         self.assertEqual(st["eb"]["label"], "Stage 2 · End Bands")
         self.assertEqual((st["eb"]["units"], st["eb"]["perHr"]), (180, 360))   # 180 filters in 30 running minutes
@@ -117,10 +127,10 @@ class RecipeAndSpeedLossTests(TestCase):
     def test_by_recipe_and_lost_to_speed(self):
         wil = Machine.objects.get(name="William")
         PpmReading.objects.filter(line="William").delete()
-        t = timezone.now().replace(second=0, microsecond=0) - timedelta(hours=1)
+        t, day = ago(1)
         PpmReading.objects.bulk_create([PpmReading(machine=wil, line="William", t=t + timedelta(minutes=i), ppm=6, units=6, run=True,
                                                    recipe="R7" if i < 20 else "R9") for i in range(30)])
-        T = reports.report("plant", f"day:{timezone.localdate().isoformat()}")["total"]
+        T = reports.report("plant", day)["total"]
         rows = {(x["line"], x["recipe"]): x for x in T["byRecipe"]}
         self.assertEqual((rows[("William", "R7")]["units"], rows[("William", "R7")]["perHr"]), (120, 360))
         self.assertEqual(rows[("William", "R9")]["units"], 60)
@@ -139,14 +149,14 @@ class ByPartTests(TestCase):
         Machine.objects.filter(pk=bar.pk).update(ppm=300, speed_unit="ppm")
         PartSpec.objects.update_or_create(key="BP30", defaults={"pleats": 30})
         PartSpec.objects.update_or_create(key="BP20", defaults={"pleats": 20, "speed": 200})
-        t = timezone.now().replace(second=0, microsecond=0) - timedelta(hours=2)
+        t, day = ago(2)
         PpmReading.objects.filter(line="Barbara", t__gte=t).delete()
         MoRun.objects.create(line="Barbara", mo="880001", item="BP30", qty=200, start_time=t, end_time=t + timedelta(minutes=30))
         MoRun.objects.create(line="Barbara", mo="880002", item="BP20", qty=300, start_time=t + timedelta(minutes=30), end_time=t + timedelta(minutes=60))
         PpmReading.objects.bulk_create(
             [PpmReading(machine=bar, line="Barbara", t=t + timedelta(minutes=i, seconds=30), ppm=240, units=8, run=True) for i in range(30)]       # BP30: 240 of 300
             + [PpmReading(machine=bar, line="Barbara", t=t + timedelta(minutes=30 + i, seconds=30), ppm=200, units=10, run=True) for i in range(30)])  # BP20: its own 200
-        T = reports.report("line:Barbara", f"day:{timezone.localdate().isoformat()}")["total"]
+        T = reports.report("line:Barbara", day)["total"]
         rows = {x["part"]: x for x in T["byPart"]}
         self.assertEqual((rows["BP30"]["units"], rows["BP30"]["speed"], rows["BP30"]["target"], rows["BP30"]["speedPct"]), (240, 240, 300, 80))
         self.assertEqual(rows["BP30"]["lostSpeed"], 60)                       # 30 min × 10 a minute = 300, made 240
