@@ -1,3 +1,12 @@
+## What's new in 1.9.59
+
+**History builder: the log's totals by recipe, filled in for you.** Open a closed log in Oversight › Supervisor › History builder:
+
+- A **By recipe loaded in the machine** card right under the totals shows each recipe the machine ran, its filter, from–to, what the machine counted and the MO.
+- **The MO is filled in** when only one open MO fits that filter, preferring one planned on that line. With two or more, it's left for you to pick.
+- **Fill in from the paper log** opens by itself while none of the log's units are on an MO yet, with the rows already filled. Check the MO, add scrap and Save, or press **Split** for two filters on one recipe.
+- When the machine sent no recipe for the log, the card says so: the recipe is read once it's wired in Admin › Connections › Machine data.
+
 ## What's new in 1.9.58
 
 **RACI: who does what.** A new page under **Oversight › Supervisor › Setup › RACI** shows, for each of the plant's tasks, who is **R**esponsible (does the work), **A**ccountable (owns the outcome), **C**onsulted (asked before) and **I**nformed (told after).
