@@ -33,7 +33,7 @@ class WiSigns(TestCase):
         r = x.draft()
         self.assertEqual(r.steps[0]["signs"], ["gloves", "blade"])
         self.assertNotIn("signs", r.steps[1])
-        steps = changeover_checklist(x, r)
+        steps = changeover_checklist(x, r)[0]
         self.assertIn("blade", str(steps))   # carried to the kiosk's changeover steps
         old = [{"id": "a", "text": "Change the knife", "caution": "", "media": []}]
         new = [{"id": "a", "text": "Change the knife", "caution": "", "media": [], "signs": ["blade"]}]

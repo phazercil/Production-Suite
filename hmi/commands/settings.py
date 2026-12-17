@@ -141,7 +141,7 @@ def rule_set(p, ctx):
     audit(ctx, f"Rule {p['k']} set to {v:g}")
 
 
-SETTINGS = {"autoQC": "b", "dimsMm": "b", "qcEvery": "n", "s2kUrl": "s", "s2kSource": "s", "s2kEvery": "n", "peopleUrl": "s", "peopleEvery": "n", "assetsEvery": "n", "influxEvery": "n", "webhook": "s", "useDb": "b", "specsFrom": "s",
+SETTINGS = {"autoQC": "b", "dimsMm": "b", "wiLang": "s", "qcEvery": "n", "s2kUrl": "s", "s2kSource": "s", "s2kEvery": "n", "peopleUrl": "s", "peopleEvery": "n", "assetsEvery": "n", "influxEvery": "n", "webhook": "s", "useDb": "b", "specsFrom": "s",
             "grafana.on": "b", "grafana.url": "s", "grafana.uid": "s", "grafana.slug": "s", "grafana.org": "n", "grafana.ppm": "n",
             "grafana.uptime": "n", "grafana.count": "n", "grafana.refresh": "s", "grafana.lineVar": "s",
             "paycom.auto": "b", "paycom.every": "n", "paycom.dept": "s", "paycom.position": "s", "paycom.positionExact": "b", "paycom.pinFrom": "s",
@@ -149,7 +149,7 @@ SETTINGS = {"autoQC": "b", "dimsMm": "b", "qcEvery": "n", "s2kUrl": "s", "s2kSou
             "grafana.report": "j", "liveUpdates": "b"}
 
 
-LEAD_SETTINGS = {"autoQC", "qcEvery", "dimsMm"}   # floor settings (day-to-day lists); the rest are connection settings
+LEAD_SETTINGS = {"autoQC", "qcEvery", "dimsMm", "wiLang"}   # floor settings (day-to-day lists); the rest are connection settings
 
 
 @cmd("errorsClear", "connections.edit")
@@ -187,6 +187,9 @@ def setting_set(p, ctx):
         v = str("" if v is None else v).strip()
     if k == "specsFrom":
         need(v in ("3d", "db"), "Filter dimensions come from the 3D filter library or the asset database.")
+    if k == "wiLang":
+        from instructions.translate import NAMES
+        need(v == "" or v in NAMES, "Pick a language from the list, or Off.")
     if k == "dimsMm":
         from hmi.qc import mm_reset
         mm_reset()

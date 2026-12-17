@@ -1640,6 +1640,8 @@ def a_connector_values(request, s, p):
 
 # Supervisor › Rules, in sections. Each rule: key, name, what it does, smallest value, unit, choices (value, label) or None.
 # "set:" keys are plant settings (QC interval, Auto QC reminder, sizes in mm) rather than rules.
+from instructions.translate import LANGS as WI_LANGS   # noqa: E402
+
 RULE_GROUPS = [
     ("Downtime", "When the line counts as stopped and when operators are asked why.", [
         ("stopPpm", "Stopped at or below", "Speed readings at or below this count as downtime, unless the machine has a run signal (Admin › Connections › Machine data).", 0, "P/m", None),
@@ -1678,7 +1680,8 @@ RULE_GROUPS = [
         ("eff", "Expected efficiency", "For lines whose target is their rated speed: the share of the rated speed a shift is expected to make, stops and slow running included.", 1, "%", None)]),
     ("Screens", "Sign-out and how sizes are shown.", [
         ("adminTimeout", "Log out a shift lead after idle", "0 keeps admin mode on until someone logs out.", 0, "min", None),
-        ("set:dimsMm", "Show filter sizes in mm", "On the operator screens: the run screen, Part info, the drawing and QC checks (operators type measurements in mm). Part data stays in inches; only what's shown and typed changes.", 0, "", "bool")]),
+        ("set:dimsMm", "Show filter sizes in mm", "On the operator screens: the run screen, Part info, the drawing and QC checks (operators type measurements in mm). Part data stays in inches; only what's shown and typed changes.", 0, "", "bool"),
+        ("set:wiLang", "Second language for work instructions", "Each step gets a box for its text in this language, and the kiosk shows it under the English. Nothing is translated automatically: the person writing the step types it. Off: English only.", 0, "", WI_LANGS)]),
 ]
 
 

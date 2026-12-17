@@ -210,3 +210,18 @@ def wi_signs(keys):
         return ""
     return format_html('<div class="wi-signs">{}</div>', format_html_join("", '<span class="wi-signbox">{}<small>{}</small></span>',
                                                                        ((s["svg"], s["label"]) for s in signs)))
+
+
+@register.filter
+def wi_tr(tr):
+    """A work instruction step's text in the plant's second language, under the English (instructions/translate.py).
+    Nothing when the step has none in the current second language."""
+    from django.utils.html import format_html, linebreaks, mark_safe
+    from instructions.translate import second, shown
+    lang = second()
+    t = shown(tr, lang)
+    if not t:
+        return ""
+    caution = format_html('<div class="wi-kcaution">⚠ {}</div>', t["caution"]) if t.get("caution") else ""
+    return format_html('<div class="wi-trtext" lang="{}"><small>{}</small>{}{}</div>', lang["code"], lang["name"], caution,
+                       mark_safe(linebreaks(t.get("text") or "", autoescape=True)) if t.get("text") else "")
