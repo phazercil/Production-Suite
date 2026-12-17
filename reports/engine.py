@@ -223,6 +223,16 @@ def missing_data(line, a, b):
     return out, len(gaps) - len(out)
 
 
+def oee_level(oee):
+    """How an OEE is coloured: "ok" at or above Rules › OEE shown green at, "bad" under OEE shown red below, else
+    "warn"; "" when there's no OEE."""
+    if oee is None:
+        return ""
+    from hmi.engine import rules
+    r = rules()
+    return "ok" if oee >= float(r.get("oeeGood") or 75) else "bad" if oee < float(r.get("oeeRed") or 55) else "warn"
+
+
 def oee_parts(x):
     """Availability x Performance x Quality (good of made). Performance is throughput: filters made while running
     against the filters the rated speed makes of each part (its pleats per filter, or mm per part); speed (the speed
@@ -243,7 +253,7 @@ def oee_parts(x):
             "lostSpeed": round(x["tpIdeal"] - x["tpUnits"]) if x.get("tpIdeal") else None,
             "oeeBasis": "throughput" if tput is not None else "speed",
             "quality": round(qual, 1) if qual is not None else None,
-            "oee": round(oee, 1) if oee is not None else None,
+            "oee": round(oee, 1) if oee is not None else None, "oeeLevel": oee_level(oee),
             "speedLossMin": round(x["run"] * max(0.0, 1 - perf / 100), 1) if perf is not None else None}
 
 
