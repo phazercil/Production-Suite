@@ -113,7 +113,7 @@ class OneEditorTests(TestCase):
                                     end_time=self.t0 + timedelta(hours=2, minutes=10), minutes=10)
         page = c.get(f"/supervisor/build/{self.sh.pk}/")
         for text in ("MO runs and counts", "QC checks and scrap", "Roll tags", "Changeovers", f'id="rec-downtime-{d.pk}"', "+ Add a stop",
-                     "Approve this log", "Fill in from the paper log"):
+                     "Approve this log", "Machine operator log"):
             self.assertContains(page, text)
         # saved on the page: back to it, at that stop
         r = c.post(f"/supervisor/edit/downtime/{d.pk}/", {"csrfmiddlewaretoken": tok, "action": "save", "back": f"/supervisor/build/{self.sh.pk}/#rec-downtime-{d.pk}",
