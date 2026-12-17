@@ -124,3 +124,29 @@ class Done(models.Model):
 
     class Meta:
         ordering = ["-t"]
+
+
+class Capture(models.Model):
+    """A value recorded at a work instruction step on the kiosk: a measurement against its limits, a yes / no, a serial
+    or lot number, or a sign-off (instructions/capture.py). Kept as recorded: a later revision, a change to the step's
+    limits or a renamed machine never rewrites it; a mistake is recorded again, and both stay."""
+    instruction = models.ForeignKey(Instruction, related_name="captures", on_delete=models.PROTECT)
+    revision = models.ForeignKey(Revision, null=True, blank=True, on_delete=models.SET_NULL)
+    step = models.CharField(max_length=40, help_text="The step's id in the revision")
+    label = models.CharField(max_length=160, help_text="What was asked for, as the step said then")
+    kind = models.CharField(max_length=8, choices=[("number", "Measurement"), ("yesno", "Yes / no"), ("text", "Serial or lot number"), ("signoff", "Sign-off")])
+    value = models.CharField(max_length=200, help_text="As typed or picked")
+    number = models.FloatField(null=True, blank=True, help_text="A measurement as a number")
+    unit = models.CharField(max_length=20, blank=True)
+    lo = models.FloatField(null=True, blank=True, help_text="The step's lower limit then")
+    hi = models.FloatField(null=True, blank=True, help_text="The step's upper limit then")
+    ok = models.BooleanField(null=True, help_text="Inside the limits / the expected answer; blank when the step has none")
+    machine = models.CharField(max_length=60, db_index=True)
+    shift = models.ForeignKey("hmi.ShiftRun", null=True, blank=True, on_delete=models.SET_NULL)
+    mo = models.CharField(max_length=40, blank=True)
+    part = models.CharField(max_length=60, blank=True)
+    who = models.CharField(max_length=120)
+    t = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ["-t", "-id"]

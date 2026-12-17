@@ -23,6 +23,7 @@ from plant.models import Machine
 from .cmds import for_station
 from .signs import choices as sign_choices
 from .translate import second as second_language
+from .capture import KINDS as CAP_KINDS
 from .formula import fill_steps, resolve_params, variables
 from .models import Ack, Instruction, Media, Revision
 
@@ -159,7 +160,8 @@ def detail(request, pk, rev=None, posted=None):
         changes=_changes(revs, shown, cur, draft, vs, r), open=bool(vs),
         acks=acks, mids=mids if mids is not None else [m.pk for m in x.machines.all()], 
         noteCards=list(Instruction.objects.filter(kind="note", active=True).exclude(pk=x.pk)) if edit else [],
-        signChoices=sign_choices() if edit else [], trLang=second_language(),
+        signChoices=sign_choices() if edit else [], trLang=second_language(), capKinds=list(CAP_KINDS.items()),
+        captures=list(x.captures.all()[:50]),
         goWis=list(Instruction.objects.filter(active=True).exclude(kind="note").exclude(pk=x.pk)) if edit else [],
         goSteps=[{"id": s["id"], "n": i + 1, "t": (f"Special card {s['card']}" if s.get("card") else ("❓ " if s.get("ask") else "") + " ".join(str(s.get("text") or "").split()))[:50]}
                  for i, s in enumerate(steps)] if edit else [],
@@ -235,11 +237,13 @@ def editor_fields(P):
     cs, cc, ct, cg = P.getlist("s_c_same"), P.getlist("s_c_changed"), P.getlist("s_c_text"), P.getlist("s_c_go")
     ask, yes, no = P.getlist("s_ask"), P.getlist("s_yes"), P.getlist("s_no")
     tr_text, tr_caution = P.getlist("s_tr_text"), P.getlist("s_tr_caution")   # the second language, when it's on
+    cap = {k: P.getlist(f"s_cap_{k}") for k in ("kind", "label", "unit", "min", "max", "expect")}   # a value to record
     steps, k = [], 0
     for i in range(len(texts)):
         n = int(at(ncases, i)) if str(at(ncases, i)).isdigit() else 0
         steps.append({"id": at(ids, i), "text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "signs": P.getlist(f"s_signs_{i}"), "card": at(cards, i),
                       "tr": {"text": at(tr_text, i), "caution": at(tr_caution, i)},
+                      "cap": {k: at(v, i) for k, v in cap.items()},
                       "watch": at(watch, i), "same": at(same, i),
                       "cases": [{"same": at(cs, j), "changed": at(cc, j), "text": at(ct, j), "go": at(cg, j)} for j in range(k, k + n)],
                       **({"ask": True, "yes": at(yes, i), "no": at(no, i)} if at(ask, i) == "1" else {})})
@@ -285,7 +289,7 @@ def preview(request, pk):
             err = str(e)
             params = [q for q in raw_params if str(q.get("name") or "").strip()]
             steps = [{"id": s.get("id") or "", "text": s["text"], "caution": s["caution"], "media": [int(m) for m in s["media"] if str(m).isdigit()],
-                      "signs": s.get("signs") or [], "tr": s.get("tr") or {},
+                      "signs": s.get("signs") or [], "tr": s.get("tr") or {}, "cap": s.get("cap") or {},
                       **({"ask": True, "yes": s.get("yes") or "", "no": s.get("no") or ""} if s.get("ask") else {}),
                       "card": s.get("card") or "", "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or []}
                      for s in raw_steps if s["text"].strip() or s["media"] or s.get("card")]

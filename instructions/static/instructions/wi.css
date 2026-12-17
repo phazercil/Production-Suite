@@ -196,3 +196,6 @@ form[data-wi-form]{padding-bottom:110px}   /* the floating Save bar never covers
 .wi-trtext small{display:block;font-style:normal;font-size:12px;opacity:.75}
 .wi-trtext p{margin:0}
 .wi-tr{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-left:10px;border-left:3px solid var(--s-rule)}
+.wi-cap-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
+.wi-cap-row label{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.wi-cap-row label.grow{flex:1 1 200px}

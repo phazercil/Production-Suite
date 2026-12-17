@@ -263,6 +263,13 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
             from .signs import clean as clean_signs
             if clean_signs(s.get("signs")):
                 row["signs"] = clean_signs(s.get("signs"))   # safety signs shown above the step (instructions/signs.py)
+            from .capture import clean as clean_cap
+            try:
+                cap = clean_cap(s.get("cap"))
+            except Need as e:
+                raise Need(f"Step {len(out) + 1}: {e}")
+            if cap:
+                row["cap"] = cap   # a value to record on the kiosk (instructions/capture.py)
             from .translate import second
             lang = second()
             if tr["text"] or tr["caution"]:
@@ -718,6 +725,7 @@ def changeover_checklist(x, r, part="", old_part=""):
     steps = [{"text": s.get("text") or "", "caution": s.get("caution") or "", "media": list(s.get("media") or []),
               **({"signs": list(s["signs"])} if s.get("signs") else {}),
               **({"tr": s["tr"]} if s.get("tr") else {}),
+              **({"cap": s["cap"], "wi": x.pk, "sid": s.get("id") or ""} if s.get("cap") else {}),
               **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": s["unchanged"]} if s.get("unchanged") else {}),
               **({"detail": _step_detail(s)} if _step_detail(s) else {}),
               # yes / no questions: answered on the kiosk; a step with "gate" shows only for those answers
@@ -773,3 +781,36 @@ def ack_from_changeover(co, person, machine, t):
 
 def can_edit(me):
     return perms.can(me, "wi.edit")
+
+
+@cmd("wiCapture")
+def wi_capture(p, ctx):
+    """A value recorded at a step on the kiosk (instructions/capture.py): kept with the line, its running shift and
+    MO, the part, who and when. Out of limits is kept too, and said so."""
+    from hmi.models import ShiftRun
+    from .capture import judge, limits
+    from .models import Capture
+    x = Instruction.objects.filter(pk=p.get("id") or 0).first()
+    need(x, "That instruction is no longer on file.")
+    sid = str(p.get("step") or "")
+    r, st = None, None
+    for rev in x.revisions.exclude(status="draft").order_by("-rev"):   # the approved one first, then the ones before it
+        st = next((s for s in rev.steps if s.get("id") == sid and s.get("cap")), None)
+        if st:
+            r = rev
+            break
+    need(st, "That step doesn't ask for a value any more. Close the instruction and open it again.")
+    line = str(p.get("line") or ctx.line or "")[:60]
+    need(line, "Which line? Record it on the line's screen.")
+    cap = st["cap"]
+    value, number, lo, hi, ok = judge(cap, p.get("value"), ctx.by)
+    sh = ShiftRun.objects.filter(line=line, active=True).select_related("mo").first()
+    Capture.objects.create(instruction=x, revision=r, step=sid, label=cap["label"], kind=cap["kind"], value=value, number=number,
+                           unit=cap.get("unit") or "", lo=lo, hi=hi, ok=ok, machine=line, shift=sh,
+                           mo=(sh.mo.number if sh and sh.mo else ""), part=(sh.mo.part if sh and sh.mo else ""), who=ctx.by, t=ctx.now)
+    shown = f"{value} {cap.get('unit') or ''}".strip()
+    audit(ctx, f"Work instructions: {x.doc_no} {cap['label']} recorded on {line}: {shown}" + (" (out of limits)" if ok is False else ""))
+    if ok is False:
+        rng = limits(cap)
+        return {"msg": f"{cap['label']}: {shown} is recorded, and it's out of limits{f' ({rng})' if rng else ''}. Tell your lead before you go on.", "bad": True}
+    return {"msg": f"{cap['label']}: {shown} recorded."}

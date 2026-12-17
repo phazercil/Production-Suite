@@ -853,3 +853,12 @@ table.aud th,table.aud td{text-align:left}
 .wi-trtext{margin-top:4px;padding-left:10px;border-left:3px solid var(--rule, var(--s-rule));font-style:italic}
 .wi-trtext small{display:block;font-style:normal;font-size:12px;opacity:.75}
 .wi-trtext p{margin:0}
+.wicap{margin:8px 0 2px;padding:8px 10px;border:1px dashed var(--rule);border-radius:8px}
+.wicap.got{border-style:solid;border-color:var(--ok)}
+.wicap.out{border-style:solid;border-color:var(--bad)}
+.wicap-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.wicap-last{margin-left:auto;font-size:14px}
+.wicap.out .wicap-last{color:var(--bad)}
+.wicap-f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.wicap-f input{min-width:10ch;max-width:22ch}
+.wicap-u{color:var(--ink-2)}

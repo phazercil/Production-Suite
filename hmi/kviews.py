@@ -1299,6 +1299,22 @@ def a_wi_done_request(request, s, p):
                         toast=r.get("msg"), changed=True)
 
 
+@action("wiCapture")
+def a_wi_capture(request, s, p):
+    """A value recorded at a work instruction step (instructions/capture.py): the window or page it came from comes
+    back showing it."""
+    r = run(request, s, "wiCapture", {"id": p.get("id"), "step": p.get("step"), "value": p.get("value"), "line": s.station})
+    if not r["ok"]:
+        return login_needed(request, s, r) if r.get("login") else thin.refused(r["error"])
+    s = screen(request)
+    if p.get("from") == "co":
+        return thin.trigger(changeover_modal(request, s), toast=r.get("msg"), kind="bad" if r.get("bad") else None)
+    if p.get("from") == "wi":
+        return thin.trigger(wi_modal(request, s, p.get("id") or 0), toast=r.get("msg"), kind="bad" if r.get("bad") else None)
+    return thin.trigger(render(request, "hmi/k/v_instructions.html", ctx_for(s, page="instructions", **view_data(s, "instructions", request))),
+                        toast=r.get("msg"), kind="bad" if r.get("bad") else None, changed=True)
+
+
 @action("train")
 def a_train(request, s, p):
     r = run(request, s, "userSet", {"id": p.get("id"), "f": "train", "v": {"line": p.get("line"), "on": bool(p.get("on"))}})

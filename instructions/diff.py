@@ -42,7 +42,7 @@ def _label(s):
 def _shape(s):
     """What counts as the step's content, besides its wording: caution, photos, card, the "only if it changes"
     settings and a question's answers."""
-    return {"caution": str(s.get("caution") or ""), "media": sorted(s.get("media") or []), "signs": sorted(s.get("signs") or []), "tr": s.get("tr") or {}, "card": s.get("card") or "",
+    return {"caution": str(s.get("caution") or ""), "media": sorted(s.get("media") or []), "signs": sorted(s.get("signs") or []), "tr": s.get("tr") or {}, "cap": s.get("cap") or {}, "card": s.get("card") or "",
             "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or [],
             "ask": bool(s.get("ask")), "yes": s.get("yes") or "", "no": s.get("no") or ""}
 
@@ -58,6 +58,8 @@ def _what(a, b):
         out.append("safety signs")
     if a["tr"] != b["tr"]:
         out.append("translation")
+    if a["cap"] != b["cap"]:
+        out.append("value to record")
     if (a["watch"], a["same"], a["cases"]) != (b["watch"], b["same"], b["cases"]):
         out.append("“only if it changes”")
     if (a["yes"], a["no"]) != (b["yes"], b["no"]):

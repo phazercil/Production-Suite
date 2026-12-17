@@ -225,3 +225,19 @@ def wi_tr(tr):
     caution = format_html('<div class="wi-kcaution">⚠ {}</div>', t["caution"]) if t.get("caution") else ""
     return format_html('<div class="wi-trtext" lang="{}"><small>{}</small>{}{}</div>', lang["code"], lang["name"], caution,
                        mark_safe(linebreaks(t.get("text") or "", autoescape=True)) if t.get("text") else "")
+
+
+@register.simple_tag
+def wi_capture(cap, xid, sid, station, in_co=False):
+    """What a kiosk step that asks for a value shows (instructions/capture.py): the limits in words and the latest
+    value recorded at that step on this line (in a changeover: since it started; else: in the running shift)."""
+    from hmi.models import ShiftRun
+    from instructions.capture import KINDS, last, limits
+    from plant.util import from_ms
+    sh = ShiftRun.objects.filter(line=station, active=True).first() if station else None
+    since = None
+    if sh:
+        since = from_ms(sh.co["start"]) if in_co and (sh.co or {}).get("start") else sh.start
+    got = last(xid, sid, station, since) if station and since else None
+    return {"kind": cap.get("kind"), "kindName": KINDS.get(cap.get("kind"), ""), "label": cap.get("label") or "", "unit": cap.get("unit") or "",
+            "limits": limits(cap), "last": got, "lastOk": None if not got else got.ok}
