@@ -44,6 +44,7 @@ changes it only through its owner's own path (see `docs/engineering-checklist.md
 | Roll / lot traceability | Kiosk roll tags | `RollTag` | `hmi.trace` | Quality traceability |
 | QC results | Kiosk QC | `QCCheck` (measurements, verdict, fails) | `hmi.qc` | Quality, SPC, Reports |
 | Spare parts and stock | Maintenance › Parts | `InventoryItem`, `InventoryMove` | `maintenance.parts` | Maintenance |
+| Parts that fix a machine error code | Maintenance › Error log, the code's page | `maintenance.ErrorPart` (code, machine or any, part, how many) | `maintenance.errorlog.parts_for()` | Error log, kiosk Downtime screen |
 | Values recorded at work instruction steps (measurement, yes/no, serial/lot, sign-off) | Kiosk, at the step | `instructions.Capture` (with the limits as they were, line, shift, MO, part, who) | `instructions.capture` | Work instruction page, changeover steps |
 | Skills and certifications | Quality › Work instructions › Skills | `instructions.Skill`, `PersonSkill` (revoked rows kept); skills an instruction needs in `Instruction.extra["skills"]` | `instructions.skills.held()`, `missing()` | Kiosk warnings, rule `skillsBlock` |
 | Troubleshooting guide and its use | Quality › Work instructions › Troubleshooting guide; the kiosk's Troubleshoot | `instructions.TsNode` (tree), `TsRun` (path taken, outcome, request or issue made) | `instructions.troubleshoot` | Kiosk, guide editor |

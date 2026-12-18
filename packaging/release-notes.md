@@ -1,3 +1,25 @@
+## What's new in 1.9.66
+
+**PM in a scheduled break.** A PM task's *Who does it* has a new choice, **Operator, in a scheduled break**, with **In which break** (Shut-down, Lunch, or any break name on your shifts in Planning › Machine schedule).
+- When that break starts on the shift, a bar on the operator's kiosk says *PM during Shut-down*. Tapping it lists the tasks to tick off.
+- If one still isn't done, it's also on that shift's End shift list.
+- *Which shifts* still applies: tick 2nd Shift and it only comes up in 2nd shift's shut-down.
+
+**Daily PMs come due every day.** A PM every 1 day (or any whole number of days) now counts by calendar day, not 24 hours from when it was ticked. Before, an end-of-shift PM could skip a night when End shift was pressed a few minutes earlier than the night before.
+- For the operator's tasks, End shift pressed just after midnight counts as the day the shift started.
+- Part days (every 0.5 days) still count by the clock.
+
+**One PM task on several machines.** In the PM task form, tick **Also on these machines**. Each ticked machine gets its own copy, counted from today, with its parts, on the asset of the same name there if it has one. A machine that already has a task of that title is left as it is.
+
+**Copy to: just the PM tasks.** On an asset, **Copy to…** now asks what to copy:
+- **Only its PM tasks, onto an asset that's already there.** Copy the P7 Pleater's PM tasks onto the P3 Pleater, without making a new asset.
+- **The asset itself**, as before.
+
+**Deleting an asset copied by mistake.** An asset can now be deleted when the only things on it came with it and were never used: PM tasks never done, meters never read, spare parts listed for it (the parts stay in stock). Assets with requests, done PM tasks, readings or history still can't be deleted: set them to Out of service or Retired.
+
+**Parts that fix an error code.** In **Maintenance › Error log**, open a code: **Parts that fix it** lists parts from the parts list, how many, and for which machine (or any machine).
+- While a machine shows that code, the kiosk's Downtime screen lists those parts with how many are in stock and where they are. A part with too few in stock shows in red.
+
 ## What's new in 1.9.64
 
 **Troubleshooting guide.** A new **Troubleshoot** button on the kiosk's run screen. The operator picks *The machine* or *The filter*, then narrows the problem down one tap at a time until they reach the fix: what to do, and the work instruction that shows how.

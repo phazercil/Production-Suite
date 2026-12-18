@@ -32,10 +32,30 @@ def start_of(task):
     return task.last_done or task.created
 
 
+def day_of(task, t):
+    """The day a time counts as, for whole-day PMs: its date, except that for an operator's task on a machine, a time
+    in a shift (or within 30 minutes after one ends: End shift pressed just after midnight) counts as the day that
+    shift started, so 2nd shift's End shift is the same day whenever it's pressed."""
+    from plant.util import local
+    if task.operator_at and is_machine(task.machine):
+        from plant.models import Machine
+        from .engine import machine_window
+        m = Machine.objects.filter(name=task.machine).first()
+        if m:
+            w = machine_window(m, t - timedelta(minutes=30))
+            if not w["noShift"]:
+                return local(w["s"]).date()
+    return local(t).date()
+
+
 def used(task, now, start=None):
-    """How much of the interval is used since the task was last done: days, run hours or filters."""
+    """How much of the interval is used since the task was last done: days, run hours or filters. Whole days count by
+    calendar day (day_of), so "every 1 day" is due on the next day's shift whatever time it was done; part days count
+    by the clock."""
     a = start or start_of(task)
     if task.unit == "days":
+        if start is None and float(task.every or 0) >= 1 and float(task.every).is_integer():
+            return float(max(0, (day_of(task, now) - day_of(task, a)).days))
         return max(0.0, (now - a).total_seconds() / 86400)
     if task.unit == "meter":   # a meter (Maintenance › Assets): how far it moved since the task was last done
         m = task.meter
@@ -159,12 +179,38 @@ def due_at_start(machine, now):
     return due_on(machine, now, "start", shift_name(machine, now))
 
 
-def log_ticked(machine, ids, now, by, when="start", shift=None):
-    """The PM tasks ticked on Start shift (or End shift): each logged done (as a completed request, with its history).
-    Their titles."""
+def break_started(sh, name, now):
+    """When the scheduled break of this name started on this log, if it has by now (None if it hasn't, or the shift
+    has no break of that name). Break names match ignoring case and spaces (Shut-down, shut-down)."""
+    from .engine import planned_windows
+    key = "".join(str(name or "").lower().split())
+    if not sh or not key:
+        return None
+    got = [a for a, b, kind in planned_windows(sh, kinds=True) if "".join(str(kind or "").lower().split()) == key and sh.start <= b and a <= now]
+    return max(got) if got else None
+
+
+def due_in_break(sh, now):
+    """The operator's PM tasks tied to a scheduled break that has started on this log: shown on the kiosk from the
+    break's start until ticked, and on End shift if still not done. A task set to certain shifts waits for one of them."""
+    if not sh:
+        return []
+    return [t for t in PMTask.objects.filter(active=True, operator_at="break", machine=sh.line).select_related("asset", "meter")
+            if (not t.shifts or sh.shift_name in t.shifts) and break_started(sh, t.at_break, now) and used(t, now) >= t.every]
+
+
+def log_ticked(machine, ids, now, by, when="start", shift=None, sh=None):
+    """The PM tasks ticked on Start shift, End shift (with the break ones still due) or in a break (sh: the log): each
+    logged done (as a completed request, with its history). Their titles."""
     ids = {str(i) for i in ids or []}
-    due = due_at_start(machine, now) if when == "start" else due_on(machine, now, when, shift)
-    note = "Done by the operator at the start of the shift" if when == "start" else "Done by the operator at the end of the shift"
+    if when == "start":
+        due = due_at_start(machine, now)
+    elif when == "break":
+        due = due_in_break(sh, now)
+    else:
+        due = due_on(machine, now, when, shift) + due_in_break(sh, now)
+    note = {"start": "Done by the operator at the start of the shift", "break": "Done by the operator in the scheduled break"}.get(
+        when, "Done by the operator at the end of the shift")
     out = []
     for t in due:
         if str(t.pk) in ids:

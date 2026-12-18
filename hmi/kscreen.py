@@ -44,6 +44,15 @@ PHOTO_LIMIT = 6
 
 
 
+
+def _error_parts(s):
+    """The parts that fix the codes the machine shows now (Maintenance › Error log › a code's parts), never failing the screen."""
+    try:
+        from maintenance.errorlog import parts_now
+        return parts_now(s.station, [e.code for e in s.current_errors()])
+    except Exception:  # noqa: BLE001 - a screen never fails over this
+        return []
+
 def goal_bar(g):
     """The shift goal bar: filters made against the goal so far (hmi/filtergoal.py). None with no goal.
     pct is made ÷ goal, capped at 100; behind is the filters short, 0 when on or ahead of the goal."""
@@ -473,6 +482,14 @@ class Screen:
             parts.append({"page": "instructions", "pre": "Work instruction" + ("s" if len(new) > 1 else "") + " to read · ",
                           "text": ", ".join(f"{d['x'].doc_no} rev {d['r'].rev}" for d in new[:3]) + ("…" if len(new) > 3 else ""),
                           "post": ": open Instructions and tap Read and understood."})
+        try:
+            from .pm import due_in_break
+            brk = due_in_break(self.shift, self.t) if self.shift and self.shift_on else []
+        except Exception:  # noqa: BLE001 - the banner never fails over this
+            brk = []
+        if brk:
+            parts.append({"modal": "pmbreak", "pre": f"PM during {brk[0].at_break} · ", "text": ", ".join(t.title for t in brk[:3]) + ("…" if len(brk) > 3 else ""),
+                          "post": ": tap to tick it off when it's done."})
         try:
             from .pull import due
             pull = due(self)
@@ -986,7 +1003,8 @@ def downtime_page(s):
                 "since": sh.start}
     return {"head": head, "rows": rows, "older": downtime_rows(s, older), "byReason": [{"k": k, "v": v, "pct": v / top * 100} for k, v in by.most_common()],
             "stopped": sh.stop_start if sh else None, "stoppedMins": round((s.t - sh.stop_start).total_seconds() / 60) if sh and sh.stop_start else 0,
-            "errorsNow": s.current_errors() if sh and sh.stop_start else []}
+            "errorsNow": s.current_errors() if sh and sh.stop_start else [],
+            "errorParts": _error_parts(s) if sh and sh.stop_start else []}
 
 
 def maintenance_page(s, show="open"):

@@ -290,3 +290,20 @@ class Procedure(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ErrorPart(models.Model):
+    """A spare part that fixes a machine error code (Maintenance › Error log, the code's page): which part, how many,
+    on which machine (blank: any machine that shows the code), and a note. Shown with the code there, and on the
+    kiosk's Downtime screen while the machine shows it, with what's in stock and where."""
+    code = models.CharField(max_length=80, db_index=True)
+    line = models.CharField(max_length=60, blank=True, help_text="The machine it's for; blank: any machine that shows the code")
+    item = models.ForeignKey(InventoryItem, related_name="error_codes", on_delete=models.CASCADE)
+    qty = models.FloatField(default=1)
+    note = models.CharField(max_length=200, blank=True)
+    by = models.CharField(max_length=120)
+    t = models.DateTimeField()
+
+    class Meta:
+        ordering = ["code", "line", "item__name"]
+        constraints = [models.UniqueConstraint(fields=["code", "line", "item"], name="error_part_once")]

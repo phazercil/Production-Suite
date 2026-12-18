@@ -338,11 +338,14 @@ class PMTask(models.Model):
     unit = models.CharField(max_length=6, choices=UNITS, default="days")
     priority = models.CharField(max_length=10, default="Medium")
     active = models.BooleanField(default=True)
-    OPERATOR_AT = [("", "Maintenance (a request)"), ("start", "Operator, at shift start"), ("end", "Operator, at shift end")]
+    OPERATOR_AT = [("", "Maintenance (a request)"), ("start", "Operator, at shift start"), ("end", "Operator, at shift end"),
+                   ("break", "Operator, in a scheduled break")]
     operator_at = models.CharField(max_length=5, blank=True, default="", choices=OPERATOR_AT,
                                    help_text="Blank: a maintenance request opens when it's due. start / end: the operator does it, "
                                              "on the line's Start shift or End shift checklist when due, and ticking it logs it done")
     shifts = models.JSONField(default=list, blank=True, help_text="The operator's shifts it's on (shift names); empty = any shift")
+    at_break = models.CharField(max_length=60, blank=True, default="", help_text="In a scheduled break: the break's name on the shift "
+                                                                                 "(e.g. Shut-down); it shows on the kiosk from that break's start")
 
     @property
     def at_start(self):

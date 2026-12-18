@@ -478,19 +478,57 @@ def asset_copy(p, ctx):
             "data": {"id": top.pk}}
 
 
+@cmd("assetCopyPm", "pm.edit")
+def asset_copy_pm(p, ctx):
+    """Copy only an asset's PM tasks (with their parts) onto another asset that's already there, or onto a line or
+    equipment: each a task of its own there, counted from today. A task of the same title already there is left as is."""
+    from hmi.commands.floor import pm_copy_to
+    from hmi.models import PMTask
+    a = Asset.objects.filter(pk=p.get("id") or 0).first()
+    need(a, "That asset is no longer on file.")
+    tasks = list(PMTask.objects.filter(asset=a, active=True))
+    need(tasks, f"{a.name} has no PM tasks to copy.")
+    where = str(p.get("to") or "")
+    target = None
+    if where.startswith("a:"):
+        target = Asset.objects.filter(pk=int(where[2:]) if where[2:].isdigit() else 0, retired__isnull=True, template=False).first()
+        need(target and target.pk != a.pk, "Pick the asset to copy its PM tasks onto.")
+    else:
+        need(where.startswith("m:") and where[2:] in machines(), "Pick the asset or line to copy its PM tasks onto.")
+    added, skipped = [], []
+    for t in tasks:
+        ad, sk = pm_copy_to(t, [] if target else [where[2:]], ctx, asset=target)
+        added += [f"{t.title}" for _ in ad]
+        skipped += [f"{t.title}" for _ in sk]
+    dest = f"{target.machine} › {target.path()}" if target else where[2:]
+    audit(ctx, f"Assets: copied {len(added)} PM task(s) of {a.path()} ({a.machine}) to {dest}")
+    return {"msg": (f"Copied to {dest}: {', '.join(added)}." if added else f"Nothing new to copy to {dest}.")
+                   + (f" Already there: {', '.join(skipped)}." if skipped else ""),
+            "data": {"id": target.pk if target else a.pk}}
+
+
 ADDED = "Added to the asset list"   # the event an asset gets by itself when it's added with an install date
 
 
+def unused(a):
+    """What came with an asset (added or copied with it) and was never used, so it goes when the asset is deleted:
+    PM tasks never done and never requested, meters never read, and the spare parts listed as going on it."""
+    pm = a.pm_tasks.filter(last_done__isnull=True).exclude(pk__in=Ticket.all_objects.filter(pm__isnull=False).values("pm_id"))
+    meters = a.meters.filter(readings__isnull=True, read_at__isnull=True)
+    return {"pm": list(pm), "meters": list(meters), "spares": a.spares.count()}
+
+
 def delete_blockers(a):
-    """Why an asset can't be deleted: what it has that deleting it would lose or leave pointing at nothing."""
+    """Why an asset can't be deleted: what it has that deleting it would lose or leave pointing at nothing. What was
+    never used (unused()) doesn't stop it: it goes with the asset."""
+    free = unused(a)
     counts = [(Asset.objects.filter(parent=a).count(), "asset under it", "assets under it"),
               (Ticket.all_objects.filter(asset=a).count(), "maintenance request", "maintenance requests"),
-              (a.pm_tasks.count(), "PM task", "PM tasks"),
+              (a.pm_tasks.count() - len(free["pm"]), "PM task that has been done", "PM tasks that have been done"),
               (InventoryMove.objects.filter(asset=a).count(), "part used on it", "parts used on it"),
               (a.calibrations.count(), "calibration", "calibrations"),
               (a.events.exclude(kind="installed", text=ADDED).count(), "history entry", "history entries"),
-              (a.meters.count(), "meter", "meters"),
-              (a.spares.count(), "spare part that goes on it", "spare parts that go on it")]
+              (a.meters.count() - len(free["meters"]), "meter with readings", "meters with readings")]
     return [f"{n} {one if n == 1 else many}" for n, one, many in counts if n]
 
 
@@ -504,10 +542,20 @@ def asset_delete(p, ctx):
     need(not why, f"{a.name} can't be deleted: it has {', '.join(why)}. Nothing was removed. To stop using it and keep its "
                   f"history, set its status to Out of service or Retired (Edit asset).")
     name = f"{a.path()} ({a.machine})"
+    free = unused(a)
+    gone = [f"{len(free['pm'])} PM task{'s' if len(free['pm']) != 1 else ''} never done" if free["pm"] else "",
+            f"{len(free['meters'])} meter{'s' if len(free['meters']) != 1 else ''} never read" if free["meters"] else "",
+            f"{free['spares']} spare part{'s' if free['spares'] != 1 else ''} listed for it" if free["spares"] else ""]
+    gone = [g for g in gone if g]
+    for t in free["pm"]:
+        t.delete()   # (its parts list goes with it)
+    for m in free["meters"]:
+        m.delete()
+    a.spares.clear()   # the parts stay in stock; they just aren't listed as going on this asset
     a.events.all().delete()   # only the automatic "Added to the asset list" can be left
     a.delete()
-    audit(ctx, f"Assets: deleted {name} (it had no history)")
-    return {"msg": f"{a.name} deleted."}
+    audit(ctx, f"Assets: deleted {name} (it had no history)" + (f", with {', '.join(gone)}" if gone else ""))
+    return {"msg": f"{a.name} deleted" + (f", with {', '.join(gone)}." if gone else ".")}
 
 
 @cmd("assetEvent", "tickets.work")
