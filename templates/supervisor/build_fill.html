@@ -59,6 +59,13 @@
       </form></details>{% endif %}
     </div></details>{% endfor %}
 
+  {% if can and rejoin %}<details class="card sv-grp" id="rejoin" {% if rejoin.next.shift_name != sh.shift_name %}open{% endif %}><summary><b>Rejoin the shift</b><span class="muted">it ran past {{ sh.end|time:"g:i a" }}: join the {{ rejoin.next.shift_name|default:"next" }} log after it onto this one</span></summary>
+  <p class="muted" style="margin:8px 16px">The calendar closed this log at {{ sh.end|time:"g:i a" }} and started <a href="/supervisor/build/{{ rejoin.next.pk }}/">{{ rejoin.next.shift_name|default:"No shift" }} {{ rejoin.next.start|date:"n/j g:i a" }} – {{ rejoin.next.end|date:"n/j g:i a" }}</a>. Rejoining moves that log's time up to the shift's real end onto this one, with its counts, stops, orders, QC and notes{% if not rejoin.whole %}; after that it stays a log of its own{% endif %}. Stops in the joined time that weren't logged (it wasn't scheduled then) are added from the machine's minute readings, with no reason yet. Everything is kept in the history.</p>
+    <form method="post" action="/supervisor/build/{{ sh.pk }}/rejoin" class="sv-form sv-recform">{% csrf_token %}
+      <label class="fld"><span>The shift really ended <small>(the calendar now says {{ rejoin.end|date:"n/j g:i a" }})</small></span><input type="datetime-local" name="end" value="{{ rejoin.endLocal }}" required></label>
+      <label class="fld"><span>Why (kept in the history)</span><input type="text" name="why" maxlength="200" placeholder="e.g. 2nd shift ran to midnight"></label>
+      <div class="row"><button class="btn go">Rejoin</button></div>
+    </form></details>{% endif %}
   {% if can and not sh.active and not notScheduled and sh.machine_id %}<details class="card sv-grp" id="not-scheduled"><summary><b>Not scheduled to run</b><span class="muted">the machine was shut down all this time: no orders, no people, a holiday</span></summary>
     <form method="post" action="/supervisor/build/{{ sh.pk }}/not-scheduled" class="sv-form sv-recform">{% csrf_token %}
       <p class="muted">The whole log becomes planned time, the same as time outside the shift schedule. Its stops are removed (each kept in the history), and uptime, OEE, the reports and Grafana leave this time out. It can be taken back.</p>
