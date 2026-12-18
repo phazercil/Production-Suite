@@ -97,8 +97,13 @@ def clean_rows(raw, a, b):
         mo = re.sub(r"\s+", "", str(r.get("mo") or ""))[:40]
         item = re.sub(r"\s+", "", str(r.get("item") or "")).upper()[:40] or part_of(mo)
         qty, scrap = number(r.get("qty"), f"row {n} qty"), number(r.get("scrap"), f"row {n} scrap")
+        from hmi.scrapby import from_post
+        by, by_total = from_post(r.get, "scrapBy", f"Row {n}")   # scrap by reason: the scrap is their total
+        if by is not None:
+            scrap = by_total
         need(not (qty or scrap) or mo or item, f"Row {n}: enter the MO or the part the {qty or scrap} were for.")
-        rows.append({"who": str(r.get("who") or "").strip()[:120], "s": s, "e": e, "mo": mo, "item": item, "qty": qty, "scrap": scrap or 0})
+        rows.append({"who": str(r.get("who") or "").strip()[:120], "s": s, "e": e, "mo": mo, "item": item, "qty": qty, "scrap": scrap or 0,
+                     "scrapBy": by or {}})
     need(rows, "Fill in at least one row from the paper log.")
     rows.sort(key=lambda x: x["s"])
     for x, y in zip(rows, rows[1:]):
@@ -145,7 +150,7 @@ def split_log(sh, cuts):
                 d.shift = new
                 d.save(update_fields=["shift"])
             else:   # a stop going on at the hand-over: each operator gets their part of it
-                Downtime.objects.create(shift=new, line=d.line, mo=d.mo, start_time=at, end_time=d.end_time,
+                Downtime.objects.create(shift=new, line=d.line, mo=d.mo, start_time=at, end_time=d.end_time, ticket=d.ticket,
                                         minutes=max(1, round((d.end_time - at).total_seconds() / 60)), reason=d.reason, notes=d.notes, by=d.by)
                 d.end_time, d.minutes = at, max(1, round((at - d.start_time).total_seconds() / 60))
                 d.save(update_fields=["end_time", "minutes"])
@@ -211,8 +216,8 @@ def fill(sh, rows, ctx, why, units_by_hand=False):
             if not (r["mo"] or r["item"]):
                 continue
             qty = r["qty"] if r["qty"] is not None else counted(piece, r["s"], r["e"])
-            run = MoRun.objects.create(shift=piece, line=piece.line, mo=r["mo"], item=r["item"], qty=qty, scrap=r["scrap"], start_time=r["s"],
-                                       end_time=r["e"])
+            run = MoRun.objects.create(shift=piece, line=piece.line, mo=r["mo"], item=r["item"], qty=qty, scrap=r["scrap"],
+                                       scrap_by=r.get("scrapBy") or {}, start_time=r["s"], end_time=r["e"])
             kept(ctx, "morun", run, f"Added from {SOURCE.lower()}", None, f"MO {run.mo} {run.item} {qty} pcs {fmt_t(run.start_time)} – "
                                                                            f"{fmt_t(run.end_time)}" + (f", {run.scrap} scrap" if run.scrap else ""), why)
             made += 1

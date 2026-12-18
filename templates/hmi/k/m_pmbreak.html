@@ -1,0 +1,8 @@
+{% extends "hmi/k/m_base.html" %}
+{% block title %}PM during {{ tasks.0.at_break|default:"the break" }}{% endblock %}
+{% block form_attrs %}hx-post="/kiosk/do/pmBreakDone"{% endblock %}
+{% block body %}{% if not tasks %}<p class="note">Nothing is due in this break.</p>{% else %}
+  <p class="note">Tick each one you've done: it's logged as done. One not ticked stays on the list, and on End shift.</p>
+  <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">{% for t in tasks %}<label class="chk" style="align-items:flex-start"><input type="checkbox" name="pmtask" value="{{ t.pk }}"> <span><b>{{ t.title }}</b>{% if t.asset %} <span class="note">· {{ t.asset.name }}</span>{% endif %}{% if t.steps %}<br><span class="note" style="white-space:pre-line">{{ t.steps }}</span>{% endif %}</span></label>{% endfor %}</div>
+{% endif %}{% endblock %}
+{% block foot %}{% if tasks %}{% if S.me %}<button class="btn go">Done</button>{% else %}<span class="note">Log in to tick them off.</span>{% endif %}{% endif %}{% endblock %}

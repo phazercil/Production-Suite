@@ -2,6 +2,19 @@
 <div class="mt-fhead"><h2>Copy {{ a.name }}</h2><button type="button" class="btn ghost" data-mt-close aria-label="Close without copying">Close</button></div>
 <form hx-post="/maintenance/asset-copy" hx-target="#mt-dialog-body" class="mt-form">{% csrf_token %}<input type="hidden" name="id" value="{{ a.pk }}">
   {% if err %}<p class="flash bad" role="alert">{{ err }}</p>{% endif %}
+  <input type="hidden" name="what" value="{{ what }}">
+  <fieldset><legend>What to copy</legend>
+    <label class="chk"><input type="radio" name="what_pick" value="pm" {% if what == "pm" %}checked{% endif %} {% if not ownPm %}disabled{% endif %} hx-get="/maintenance/asset-copy?id={{ a.pk }}&amp;what=pm" hx-target="#mt-dialog-body"> Only its PM tasks ({{ ownPm }}), onto an asset that's already there</label>
+    <label class="chk"><input type="radio" name="what_pick" value="asset" {% if what != "pm" %}checked{% endif %} hx-get="/maintenance/asset-copy?id={{ a.pk }}&amp;what=asset" hx-target="#mt-dialog-body"> The asset itself: a new {{ a.name }}{% if counts.kids %} with the {{ counts.kids }} under it{% endif %}</label>
+  </fieldset>
+  {% if what == "pm" %}<p class="note">Each of {{ a.name }}'s PM tasks, with its parts, becomes a task of its own on the asset you pick, counted from today. One already there with the same title is left as it is. Nothing else is copied.</p>
+  <fieldset><legend>Copy its PM tasks onto</legend>
+    <label class="wide">Asset<select name="to" required><option value="">Pick…</option>
+      {% for m, xs in places.items %}<optgroup label="{{ m }}">{% for v, name in xs %}<option value="{{ v }}" {% if to == v %}selected{% endif %}>{{ name }}</option>{% endfor %}</optgroup>{% endfor %}
+      <optgroup label="A line or equipment, no asset">{% for m in machines %}<option value="m:{{ m }}" {% if to == "m:"|add:m %}selected{% endif %}>{{ m }}</option>{% endfor %}</optgroup></select></label>
+  </fieldset>
+  <div class="mt-factions"><button class="btn go">Copy PM tasks</button><button type="button" class="btn ghost" data-mt-close>Cancel</button></div>
+  {% else %}
   <p class="note">Makes a new copy of <b>{{ a.machine }} › {{ a.path }}</b>{% if counts.kids %} and the {{ counts.kids }} asset{{ counts.kids|pluralize }} under it{% endif %} where you pick: names, types, make and model, notes and calibration interval. The tag, serial number, install date, calibrations and history aren't copied: they belong to this piece of equipment. Retired assets under it are left out.</p>
   <fieldset><legend>Copy it to</legend>
     <label class="wide">Where<select name="to" required><option value="">Pick…</option>
@@ -15,4 +28,5 @@
   </fieldset>
   {% if plan|length > 1 %}<details><summary>What's copied ({{ plan|length }} asset{{ plan|length|pluralize }})</summary><ul class="note">{% for x in plan %}<li>{{ x.path }}</li>{% endfor %}</ul></details>{% endif %}
   <div class="mt-factions"><button class="btn go">Copy</button><button type="button" class="btn ghost" data-mt-close>Cancel</button></div>
+  {% endif %}
 </form>

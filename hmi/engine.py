@@ -634,6 +634,8 @@ def tick(machine, sample, t):
             last_real = t - timedelta(minutes=1)
             if (last_real - sh.stop_start).total_seconds() / 60 >= rules()["minDown"]:
                 add_down(sh, sh.stop_start, last_real)
+                from .ticketstops import stop_ended
+                stop_ended(sh, sh.stop_start)
             sh.stop_start = None
             sh.save(update_fields=["stop_start"])
         ls.gap += 1
@@ -738,6 +740,8 @@ def tick(machine, sample, t):
                         notes=f"Recipe {was} → {recipe} while stopped", by="Machine data")
             elif (end - sh.stop_start).total_seconds() / 60 >= r["minDown"]:
                 add_down(sh, sh.stop_start, end)
+            from .ticketstops import stop_ended
+            stop_ended(sh, sh.stop_start)   # a maintenance request sent during it gets its downtime
             sh.stop_start = None
             sh.stop_what = ""
         if co and sh.co and not sh.co.get("inkjet") and sh.co.get("start") and sh.co.get("stopped"):
@@ -873,6 +877,8 @@ def close_stop(sh, t):
     if sh.stop_start:
         if (t - sh.stop_start).total_seconds() / 60 >= rules()["minDown"]:
             add_down(sh, sh.stop_start, t)
+            from .ticketstops import stop_ended
+            stop_ended(sh, sh.stop_start)   # a maintenance request sent during it gets its downtime
         sh.stop_start = None
         sh.stop_what = ""
 
@@ -903,7 +909,7 @@ RENAMED = (("hmi.ShiftRun", "line"), ("hmi.PpmReading", "line"), ("hmi.Downtime"
            ("hmi.DataSource", "line"), ("hmi.AutoQC", "line"), ("hmi.InboundRecord", "line"), ("hmi.AlertLog", "line"),
            ("hmi.PlannedTime", "line"), ("hmi.ChangeoverPiece", "line"), ("supervisor.HistoryEdit", "line"),
            ("maintenance.InventoryMove", "machine"), ("maintenance.Asset", "machine"), ("maintenance.Meter", "machine"),
-           ("instructions.Ack", "machine"), ("instructions.Done", "machine"), ("instructions.Capture", "machine"), ("instructions.TsRun", "line"), ("packkiosk.PalletTag", "line"), ("sensors.Sensor", "machine"),
+           ("maintenance.ErrorPart", "line"), ("instructions.Ack", "machine"), ("instructions.Done", "machine"), ("instructions.Capture", "machine"), ("instructions.TsRun", "line"), ("packkiosk.PalletTag", "line"), ("sensors.Sensor", "machine"),
            ("sensors.SensorAlarm", "machine"), ("sensors.SensorValue", "machine"))
 # kept once per machine: a copy the new name already has wins (caches and read marks)
 RENAMED_ONCE = (("hmi.ChangeoverCache", "machine", "part"), ("hmi.ToolingCache", "machine", "part"),

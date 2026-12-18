@@ -154,6 +154,8 @@ class Downtime(models.Model):
     reason = models.CharField(max_length=120, null=True, blank=True)
     notes = models.TextField(blank=True)
     by = models.CharField(max_length=120, blank=True)
+    ticket = models.ForeignKey("Ticket", null=True, blank=True, on_delete=models.SET_NULL, related_name="stops",
+                               help_text="The maintenance request this stop was attached to (kiosk: Call maintenance)")
 
     class Meta:
         db_table = "hmi_downtime"
@@ -257,6 +259,10 @@ class Ticket(models.Model):
     est_hours = models.FloatField(null=True, blank=True, help_text="Estimated hours (for workload)")
     checklist = models.JSONField(default=list, blank=True, help_text="[{text, done, by, t}]: a PM's steps, ticked off as they're done")
     failure = models.CharField(max_length=80, blank=True, help_text="Failure code (what failed)")
+    codes = models.JSONField(default=list, blank=True, help_text="Machine error codes attached when it was sent: the ones showing then or "
+                                                                 "during the stops attached to it")
+    stop_from = models.DateTimeField(null=True, blank=True, help_text="The stop going on when it was sent (its start): that stop's "
+                                                                      "downtime is attached to it when the line runs again")
     cause = models.CharField(max_length=80, blank=True, help_text="Root cause")
     remedy = models.CharField(max_length=80, blank=True, help_text="What fixed it")
     outside_cost = models.FloatField(null=True, blank=True, help_text="Contractor or other costs ($)")
@@ -338,11 +344,14 @@ class PMTask(models.Model):
     unit = models.CharField(max_length=6, choices=UNITS, default="days")
     priority = models.CharField(max_length=10, default="Medium")
     active = models.BooleanField(default=True)
-    OPERATOR_AT = [("", "Maintenance (a request)"), ("start", "Operator, at shift start"), ("end", "Operator, at shift end")]
+    OPERATOR_AT = [("", "Maintenance (a request)"), ("start", "Operator, at shift start"), ("end", "Operator, at shift end"),
+                   ("break", "Operator, in a scheduled break")]
     operator_at = models.CharField(max_length=5, blank=True, default="", choices=OPERATOR_AT,
                                    help_text="Blank: a maintenance request opens when it's due. start / end: the operator does it, "
                                              "on the line's Start shift or End shift checklist when due, and ticking it logs it done")
     shifts = models.JSONField(default=list, blank=True, help_text="The operator's shifts it's on (shift names); empty = any shift")
+    at_break = models.CharField(max_length=60, blank=True, default="", help_text="In a scheduled break: the break's name on the shift "
+                                                                                 "(e.g. Shut-down); it shows on the kiosk from that break's start")
 
     @property
     def at_start(self):
@@ -442,6 +451,8 @@ class MoRun(models.Model):
     item = models.CharField(max_length=40)
     qty = models.IntegerField(default=0)
     scrap = models.IntegerField(default=0)
+    scrap_by = models.JSONField(default=dict, blank=True, help_text="Scrap by reason entered with the run (History builder: the Machine "
+                                                                    "operator log or a correction); empty: its QC checks hold the breakdown")
     rolls = models.IntegerField(null=True, blank=True, help_text="Media rolls the operator logged using in this run")
     machine_qty = models.IntegerField(null=True, blank=True, help_text="What the machine data counted for this run, beside the operator's final count (qty)")
     start_time = models.DateTimeField()

@@ -262,11 +262,37 @@ def ticket_add(p, ctx):
     t = Ticket.objects.create(shift=sh, t=ctx.now, line=(ctx.line or "")[:60], by=ctx.by, machine=machine, asset=sub, type=str(p.get("type") or "")[:80],
                               priority=p.get("priority") if p.get("priority") in ("Low", "Medium", "High") else "Medium",
                               notes=str(p.get("notes") or "").strip())
+    linked = _attach_stops(t, sh, p, ctx)
     event("maintenance", {"id": t.id, "machine": machine, "type": t.type, "priority": t.priority})
     from maintenance.cmms import link_to_ca
     ca = link_to_ca(t)   # the same failure with a corrective action open: attached to it
-    return {"msg": "Maintenance ticket sent" + (f" (it's happened before: corrective action #{ca.id} is open for it)" if ca else ""),
+    return {"msg": "Maintenance ticket sent" + (f" with {linked}" if linked else "")
+                   + (f" (it's happened before: corrective action #{ca.id} is open for it)" if ca else ""),
             "data": {"id": t.id}}
+
+
+def _attach_stops(t, sh, p, ctx):
+    """The stops ticked on Call maintenance (this shift's, on this line; "now": the stop going on) and the error codes
+    shown during them or now, kept with the request (hmi/ticketstops.py). Returns what was attached, as words."""
+    from hmi import ticketstops
+    from hmi.models import Downtime
+    ids = p.get("stops") if isinstance(p.get("stops"), list) else []
+    if not sh or not ids:
+        return ""
+    picked = list(Downtime.objects.filter(shift=sh, ticket__isnull=True, pk__in=[int(i) for i in ids if str(i).isdigit()]))
+    codes = []
+    for d in picked:
+        codes += ticketstops.codes_between(sh.line, d.start_time, d.end_time)
+    now = "now" in ids and sh.stop_start
+    if now:
+        t.stop_from = sh.stop_start
+        codes += ticketstops.codes_between(sh.line, sh.stop_start, ctx.now)
+    t.codes = list(dict.fromkeys(codes))[:40]
+    t.save(update_fields=["stop_from", "codes"])
+    n = ticketstops.attach(t, picked)
+    words = [f"{n} stop{'s' if n != 1 else ''}" if n else "", "the stop going on now" if now else "",
+             f"error code{'s' if len(t.codes) != 1 else ''} {', '.join(t.codes)}" if t.codes else ""]
+    return " and ".join(w for w in words if w)
 
 
 @cmd("ticketStatus", "tickets.work")
@@ -358,6 +384,14 @@ def pm_save(p, ctx):
         names = set(Shift.objects.values_list("name", flat=True))
         picked = [x for x in dict.fromkeys(str(x).strip() for x in (p.get("shifts") or [])) if x in names]
         t.shifts = picked if t.operator_at else []
+    if "at_break" in p or t.operator_at == "break":   # in a scheduled break: which one (the break's name on the shift)
+        from plant.models import ShiftBreak
+        brk = re.sub(r"\s+", " ", str(p.get("at_break") or "")).strip()[:60]
+        if t.operator_at == "break":
+            need(brk, "Pick the scheduled break it's done in, e.g. Shut-down.")
+            known_breaks = {b.lower() for b in ShiftBreak.objects.values_list("label", flat=True)}
+            need(brk.lower() in known_breaks, f"No shift has a break called {brk}. Pick one from the list (Planning › Machine schedule).")
+        t.at_break = brk if t.operator_at == "break" else ""
     if "active" in p:
         t.active = bool(p.get("active")) and p.get("active") not in ("0", "false", "off")
     if p.get("lastDone"):   # when it was last done, if before the suite knew about it
@@ -374,7 +408,38 @@ def pm_save(p, ctx):
     t.updated_by = ctx.by
     t.save()
     audit(ctx, f"PM schedule: saved {machine} · {title} (every {pm.fmt_amount(every, unit, meter)})")
-    return {"msg": f"{title} saved.", "data": {"id": t.id}}
+    added, skipped = pm_copy_to(t, p.get("also") if isinstance(p.get("also"), list) else [], ctx)
+    more = (f" Also added on {', '.join(added)}." if added else "") + (f" Already on {', '.join(skipped)}: left as it was." if skipped else "")
+    return {"msg": f"{title} saved.{more}", "data": {"id": t.id}}
+
+
+def pm_copy_to(t, machines, ctx, asset=None):
+    """Put a copy of a PM task on other machines (or one asset): each its own task with its own count from now, its
+    parts too. The asset is the one of the same name on that machine, when it has one. A machine that already has a
+    task of the same title is left as it is. Returns (machines added, machines skipped)."""
+    from hmi import pm
+    from hmi.models import PMTask
+    from maintenance.models import Asset, PMPart
+    added, skipped = [], []
+    targets = [(asset.machine, asset)] if asset else [(m, None) for m in dict.fromkeys(str(x).strip() for x in machines) if m and m != t.machine]
+    known = set(Machine.objects.values_list("name", flat=True)) | set(config().get("equipment", []))
+    for m, a in targets:
+        need(m in known, f"{m} isn't a machine or equipment on the list.")
+        need(t.unit != "meter", "A PM task on a meter can't be copied to other machines: their meters are their own. Add it on each.")
+        need(t.unit == "days" or pm.is_machine(m), f"{m} has no machine readings, so it can only take tasks that go by days.")
+        if a is None and t.asset_id:
+            a = Asset.objects.filter(machine=m, name=t.asset.name, retired__isnull=True, template=False).first()
+        if PMTask.objects.filter(machine=m, title__iexact=t.title, asset=a).exists():
+            skipped.append(f"{m}{' › ' + a.name if a else ''}")
+            continue
+        c = PMTask.objects.create(machine=m, asset=a, title=t.title, steps=t.steps, every=t.every, unit=t.unit, priority=t.priority,
+                                  est_hours=t.est_hours, active=t.active, operator_at=t.operator_at, shifts=list(t.shifts or []),
+                                  at_break=t.at_break, created=ctx.now, updated_by=ctx.by)
+        for part in PMPart.objects.filter(task=t):
+            PMPart.objects.create(task=c, item=part.item, qty=part.qty)
+        added.append(f"{m}{' › ' + a.name if a else ''}")
+        audit(ctx, f"PM schedule: copied {t.machine} · {t.title} to {added[-1]}")
+    return added, skipped
 
 
 @cmd("pmDelete", "pm.edit")
@@ -405,6 +470,20 @@ def pm_done(p, ctx):
     pm.log_done(t, ctx.now, ctx.by, note)
     notify(f"Planned maintenance done on {t.machine}: {t.title} ({ctx.by})", "maint", lines=[t.machine], go="maintenance")
     return {"msg": f"{t.title} logged as done. The count starts again from now."}
+
+
+@cmd("pmBreakDone")
+def pm_break_done(p, ctx):
+    """The operator ticked PM tasks done in a scheduled break on the kiosk (hmi/pm.py due_in_break)."""
+    from hmi import pm
+    sh = shift_of(p, ctx)
+    need(sh, "Start the shift first.")
+    ids = p.get("tasks") if isinstance(p.get("tasks"), list) else []
+    need(ids, "Tick what you've done.")
+    done = pm.log_ticked(sh.line, ids, ctx.now, ctx.by, "break", sh.shift_name, sh=sh)
+    need(done, "Those aren't due any more.")
+    audit(ctx, f"PM done in the break on {sh.line}: {', '.join(done)}")
+    return {"msg": f"Logged as done: {', '.join(done)}."}
 
 
 @cmd("pmOpenNow", "pm.edit")

@@ -120,8 +120,9 @@ class HistoryBuilderTests(TestCase):
         self.sh.refresh_from_db()
         self.assertEqual(self.sh.user_name, "K. Patel")
         r = c.post(f"/supervisor/build/{self.sh.pk}/", {"csrfmiddlewaretoken": tok, "who_0": "x", "from_0": "06:00", "to_0": "14:00", "mo_0": "999001"})
-        self.assertContains(r, "already has MO run")   # shown on the page, the rows kept
-        self.assertContains(r, 'value="x"')
+        self.assertContains(r, "already has MO run")   # shown on the page
+        self.assertContains(r, "This log already has its MO runs")   # one place to enter them: corrected under MO runs and counts
+        self.assertNotContains(r, "+ Add an MO run")
         self.assertContains(c.get("/supervisor/build/new/"), "Add a log by hand")
         self.assertContains(c.get(f"/supervisor/log/{self.sh.pk}/"), "Check and correct")
         self.assertContains(c.get("/supervisor/?tab=logs"), "History builder")

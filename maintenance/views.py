@@ -19,7 +19,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from hmi import engine, pm
 from maintenance.reliability import done
-from hmi.models import PMTask, Ticket, TicketNote, TicketPhoto
+from hmi.models import Downtime, PMTask, Ticket, TicketNote, TicketPhoto
 from hmi.views import current_person, touch
 from plant import perms
 from plant.models import Machine
@@ -51,7 +51,7 @@ STATE = {"due": ("bad", "DUE"), "open": ("warn", "REQUEST OPEN"), "soon": ("warn
 ORDER = {"due": 0, "open": 1, "soon": 2, "ok": 3, "off": 4}
 POSTS = {"listReplace", "ticketSet", "itemSave", "itemArchive", "itemStock", "itemUse", "itemUseUndo", "itemPolicy", "itemUseBom", "pmPartSet", "lockout",
          "returnService", "woSet", "woCheck", "laborAdd", "laborDelete", "reserve", "reserveRelease", "assetSave", "assetEvent", "calRecord",
-         "assetDelete", "assetSettings", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "errorCodeOnOff", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink", "assetNumbers", "procDelete", "woProcedure"}
+         "assetDelete", "assetSettings", "meterSave", "meterRead", "windowSave", "windowCancel", "caOpen", "ticketAdd", "errorFix", "errorFixDelete", "errorPartSet", "errorPartRemove", "errorCodeOnOff", "typeFrom", "typeLink", "typePush", "typeFollow", "typeUnlink", "assetNumbers", "procDelete", "woProcedure"}
 PRIORITY = {"High": 0, "Medium": 1, "Low": 2}
 
 
@@ -75,6 +75,9 @@ def _tickets(qs, now):
         pics.setdefault(p["ticket_id"], []).append(p["id"])
     for m in InventoryMove.objects.filter(ticket__in=tickets, kind="used").select_related("item"):
         used.setdefault(m.ticket_id, []).append(m)
+    stops = {}
+    for d in Downtime.objects.filter(ticket__in=tickets).order_by("start_time"):   # the stops attached on Call maintenance
+        stops.setdefault(d.ticket_id, []).append(d)
     from .models import PMPart
     bom = {}
     for b in PMPart.objects.filter(task_id__in={t.pm_id for t in tickets if t.pm_id}).select_related("item"):
@@ -91,7 +94,7 @@ def _tickets(qs, now):
         occ.setdefault(o.ca_id, []).append(o)
     return [{"t": t, "notes": notes.get(t.id, []), "photos": pics.get(t.id, []), "used": used.get(t.id, []),
              "labor": labor.get(t.id, []), "resv": resv.get(t.id, []), "occ": occ.get(t.id, []),
-             "cost": ticket_cost(t, labor.get(t.id, []), used.get(t.id, [])), "down": round(ticket_down(t, now)),
+             "cost": ticket_cost(t, labor.get(t.id, []), used.get(t.id, [])), "down": round(ticket_down(t, now)), "stops": stops.get(t.id, []),
              "late": bool(t.due and t.status != "Closed" and t.due < timezone.localdate()),
              "bom": bom.get(t.pm_id, []), "bomUsed": any(u.note.startswith("PM parts list") for u in used.get(t.id, [])),
              "isMachine": t.machine in mnames,
@@ -181,6 +184,7 @@ def page(request):
             if a == "pmSave":
                 p["active"] = request.POST.get("active") == "1"
                 p["shifts"] = request.POST.getlist("shifts")
+                p["also"] = request.POST.getlist("also")
             r = engine.execute(a, p, engine.Ctx(user=me))
             if r.get("ok"):
                 return HttpResponseRedirect("/maintenance/?" + urlencode({"tab": "pm", **({"machine": mach} if mach else {}), "msg": r.get("msg") or "Saved."}))
@@ -299,12 +303,14 @@ def page(request):
         ready = for_tasks([r["task"] for r in rows])
         for r in rows:
             r["ready"] = ready.get(r["task"].pk)
-        from plant.models import Shift
+        from plant.models import Shift, ShiftBreak
         from .models import Meter
         ctx.update(rows=rows, edit=_int(q.get("edit")), canEdit=perms.can(me, "pm.edit"), units=PMTask.UNITS, meterList=list(Meter.objects.filter(active=True)),
                    operatorAt=PMTask.OPERATOR_AT, shiftNames=list(dict.fromkeys(Shift.objects.order_by("sort", "start").values_list("name", flat=True))),
+                   breakNames=sorted({b.strip() for b in ShiftBreak.objects.values_list("label", flat=True) if b.strip()}, key=str.lower),
+                   alsoMachines=list(Machine.objects.filter(active=True).order_by("name").values_list("name", flat=True)),
                    pmcounts={k: sum(1 for r in rows if r["state"] == k) for k in ("due", "open", "soon")},
-                   form={**{k: "" for k in ("machine", "title", "every", "unit", "priority", "steps", "operator_at")}, "shifts": [], **(form or {})})
+                   form={**{k: "" for k in ("machine", "title", "every", "unit", "priority", "steps", "operator_at", "at_break")}, "shifts": [], "also": [], **(form or {})})
     elif tab == "history":
         ctx["hist"] = pm_history(now, mach)
     elif tab == "setup":   # the maintenance lists (the same ones operators and technicians pick from)
@@ -365,6 +371,13 @@ def page(request):
         ctx.update(days=days, dayChoices=errorlog.DAYS, fq=fq, code=code, codes=rows, E=E, canReply=perms.can(me, "tickets.work"),
                    pickError=str(q.get("error") or ""), view=view, log=log,
                    master=errorlog.master(mach) if view == "master" else {}, canOff=perms.can(me, "machines.edit"))
+        if E:   # the parts that fix it, every machine's, and what can be added
+            from plant.models import Machine as _Machine
+            from .models import ErrorPart as _ErrorPart, InventoryItem as _Item
+            ctx.update(codeTickets=[t for t in Ticket.objects.exclude(codes=[]).order_by("-t")[:500] if code in (t.codes or [])][:20],
+                       errParts=list(_ErrorPart.objects.filter(code=code).select_related("item")),
+                       partItems=list(_Item.objects.filter(active=True).order_by("name")),
+                       machineNames=list(_Machine.objects.order_by("name").values_list("name", flat=True)))
     elif tab == "windows":
         from .models import MaintWindow
         ctx.update(wins=list(MaintWindow.objects.filter(end__gte=now - timedelta(days=7)).select_related("machine", "ticket").order_by("start")),
@@ -491,7 +504,8 @@ def asset_form(request):
                   {"a": a, "v": v, "errors": errors, "ask": ask, "kinds": Asset.KINDS, "parents": parents, "machines": machines(),
                    "specRows": cmms.spec_rows(v.get("specs")), "issuesText": "\n".join(v.get("issues") or []),
                    "inherited": cmms.issues_for(a.parent if a else Asset.objects.filter(pk=_int(v.get("parent")) or 0).first(), []),
-                   "q": src.get("q", ""), "f": src.get("f", ""), "blockers": cmms.delete_blockers(a) if a else []})
+                   "q": src.get("q", ""), "f": src.get("f", ""), "blockers": cmms.delete_blockers(a) if a else [],
+                   "unused": cmms.unused(a) if a else None})
 
 
 @require_http_methods(["GET", "POST"])
@@ -511,9 +525,13 @@ def asset_copy(request):
     if not a:
         return HttpResponse("That asset is no longer on file. Reload the page.", status=404)
     err = ""
+    what = "pm" if src.get("what") == "pm" else "asset"
     if request.method == "POST":
-        r = engine.execute("assetCopy", {"id": a.pk, "to": request.POST.get("to", ""),
-                                         **{k: request.POST.get(k) == "1" for k in ("meters", "pm", "spares")}}, engine.Ctx(user=me))
+        if what == "pm":   # only its PM tasks, onto an asset that's already there
+            r = engine.execute("assetCopyPm", {"id": a.pk, "to": request.POST.get("to", "")}, engine.Ctx(user=me))
+        else:
+            r = engine.execute("assetCopy", {"id": a.pk, "to": request.POST.get("to", ""),
+                                             **{k: request.POST.get(k) == "1" for k in ("meters", "pm", "spares")}}, engine.Ctx(user=me))
         if r.get("ok"):
             resp = HttpResponse(status=204)   # copied: the page opens the copy, with what was copied
             resp["HX-Redirect"] = "/maintenance/?" + urlencode({"tab": "assets", "a": r["data"]["id"], "msg": r.get("msg") or "Copied."})
@@ -525,14 +543,15 @@ def asset_copy(request):
     places = {}
     for r in cmms.asset_tree():   # under an asset on another line (or this one), never under itself or what's under it
         x = r["a"]
-        if x.pk not in skip and not x.retired and not x.template:
+        if (x.pk not in skip or (what == "pm" and x.pk != a.pk)) and not x.retired and not x.template:
             places.setdefault(x.machine, []).append((f"a:{x.pk}", "· " * (r["depth"] + 1) + x.name))
     counts = {"kids": len(plan) - 1, "meters": Meter.objects.filter(asset_id__in=ids, active=True).count(),
               "pm": PMTask.objects.filter(asset_id__in=ids, active=True).count(),
               "spares": InventoryItem.objects.filter(fit_assets__in=ids).distinct().count()}
     return render(request, "maintenance/_asset_copy.html",
                   {"a": a, "plan": plan, "counts": counts, "machines": [m for m in machines()], "places": places,
-                   "to": src.get("to", ""), "err": err, "posted": request.method == "POST", "p": request.POST})
+                   "to": src.get("to", ""), "err": err, "posted": request.method == "POST", "p": request.POST, "what": what,
+                   "ownPm": PMTask.objects.filter(asset=a, active=True).count()})
 
 
 def _bulk_status(request, me):

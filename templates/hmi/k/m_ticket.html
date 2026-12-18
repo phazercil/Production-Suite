@@ -6,6 +6,10 @@
     <label class="f">Machine<select name="machine" hx-get="/kiosk/r/ticketIssues" hx-trigger="change" hx-target="#tk-issue" hx-swap="innerHTML" hx-include="this">{% for c in choices %}<option value="{{ c.v }}" {% if c.v == sel %}selected{% endif %}>{% if c.sub %}&nbsp;&nbsp;{% endif %}{{ c.label }}</option>{% endfor %}</select></label>
     <label class="f">Issue<select name="type" id="tk-issue">{% include "hmi/k/_ticket_issues.html" %}</select></label>
     <label class="f">Priority<select name="priority"><option>Low</option><option selected>Medium</option><option value="High">High · line down</option></select></label></div>
+  {% if nowStop or stops %}<fieldset class="f tk-stops"><legend>Stops this is about <span class="note">(their downtime and the error codes during them go with the ticket)</span></legend>
+    {% if nowStop %}<label class="chk"><input type="checkbox" name="stop" value="now" checked> <span><b>Stopped now</b>, since {{ nowStop.start|time:"g:i a" }}{% if nowStop.codes %} · <span class="mono">{{ nowStop.codes|join:", " }}</span>{% endif %} <span class="note">(attached when the line runs again)</span></span></label>{% endif %}
+    {% for x in stops %}<label class="chk"><input type="checkbox" name="stop" value="{{ x.d.pk }}" {% if not x.free %}disabled{% endif %}> <span>{{ x.d.start_time|time:"g:i a" }} – {{ x.d.end_time|time:"g:i a" }} · {{ x.d.minutes }} min · {{ x.d.reason|default:"no reason yet" }}{% if x.codes %} · <span class="mono">{{ x.codes|join:", " }}</span>{% endif %}{% if not x.free %} <span class="note">(on ticket #{{ x.d.ticket_id }})</span>{% endif %}</span></label>{% endfor %}
+  </fieldset>{% endif %}
   <label class="f">Notes<textarea name="notes" placeholder="What is happening, when it started, what you tried" autofocus></textarea></label>
   <div style="margin-top:10px"><div class="row"><b class="grow">Pictures of what is wrong</b>
     <label class="btn sm">{% icon "camera" %}Take a picture<input type="file" name="photo" accept="image/*" capture="environment" hidden></label>

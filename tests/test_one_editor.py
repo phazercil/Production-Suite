@@ -61,6 +61,8 @@ class OneEditorTests(TestCase):
         self.assertTrue(r["ok"], r)
         x.refresh_from_db()
         self.assertEqual((x.qty, x.item), (900, "MG4062HP"))
+        r = self.new("morun", mo="999001", qty="850", start=loc(self.t0 + timedelta(hours=1)), end=loc(self.t0 + timedelta(hours=2)))
+        self.assertIn("already has MO run 999001", r["error"])   # the same time twice would count twice
 
     def test_roll_tags_are_added_and_corrected(self):
         self.assertFalse(self.new("roll", t=loc(self.t0 + timedelta(minutes=5)))["ok"])   # the roll number is needed

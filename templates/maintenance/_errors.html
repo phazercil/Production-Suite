@@ -32,6 +32,20 @@
         {% if s.found %}<p><b>Found:</b> {{ s.found|linebreaksbr }}</p>{% endif %}{% if s.fix %}<p><b>Fixed by:</b> {{ s.fix|linebreaksbr }}</p>{% endif %}</div>
       {% else %}<p class="muted">No one has replied to this code yet. When you find the cause, add it below so the next person has it.</p>{% endif %}{% endwith %}
     </div>
+    {% if codeTickets %}<div class="card" id="code-requests"><h3>Maintenance requests sent with it</h3><ul class="note">{% for t in codeTickets %}<li><a href="/maintenance/?tab=requests&amp;status=all#r{{ t.id }}">#{{ t.id }}</a> · {{ t.machine }} · {{ t.type }} · {{ t.t|date:"n/j g:i a" }} · {{ t.status }}</li>{% endfor %}</ul></div>{% endif %}
+    <div class="card" id="parts"><h3>Parts that fix it <small class="muted">· shown on the kiosk's Downtime screen while a machine shows {{ E.code }}</small></h3>
+      {% if errParts %}<table class="st"><thead><tr><th>Part</th><th class="num">How many</th><th>Machine</th><th class="num">In stock</th><th>Where</th><th>Note</th><th></th></tr></thead><tbody>
+      {% for x in errParts %}<tr><td><b>{{ x.item.name }}</b>{% if x.item.code %} <span class="muted mono">{{ x.item.code }}</span>{% endif %}{% if x.item.part_no %} <span class="muted">· {{ x.item.part_no }}</span>{% endif %}</td>
+        <td class="num">{{ x.qty|floatformat:"-2" }}</td><td>{{ x.line|default:"Any machine" }}</td>
+        <td class="num">{% if x.item.qty < x.qty %}<span class="pill bad">{{ x.item.qty|floatformat:"-2" }}</span>{% else %}{{ x.item.qty|floatformat:"-2" }}{% endif %}</td><td>{{ x.item.location|default:"—" }}</td><td class="muted">{{ x.note }}</td>
+        <td>{% if canReply %}<form method="post" action="/maintenance/do/errorPartRemove" class="inline">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}#parts"><input type="hidden" name="id" value="{{ x.pk }}"><button class="btn ghost sm" aria-label="Take {{ x.item.name }} off {{ E.code }}">Remove</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>
+      {% else %}<p class="muted">No parts listed for this code yet.</p>{% endif %}
+      {% if canReply %}<form class="sv-filter" method="post" action="/maintenance/do/errorPartSet">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}#parts"><input type="hidden" name="code" value="{{ E.code }}">
+        <label>Part<select name="item" required><option value="">Pick…</option>{% for i in partItems %}<option value="{{ i.pk }}">{{ i.name }}{% if i.code %} · {{ i.code }}{% endif %}</option>{% endfor %}</select></label>
+        <label>How many<input name="qty" inputmode="decimal" value="1" size="5"></label>
+        <label>Machine<select name="line"><option value="">Any machine</option>{% for m in machineNames %}<option {% if m in E.lines and E.lines|length == 1 %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+        <label style="flex:1 1 200px">Note<input name="note" maxlength="200" placeholder="e.g. the LH one; check the other side too"></label>
+        <button class="btn go">Add part</button></form>{% endif %}</div>
     {% if canReply %}<form class="card sv-filter el-reply" method="post" action="/maintenance/do/errorFix" id="reply">{% csrf_token %}
       <input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="code" value="{{ E.code }}">
       <h3>Reply: what you found and how you fixed it</h3>

@@ -320,13 +320,22 @@ def edit_morun(x, p, ch):
     mo = str(p.get("mo") or "").strip()[:40]
     setf(x, ch, "mo", "MO", mo)
     setf(x, ch, "item", "Item", str(p.get("item") or "").strip()[:40] or part_of(mo))
+    from hmi import scrapby
+    by, by_total = scrapby.from_post(p.get, "scrapBy", "")
     for f, lbl in (("qty", "Qty"), ("scrap", "Scrap")):
+        if f == "scrap" and by is not None:
+            continue   # by reason: below
         try:
             n = int(float(p.get(f) or 0))
         except ValueError:
             raise Need(f"Type the {lbl.lower()} as a number.")
         need(n >= 0, f"{lbl} can't be below 0.")
         setf(x, ch, f, lbl, n)
+    if by is not None and by != {k: v for k, v in (scrapby.of_run(x) if x.pk else {}).items() if k in scrapby.reasons()}:
+        old = scrapby.of_run(x) if x.pk else {}
+        ch.append(("Scrap by reason", ", ".join(f"{k} {v}" for k, v in old.items()), ", ".join(f"{k} {v}" for k, v in by.items())))
+        x.scrap_by = by   # kept with the run from now on (it replaces its QC checks' breakdown in the totals)
+        setf(x, ch, "scrap", "Scrap", by_total)
     a, b = keep(p.get("start"), x.start_time, "start"), keep(p.get("end"), x.end_time, "end")
     need(b >= a, "The end is before the start.")
     setf(x, ch, "start_time", "Start", a)
@@ -373,6 +382,10 @@ def hist_new(p, ctx):
     need(sh.start - timedelta(minutes=1) <= when <= end, f"Pick a time inside this log: {fmt_t(sh.start)} – {fmt_t(end)}.")
     if kind == "morun":
         need(x.mo or x.item, "Enter the MO number (or the part).")
+        clash = MoRun.objects.filter(line=sh.line, start_time__lt=x.end_time or end, end_time__gt=x.start_time).first()
+        need(not clash, f"{sh.line} already has MO run {clash.mo} {clash.item} {fmt_t(clash.start_time)} – {fmt_t(clash.end_time)} in that "
+                        "time (from the kiosk or the Machine operator log). Change that one instead of adding another, so it isn't counted "
+                        "twice." if clash else "")
     x.save()
     follow(kind, None, snap(kind, x))
     why = str(p.get("why") or "").strip()

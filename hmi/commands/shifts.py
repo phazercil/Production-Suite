@@ -263,7 +263,7 @@ def end_shift(p, ctx):
     close_stop(sh, ctx.now)
     from hmi import pm as _pm
     pm_done = _pm.log_ticked(sh.line, p.get("pmTasks") if isinstance(p.get("pmTasks"), list) else [], ctx.now, ctx.by,
-                             "end", sh.shift_name)   # PM due at shift end, ticked
+                             "end", sh.shift_name, sh=sh)   # PM due at shift end (and break ones still due), ticked
     sh.end_issues = str(p.get("issues") or "").strip()
     st = shift_stats(sh)
     sh.active, sh.end, sh.mo, sh.state, sh.co = False, ctx.now, None, "idle", None

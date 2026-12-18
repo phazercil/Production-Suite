@@ -14,7 +14,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from hmi import qc
-from hmi.models import AutoQC, Downtime, QCCheck
+from hmi.models import AutoQC, Downtime, MoRun, QCCheck
 from hmi.views import current_person, touch
 from plant import perms
 from plant.models import Machine, PlantSettings, part_key
@@ -190,13 +190,13 @@ def report(f):
     po = checks.filter(passed=False).exclude(issue="").aggregate(n=Sum("scrapped"))["n"] or 0
     kpis.insert(5, ("Processed out", po))
     # scrap by reason (Quality › QC checks › Scrap reasons): every QC check's breakdown, and the scrap with none
-    by_scrap = Counter()
-    for vals, n in checks.filter(scrap__gt=0).values_list("values", "scrap"):
-        by = (vals or {}).get("scrapBy") or {}
-        for k, v in by.items():
-            by_scrap[k] += int(v or 0)
-        if n > sum(int(v or 0) for v in by.values()):
-            by_scrap["No reason given"] += n - sum(int(v or 0) for v in by.values())
+    from hmi import scrapby
+    runs = MoRun.objects.filter(end_time__gte=f["A"], end_time__lt=f["B"]).exclude(scrap_by={})   # runs with their own breakdown
+    if f["line"]:
+        runs = runs.filter(line=f["line"])
+    if f["part"]:
+        runs = runs.filter(Q(item__icontains=f["part"]) | Q(mo__icontains=f["part"]))
+    by_scrap = scrapby.total(checks, list(runs))
     return {"rows": rows[:MAX_ROWS], "more": len(rows) > MAX_ROWS, "kpis": kpis, "byWhat": by_what.most_common(8), "byPart": by_part.most_common(8),
             "byIssue": by_issue.most_common(8), "byScrap": by_scrap.most_common(12), "scrapTotal": sum(by_scrap.values())}
 

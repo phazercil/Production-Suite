@@ -1,3 +1,43 @@
+## What's new in 1.9.66
+
+**PM in a scheduled break.** A PM task's *Who does it* has a new choice, **Operator, in a scheduled break**, with **In which break** (Shut-down, Lunch, or any break name on your shifts in Planning › Machine schedule).
+- When that break starts on the shift, a bar on the operator's kiosk says *PM during Shut-down*. Tapping it lists the tasks to tick off.
+- If one still isn't done, it's also on that shift's End shift list.
+- *Which shifts* still applies: tick 2nd Shift and it only comes up in 2nd shift's shut-down.
+
+**Daily PMs come due every day.** A PM every 1 day (or any whole number of days) now counts by calendar day, not 24 hours from when it was ticked. Before, an end-of-shift PM could skip a night when End shift was pressed a few minutes earlier than the night before.
+- For the operator's tasks, End shift pressed just after midnight counts as the day the shift started.
+- Part days (every 0.5 days) still count by the clock.
+
+**One PM task on several machines.** In the PM task form, tick **Also on these machines**. Each ticked machine gets its own copy, counted from today, with its parts, on the asset of the same name there if it has one. A machine that already has a task of that title is left as it is.
+
+**Copy to: just the PM tasks.** On an asset, **Copy to…** now asks what to copy:
+- **Only its PM tasks, onto an asset that's already there.** Copy the P7 Pleater's PM tasks onto the P3 Pleater, without making a new asset.
+- **The asset itself**, as before.
+
+**Deleting an asset copied by mistake.** An asset can now be deleted when the only things on it came with it and were never used: PM tasks never done, meters never read, spare parts listed for it (the parts stay in stock). Assets with requests, done PM tasks, readings or history still can't be deleted: set them to Out of service or Retired.
+
+**Special note cards for one machine.** A note card placed as a step inside a changeover instruction now shows only on the machines ticked on the card; a card with no machines ticked shows everywhere, as before. A card can now be made for certain machines without a Show when condition, so each machine can have its own card at the top of the shared changeover instruction.
+
+**One place to enter a finished log's MO runs.** In the History builder, a finished log's MO runs are entered only in the **Machine operator log**: *MO runs and counts* no longer has its own *Add an MO run* form there.
+- Once a log has its MO runs (from the kiosk, or saved from the operator log), the operator log says so and points to *MO runs and counts*, where each run's MO, quantity, scrap and times are corrected.
+- To enter a log again from the paper sheet, delete its runs there first, so nothing is counted twice.
+- An MO run added by hand (on a log still running) is also refused when it overlaps one already on the line.
+
+**Scrap by reason in the History builder.** When scrap is sorted by reason (Quality › QC checks › Scrap reasons), the **Machine operator log** has one scrap box per reason in each row instead of one Scrap box. The row's scrap is their total.
+- Each MO run keeps its breakdown. **MO runs and counts** shows it (*54 scrap (Poor Glue/Adhesion 40, Splices 14)*) and corrects it, reason by reason.
+- A run from the kiosk shows the breakdown its operator entered on the 30-minute QC checks. Correcting it in the History builder keeps the corrected one with the run.
+- The Quality page's scrap-by-reason chart counts each run's own breakdown in place of its QC checks', so nothing is counted twice.
+
+**Stops and error codes on a maintenance request.** The kiosk's **Call maintenance** window lists this shift's stops on the line, to tick the ones the request is about. If the line is stopped now, that stop is ticked to start.
+- Ticked stops are attached to the request. The stop going on now is attached when the line runs again.
+- A stop with no reason yet gets one: the request's type if it's a downtime reason, else *Maintenance*. A reason already given is kept.
+- The error codes the machine showed during those stops, or is showing now, go with the request.
+- In **Maintenance › Requests**, each request shows its error codes (each opens that code in the Error log) and its stops. Its *down* time counts its attached stops whole, plus the machine's other stops while it was open, each stop once.
+- An error code's page in the Error log lists the maintenance requests sent with it.
+
+**Parts that fix an error code.** In **Maintenance › Error log**, open a code: **Parts that fix it** lists parts from the parts list, how many, and for which machine (or any machine).
+- While a machine shows that code, the kiosk's Downtime screen lists those parts with how many are in stock and where they are. A part with too few in stock shows in red.
 ## What's new in 1.9.65
 
 **Rejoin a shift the calendar cut short.** When a shift runs longer than the calendar said (2nd shift was set to end at 8 pm but ran to midnight), the kiosk closes the shift's log at 8 pm and starts a *No shift* log for the rest of the night. Fixing the calendar afterwards doesn't change logs that have already closed. Now, on the shift's log in **Supervisor › History builder**, **Rejoin the shift** puts it back together:

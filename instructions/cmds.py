@@ -61,8 +61,9 @@ def _meta(x, p):
         unknown = [d for d in docs if not Instruction.objects.filter(doc_no=d).exists()]
         need(not unknown, f"Also read: there's no {', '.join(unknown)} (use the WI numbers on the list, e.g. WI-004).")
         x.see_also = ", ".join(docs)[:200]
-    need(x.kind != "note" or x.condition or x.parts, "A special note card needs a Show when condition (or the parts it's for), "
-         "or it would show on every changeover.")
+    picked = p.get("machines") if isinstance(p.get("machines"), list) else [i for i in str(p.get("machines") or "").split(",") if i]
+    need(x.kind != "note" or x.condition or x.parts or picked, "A special note card needs a Show when condition, the parts it's for or "
+         "the machines it's for, or it would show on every changeover.")
     _extra(x, p)
 
 

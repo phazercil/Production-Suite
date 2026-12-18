@@ -601,8 +601,12 @@ def _rolltag_assets():
 def m_ticket(request, s):
     machines = [m.name for m in s.lines] + list(s.cfg.get("equipment", []))
     sel = s.shift.line if s.shift else s.station
+    from .ticketstops import codes_between, stops_for
+    sh = s.shift
+    now_stop = {"start": sh.stop_start, "codes": codes_between(sh.line, sh.stop_start, s.t)} if sh and sh.stop_start else None
     return modal_response(request, "hmi/k/m_ticket.html", **ctx_for(s, machines=machines, choices=engine.machine_choices(machines),
-                                                                    issues=ticket_issues(sel, s.cfg), sel=sel, limit=kscreen.PHOTO_LIMIT))
+                                                                    issues=ticket_issues(sel, s.cfg), sel=sel, limit=kscreen.PHOTO_LIMIT,
+                                                                    stops=stops_for(sh), nowStop=now_stop))
 
 
 @modal("qissue", login=True)
@@ -701,12 +705,12 @@ def m_end(request, s):
         return go("end-of-shift", s=s)
     if not s.me:
         return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, people=kscreen.people_for_login(), next="end"))
-    from .pm import due_on
+    from .pm import due_in_break, due_on
     need = s.need_reason()
     return modal_response(request, "hmi/k/m_end.html", **ctx_for(s, R=kscreen.report_for(s.shift, need_reason=len(need)), mo=s.cur_mo, need=len(need),
                                                                  downs=downtime_rows(s, need), reasons=s.cfg.get("reasons", []),
                                                                  rollOn=_roll_on(s.shift),
-                                                                 pmDue=due_on(s.shift.line, s.t, "end", s.shift.shift_name),
+                                                                 pmDue=due_on(s.shift.line, s.t, "end", s.shift.shift_name) + due_in_break(s.shift, s.t),
                                                                  rollPics=int(engine.rules().get("rollPhotos", 2) or 0), pics=PIC_FIELDS,
                                                                  askCounter=needs_counter(s.shift), **_rolls_ctx(s.shift)))
 
@@ -826,6 +830,13 @@ def m_pull(request, s):
     return modal_response(request, "hmi/k/m_pull.html", **ctx_for(s, P=due(s)))
 
 
+@modal("pmbreak")
+def m_pm_break(request, s):
+    """The operator's PM tasks for the scheduled break that has started (hmi/pm.py due_in_break), to tick off."""
+    from .pm import due_in_break
+    return modal_response(request, "hmi/k/m_pmbreak.html", **ctx_for(s, tasks=due_in_break(s.shift, s.t) if s.shift else []))
+
+
 @modal("downPrompt")
 def m_down_prompt(request, s):
     rows = downtime_rows(s, s.need_reason())
@@ -881,6 +892,14 @@ def simple(cmd, toast=True, close=False, then=None):
             return then(request, screen(request), r)
         return thin.done(toast=r.get("msg") if toast else None, close=close)
     return handler
+
+
+@action("pmBreakDone")
+def a_pm_break_done(request, s, p):
+    r = run(request, s, "pmBreakDone", {"tasks": request.POST.getlist("pmtask")})
+    if not r["ok"]:
+        return login_needed(request, s, r) if r.get("login") else err_in_modal(r["error"])
+    return thin.done(toast=r.get("msg"), close=True, changed=True)
 
 
 @action("pullDone")
@@ -1418,7 +1437,7 @@ def a_quality_issue(request, s, p):
 def a_ticket(request, s, p):
     from . import photos
     files = request.FILES.getlist("photo")[:kscreen.PHOTO_LIMIT]
-    r = run(request, s, "ticketAdd", {k: p.get(k, "") for k in ("machine", "type", "priority", "notes")})
+    r = run(request, s, "ticketAdd", {**{k: p.get(k, "") for k in ("machine", "type", "priority", "notes")}, "stops": request.POST.getlist("stop")})
     if not r["ok"]:
         return err_in_modal(r["error"])
     from .models import Ticket

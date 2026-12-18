@@ -871,3 +871,7 @@ table.aud th,table.aud td{text-align:left}
 .ts-opt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px 16px;text-align:left;min-height:64px}
 .ts-fix{padding:10px 14px;border:1px solid var(--ok);border-radius:10px}
 .ts-fix h3{margin:0 0 6px}
+.errparts{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.errpart{padding:2px 8px;border:1px solid var(--rule);border-radius:6px}
+.errpart.short{border-color:var(--bad);color:var(--bad)}
+.tk-stops{display:flex;flex-direction:column;gap:6px;margin-top:10px;border:1px solid var(--rule);border-radius:8px;padding:8px 12px;max-height:220px;overflow:auto}
