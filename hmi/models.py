@@ -445,6 +445,8 @@ class MoRun(models.Model):
     item = models.CharField(max_length=40)
     qty = models.IntegerField(default=0)
     scrap = models.IntegerField(default=0)
+    scrap_by = models.JSONField(default=dict, blank=True, help_text="Scrap by reason entered with the run (History builder: the Machine "
+                                                                    "operator log or a correction); empty: its QC checks hold the breakdown")
     rolls = models.IntegerField(null=True, blank=True, help_text="Media rolls the operator logged using in this run")
     machine_qty = models.IntegerField(null=True, blank=True, help_text="What the machine data counted for this run, beside the operator's final count (qty)")
     start_time = models.DateTimeField()

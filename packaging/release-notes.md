@@ -24,6 +24,11 @@
 - To enter a log again from the paper sheet, delete its runs there first, so nothing is counted twice.
 - An MO run added by hand (on a log still running) is also refused when it overlaps one already on the line.
 
+**Scrap by reason in the History builder.** When scrap is sorted by reason (Quality › QC checks › Scrap reasons), the **Machine operator log** has one scrap box per reason in each row instead of one Scrap box. The row's scrap is their total.
+- Each MO run keeps its breakdown. **MO runs and counts** shows it (*54 scrap (Poor Glue/Adhesion 40, Splices 14)*) and corrects it, reason by reason.
+- A run from the kiosk shows the breakdown its operator entered on the 30-minute QC checks. Correcting it in the History builder keeps the corrected one with the run.
+- The Quality page's scrap-by-reason chart counts each run's own breakdown in place of its QC checks', so nothing is counted twice.
+
 **Parts that fix an error code.** In **Maintenance › Error log**, open a code: **Parts that fix it** lists parts from the parts list, how many, and for which machine (or any machine).
 - While a machine shows that code, the kiosk's Downtime screen lists those parts with how many are in stock and where they are. A part with too few in stock shows in red.
 ## What's new in 1.9.65

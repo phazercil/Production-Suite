@@ -613,9 +613,20 @@ def _fields(kind, x):
                 {"name": "mo", "label": "MO", "type": "text", "value": x.mo}, {"name": "by", "label": "Loaded by", "type": "text", "value": x.by},
                 {"name": "t", "label": "Loaded", "type": "datetime-local", "value": _local_input(x.t)},
                 {"name": "off_t", "label": "Taken off", "type": "datetime-local", "value": _local_input(x.off_t), "help": "Blank: on until the next roll."}]
+    from hmi import scrapby
+    rs = scrapby.reasons()
+    if rs:   # scrap by reason: one box each; its total is the run's scrap
+        by = scrapby.of_run(x) if x.pk else {}
+        scrap = [{"name": f"scrapBy{i}", "label": f"Scrap · {r}", "type": "number", "value": by.get(r, "")} for i, r in enumerate(rs)]
+        if x.pk and not x.scrap_by and by:
+            scrap[-1]["help"] = "From the operator's QC checks in this run. Changing it here keeps it with the run instead."
+        if x.pk and x.scrap and sum(by.values()) < x.scrap:
+            scrap[-1]["help"] = (scrap[-1].get("help", "") + f" The run's scrap is {x.scrap}: {x.scrap - sum(by.get(r, 0) for r in rs)} of it has no reason.").strip()
+    else:
+        scrap = [{"name": "scrap", "label": "Scrap", "type": "number", "value": x.scrap}]
     return [{"name": "mo", "label": "MO", "type": "text", "value": x.mo}, {"name": "item", "label": "Item", "type": "text", "value": x.item,
              "help": "Blank: the MO's part."},
-            {"name": "qty", "label": "Qty", "type": "number", "value": x.qty}, {"name": "scrap", "label": "Scrap", "type": "number", "value": x.scrap},
+            {"name": "qty", "label": "Qty", "type": "number", "value": x.qty}, *scrap,
             {"name": "start", "label": "Start", "type": "datetime-local", "value": _local_input(x.start_time)},
             {"name": "end", "label": "End", "type": "datetime-local", "value": _local_input(x.end_time)}]
 
@@ -793,7 +804,8 @@ def build_approve(request, pk):
 
 def _rows_posted(post):
     from .build import MAX_ROWS
-    keys = ("who", "from", "to", "mo", "item", "qty", "scrap", "recipe")
+    from hmi.scrapby import reasons
+    keys = ("who", "from", "to", "mo", "item", "qty", "scrap", "recipe") + tuple(f"scrapBy{j}" for j in range(len(reasons())))
     return [{k: post.get(f"{k}_{i}", "") for k in keys} for i in range(MAX_ROWS)]
 
 
@@ -804,9 +816,12 @@ def _builder_ctx(me, rows, msg="", err=""):
     rows = list(rows or [])
     shown = max(3, sum(1 for r in rows if any(str(v).strip() for v in r.values())) + 1)
     rows += [{} for _ in range(MAX_ROWS - len(rows))]
+    from hmi.scrapby import reasons
+    rs = reasons()   # scrap by reason: one box each in every row, the scrap is their total
     return {"mode": "supervisor", "me": me, "can": perms.can(me, EDIT_PERM), "msg": msg, "err": err, "nobody": NOBODY,
-            "people": list(Person.objects.order_by("name").values_list("name", flat=True)),
-            "rows": [{"i": i, "r": r, "hide": i >= shown} for i, r in enumerate(rows[:MAX_ROWS])]}
+            "people": list(Person.objects.order_by("name").values_list("name", flat=True)), "scrapReasons": rs,
+            "rows": [{"i": i, "r": r, "hide": i >= shown, "by": [(j, x, r.get(f"scrapBy{j}", "")) for j, x in enumerate(rs)]}
+                     for i, r in enumerate(rows[:MAX_ROWS])]}
 
 
 @ensure_csrf_cookie
@@ -856,7 +871,10 @@ def _cols(kind, x):
     if kind == "downtime":
         return [(_span(x.start_time, x.end_time), ""), (f"{x.minutes} min", ""), (x.reason or "Not entered", "" if x.reason else "warn"), (x.notes, "muted")]
     if kind == "morun":
-        return [(f"MO {x.mo}", ""), (x.item, ""), (f"{num(x.qty)} made", ""), (f"{num(x.scrap)} scrap", ""), (_span(x.start_time, x.end_time), "muted")]
+        from hmi import scrapby
+        by = scrapby.of_run(x) if scrapby.reasons() else {}
+        return [(f"MO {x.mo}", ""), (x.item, ""), (f"{num(x.qty)} made", ""),
+                (f"{num(x.scrap)} scrap" + (" (" + ", ".join(f"{k} {v}" for k, v in by.items()) + ")" if by else ""), ""), (_span(x.start_time, x.end_time), "muted")]
     if kind == "qc":
         return [(clock(x.t), ""), (f"{x.mo} · {x.item}", ""), (x.by, ""), ("Pass" if x.passed else "Fail", "ok" if x.passed else "bad"), (f"{num(x.scrap)} scrap", "")]
     if kind == "roll":
