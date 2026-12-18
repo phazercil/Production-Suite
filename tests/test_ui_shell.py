@@ -44,6 +44,13 @@ class Bar(TestCase):
         self.assertIn('data-clock', html)
         self.assertIn('<summary aria-current="page">Planning', html)
 
+    def test_one_writer_per_clock(self):
+        # thin.js keeps the clocks on its pages ("pm" small); ux.js only where thin.js isn't, or the two took turns and
+        # the wall screen's am/pm flickered between bold and small
+        ux = open("static/suite/ux.js").read()
+        self.assertIn('if (!el || window.Suite) return;', ux)
+        self.assertIn("window.Suite = {", open("static/suite/thin.js").read())
+
     def test_warning_only_for_admins_and_supervisors_when_the_ticker_stopped(self):
         PlantSettings.objects.filter(pk=1).update(ticker_seen=timezone.now() - timedelta(minutes=12))
         self.assertNotContains(self.c.get("/scheduler/"), "suitewarn")          # nobody signed in
