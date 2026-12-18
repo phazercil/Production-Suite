@@ -1,3 +1,7 @@
+## What's new in 1.9.67
+
+**The wall screen's clock no longer flickers.** On the Live Production Board and other screens that refresh themselves, the clock's am/pm switched between bold *PM* and small *pm* every few seconds, because two parts of the page were both keeping the clock. One part keeps it now, with a small *pm*.
+
 ## What's new in 1.9.66
 
 **PM in a scheduled break.** A PM task's *Who does it* has a new choice, **Operator, in a scheduled break**, with **In which break** (Shut-down, Lunch, or any break name on your shifts in Planning › Machine schedule).
