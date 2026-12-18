@@ -350,6 +350,22 @@ class NoteCardsAndAlsoRead(TestCase):
     def sh(self):
         return ShiftRun.objects.get(machine=self.bar, active=True)
 
+    def test_a_card_placed_as_a_step_shows_only_on_its_machines(self):
+        from instructions.formula import fill_steps, on_machine
+        r = engine.execute("wiCreate", {"title": "Barbara only", "kind": "note", "machines": [str(self.bar.pk)]}, engine.Ctx(user=self.lead))
+        self.assertTrue(r["ok"], r)   # machines alone are enough for a card
+        card = Instruction.objects.get(pk=r["data"]["id"])
+        engine.execute("wiSave", {"id": card.pk, "change_note": "x", "steps": [{"text": "Barbara's guide"}]}, engine.Ctx(user=self.lead))
+        engine.execute("wiApprove", {"id": card.pk}, engine.Ctx(user=self.admin))
+        steps = [{"text": "Lock out"}, {"card": card.doc_no}, {"text": "Change the knife"}]
+        with on_machine("Barbara"):
+            self.assertEqual([x["text"] for x in fill_steps(steps, [], self.key)[0]], ["Lock out", "Special note: Barbara only", "Change the knife"])
+        with on_machine("Salvatore"):
+            self.assertEqual([x["text"] for x in fill_steps(steps, [], self.key)[0]], ["Lock out", "Change the knife"])
+        card.machines.clear()   # no machines ticked: every machine, as before
+        with on_machine("Salvatore"):
+            self.assertEqual(len(fill_steps(steps, [], self.key)[0]), 3)
+
     def test_note_card_for_2mm_side_bands_must_be_ticked(self):
         self.filt(2.0)
         note = self.wi("note", "2 mm side bands", condition="[Side A thickness (mm)] = 2 and [Side bands] = 1",
@@ -482,8 +498,7 @@ class ListPage(TestCase):
         self.assertNotContains(r, "Approved one</a>")
 
     def test_a_failed_create_comes_back_open_with_what_was_typed(self):
-        r = self.cl.post("/instructions/do/wiCreate", {"title": "Bands note", "kind": "note", "parts": "", "condition": "",
-                                                       "machines": [str(Machine.objects.get(name="Barbara").pk)]})
+        r = self.cl.post("/instructions/do/wiCreate", {"title": "Bands note", "kind": "note", "parts": "", "condition": ""})   # for everything: refused
         self.assertIn("new=1", r["Location"])
         r = self.cl.get(r["Location"])
         self.assertContains(r, "data-wi-newdlg data-open")

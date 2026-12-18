@@ -17,6 +17,8 @@
 
 **Deleting an asset copied by mistake.** An asset can now be deleted when the only things on it came with it and were never used: PM tasks never done, meters never read, spare parts listed for it (the parts stay in stock). Assets with requests, done PM tasks, readings or history still can't be deleted: set them to Out of service or Retired.
 
+**Special note cards for one machine.** A note card placed as a step inside a changeover instruction now shows only on the machines ticked on the card; a card with no machines ticked shows everywhere, as before. A card can now be made for certain machines without a Show when condition, so each machine can have its own card at the top of the shared changeover instruction.
+
 **Parts that fix an error code.** In **Maintenance › Error log**, open a code: **Parts that fix it** lists parts from the parts list, how many, and for which machine (or any machine).
 - While a machine shows that code, the kiosk's Downtime screen lists those parts with how many are in stock and where they are. A part with too few in stock shows in red.
 

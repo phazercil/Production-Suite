@@ -871,13 +871,17 @@ def _other_wi(doc):
 
 
 def card_step(doc, part, old_part=None):
-    """A special note card (by its WI number) as a step for this filter: None when it's not for it (or not approved)."""
+    """A special note card (by its WI number) as a step for this filter: None when it's not for it (or not approved),
+    or when the card names machines and the steps are being worked out for another one (on_machine)."""
     from .cmds import _Vals, applies
     from .models import Instruction
     x = Instruction.objects.filter(doc_no=doc, kind="note", active=True).first()
     r = x.current() if x else None
     if not r:
         return None
+    names = {m.name for m in x.machines.all()}
+    if names and MACHINE.get() and MACHINE.get() not in names:
+        return None   # the card is for other machines
     ok, missing = applies(x, part, _Vals(part))
     if ok is False:
         return None
