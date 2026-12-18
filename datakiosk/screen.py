@@ -7,7 +7,8 @@ from django.utils import timezone
 
 from hmi.engine import shift_stats
 from reports.engine import oee_level
-from hmi.kscreen import unit_words
+from hmi.kscreen import goal_bar, unit_words
+from hmi.stagework import is_stage
 from hmi.recipes import recipe_marks
 from hmi.models import LineState, PpmReading, ShiftRun
 from plant.models import MO, Machine, PlantSettings
@@ -124,7 +125,12 @@ def line_card(name):
             p = tput if tput is not None else perf
             if st and qual is not None:
                 oee = st["uptime"] * p * qual / 10000
+    goal = None
+    if on and not is_stage(m):
+        from hmi.filtergoal import filter_goal
+        goal = goal_bar(filter_goal(sh, timezone.now()))
     return {
+        "goal": goal,
         "name": m.name, "color": m.color, "rated": int(m.ppm), "on": on, "pill": pill, "unitName": unit_words(m)["unit_name"].lower(),
         "speed": pts[-1][1] if pts else 0,
         "mo": {"number": mo.number, "item": mo.part, "good": good, "qty": mo.qty, "pct": min(100, good / mo.qty * 100) if mo.qty else 0} if mo else None,

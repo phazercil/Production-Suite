@@ -43,6 +43,14 @@ STATE_PILL = {"running": ("ok", "Running"), "changeover": ("warn", "Changeover")
 PHOTO_LIMIT = 6
 
 
+
+def goal_bar(g):
+    """The shift goal bar: filters made against the goal so far (hmi/filtergoal.py). None with no goal.
+    pct is made ÷ goal, capped at 100; behind is the filters short, 0 when on or ahead of the goal."""
+    if not g or not g.get("goal"):
+        return None
+    return {"made": g["made"], "goal": g["goal"], "behind": g.get("behind", 0), "pct": min(100.0, 100 * g["made"] / g["goal"])}
+
 def hms(seconds):
     s = max(0, int(seconds))
     return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
@@ -703,6 +711,7 @@ class Screen:
                 rate = f"{last_ppm / per:.1f}" if per else "—"
             out.update(mo=mo, p=p, good=good, goal=goal, pct=min(100, good / goal * 100) if goal else 0, rate=rate, eta=self.eta())
         out["fgoal"] = self.fgoal()   # filters made against the goal (e.g. 580 / 600); a stage machine's is its share of the order
+        out["goalBar"] = goal_bar(out["fgoal"])
         from . import runinfo
         use_db = bool(self.settings.get("useDb"))
         from .engine import machine_params

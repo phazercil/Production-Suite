@@ -815,9 +815,13 @@ def fill_steps(steps, params, part, old_part=None, cards=True, _seen=None):
                 pick = changes_pick(s, now, old, why, go)
                 if pick is not None and pick != "skip":
                     s["text"], s["caution"], s["unchanged"] = pick, "", (why[0] if why else True)
+                    s.pop("tr", None)   # its translation is of the step's own text, not of this case's wording
                 shown = pick != "skip"
+            tr = s.get("tr")
+            if tr:   # the second language, filled in the same way (instructions/translate.py)
+                tr = {**tr, "text": fill_text(tr.get("text"), None, old=old, now=now), "caution": fill_text(tr.get("caution"), None, old=old, now=now)}
             if shown and not emit({**s, "text": fill_text(s.get("text"), None, old=old, now=now),
-                                   "caution": fill_text(s.get("caution"), None, old=old, now=now)}, gate):
+                                   "caution": fill_text(s.get("caution"), None, old=old, now=now), **({"tr": tr} if tr else {})}, gate):
                 return
             jump = go[0] if go else ""
             if jump.startswith("step:") and w.pos.get(jump[5:], -1) > i:

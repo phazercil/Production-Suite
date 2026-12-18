@@ -33,6 +33,7 @@
     {% if ovr %}<div class="panel" style="border-color:var(--warn)"><b>Supervisor override</b> by {{ ovr.by }}: {{ ovr.why }}{% if ovr.from %} · moved from {{ ovr.from }}{% endif %}. The Scheduler moves this MO to {{ sh.line }} once it runs.</div>{% endif %}
     <div class="row"><div class="grow"><div class="h2">{{ nmo.part }} · MO {{ nmo.floor_number }}</div><div class="sub">{{ nmo.qty|num }} units · {{ p.pleats|default_if_none:"—" }} pleats/unit · drawing rev {{ p.rev|default:"—" }} {% include "hmi/k/_open_drawing.html" %}</div></div><div class="bigtimer num" {% if co.start %}data-since="{{ co.first|default:co.start }}"{% endif %}>0:00:00</div></div>
     {% if co.loading %}<div class="panel empty">Loading steps for this part from the database…</div>{% else %}
+      {% if skillWarn %}<p class="wi-skillwarn" role="alert">⚠ {{ skillWarn }}</p>{% endif %}
       {% if src == "wi" %}<p class="note">From work instruction <b>{{ wi.label }}</b> · {{ wi.title }}. Finishing the changeover counts as reading it.</p>
       {% elif src == "none" %}<p class="note">No approved work instruction for this changeover ({{ nmo.part }} on {{ sh.line }}): write one in Quality › Work instructions.</p>
       {% else %}<p class="note">The {% if src == "recipe" %}same-recipe{% elif src == "inkjet" %}inkjet{% else %}standard changeover{% endif %} checklist from before work instructions held it: write it as a work instruction in Quality › Work instructions.</p>{% endif %}

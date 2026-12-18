@@ -1640,6 +1640,8 @@ def a_connector_values(request, s, p):
 
 # Supervisor › Rules, in sections. Each rule: key, name, what it does, smallest value, unit, choices (value, label) or None.
 # "set:" keys are plant settings (QC interval, Auto QC reminder, sizes in mm) rather than rules.
+from instructions.translate import LANGS as WI_LANGS   # noqa: E402
+
 RULE_GROUPS = [
     ("Downtime", "When the line counts as stopped and when operators are asked why.", [
         ("stopPpm", "Stopped at or below", "Speed readings at or below this count as downtime, unless the machine has a run signal (Admin › Connections › Machine data).", 0, "P/m", None),
@@ -1651,6 +1653,9 @@ RULE_GROUPS = [
         ("rxStopCo", "A stop with a recipe change is a changeover", "When the machine stops and starts again on another recipe, the "
          "whole stop, from going down to running again, is logged as Changeover without asking for a reason. A supervisor can split "
          "it or change its reason afterwards (maintenance or anything else that happened in it).", 0, "", "bool"),
+        ("skillsBlock", "Only certified people sign off steps", "A work instruction that needs skills (its Details) can only have its "
+         "changeover steps ticked, its values recorded and its timed checks marked done by someone certified for them (Work instructions › "
+         "Skills). Off: the kiosk only warns.", 0, "", "bool"),
         ("coRunMin", "Done once the machine runs for", "Running this long in a row during a changeover ends its time at the minute it started running; later stops are ordinary downtime. Shorter test runs don't end it. The operator still finishes the steps and next MO on the kiosk.", 1, "min", None),
         ("coCounter", "Clear the parts counter at a changeover", "A reminder on the changeover screen to reset the machine's parts counter. Check it: Finish changeover waits until the machine's counter reads 0 (machines whose counter the suite reads; with no machine data it isn't held up).", 0, "", [(2, "Check it's cleared"), (1, "Remind only"), (0, "Off")])]),
     ("QC checks", "How often QC checks come due and when one is late.", [
@@ -1680,7 +1685,8 @@ RULE_GROUPS = [
         ("eff", "Expected efficiency", "For lines whose target is their rated speed: the share of the rated speed a shift is expected to make, stops and slow running included.", 1, "%", None)]),
     ("Screens", "Sign-out and how sizes are shown.", [
         ("adminTimeout", "Log out a shift lead after idle", "0 keeps admin mode on until someone logs out.", 0, "min", None),
-        ("set:dimsMm", "Show filter sizes in mm", "On the operator screens: the run screen, Part info, the drawing and QC checks (operators type measurements in mm). Part data stays in inches; only what's shown and typed changes.", 0, "", "bool")]),
+        ("set:dimsMm", "Show filter sizes in mm", "On the operator screens: the run screen, Part info, the drawing and QC checks (operators type measurements in mm). Part data stays in inches; only what's shown and typed changes.", 0, "", "bool"),
+        ("set:wiLang", "Second language for work instructions", "Each step gets a box for its text in this language, and the kiosk shows it under the English. Nothing is translated automatically: the person writing the step types it. Off: English only.", 0, "", WI_LANGS)]),
 ]
 
 

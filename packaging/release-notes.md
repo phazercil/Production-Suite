@@ -1,3 +1,34 @@
+## What's new in 1.9.64
+
+**Troubleshooting guide.** A new **Troubleshoot** button on the kiosk's run screen. The operator picks *The machine* or *The filter*, then narrows the problem down one tap at a time until they reach the fix: what to do, and the work instruction that shows how.
+- **It's fixed** keeps a record that the fix worked.
+- **Still not fixed** sends it on with the path they took and their notes. A machine problem becomes a maintenance request and a filter problem a quality issue, unless a step says to send it somewhere else.
+- **None of these** sends it on from any point, with a note.
+- Build the guide in **Quality › Work instructions › Troubleshooting guide**. A step can be limited to some machines. The page also shows how often each problem came up in the last 30 days, how many were sent on, and the latest times the guide was used.
+
+**Skills and certifications.** **Quality › Work instructions › Skills**: add skills, certify people from a date, and set when a certification runs out (or let each skill's *Lasts* days set it). Ones running out within 30 days show amber.
+- A work instruction can list the skills it needs (its Details). The kiosk warns when the person on the line isn't certified, or their certification has run out.
+- New rule **Only certified people sign off steps** (Supervisor › Rules › Changeovers). With it on, changeover steps, recorded values and timed checks for that instruction need someone certified. It's off after this update.
+- Taking a certification away keeps the record of when and who.
+
+**Record values in work instruction steps.** A step can ask the operator for a measurement (with lowest and highest OK), a yes / no, a serial or lot number (typed or scanned), or a sign-off.
+- Each value is kept with the line, shift, MO, part, who and when, and the limits as they were. The latest 50 are listed on the instruction's page.
+- A value outside the limits is kept, marked out of limits, and the operator is told to tell their lead.
+- In a changeover, a step that asks for a value can't be ticked until the value is recorded.
+
+**Safety signs and photo markup.** A step can show *must wear* (blue), *warning* (yellow) and *not allowed* (red) signs above it, on the kiosk and in the editor: glasses, gloves, hearing protection, safety shoes, lockout, pinch point, hot surface, electrical, sharp blade, moving parts, don't reach in, no loose clothing.
+- **Mark up** on a step's photo draws arrows, circles and boxes in red or yellow. The marked-up copy goes on the step when you save the draft; the original is kept.
+
+**A second language for work instructions.** Pick it in **Supervisor › Rules › Screens › Second language for work instructions** (Off to start).
+- Each step then gets boxes for its text and caution in that language, and the kiosk shows it under the English. Nothing is translated automatically: the plant network has no internet, so the writer types it.
+- When you compare revisions, a step whose English changed but whose translation didn't is marked *translation not updated*.
+
+**Compare any two revisions.** Each revision in an instruction's Revisions list has **Compare with rev N**. It shows what changed, step by step, between that revision and the one you're looking at.
+
+**Shift goal bar on every line.** Each line on the Live Production Board, and the kiosk's order panel, shows filters made against the shift goal so far (e.g. *465 / 916 · 451 behind*). It turns amber when the line is behind.
+
+**History builder: one form for the operator's log.** The paper-log form now sits where the *By recipe* summary was, called **Machine operator log**. The separate *Fill in from the paper log* section is gone.
+
 ## What's new in 1.9.63
 
 **Reports show each machine's speed in its own unit.** The **Avg P/m** column is now **Avg speed**, in the unit the machine is set to: pleats per minute, mm per second or parts per minute. A total that mixes machines with different units shows **—** (hover it to see why) instead of adding numbers that don't belong together.

@@ -6,4 +6,4 @@ class InstructionsConfig(AppConfig):
     verbose_name = "Work instructions"
 
     def ready(self):
-        from . import cmds  # noqa: F401  (registers the work-instruction commands with the engine)
+        from . import cmds, skills, troubleshoot  # noqa: F401  (registers the work-instruction, skills and troubleshooting commands)

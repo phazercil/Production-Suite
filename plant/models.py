@@ -453,11 +453,11 @@ DEFAULT_CONFIG = {
     "remedyCodes": ["Replaced part", "Repaired", "Adjusted", "Cleaned", "Lubricated", "Reset / restarted", "Retrained operator", "Other"],
     "qualityIssues": ["Out of dimension", "Glue skip / poor bond", "Torn or damaged media", "Bad cut", "Side band defect", "Wrong pleat count",
                       "Pleats uneven or collapsed", "Contamination / dirt", "Wrong media or material", "Other"],
-    "rules": {"oeeGood": 75, "oeeRed": 55, "stopPpm": 5, "minDown": 2, "coMins": 45, "coRunMin": 3, "rxStopCo": 1, "rollPhotos": 2, "rollsLog": 1, "maintRate": 0, "caCount": 3, "caDays": 90, "failRequired": 0, "eff": 85, "coCounter": 2, "adminTimeout": 10, "reasonAfter": 10, "startGrace": 15,
+    "rules": {"oeeGood": 75, "oeeRed": 55, "stopPpm": 5, "minDown": 2, "coMins": 45, "coRunMin": 3, "rxStopCo": 1, "skillsBlock": 0, "rollPhotos": 2, "rollsLog": 1, "maintRate": 0, "caCount": 3, "caDays": 90, "failRequired": 0, "eff": 85, "coCounter": 2, "adminTimeout": 10, "reasonAfter": 10, "startGrace": 15,
               "photoDays": 365, "qcLate": 10},
 }
 DEFAULT_SETTINGS = {
-    "autoQC": True, "dimsMm": False, "qcEvery": 30, "s2kUrl": "", "s2kSource": "url", "s2kEvery": 0, "peopleUrl": "", "peopleEvery": 0, "assetsEvery": 1, "influxEvery": 1, "webhook": "", "useDb": False, "specsFrom": "3d",
+    "autoQC": True, "dimsMm": False, "wiLang": "", "qcEvery": 30, "s2kUrl": "", "s2kSource": "url", "s2kEvery": 0, "peopleUrl": "", "peopleEvery": 0, "assetsEvery": 1, "influxEvery": 1, "webhook": "", "useDb": False, "specsFrom": "3d",
     "grafana": {"on": False, "url": "", "uid": "", "slug": "pleat-lines", "org": 1, "ppm": 2, "uptime": 4, "count": 6, "refresh": "10s",
                 "lineVar": "line"},
     "paycom": {"auto": False, "every": 60, "dept": "", "position": "", "pinFrom": "code", "last": None, "msg": ""},

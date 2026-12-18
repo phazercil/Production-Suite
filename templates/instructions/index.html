@@ -6,7 +6,7 @@
 {% include "instructions/_head.html" %}
   <div class="wi-listhead">
     <nav class="wi-tabs" aria-label="Which instructions"><a href="?{{ tabq.effect }}" {% if show == "effect" %}aria-current="page"{% endif %}>In effect <span class="num">({{ nEffect }})</span></a><a href="?{{ tabq.drafts }}" {% if show == "drafts" %}aria-current="page"{% endif %}>Drafts not approved yet <span class="num">({{ nDrafts }})</span></a></nav>
-    <span class="grow"></span>{% if canEdit %}<button type="button" class="btn go" data-wi-new>New +</button>{% endif %}</div>
+    <span class="grow"></span><a class="btn ghost" href="/instructions/troubleshoot/">Troubleshooting guide</a><a class="btn ghost" href="/instructions/skills/">Skills</a>{% if canEdit %}<button type="button" class="btn go" data-wi-new>New +</button>{% endif %}</div>
   <form class="sv-filter" method="get"><input type="hidden" name="show" value="{{ show }}">
     <label>Find<input type="search" name="q" value="{{ f.q|default:'' }}" placeholder="Title, WI number or part"></label>
     <label>Machine<select name="machine"><option value="">All</option>{% for m in machines %}<option value="{{ m.pk }}" {% if f.machine == m.pk|stringformat:"s" %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>

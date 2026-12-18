@@ -21,13 +21,20 @@ from plant import perms
 from plant.models import Machine
 
 from .cmds import for_station
+from .signs import choices as sign_choices
+from .translate import second as second_language
+from .capture import KINDS as CAP_KINDS
+from .skills import warning as skill_warning
 from .formula import fill_steps, resolve_params, variables
-from .models import Ack, Instruction, Media, Revision
+from .models import Ack, Instruction, Media, Revision, TsNode
 
 PERM = "section.quality"
 VIDEO_MAX = 300 * 1024 * 1024
 VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime", "video/ogg"}
-POSTS = {"wiImportSaved", "wiSaveAll", "wiCreate", "wiMeta", "wiDraft", "wiSave", "wiDiscard", "wiApprove"}
+POSTS = {"wiImportSaved", "wiSaveAll", "wiCreate", "wiMeta", "wiDraft", "wiSave", "wiDiscard", "wiApprove",
+         "skillSave", "skillGrant", "skillRevoke", "tsSave", "tsRemove"}
+BACK = {"skillSave": "/instructions/skills/", "skillGrant": "/instructions/skills/", "skillRevoke": "/instructions/skills/",
+        "tsSave": "/instructions/troubleshoot/", "tsRemove": "/instructions/troubleshoot/"}   # pages of their own
 
 
 def media_dir():
@@ -96,11 +103,14 @@ def index(request):
                                                            newMachines=[m for m in str(q.get("m") or "").split(",") if m], fvars=variables() if perms.can(me, "wi.edit") else [], msg=q.get("msg", ""), err=q.get("err", ""), savedCo=saved))
 
 
-def _changes(revs, shown, cur, draft):
-    """What changed, for the page: a past revision against the one before it; otherwise the draft against the
-    approved one (what the approver is asked to approve); otherwise the approved one against the one it replaced."""
+def _changes(revs, shown, cur, draft, vs=None, this=None):
+    """What changed, for the page: against the revision picked to compare with (vs), when there is one; otherwise a past
+    revision against the one before it; otherwise the draft against the approved one (what the approver is asked to
+    approve); otherwise the approved one against the one it replaced."""
     from .diff import compare
     by = sorted(revs, key=lambda v: v.rev)
+    if vs and this and vs.rev != this.rev:
+        return compare(*sorted((vs, this), key=lambda v: v.rev))
 
     def before(v):
         return next((o for o in reversed(by) if o.rev < v.rev), None)
@@ -129,6 +139,7 @@ def detail(request, pk, rev=None, posted=None):
         raise Http404
     cur = next((r for r in revs if r.status == "approved"), None)
     draft = next((r for r in revs if r.status == "draft"), None)
+    vs = next((r for r in revs if str(r.rev) == request.GET.get("vs", "")), None)   # Compare with, from the Revisions list
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
     edit = draft and perms.can(me, "wi.edit") and not rev and request.GET.get("view") != "1"
     r = shown or (draft if edit else cur or draft)
@@ -150,9 +161,11 @@ def detail(request, pk, rev=None, posted=None):
     acks = list(cur.acks.all()[:200]) if cur else []
     return render(request, "instructions/detail.html", _ctx(
         me, x=x, revs=revs, r=r, cur=cur, draft=draft, edit=edit, steps=steps, params=params, media=list(media.values()),
-        changes=_changes(revs, shown, cur, draft),
+        changes=_changes(revs, shown, cur, draft, vs, r), open=bool(vs),
         acks=acks, mids=mids if mids is not None else [m.pk for m in x.machines.all()], 
         noteCards=list(Instruction.objects.filter(kind="note", active=True).exclude(pk=x.pk)) if edit else [],
+        signChoices=sign_choices() if edit else [], trLang=second_language(), capKinds=list(CAP_KINDS.items()),
+        captures=list(x.captures.all()[:50]),
         goWis=list(Instruction.objects.filter(active=True).exclude(kind="note").exclude(pk=x.pk)) if edit else [],
         goSteps=[{"id": s["id"], "n": i + 1, "t": (f"Special card {s['card']}" if s.get("card") else ("❓ " if s.get("ask") else "") + " ".join(str(s.get("text") or "").split()))[:50]}
                  for i, s in enumerate(steps)] if edit else [],
@@ -174,7 +187,7 @@ def do(request, name):
     p = {k: P.get(k) for k in P if k not in ("csrfmiddlewaretoken",)}
     p["machines"] = P.getlist("machines")
     if "x_extra" in P:   # the Details form's tools and consumables (ticked boxes: none ticked is none)
-        p["tools"], p["consumables"] = P.getlist("tools"), P.getlist("consumables")
+        p["tools"], p["consumables"], p["skills"] = P.getlist("tools"), P.getlist("consumables"), P.getlist("skills")
     skipped = 0
     if name in ("wiSave", "wiSaveAll"):   # the editor: one list per field, in row order
         p["steps"], p["params"] = editor_fields(P)
@@ -201,12 +214,16 @@ def do(request, name):
                                                      "err": r.get("error") or "That didn't save."})
     pk = (r.get("data") or {}).get("id") or p.get("id")
     base = f"/instructions/{pk}/" if pk else "/instructions/"
+    frag = ""
+    if name in BACK:
+        base = BACK[name]
+        frag = str(p["back"])[:40] if str(p.get("back") or "").startswith("#") else ""
     from urllib.parse import urlencode
     if name == "wiCreate" and not r.get("ok"):   # the New + form comes back open with what was typed
         keep = {k: str(P.get(k) or "")[:400] for k in ("title", "kind", "parts", "condition", "exclude", "except_parts", "see_also")}
         return HttpResponseRedirect("/instructions/?" + urlencode({"new": "1", "err": r.get("error") or "That didn't save.", **keep}
                                                                   | {"m": ",".join(P.getlist("machines"))}))
-    return HttpResponseRedirect(base + "?" + urlencode({"msg": r.get("msg") or "Saved."} if r.get("ok") else {"err": r.get("error") or "That didn't save."}))
+    return HttpResponseRedirect(base + "?" + urlencode({"msg": r.get("msg") or "Saved."} if r.get("ok") else {"err": r.get("error") or "That didn't save."}) + frag)
 
 
 def _extra_choices(x, edit):
@@ -215,7 +232,9 @@ def _extra_choices(x, edit):
     e = x.extra or {}
     items = list(InventoryItem.objects.filter(active=True, kind__in=("tool", "consumable")).order_by("name")) if edit else \
         list(InventoryItem.objects.filter(pk__in=(e.get("tools") or []) + (e.get("consumables") or [])))
+    from .models import Skill
     return {"xe": e, "toolItems": [i for i in items if i.kind == "tool"], "consumableItems": [i for i in items if i.kind == "consumable"],
+            "skillItems": list(Skill.objects.filter(active=True) if edit else Skill.objects.filter(pk__in=e.get("skills") or [])),
             "assetNames": sorted(set(Asset.objects.values_list("name", flat=True))) if edit else []}
 
 
@@ -227,10 +246,14 @@ def editor_fields(P):
     at = lambda xs, i: xs[i] if i < len(xs) else ""   # noqa: E731
     cs, cc, ct, cg = P.getlist("s_c_same"), P.getlist("s_c_changed"), P.getlist("s_c_text"), P.getlist("s_c_go")
     ask, yes, no = P.getlist("s_ask"), P.getlist("s_yes"), P.getlist("s_no")
+    tr_text, tr_caution = P.getlist("s_tr_text"), P.getlist("s_tr_caution")   # the second language, when it's on
+    cap = {k: P.getlist(f"s_cap_{k}") for k in ("kind", "label", "unit", "min", "max", "expect")}   # a value to record
     steps, k = [], 0
     for i in range(len(texts)):
         n = int(at(ncases, i)) if str(at(ncases, i)).isdigit() else 0
-        steps.append({"id": at(ids, i), "text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "card": at(cards, i),
+        steps.append({"id": at(ids, i), "text": texts[i], "caution": at(cautions, i), "media": P.getlist(f"s_media_{i}"), "signs": P.getlist(f"s_signs_{i}"), "card": at(cards, i),
+                      "tr": {"text": at(tr_text, i), "caution": at(tr_caution, i)},
+                      "cap": {k: at(v, i) for k, v in cap.items()},
                       "watch": at(watch, i), "same": at(same, i),
                       "cases": [{"same": at(cs, j), "changed": at(cc, j), "text": at(ct, j), "go": at(cg, j)} for j in range(k, k + n)],
                       **({"ask": True, "yes": at(yes, i), "no": at(no, i)} if at(ask, i) == "1" else {})})
@@ -276,6 +299,7 @@ def preview(request, pk):
             err = str(e)
             params = [q for q in raw_params if str(q.get("name") or "").strip()]
             steps = [{"id": s.get("id") or "", "text": s["text"], "caution": s["caution"], "media": [int(m) for m in s["media"] if str(m).isdigit()],
+                      "signs": s.get("signs") or [], "tr": s.get("tr") or {}, "cap": s.get("cap") or {},
                       **({"ask": True, "yes": s.get("yes") or "", "no": s.get("no") or ""} if s.get("ask") else {}),
                       "card": s.get("card") or "", "watch": s.get("watch") or "", "same": s.get("same") or "", "cases": s.get("cases") or []}
                      for s in raw_steps if s["text"].strip() or s["media"] or s.get("card")]
@@ -435,6 +459,7 @@ def kiosk_data(s):
         d["due"] = due(d["x"], s.station, sh, tz.now())
         d["request"] = d["x"].kind == "maintenance" and e.get("doer") == "request"
         d["errors"] = hits.get(d["x"].pk) or []
+        d["skillWarn"] = skill_warning(d["x"], s.me or (sh.person if sh else None), tz.now()) if e.get("skills") else ""
     for d in items:
         media = {m.pk: m for m in Media.objects.filter(instruction=d["x"]).defer("data", "thumb")}
         from .formula import on_machine
@@ -472,3 +497,28 @@ def acks_csv(request, pk):
 
 
 __all__ = ["index", "detail", "do", "upload", "preview", "media", "kiosk_data", "unread", "acks_csv", "Revision"]
+
+
+def skills(request):
+    """Skills and certifications: each skill, who holds it and until when, and the instructions that need it."""
+    from django.utils import timezone
+    from plant.models import Person
+    from .skills import board
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    return render(request, "instructions/skills.html", _ctx(me, board=board(timezone.now()), people=list(Person.objects.filter(active=True).order_by("name")),
+                                                          today=timezone.localdate(), msg=request.GET.get("msg"), err=request.GET.get("err")))
+
+
+def troubleshoot(request):
+    """The troubleshooting guide's editor: every step as a tree, how often each was where an operator ended up in the
+    last 30 days, and the latest runs."""
+    from .models import TsRun
+    from .troubleshoot import tree
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    wis = list(Instruction.objects.filter(active=True).order_by("doc_no").values("pk", "doc_no", "title"))
+    return render(request, "instructions/troubleshoot.html", _ctx(me, tree=tree(), wis=wis, sends=TsNode.SEND, runs=list(TsRun.objects.select_related("node")[:40]),
+                                                                areas=TsNode.AREAS, msg=request.GET.get("msg"), err=request.GET.get("err")))

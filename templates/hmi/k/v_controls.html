@@ -33,6 +33,7 @@
     {% else %}
     <div class="mo"><b>{% if R.sh.state == "changeover" %}Setting up{% else %}No MO{% endif %}</b></div><div class="desc">{% if R.sh.state == "changeover" %}Finish the changeover steps to start the next MO.{% else %}Scan an MO from Change Over to start counting parts against it.{% endif %}</div>
     {% endif %}
+    {% if R.goalBar %}{% include "hmi/k/_goalbar.html" with g=R.goalBar %}{% endif %}
     <div class="shiftline"><span>Shift count <b>{{ R.sh.count|num }}</b></span>{% if R.fgoal %}<span>Shift goal <b>{{ R.fgoal.made|num }} / {{ R.fgoal.goal|num }}</b></span>{% endif %}<span>Uptime <b>{% if R.stats.mins %}{{ R.stats.uptime }}%{% else %}—{% endif %}</b></span><span>Down <b>{% if R.stats.mins %}{{ R.stats.down }} min{% else %}—{% endif %}</b></span>{% if R.recipe %}<span>Recipe <b>{{ R.recipe }}</b></span>{% endif %}{% if R.belt and R.belt.gap is not None %}<span title="Gap between filters, against the acceptable range">Gap <b class="{% if R.belt.out %}badt{% else %}okt{% endif %}">{{ R.belt.gap|floatformat:"-1" }} mm</b> <small class="muted">({{ R.belt.min|floatformat:"-1" }}–{{ R.belt.max|floatformat:"-1" }})</small></span>{% endif %}{% if R.belt.rate %}<span title="Goal: set speed ÷ (filter + maximum gap)">Goal rate <b>{{ R.belt.rate }}/min</b></span>{% endif %}{% if R.inAlarm %}<span class="badt"><b>IN ALARM</b></span>{% endif %}<span>{% if R.sh.state == "changeover" %}Changeover{% else %}MO{% endif %} timer <b {% if R.timerSince %}data-since="{{ R.timerSince }}"{% endif %}>0:00:00</b></span></div>
     {% if R.mo %}    {% if R.tool %}<div class="subsec"><span class="eyebrow">Tooling</span>{% include "hmi/k/_tooling.html" with groups=R.tool.groups tool=R.tool %}</div>{% endif %}
     <div class="subsec"><span class="eyebrow">How {{ R.mo.part }} has run</span>
@@ -105,5 +106,6 @@
   <button class="act" hx-get="/kiosk/m/end" hx-target="#modal" hx-swap="innerHTML">{% icon "end" %}<span>End shift</span></button>
   {% else %}<button class="act due" hx-get="/kiosk/m/start" hx-target="#modal" hx-swap="innerHTML">{% icon "start" %}<span>Start shift</span></button>{% endif %}
   {% if R.on %}<button class="act" hx-get="/kiosk/m/qissue" hx-target="#modal" hx-swap="innerHTML">{% icon "flag" %}<span>Quality issue</span></button>{% endif %}
+  <button class="act" hx-get="/kiosk/m/trouble" hx-target="#modal" hx-swap="innerHTML">{% icon "path" %}<span>Troubleshoot</span></button>
   <button class="act bad" hx-get="/kiosk/m/ticket" hx-target="#modal" hx-swap="innerHTML">{% icon "maint" %}<span>Call maintenance</span></button>
 </div>

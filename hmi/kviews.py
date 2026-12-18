@@ -400,6 +400,15 @@ def co_history(co):
     return out, hand
 
 
+def co_skill_warning(s, sh, co):
+    """The changeover's instruction needs skills the person at the screen (else the line's operator) doesn't hold."""
+    from instructions.models import Instruction
+    from instructions.skills import warning
+    if co.get("src") != "wi":
+        return ""
+    return warning(Instruction.objects.filter(pk=(co.get("wi") or {}).get("id") or 0).first(), s.me or sh.person, s.t)
+
+
 def changeover_modal(request, s):
     sh = s.shift
     if not sh or not sh.co:
@@ -447,7 +456,7 @@ def changeover_modal(request, s):
         c.update(nmo=nmo, p=p, steps=[{**step(i, st), "ans": answers.get(str(i), "")} for i, st in enumerate(steps) if i in shown], inkjet=co.get("inkjet"), rxSame=co.get("rxSame") or "", ovr=co.get("override"),
                  oldMo=s.mo(co.get("oldMo")) if co.get("oldMo") else None,
                  settingsRows=co.get("settings") or [], src=co.get("src"), cacheT=co.get("cacheT"),
-                 wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [],
+                 wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [], skillWarn=co_skill_warning(s, sh, co),
                  override=" · ".join(f"{k} {v}" for k, v in (sh.override or {}).items()),
                  counterRemind=int(engine.rules().get("coCounter", 2) or 0) > 0 and not (sh.machine and sh.machine.count_kind == "lifetime"), counter=engine.counter_check(sh))
         from .commands.changeover import count_view
@@ -455,7 +464,7 @@ def changeover_modal(request, s):
     return modal_response(request, "hmi/k/m_changeover.html", **ctx_for(s, **c))
 
 
-def wi_modal(request, s, xid, msg=""):
+def wi_modal(request, s, xid, msg="", ts=None):
     """One work instruction over the kiosk's screen (from a changeover's Also read, or a note card): its steps and
     settings worked out for the part being changed to (else the one running), with Read and understood."""
     from instructions.formula import fill_steps
@@ -475,13 +484,26 @@ def wi_modal(request, s, xid, msg=""):
     media = {m.pk: m for m in Media.objects.filter(instruction=x).defer("data", "thumb")}
     steps = [{**st, "m": [media[i] for i in st.get("media", []) if i in media]} for st in filled]
     read = bool(s.me) and Ack.objects.filter(revision=r, who=s.me.name).exists()
+    from instructions.skills import warning
     return modal_response(request, "hmi/k/m_wi.html", **ctx_for(s, x=x, r=r, steps=steps, params=params, part=part, read=read,
-                                                                back=bool(co.get("step")), msg=msg))
+                                                                back=bool(co.get("step")), msg=msg, ts=ts if str(ts or "").isdigit() else None,
+                                                                skillWarn=warning(x, s.me or (sh.person if sh else None), s.t)))
 
 
 @modal("wi")
 def m_wi(request, s):
-    return wi_modal(request, s, request.GET.get("id") or 0)
+    return wi_modal(request, s, request.GET.get("id") or 0, ts=request.GET.get("ts"))
+
+
+@modal("trouble")
+def m_trouble(request, s):
+    """The troubleshooting guide (instructions/troubleshoot.py): pick the problem, narrow it down to the fix and its
+    work instruction; if that doesn't fix it, send it on to Maintenance or Quality."""
+    from instructions.troubleshoot import kiosk
+    g = kiosk(request.GET.get("node"), request.GET.get("area") if request.GET.get("area") in ("machine", "product") else None,
+              engine.line_of(s.station))
+    return modal_response(request, "hmi/k/m_trouble.html", **ctx_for(s, g=g, picked=bool(request.GET.get("area") or request.GET.get("node")),
+                                                                    sending=request.GET.get("send") == "1"))
 
 
 @modal("copass", login=True)
@@ -1297,6 +1319,34 @@ def a_wi_done_request(request, s, p):
     s = screen(request)
     return thin.trigger(render(request, "hmi/k/v_instructions.html", ctx_for(s, page="instructions", **view_data(s, "instructions", request))),
                         toast=r.get("msg"), changed=True)
+
+
+@action("wiCapture")
+def a_wi_capture(request, s, p):
+    """A value recorded at a work instruction step (instructions/capture.py): the window or page it came from comes
+    back showing it."""
+    step = str(p.get("step") or "")
+    r = run(request, s, "wiCapture", {"id": p.get("id"), "step": step, "value": p.get("value") or p.get(f"cap_{step}"), "line": s.station})
+    if not r["ok"]:
+        return login_needed(request, s, r) if r.get("login") else thin.refused(r["error"])
+    s = screen(request)
+    if p.get("from") == "co":
+        return thin.trigger(changeover_modal(request, s), toast=r.get("msg"), kind="bad" if r.get("bad") else None)
+    if p.get("from") == "wi":
+        return thin.trigger(wi_modal(request, s, p.get("id") or 0), toast=r.get("msg"), kind="bad" if r.get("bad") else None)
+    return thin.trigger(render(request, "hmi/k/v_instructions.html", ctx_for(s, page="instructions", **view_data(s, "instructions", request))),
+                        toast=r.get("msg"), kind="bad" if r.get("bad") else None, changed=True)
+
+
+@action("tsFixed")
+@action("tsSend")
+def a_ts(request, s, p):
+    """The troubleshooting guide's end: the fix worked, or it's sent on to Maintenance or Quality."""
+    name = "tsFixed" if request.path.rstrip("/").endswith("tsFixed") else "tsSend"
+    r = run(request, s, name, {"node": p.get("node"), "area": p.get("area"), "notes": p.get("notes", ""), "line": s.station})
+    if not r["ok"]:
+        return login_needed(request, s, r) if r.get("login") else err_in_modal(r["error"])
+    return thin.done(toast=r.get("msg"), close=True, changed=True)
 
 
 @action("train")

@@ -200,7 +200,8 @@ class RecipeSummary(HistoryBuilderTests):
         c = Client()
         c.post("/api/hmi/login", json.dumps({"pin": "4444", "perm": "section.supervisor"}), content_type="application/json")
         page = c.get(f"/supervisor/build/{self.sh.pk}/").content.decode()
-        self.assertIn("By recipe loaded in the machine", page)
+        self.assertIn("Machine operator log", page)   # one form, by recipe, near the top
+        self.assertNotIn("Fill in from the paper log", page)
         self.assertIn("RX-A", page)
         self.assertIn('id="paper" open', page)   # nothing on an MO yet: the rows are in view
         PpmReading.objects.filter(shift=self.sh).update(recipe="")

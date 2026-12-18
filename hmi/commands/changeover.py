@@ -497,6 +497,15 @@ def co_step(p, ctx):
     done = set(co.get("done") or [])
     by = dict(co.get("doneBy") or {})
     if p.get("checked"):
+        steps = co_steps(co, sh.line)
+        st = steps[i] if 0 <= i < len(steps) else {}
+        from instructions.models import Instruction
+        from instructions.skills import check
+        check(Instruction.objects.filter(pk=st.get("wi") or (co.get("wi") or {}).get("id") or 0).first(), ctx.user, ctx.now)   # skills it needs
+        if st.get("cap"):   # a step that asks for a value: recorded in this changeover first (instructions/capture.py)
+            from instructions.capture import last
+            need(last(st.get("wi"), st.get("sid"), sh.line, since=from_ms(co.get("start")) if co.get("start") else None),
+                 f"Record the {st['cap']['label'].lower()} first, then tick the step.")
         done.add(i)
         by[str(i)] = {"by": sh.user_name, "t": ms(ctx.now)}
     else:

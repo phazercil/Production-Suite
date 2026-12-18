@@ -89,6 +89,10 @@ def _extra(x, p):
         e["every"] = n
     if "doer" in p:
         e["doer"] = "request" if p.get("doer") == "request" and x.kind == "maintenance" else "operator"
+    if "skills" in p:   # the skills it needs (instructions/skills.py)
+        from .models import Skill
+        ids = p.get("skills") if isinstance(p.get("skills"), list) else [i for i in str(p.get("skills") or "").split(",") if i]
+        e["skills"] = list(Skill.objects.filter(pk__in=[int(i) for i in ids if str(i).isdigit()]).values_list("pk", flat=True))
     for key, kind in (("tools", "tool"), ("consumables", "consumable")):
         if key in p:
             ids = p.get(key) if isinstance(p.get(key), list) else [i for i in str(p.get(key) or "").split(",") if i]
@@ -219,7 +223,9 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
                     out_names.append(c or n)
                 return ", ".join(out_names)
             fixes_ = fixes if fixes is not None else []
+            tr0 = s.get("tr") if isinstance(s.get("tr"), dict) else {}
             s = {**s, **{k: correct_text(s.get(k), param_names, fixes_) for k in ("text", "caution", "same")},
+                 "tr": {k: correct_text(tr0.get(k), param_names, fixes_) for k in ("text", "caution")},
                  "watch": fix_list(s.get("watch")),
                  "cases": [{**c, "same": fix_list(c.get("same")), "changed": fix_list(c.get("changed")),
                             "text": correct_text(c.get("text"), param_names, fixes_)} for c in (s.get("cases") or []) if isinstance(c, dict)]}
@@ -237,11 +243,15 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
                 cases.append({"same": cs, "changed": cc, "text": ct, **({"go": go} if go else {})})
             else:
                 need(not (ct or go), f"Step {len(out) + 1}: a case needs what stays the same or what changes.")
+        tr_in = s.get("tr") if isinstance(s.get("tr"), dict) else {}
+        tr = {"text": str(tr_in.get("text") or "").strip()[:4000], "caution": str(tr_in.get("caution") or "").strip()[:500]}
         if text or media:
             if param_names is not None:
                 try:
                     check_text(text, param_names)
                     check_text(caution, param_names)
+                    check_text(tr["text"], param_names)
+                    check_text(tr["caution"], param_names)
                     check_text(same, param_names)
                     for c in cases:
                         check_text(c["text"], param_names)
@@ -254,6 +264,23 @@ def _clean_steps(raw, x, param_names=None, fixes=None):
                 for n in watch_names(watch) + [n for c in cases for n in watch_names(c["same"]) + watch_names(c["changed"])]:
                     need(_norm(n) in known, f"Step {len(out) + 1}: Only if it changes: there's no parameter or filter value called {n}.")
             row = {"id": sid, "text": text, "caution": caution, "media": media}
+            from .signs import clean as clean_signs
+            if clean_signs(s.get("signs")):
+                row["signs"] = clean_signs(s.get("signs"))   # safety signs shown above the step (instructions/signs.py)
+            from .capture import clean as clean_cap
+            try:
+                cap = clean_cap(s.get("cap"))
+            except Need as e:
+                raise Need(f"Step {len(out) + 1}: {e}")
+            if cap:
+                row["cap"] = cap   # a value to record on the kiosk (instructions/capture.py)
+            from .translate import second
+            lang = second()
+            if tr["text"] or tr["caution"]:
+                need(lang, f"Step {len(out) + 1}: there's a translation but no second language is set (Admin › Rules › Screens).")
+                row["tr"] = {"lang": lang["code"], **tr}   # typed by the writer (instructions/translate.py)
+            elif isinstance(s.get("tr"), dict) and s["tr"].get("lang") and s["tr"].get("lang") != (lang or {}).get("code"):
+                row["tr"] = dict(s["tr"])   # a translation in a language since switched off: kept as it was, not shown
             if watch:
                 row.update(watch=watch, same=same)
                 if cases:
@@ -520,6 +547,8 @@ def wi_done(p, ctx):
     need(x and (x.extra or {}).get("every"), "That instruction isn't on a timer.")
     line = str(p.get("line") or ctx.line or "")[:60]
     need(line, "Which line? Open it on the line's screen.")
+    from .skills import check
+    check(x, ctx.user, ctx.now)
     Done.objects.create(instruction=x, revision=x.current(), who=ctx.by or "", machine=line, t=ctx.now)
     audit(ctx, f"Work instructions: {x.doc_no} {x.title} done on {line}")
     return {"msg": f"{x.doc_no} done. Next due in {x.extra['every']} min."}
@@ -700,6 +729,9 @@ def changeover_checklist(x, r, part="", old_part=""):
     from .formula import fill_steps
     filled, resolved = fill_steps(r.steps, r.params, part, old_part)
     steps = [{"text": s.get("text") or "", "caution": s.get("caution") or "", "media": list(s.get("media") or []),
+              **({"signs": list(s["signs"])} if s.get("signs") else {}),
+              **({"tr": s["tr"]} if s.get("tr") else {}),
+              **({"cap": s["cap"], "wi": x.pk, "sid": s.get("id") or ""} if s.get("cap") else {}),
               **({"note": s["note"]} if s.get("note") else {}), **({"unchanged": s["unchanged"]} if s.get("unchanged") else {}),
               **({"detail": _step_detail(s)} if _step_detail(s) else {}),
               # yes / no questions: answered on the kiosk; a step with "gate" shows only for those answers
@@ -755,3 +787,38 @@ def ack_from_changeover(co, person, machine, t):
 
 def can_edit(me):
     return perms.can(me, "wi.edit")
+
+
+@cmd("wiCapture")
+def wi_capture(p, ctx):
+    """A value recorded at a step on the kiosk (instructions/capture.py): kept with the line, its running shift and
+    MO, the part, who and when. Out of limits is kept too, and said so."""
+    from hmi.models import ShiftRun
+    from .capture import judge, limits
+    from .models import Capture
+    x = Instruction.objects.filter(pk=p.get("id") or 0).first()
+    need(x, "That instruction is no longer on file.")
+    sid = str(p.get("step") or "")
+    r, st = None, None
+    for rev in x.revisions.exclude(status="draft").order_by("-rev"):   # the approved one first, then the ones before it
+        st = next((s for s in rev.steps if s.get("id") == sid and s.get("cap")), None)
+        if st:
+            r = rev
+            break
+    need(st, "That step doesn't ask for a value any more. Close the instruction and open it again.")
+    line = str(p.get("line") or ctx.line or "")[:60]
+    need(line, "Which line? Record it on the line's screen.")
+    cap = st["cap"]
+    from .skills import check
+    check(x, ctx.user, ctx.now)
+    value, number, lo, hi, ok = judge(cap, p.get("value"), ctx.by)
+    sh = ShiftRun.objects.filter(line=line, active=True).select_related("mo").first()
+    Capture.objects.create(instruction=x, revision=r, step=sid, label=cap["label"], kind=cap["kind"], value=value, number=number,
+                           unit=cap.get("unit") or "", lo=lo, hi=hi, ok=ok, machine=line, shift=sh,
+                           mo=(sh.mo.number if sh and sh.mo else ""), part=(sh.mo.part if sh and sh.mo else ""), who=ctx.by, t=ctx.now)
+    shown = f"{value} {cap.get('unit') or ''}".strip()
+    audit(ctx, f"Work instructions: {x.doc_no} {cap['label']} recorded on {line}: {shown}" + (" (out of limits)" if ok is False else ""))
+    if ok is False:
+        rng = limits(cap)
+        return {"msg": f"{cap['label']}: {shown} is recorded, and it's out of limits{f' ({rng})' if rng else ''}. Tell your lead before you go on.", "bad": True}
+    return {"msg": f"{cap['label']}: {shown} recorded."}
