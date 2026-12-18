@@ -1,3 +1,14 @@
+## What's new in 1.9.65
+
+**Rejoin a shift the calendar cut short.** When a shift runs longer than the calendar said (2nd shift was set to end at 8 pm but ran to midnight), the kiosk closes the shift's log at 8 pm and starts a *No shift* log for the rest of the night. Fixing the calendar afterwards doesn't change logs that have already closed. Now, on the shift's log in **Supervisor › History builder**, **Rejoin the shift** puts it back together:
+- The log after it is cut at the shift's real end (filled in from the calendar as it is now; you can change it). What's after that stays a log of its own.
+- The time up to the real end joins the shift's log, with its count, minute readings, stops, MO runs, QC checks, rolls, notes, requests and recorded values.
+- Stops in the joined time that weren't logged (it wasn't scheduled time when they happened) are added from the machine's minute readings, with no reason yet, for you to fill in.
+- Uptime, downtime and planned time are worked out again for both logs, and every change is kept in the history with who, when and why.
+- It won't join a log someone else was logged in on, or one marked *not scheduled to run*.
+
+**Splitting a log keeps every record with its piece.** Splitting a log (at a hand-over in the History builder, or when rejoining) now also moves roll photos, quality issues, recorded step values and troubleshooting runs with the piece they fall in. Before, these stayed on the first piece.
+
 ## What's new in 1.9.64
 
 **Troubleshooting guide.** A new **Troubleshoot** button on the kiosk's run screen. The operator picks *The machine* or *The filter*, then narrows the problem down one tap at a time until they reach the fix: what to do, and the work instruction that shows how.

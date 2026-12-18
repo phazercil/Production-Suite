@@ -771,6 +771,17 @@ def build_not_scheduled(request, pk):
 
 
 @require_http_methods(["POST"])
+def build_rejoin(request, pk):
+    """Join the log after this one onto it, up to the shift's real end (supervisor/rejoin.py)."""
+    from hmi import engine
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    r = engine.execute("logRejoin", {"id": pk, "end": request.POST.get("end"), "why": request.POST.get("why")}, engine.Ctx(user=me))
+    return _to_builder(f"/supervisor/build/{pk}/", r)
+
+
+@require_http_methods(["POST"])
 def build_approve(request, pk):
     """Approve a log (or take the approval back) from its page in the History builder."""
     from hmi import engine
@@ -876,6 +887,7 @@ def build_fill(request, pk):
     from hmi.models import MoRun, RollTag
 
     from .build import blank, hours, not_scheduled
+    from .rejoin import offer as rejoin_offer
     from .edit import LABEL, summary
     from .models import HistoryEdit
     me, denied = _gate(request)
@@ -928,7 +940,7 @@ def build_fill(request, pk):
                 "newForms": _new_forms(sh), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
                 "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL,
-                "notScheduled": not_scheduled(sh), "byRecipe": by_recipe})
+                "notScheduled": not_scheduled(sh), "byRecipe": by_recipe, "rejoin": rejoin_offer(sh)})
     ctx["paperOpen"] = request.method == "POST" or (not sh.active and not ctx["units"] and (sh.count or 0) > 0)   # nothing on an MO yet
     return render(request, "supervisor/build_fill.html", ctx)
 

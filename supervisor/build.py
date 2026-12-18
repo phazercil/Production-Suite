@@ -16,8 +16,9 @@ from django.utils import timezone
 
 from hmi import engine
 from hmi.engine import Need, audit, cmd, fmt_t, need
-from hmi.models import (AutoQC, ChangeoverPiece, Downtime, MoRun, PlannedTime, PpmReading, QCCheck, RollTag, ShiftNote, ShiftRun,
-                        Ticket)
+from hmi.models import (AutoQC, ChangeoverPiece, Downtime, MoRun, PlannedTime, PpmReading, QCCheck, QualityIssue, RollTag, RollTagPhoto,
+                        ShiftNote, ShiftRun, Ticket)
+from instructions.models import Capture, TsRun
 from plant.models import MO, Machine, Person, part_key
 from plant.util import local
 
@@ -124,7 +125,8 @@ def segments(rows, a, b):
 
 # ------------------------------------------------------------------ splitting a log at hand-overs
 MOVE = [(PpmReading, "t", "gt_lte"), (QCCheck, "t", None), (RollTag, "t", None), (Ticket, "t", None), (ShiftNote, "t", None),
-        (AutoQC, "t", None), (ChangeoverPiece, "start", None), (MoRun, "start_time", None)]
+        (AutoQC, "t", None), (ChangeoverPiece, "start", None), (MoRun, "start_time", None), (RollTagPhoto, "t", None),
+        (QualityIssue, "t", None), (Capture, "t", None), (TsRun, "t", None)]   # every record kept with a log (Downtime: below)
 
 
 def split_log(sh, cuts):
