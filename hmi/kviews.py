@@ -601,8 +601,12 @@ def _rolltag_assets():
 def m_ticket(request, s):
     machines = [m.name for m in s.lines] + list(s.cfg.get("equipment", []))
     sel = s.shift.line if s.shift else s.station
+    from .ticketstops import codes_between, stops_for
+    sh = s.shift
+    now_stop = {"start": sh.stop_start, "codes": codes_between(sh.line, sh.stop_start, s.t)} if sh and sh.stop_start else None
     return modal_response(request, "hmi/k/m_ticket.html", **ctx_for(s, machines=machines, choices=engine.machine_choices(machines),
-                                                                    issues=ticket_issues(sel, s.cfg), sel=sel, limit=kscreen.PHOTO_LIMIT))
+                                                                    issues=ticket_issues(sel, s.cfg), sel=sel, limit=kscreen.PHOTO_LIMIT,
+                                                                    stops=stops_for(sh), nowStop=now_stop))
 
 
 @modal("qissue", login=True)
@@ -1433,7 +1437,7 @@ def a_quality_issue(request, s, p):
 def a_ticket(request, s, p):
     from . import photos
     files = request.FILES.getlist("photo")[:kscreen.PHOTO_LIMIT]
-    r = run(request, s, "ticketAdd", {k: p.get(k, "") for k in ("machine", "type", "priority", "notes")})
+    r = run(request, s, "ticketAdd", {**{k: p.get(k, "") for k in ("machine", "type", "priority", "notes")}, "stops": request.POST.getlist("stop")})
     if not r["ok"]:
         return err_in_modal(r["error"])
     from .models import Ticket

@@ -634,6 +634,8 @@ def tick(machine, sample, t):
             last_real = t - timedelta(minutes=1)
             if (last_real - sh.stop_start).total_seconds() / 60 >= rules()["minDown"]:
                 add_down(sh, sh.stop_start, last_real)
+                from .ticketstops import stop_ended
+                stop_ended(sh, sh.stop_start)
             sh.stop_start = None
             sh.save(update_fields=["stop_start"])
         ls.gap += 1
@@ -738,6 +740,8 @@ def tick(machine, sample, t):
                         notes=f"Recipe {was} → {recipe} while stopped", by="Machine data")
             elif (end - sh.stop_start).total_seconds() / 60 >= r["minDown"]:
                 add_down(sh, sh.stop_start, end)
+            from .ticketstops import stop_ended
+            stop_ended(sh, sh.stop_start)   # a maintenance request sent during it gets its downtime
             sh.stop_start = None
             sh.stop_what = ""
         if co and sh.co and not sh.co.get("inkjet") and sh.co.get("start") and sh.co.get("stopped"):
@@ -873,6 +877,8 @@ def close_stop(sh, t):
     if sh.stop_start:
         if (t - sh.stop_start).total_seconds() / 60 >= rules()["minDown"]:
             add_down(sh, sh.stop_start, t)
+            from .ticketstops import stop_ended
+            stop_ended(sh, sh.stop_start)   # a maintenance request sent during it gets its downtime
         sh.stop_start = None
         sh.stop_what = ""
 

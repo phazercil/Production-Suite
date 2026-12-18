@@ -819,10 +819,14 @@ def ca_open(p, ctx):
 
 # ------------------------------------------------------------------ figures
 def ticket_down(t, now):
-    """Minutes the machine was down while the request was open (its stops in that time, lockout included)."""
+    """Minutes the machine was down for the request: the stops attached to it (kiosk: Call maintenance), whole, and the
+    machine's other stops while it was open (in that time; lockout included). A stop is counted once."""
     end = t.closed_at or now
     mins = 0.0
-    for d in Downtime.objects.filter(line=t.machine, start_time__lt=end, end_time__gt=t.t).only("start_time", "end_time"):
+    own = list(Downtime.objects.filter(ticket=t).only("start_time", "end_time"))
+    for d in own:
+        mins += max(0.0, (d.end_time - d.start_time).total_seconds() / 60)
+    for d in Downtime.objects.filter(line=t.machine, start_time__lt=end, end_time__gt=t.t).exclude(ticket=t).only("start_time", "end_time"):
         mins += max(0.0, (min(d.end_time, end) - max(d.start_time, t.t)).total_seconds() / 60)
     return mins
 

@@ -29,6 +29,13 @@
 - A run from the kiosk shows the breakdown its operator entered on the 30-minute QC checks. Correcting it in the History builder keeps the corrected one with the run.
 - The Quality page's scrap-by-reason chart counts each run's own breakdown in place of its QC checks', so nothing is counted twice.
 
+**Stops and error codes on a maintenance request.** The kiosk's **Call maintenance** window lists this shift's stops on the line, to tick the ones the request is about. If the line is stopped now, that stop is ticked to start.
+- Ticked stops are attached to the request. The stop going on now is attached when the line runs again.
+- A stop with no reason yet gets one: the request's type if it's a downtime reason, else *Maintenance*. A reason already given is kept.
+- The error codes the machine showed during those stops, or is showing now, go with the request.
+- In **Maintenance › Requests**, each request shows its error codes (each opens that code in the Error log) and its stops. Its *down* time counts its attached stops whole, plus the machine's other stops while it was open, each stop once.
+- An error code's page in the Error log lists the maintenance requests sent with it.
+
 **Parts that fix an error code.** In **Maintenance › Error log**, open a code: **Parts that fix it** lists parts from the parts list, how many, and for which machine (or any machine).
 - While a machine shows that code, the kiosk's Downtime screen lists those parts with how many are in stock and where they are. A part with too few in stock shows in red.
 ## What's new in 1.9.65

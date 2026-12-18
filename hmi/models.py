@@ -154,6 +154,8 @@ class Downtime(models.Model):
     reason = models.CharField(max_length=120, null=True, blank=True)
     notes = models.TextField(blank=True)
     by = models.CharField(max_length=120, blank=True)
+    ticket = models.ForeignKey("Ticket", null=True, blank=True, on_delete=models.SET_NULL, related_name="stops",
+                               help_text="The maintenance request this stop was attached to (kiosk: Call maintenance)")
 
     class Meta:
         db_table = "hmi_downtime"
@@ -257,6 +259,10 @@ class Ticket(models.Model):
     est_hours = models.FloatField(null=True, blank=True, help_text="Estimated hours (for workload)")
     checklist = models.JSONField(default=list, blank=True, help_text="[{text, done, by, t}]: a PM's steps, ticked off as they're done")
     failure = models.CharField(max_length=80, blank=True, help_text="Failure code (what failed)")
+    codes = models.JSONField(default=list, blank=True, help_text="Machine error codes attached when it was sent: the ones showing then or "
+                                                                 "during the stops attached to it")
+    stop_from = models.DateTimeField(null=True, blank=True, help_text="The stop going on when it was sent (its start): that stop's "
+                                                                      "downtime is attached to it when the line runs again")
     cause = models.CharField(max_length=80, blank=True, help_text="Root cause")
     remedy = models.CharField(max_length=80, blank=True, help_text="What fixed it")
     outside_cost = models.FloatField(null=True, blank=True, help_text="Contractor or other costs ($)")

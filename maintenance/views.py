@@ -19,7 +19,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from hmi import engine, pm
 from maintenance.reliability import done
-from hmi.models import PMTask, Ticket, TicketNote, TicketPhoto
+from hmi.models import Downtime, PMTask, Ticket, TicketNote, TicketPhoto
 from hmi.views import current_person, touch
 from plant import perms
 from plant.models import Machine
@@ -75,6 +75,9 @@ def _tickets(qs, now):
         pics.setdefault(p["ticket_id"], []).append(p["id"])
     for m in InventoryMove.objects.filter(ticket__in=tickets, kind="used").select_related("item"):
         used.setdefault(m.ticket_id, []).append(m)
+    stops = {}
+    for d in Downtime.objects.filter(ticket__in=tickets).order_by("start_time"):   # the stops attached on Call maintenance
+        stops.setdefault(d.ticket_id, []).append(d)
     from .models import PMPart
     bom = {}
     for b in PMPart.objects.filter(task_id__in={t.pm_id for t in tickets if t.pm_id}).select_related("item"):
@@ -91,7 +94,7 @@ def _tickets(qs, now):
         occ.setdefault(o.ca_id, []).append(o)
     return [{"t": t, "notes": notes.get(t.id, []), "photos": pics.get(t.id, []), "used": used.get(t.id, []),
              "labor": labor.get(t.id, []), "resv": resv.get(t.id, []), "occ": occ.get(t.id, []),
-             "cost": ticket_cost(t, labor.get(t.id, []), used.get(t.id, [])), "down": round(ticket_down(t, now)),
+             "cost": ticket_cost(t, labor.get(t.id, []), used.get(t.id, [])), "down": round(ticket_down(t, now)), "stops": stops.get(t.id, []),
              "late": bool(t.due and t.status != "Closed" and t.due < timezone.localdate()),
              "bom": bom.get(t.pm_id, []), "bomUsed": any(u.note.startswith("PM parts list") for u in used.get(t.id, [])),
              "isMachine": t.machine in mnames,
@@ -371,7 +374,8 @@ def page(request):
         if E:   # the parts that fix it, every machine's, and what can be added
             from plant.models import Machine as _Machine
             from .models import ErrorPart as _ErrorPart, InventoryItem as _Item
-            ctx.update(errParts=list(_ErrorPart.objects.filter(code=code).select_related("item")),
+            ctx.update(codeTickets=[t for t in Ticket.objects.exclude(codes=[]).order_by("-t")[:500] if code in (t.codes or [])][:20],
+                       errParts=list(_ErrorPart.objects.filter(code=code).select_related("item")),
                        partItems=list(_Item.objects.filter(active=True).order_by("name")),
                        machineNames=list(_Machine.objects.order_by("name").values_list("name", flat=True)))
     elif tab == "windows":

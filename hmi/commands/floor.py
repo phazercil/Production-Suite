@@ -262,11 +262,37 @@ def ticket_add(p, ctx):
     t = Ticket.objects.create(shift=sh, t=ctx.now, line=(ctx.line or "")[:60], by=ctx.by, machine=machine, asset=sub, type=str(p.get("type") or "")[:80],
                               priority=p.get("priority") if p.get("priority") in ("Low", "Medium", "High") else "Medium",
                               notes=str(p.get("notes") or "").strip())
+    linked = _attach_stops(t, sh, p, ctx)
     event("maintenance", {"id": t.id, "machine": machine, "type": t.type, "priority": t.priority})
     from maintenance.cmms import link_to_ca
     ca = link_to_ca(t)   # the same failure with a corrective action open: attached to it
-    return {"msg": "Maintenance ticket sent" + (f" (it's happened before: corrective action #{ca.id} is open for it)" if ca else ""),
+    return {"msg": "Maintenance ticket sent" + (f" with {linked}" if linked else "")
+                   + (f" (it's happened before: corrective action #{ca.id} is open for it)" if ca else ""),
             "data": {"id": t.id}}
+
+
+def _attach_stops(t, sh, p, ctx):
+    """The stops ticked on Call maintenance (this shift's, on this line; "now": the stop going on) and the error codes
+    shown during them or now, kept with the request (hmi/ticketstops.py). Returns what was attached, as words."""
+    from hmi import ticketstops
+    from hmi.models import Downtime
+    ids = p.get("stops") if isinstance(p.get("stops"), list) else []
+    if not sh or not ids:
+        return ""
+    picked = list(Downtime.objects.filter(shift=sh, ticket__isnull=True, pk__in=[int(i) for i in ids if str(i).isdigit()]))
+    codes = []
+    for d in picked:
+        codes += ticketstops.codes_between(sh.line, d.start_time, d.end_time)
+    now = "now" in ids and sh.stop_start
+    if now:
+        t.stop_from = sh.stop_start
+        codes += ticketstops.codes_between(sh.line, sh.stop_start, ctx.now)
+    t.codes = list(dict.fromkeys(codes))[:40]
+    t.save(update_fields=["stop_from", "codes"])
+    n = ticketstops.attach(t, picked)
+    words = [f"{n} stop{'s' if n != 1 else ''}" if n else "", "the stop going on now" if now else "",
+             f"error code{'s' if len(t.codes) != 1 else ''} {', '.join(t.codes)}" if t.codes else ""]
+    return " and ".join(w for w in words if w)
 
 
 @cmd("ticketStatus", "tickets.work")

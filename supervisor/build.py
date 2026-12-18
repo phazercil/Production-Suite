@@ -150,7 +150,7 @@ def split_log(sh, cuts):
                 d.shift = new
                 d.save(update_fields=["shift"])
             else:   # a stop going on at the hand-over: each operator gets their part of it
-                Downtime.objects.create(shift=new, line=d.line, mo=d.mo, start_time=at, end_time=d.end_time,
+                Downtime.objects.create(shift=new, line=d.line, mo=d.mo, start_time=at, end_time=d.end_time, ticket=d.ticket,
                                         minutes=max(1, round((d.end_time - at).total_seconds() / 60)), reason=d.reason, notes=d.notes, by=d.by)
                 d.end_time, d.minutes = at, max(1, round((at - d.start_time).total_seconds() / 60))
                 d.save(update_fields=["end_time", "minutes"])

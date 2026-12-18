@@ -874,3 +874,4 @@ table.aud th,table.aud td{text-align:left}
 .errparts{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
 .errpart{padding:2px 8px;border:1px solid var(--rule);border-radius:6px}
 .errpart.short{border-color:var(--bad);color:var(--bad)}
+.tk-stops{display:flex;flex-direction:column;gap:6px;margin-top:10px;border:1px solid var(--rule);border-radius:8px;padding:8px 12px;max-height:220px;overflow:auto}
