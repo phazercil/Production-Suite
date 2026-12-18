@@ -865,8 +865,9 @@ def _cols(kind, x):
     return [(x.by or NOBODY, "" if x.by else "muted"), (_span(x.start, x.end), ""), (f"{x.minutes} min", ""), (x.ended, "muted")]
 
 
-def _new_forms(sh):
-    """Blank forms to add a stop, MO run, QC check or roll tag to this log by hand (times start at the log's end)."""
+def _new_forms(sh, add_runs=True):
+    """Blank forms to add a stop, MO run, QC check or roll tag to this log by hand (times start at the log's end). A
+    finished log's MO runs are entered in one place, its Machine operator log (add_runs False): no second form for them."""
     from hmi.models import MoRun, RollTag
     at = sh.end or timezone.now()
     mo = sh.mo.number if sh.mo else ""
@@ -874,7 +875,7 @@ def _new_forms(sh):
              "morun": MoRun(shift=sh, line=sh.line, mo=mo, item="", start_time=sh.start, end_time=at),
              "qc": QCCheck(shift=sh, line=sh.line, mo=mo, item=sh.mo.part if sh.mo else "", by="", t=at, passed=True),
              "roll": RollTag(shift=sh, line=sh.line, mo=mo, roll="", by="", t=sh.start)}
-    return {k: _fields(k, x) for k, x in blank.items()}
+    return {k: _fields(k, x) for k, x in blank.items() if add_runs or k != "morun"}
 
 
 @ensure_csrf_cookie
@@ -937,7 +938,7 @@ def build_fill(request, pk):
     here = f"/supervisor/build/{sh.pk}/"
     ctx = _builder_ctx(me, rows, request.GET.get("msg", "")[:200], err)
     ctx.update({"sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
-                "newForms": _new_forms(sh), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
+                "newForms": _new_forms(sh, add_runs=sh.active), "hasRuns": bool(recs["morun"]), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
                 "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL,
                 "notScheduled": not_scheduled(sh), "byRecipe": by_recipe, "rejoin": rejoin_offer(sh)})

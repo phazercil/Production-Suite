@@ -19,7 +19,10 @@
 
 **Special note cards for one machine.** A note card placed as a step inside a changeover instruction now shows only on the machines ticked on the card; a card with no machines ticked shows everywhere, as before. A card can now be made for certain machines without a Show when condition, so each machine can have its own card at the top of the shared changeover instruction.
 
-**An MO run can't be entered twice.** Adding an MO run by hand in the History builder (*MO runs and counts › Add an MO run*) is now refused when the log already has one in that time, from the kiosk or the Machine operator log. The same time entered twice would have counted its filters twice. Change the one that's there instead. The Machine operator log already refused this.
+**One place to enter a finished log's MO runs.** In the History builder, a finished log's MO runs are entered only in the **Machine operator log**: *MO runs and counts* no longer has its own *Add an MO run* form there.
+- Once a log has its MO runs (from the kiosk, or saved from the operator log), the operator log says so and points to *MO runs and counts*, where each run's MO, quantity, scrap and times are corrected.
+- To enter a log again from the paper sheet, delete its runs there first, so nothing is counted twice.
+- An MO run added by hand (on a log still running) is also refused when it overlaps one already on the line.
 
 **Parts that fix an error code.** In **Maintenance › Error log**, open a code: **Parts that fix it** lists parts from the parts list, how many, and for which machine (or any machine).
 - While a machine shows that code, the kiosk's Downtime screen lists those parts with how many are in stock and where they are. A part with too few in stock shows in red.
