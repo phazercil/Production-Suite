@@ -373,6 +373,10 @@ def hist_new(p, ctx):
     need(sh.start - timedelta(minutes=1) <= when <= end, f"Pick a time inside this log: {fmt_t(sh.start)} – {fmt_t(end)}.")
     if kind == "morun":
         need(x.mo or x.item, "Enter the MO number (or the part).")
+        clash = MoRun.objects.filter(line=sh.line, start_time__lt=x.end_time or end, end_time__gt=x.start_time).first()
+        need(not clash, f"{sh.line} already has MO run {clash.mo} {clash.item} {fmt_t(clash.start_time)} – {fmt_t(clash.end_time)} in that "
+                        "time (from the kiosk or the Machine operator log). Change that one instead of adding another, so it isn't counted "
+                        "twice." if clash else "")
     x.save()
     follow(kind, None, snap(kind, x))
     why = str(p.get("why") or "").strip()
