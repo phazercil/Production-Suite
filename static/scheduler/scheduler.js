@@ -177,6 +177,12 @@ function render(){
   ({schedule:renderSchedule,lines:renderLines,orders:renderOrders,parts:renderParts})[r]();
 }
 window.addEventListener("hashchange",()=>{fixHash();closeDialog();render()});
+/* machine rows share the board's height, so a few lines don't leave the bottom of the board empty (52–120 px a row) */
+function fitRows(){const gw=$(".gwrap");if(!gw)return;
+  const rows=gw.querySelectorAll(".g-row:not(.group)").length;if(!rows)return;
+  const fixed=(gw.querySelector(".g-head")?.offsetHeight||46)+[...gw.querySelectorAll(".g-row.group")].reduce((t,r)=>t+r.offsetHeight,0)+2;
+  const room=Math.max(320,innerHeight-gw.getBoundingClientRect().top-24)-fixed;
+  gw.style.setProperty("--trackh",Math.max(52,Math.min(120,Math.floor(room/rows)-1))+"px")}
 let resizeT;window.addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if($(".gwrap")&&!$("#layer").firstChild)render()},250)});
 const endDrag=()=>{DRAG=null;$$(".ghost-line").forEach(g=>g.remove());$$(".drop-ok,.drop-no").forEach(t=>t.classList.remove("drop-ok","drop-no"))};
 document.addEventListener("dragend",endDrag);
@@ -184,7 +190,7 @@ document.addEventListener("pointerdown",()=>{if(DRAG)endDrag()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#layer").firstChild){if($("#plater"))$("#plater").click();else closeDialog()}});
 let toastT;
 function toast(msg){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");$(".planner").appendChild(t)}t.textContent=msg;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),4200)}
-function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,showDone:S.view.showDone})}
+function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,showDone:S.view.showDone,lateOff:!!S.view.lateOff})}
 
 /* ---------- schedule page ---------- */
 const SCALES={
@@ -392,7 +398,7 @@ function renderSchedule(){
     <input type="date" id="jump" aria-label="Jump to date" value="${isoDay(S.view.anchor)}">
     <span class="range${S.view.scale==="day"?" day":""}${S.view.scale==="day"&&sod(a0)===sod(Date.now())?" is-today":""}" id="range">${esc(rangeLabel(a0,b0))}</span>
     <span class="spacer"></span>
-    <div class="legend"><span><i style="background:var(--st1)"></i>Stage 1</span><span><i style="background:var(--eb)"></i>End Band</span><span><i style="background:var(--ac)"></i>Arts &amp; Crafts</span><span><i style="background:var(--gb)"></i>Glue Bead</span><span><i class="hatch"></i>Changeover</span>${S.cfg.shifts.filter(s=>(s.days||[]).length).slice().sort((x,y)=>hm(x.start)-hm(y.start)).slice(0,3).map((s,i)=>`<span><i class="sband-key n${i+1}"></i>${esc(s.name)}</span>`).join("")}<span><i class="offkey"></i>Off shift / break</span></div>
+    <div class="legend"><span><i style="background:var(--st1)"></i>Stage 1</span><span><i style="background:var(--eb)"></i>End Band</span><span><i style="background:var(--ac)"></i>Arts &amp; Crafts</span><span><i style="background:var(--gb)"></i>Glue Bead</span><span><i class="hatch"></i>Changeover</span>${S.cfg.shifts.filter(s=>(s.days||[]).length).slice().sort((x,y)=>hm(x.start)-hm(y.start)).slice(0,3).map((s,i)=>`<span><i class="sband-key n${i+1}"></i>${esc(s.name)}</span>`).join("")}<span><i class="offkey"></i>Off shift / break</span><label class="latetog" title="Red outline on runs that finish after their order's due date (this screen only)"><input type="checkbox" id="latetog" ${S.view.lateOff?"":"checked"}> Late warnings</label></div>
   </div>
   <div class="kpis">
     <span class="kpi"><b>${mos.length}</b> orders</span><span class="kpi"><b>${scheduled}</b> fully scheduled</span>
@@ -412,7 +418,7 @@ function renderSchedule(){
       </div>
       <div class="rail-list">${rail||`<div class="empty"><b>No orders yet</b>Import your MO list on the <a href="#orders">Orders</a> page.</div>`}</div>
     </aside>
-    <div class="gwrap"><div class="g" style="width:calc(var(--labw) + ${W}px)">
+    <div class="gwrap ${S.view.lateOff?"nolate":""}"><div class="g" style="width:calc(var(--labw) + ${W}px)">
       <div class="g-head"><div class="g-corner">Line</div><div class="g-axis" style="width:${W}px">${bands}${axis}</div></div>
       ${rows||`<div class="empty"><b>No lines set up</b>Add machines on the <a href="#lines">Lines &amp; Shifts</a> page.</div>`}
       <div style="position:absolute;top:46px;bottom:0;left:var(--labw);width:${W}px;pointer-events:none">${nowX}</div>
@@ -554,6 +560,8 @@ function wireSchedule(a,px){
   $$("[data-unpre]").forEach(b=>b.onclick=e=>{e.stopPropagation();delete PRE[b.dataset.unpre];render()});
   $$("[data-sugg]").forEach(b=>b.onclick=e=>{e.stopPropagation();openSuggest(+b.dataset.sugg)});
   wirePop();
+  if($("#latetog"))$("#latetog").onchange=e=>{S.view.lateOff=!e.target.checked;saveView();$(".gwrap")?.classList.toggle("nolate",S.view.lateOff)};
+  fitRows();
   $$(".rail-sec-h").forEach(h=>h.onclick=()=>{S.view.closed=Object.assign({},S.view.closed,{[h.dataset.sec]:h.getAttribute("aria-expanded")==="true"});render()});
   $$(".rail .mo[data-op]").forEach(c=>{
     const blocked=c.classList.contains("blocked");

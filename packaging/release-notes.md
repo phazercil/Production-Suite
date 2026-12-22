@@ -7,6 +7,13 @@
 - To drag instead, tap **✂ Split first** on the order card, set how many to make now and what happens to the rest, then drag the card onto a line. The card shows the split until it lands; ✕ takes it off.
 - The same rules apply as for splitting from the run's bar. The number must be less than what the stage has to make, and you can still change, park or undo the split from the run's bar afterwards.
 
+**Park the rest of a split at a time of day.** Parking the rest of a run split at a time of day now keeps part 1 stopping at that time, and On hold shows the right number left to make. Before, part 1 went back to making everything and On hold showed 0.
+
+**Scheduler board easier to read.**
+- The MO number, part number and quantity on each run are bigger and bolder.
+- The machine rows now share the board's height, so there's no empty space at the bottom when there are only a few lines.
+- A **Late warnings** tick box at the end of the legend turns the red outline on late runs (and the red due-date marks) on or off for that screen. The *finish after due date* count stays.
+
 ## What's new in 1.9.70
 
 **Tap In.** Keep a machine running through the operator's lunch or break with someone else covering it.
