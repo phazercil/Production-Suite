@@ -1,3 +1,16 @@
+## What's new in 1.9.73
+
+**Everything about a filter is on the filter.** The separate *Parts & QC specs* table under Quality › Filter catalog is gone. QC checks, the kiosk, Reports and the Scheduler now read a filter's pleats and sizes straight from its design in the Filter catalog / 3D viewer, so a design change shows everywhere at once, with no Refresh and no second copy to disagree.
+- **Nothing is lost on update.** Each row of the old table is moved onto its filter: sizes that were typed, the Speed goal and planning rates, added measurements, the old Tol ±, and the drawing's rev and link.
+- **Drawing rev and Drawing link** are now rows on the filter's information sheet (3D viewer).
+- **Parts with no 3D design yet.** A part number that was in the old table but has no filter in the catalog is listed under the catalog with the sizes typed for it. QC keeps using them. Press **+ Add new model** and give the filter that part number (or list it as a customer / OE number): the typed values move onto the filter and it leaves the list.
+- **Old Tol ±.** A filter that had a single Tol ± keeps it as the last fallback, so no QC result changes with this update. It is listed under the catalog with a **Clear** button, for when the tolerance rows on its information sheet are filled in.
+- With filter dimensions read from the asset database (Admin › Part data), the asset database's values are kept on the filter in the same way, and its Import, Refresh and Units are under **Asset database** on the same page.
+
+**Filters are found by their numbers, not their part name.** A part number now means a filter by its **customer / OE numbers** first (MG4090, also as 1MG4090 or 2MG4090), then by its **base number** when only one filter has it. The part name in the library, such as *AQ1241-Particulate*, is only a label.
+- A base number shared by several filters (the Particulate and HEPA versions of AQ1241) never picks one by guessing. With an MO on the line, the MO's part number decides. With no MO, the line display says the loaded recipe is the base number of more than one filter and names them.
+- Screens name a filter by the number MOs run it under, not its part name.
+
 ## What's new in 1.9.72
 
 **An MO only counts once the machine is on its recipe.** When an MO starts on a line that reports its recipe, and the filter's **Machine recipe** is set on its information sheet (Quality › 3D viewer), the kiosk now checks the loaded recipe before anything counts for the MO. The recipe is right when it is the one on the sheet, or the filter's own part number.
