@@ -504,8 +504,8 @@ def _compute(world, jobs, cuts):
                 elif mo["id"] not in s1_done:
                     up = s1_res.get(mo["id"])
                     if not up and (mo.get("ops") or {}).get("s1", True):
-                        waiting = True
-                        warn.append("Stage 1 for this order is not scheduled yet")
+                        # planned as if Stage 1's parts are ready; once Stage 1 is on the board it paces this run again
+                        warn.append("Stage 1 for this order isn't on the board: planned as if its parts are ready")
                 pkey = item["uid"] if item else str(mo["part"]).upper()
                 co_min = float(m["changeover"] or 0) if ((prev_part is None and cfg.get("coFirst") is not False) or
                                                         (prev_part is not None and (prev_part != pkey or cfg.get("coSamePart")))) else 0

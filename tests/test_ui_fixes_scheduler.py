@@ -79,12 +79,15 @@ class LaterStageAfterStageOneFinished(TestCase):
         return self.c.post("/api/scheduler/job", json.dumps({"moId": self.mo.pk, "op": "eb", "part": 1, "machineId": self.eb.pk,
                                                              "reqStart": ms(now())}), content_type="application/json").json()
 
-    def test_refused_while_stage_one_is_open_and_off_the_board(self):
+    def test_planned_before_stage_one_is_on_the_board(self):
         self.mo.produced = 0
         self.mo.save()
         r = self.put()
-        self.assertFalse(r["ok"])
-        self.assertIn("Schedule Stage 1 for this order first", r["error"])
+        self.assertTrue(r["ok"], r)
+        from scheduler.engine import compute, load_world
+        res = compute(load_world())["res"][f"{self.mo.pk}__eb"]
+        self.assertFalse(res["waiting"])
+        self.assertIn("Stage 1 for this order isn't on the board: planned as if its parts are ready", res["warn"])
 
     def test_accepted_once_stage_one_is_closed(self):
         self.mo.status = "CLOSE"

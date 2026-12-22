@@ -121,11 +121,12 @@ class SuiteTests(TestCase):
         mo.refresh_from_db()
         self.assertEqual(mo.line, self.sal)
         self.assertIsNotNone(mo.plan_start)
-        # downstream stage needs stage 1 first
+        # a later stage can go on before Stage 1: planned as if its parts are ready, and it says so
         mo2 = MO.objects.get(number="309099")
         r = self.c.post("/api/scheduler/job", json.dumps({"moId": mo2.id, "op": "eb", "machineId": Machine.objects.get(name="William").id,
                                                           "reqStart": ms(now())}), content_type="application/json").json()
-        self.assertFalse(r["ok"])
+        self.assertTrue(r["ok"], r)
+        self.assertIn("Stage 1 for this order isn't on the board: planned as if its parts are ready", compute(load_world())["res"][f"{mo2.id}__eb"]["warn"])
 
     def test_downstream_never_outruns_stage1(self):
         world = load_world()
