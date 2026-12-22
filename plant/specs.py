@@ -172,8 +172,12 @@ def exists(item):
 
 
 def dicts():
-    """{key: as_dict()} for every part: what part_spec() and the kiosk screens take."""
-    return {k: s.as_dict() for k, s in all().items()}
+    """{key: as_dict()} for every part: what part_spec() and the kiosk screens take. Built once per change to the
+    library; read it, don't change it (part_spec copies the one it returns)."""
+    c = _build()
+    if c.get("dicts_sig") != c["sig"]:
+        c.update(dicts={k: s.as_dict() for k, s in c["all"].items()}, dicts_sig=c["sig"])
+    return c["dicts"]
 
 
 def pid_for(key):
