@@ -515,6 +515,7 @@ class Screen:
         return {"pulled": ms(last) if last else None, "parts": parts, "state": state, "shiftName": w["name"] if w else "Off shift",
                 "operator": (sh.user_name if sh and sh.user_name else (self.me.name if self.me else "")),
                 "lineOp": bool(sh and sh.user_name and not self.unattended),
+                "relief": sh.relief_for.name if sh and sh.relief_for_id and sh.relief_for else "",   # Tap In: who is being covered
                 "storeOk": srv["storeOk"], "storeErr": srv["storeErr"], "demo": self.st.demo, "admin": self.is_lead, "sysadmin": self.is_admin,
                 "choose": [m.name for m in self.active_lines] if not self.lock and len(self.active_lines) > 1 else []}
 

@@ -71,7 +71,7 @@ async function load(force){
   const j=await api(`/api/scheduler/state?from=${a}&to=${b}`);
   if(!j.ok)return;
   S.me=j.me;S.editLocked=j.editLocked;renderWho();
-  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
+  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
   LAST={res:S.res,byM:S.byM};
   requestRender(force);showPending();
 }
@@ -690,7 +690,7 @@ function openSplitDialog(moId,op){
       <label class="opt"><input type="radio" name="sm" value="qty" ${mode==="qty"?"checked":""}><span><b>By quantity</b><small>Part 1 makes this many; part 2 makes the rest.</small><input type="number" id="sqty" min="1" max="${Math.max(1,Math.floor(total)-1)}" step="1" value="${sp&&sp.qty?Math.round(sp.qty):Math.round(total/2)}"></span></label>
     </fieldset>
     ${r2?`<div class="note">Now: part 1 ${r1.rest?"":fmtN(r1.qty)+" pcs"} ${fmtDT(r1.start)} → ${fmtDT(r1.end)}; part 2 ${r2.rest?"the rest once part 1 ends":fmtN(r2.qty)+" pcs"} on ${esc(machineById(r2.machineId)?.name||"")} ${fmtDT(r2.start)}${r2.rest?"":" → "+fmtDT(r2.end)}.</div>`:""}
-    <div class="foot">${r2?`<button class="btn danger" id="smerge">Undo the split</button>`:""}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="sok">${r2?"Save":"Split"}</button></div>
+    <div class="foot">${r2?`<button class="btn danger" id="smerge">Undo the split</button>${sp&&sp.mode!=="operator"?`<button class="btn" id="spark" title="Take part 2 off the board until you decide when to make it (Orders › On hold)">Park the rest</button>`:""}`:""}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="sok">${r2?"Save":"Split"}</button></div>
   </div></div>`;
   const close=()=>closeDialog();$("#dx").onclick=close;$("#dc").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
   $$(".splitopts input[type=datetime-local],.splitopts input[type=number]").forEach(x=>x.addEventListener("focus",()=>{x.closest(".opt").querySelector("input[type=radio]").checked=true}));
@@ -700,6 +700,8 @@ function openSplitDialog(moId,op){
     const r=await guard(api("/api/scheduler/job/split",body));if(!r.ok){toast(r.error||"Couldn't split.");return}
     close();await load();toast(r2?"Split changed.":"Split: part 2 is right after part 1. Drag it anywhere.")};
   if(r2)$("#smerge").onclick=async()=>{close();await guard(api("/api/scheduler/job/merge",{key:k}));await load();toast("Back to one run.")};
+  if($("#spark"))$("#spark").onclick=async()=>{const r=await guard(api("/api/scheduler/job/park",{key:k}));if(!r.ok){toast(r.error||"Couldn't park it.");return}
+    close();await load();toast("The rest is on hold: Orders › On hold.")};
 }
 
 /* ---------- Labor Budget plan ---------- */
@@ -820,6 +822,13 @@ function renderOrders(){
   <div class="page-head" style="margin-top:24px"><div><h3>Open orders (${mos.length})</h3><p class="sub small">Toggle the stages an order needs. Stage 1 is always required and must be scheduled before EB, A&amp;C or GB. Orders with parts already made can't be deleted here; close them from the Operator Kiosk.</p></div><div class="fieldrow">${S.pending.length?`<button class="btn" id="pendrev">Review ${S.pending.length} Pending MO${S.pending.length>1?"s":""}</button>`:""}<button class="btn" id="addpend" title="A placeholder while S2K hasn't sent the real MO yet (it updates overnight). You'll be asked to merge when it comes in.">+ Create Pending MO</button><button class="btn" id="addmo">+ Add order by hand</button></div></div>
   <div id="addform"></div>
   <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th>Cost sheet</th><th class="n">Qty</th><th class="n" title="Media rolls planned for the order; operators log the rolls they use">Rolls</th><th>Due</th><th>Stages</th><th>Scheduled finish</th><th></th></tr></thead><tbody id="motb">${rows||`<tr><td colspan="9"><div class="empty"><b>No orders yet</b>Import an MO export above or add one by hand.</div></td></tr>`}</tbody></table></div>`;
+  if(S.onHold.length){
+    $("#main").insertAdjacentHTML("afterbegin",`<div class="card" style="margin-bottom:20px" id="holdbox"><h3>On hold (${S.onHold.length})</h3>
+    <p class="sub small">The rest of a split run, parked until you decide when to make it. Nothing here is planned or shown in the kiosk's Up next. Put it back to plan it: it goes right after part 1 on the same line, and you can drag it anywhere.</p>
+    <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th>Stage</th><th class="n">Left to make</th><th>Part 1 on</th><th>Part 1 ends</th><th></th></tr></thead><tbody id="holdtb">${S.onHold.map(h=>`<tr data-key="${esc(h.key)}"><td class="mono">${esc(h.mo)}</td><td>${esc(h.part)}</td><td>${esc(STAGES[h.op].name)}</td><td class="n num">${fmtN(h.left)}</td><td>${esc(h.machine)}</td><td>${h.after?fmtDT(h.after):"—"}</td><td><button class="btn sm" data-unpark>Put back on the board</button></td></tr>`).join("")}</tbody></table></div></div>`);
+    $("#holdtb").onclick=async e=>{const b=e.target.closest("[data-unpark]");if(!b)return;const r=await guard(api("/api/scheduler/job/unpark",{key:b.closest("tr").dataset.key}));
+      if(!r.ok){toast(r.error||"Couldn't put it back.");return}await load();toast("Back on the board after part 1. Drag it anywhere.")};
+  }
   $("#main").insertAdjacentHTML("beforeend",`<details class="card" style="margin-top:20px"${S.closedOpen?" open":""} id="closedbox"><summary><b>Closed orders</b> <span class="muted small">(latest ${(S.closed||[]).length})</span></summary>
     <p class="sub small">Closed at the kiosk (End order › Close this MO) or here. Reopen one that was closed by mistake: it comes back open and unscheduled.</p>
     <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th class="n">Qty</th><th class="n">Made</th><th class="n">Scrap</th><th>Last changed</th><th></th></tr></thead><tbody id="cltb">${closedRows||`<tr><td colspan="7" class="muted small">None yet.</td></tr>`}</tbody></table></div></details>`);

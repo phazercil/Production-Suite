@@ -204,7 +204,7 @@ def _carried(old, at):
     return out
 
 
-CO_ENDED = {"window": "shift change", "operator change": "operator change"}
+CO_ENDED = {"window": "shift change", "operator change": "operator change", "tapped in": "operator change", "tapped back": "operator change"}
 
 
 def co_steps(co, line=""):

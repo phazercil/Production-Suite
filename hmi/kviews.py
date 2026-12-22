@@ -1585,20 +1585,59 @@ def a_ack_stop(request, s, p):
 def m_changeop(request, s):
     """Change Operator: the next person logs in and takes the line over from now."""
     sh = s.shift
-    return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, people=kscreen.people_for_login(""),
-                                                                   changeop={"before": sh.user_name if sh and sh.user_name else "Nobody",
-                                                                             "mo": sh.mo.number if sh and sh.mo else ""}))
+    before = sh.user_name if sh and sh.user_name else "Nobody"
+    mo = f", on MO {sh.mo.number}" if sh and sh.mo else ""
+    return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, people=kscreen.people_for_login(""), changeop={
+        "title": "Change operator", "do": "changeOp", "go": "Take over",
+        "sub": f"The next operator logs in and takes over {s.station} from now{mo}. {before} keeps everything up to now."}))
+
+
+@modal("tapin")
+def m_tapin(request, s):
+    """Tap In: someone covers the line (the operator's lunch or break) while it keeps running."""
+    sh = s.shift
+    main = (sh.relief_for.name if sh and sh.relief_for_id else sh.user_name) if sh and sh.user_name else "the operator"
+    return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, people=kscreen.people_for_login(""), changeop={
+        "title": "Tap In", "do": "tapIn", "go": "Tap in",
+        "sub": f"Cover {s.station} for {main} while the machine keeps running. What runs from now is under your name, "
+               f"until {main} taps back in with their PIN."}))
+
+
+@modal("tapback")
+def m_tapback(request, s):
+    """The operator being covered for taps back in."""
+    sh = s.shift
+    main = sh.relief_for if sh and sh.relief_for_id else None
+    people = [main] if main else []
+    return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, people=people, changeop={
+        "title": "Welcome back", "do": "tapBack", "go": "Tap back in",
+        "sub": (f"{main.name}: enter your PIN to take {s.station} back from {sh.user_name}. {sh.user_name} keeps what ran while covering."
+                if main else "Nobody is covering this line right now.")}))
+
+
+def _swap(request, s, p, name):
+    u, err = pin_login(request, p.get("pin"), p.get("user") or None, "", require_name=True)
+    if not u:
+        return err_in_modal(err)
+    r = engine.execute(name, {"line": s.station}, engine.Ctx(user=u, line=s.station))
+    if not r["ok"]:
+        return err_in_modal(r["error"])
+    return thin.done(toast=r["msg"], close=True, changed=True)
+
+
+@action("tapIn")
+def a_tap_in(request, s, p):
+    return _swap(request, s, p, "tapIn")
+
+
+@action("tapBack")
+def a_tap_back(request, s, p):
+    return _swap(request, s, p, "tapBack")
 
 
 @action("changeOp")
 def a_change_op(request, s, p):
-    u, err = pin_login(request, p.get("pin"), p.get("user") or None, "", require_name=True)
-    if not u:
-        return err_in_modal(err)
-    r = engine.execute("changeOperator", {"line": s.station}, engine.Ctx(user=u, line=s.station))
-    if not r["ok"]:
-        return err_in_modal(r["error"])
-    return thin.done(toast=r["msg"], close=True, changed=True)
+    return _swap(request, s, p, "changeOperator")
 
 
 @action("inkjetVerify")

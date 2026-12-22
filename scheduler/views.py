@@ -137,7 +137,7 @@ def state(request):
               jobs=world["jobs"], res={k: result_json(r, lead) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
               labor=labor_json(world, lead, *( (a, b) if work else (None, None))),
               catalog={"count": len(cat.items), **(st.catalog_source or {})}, v=st.version, now=ms(now()),
-              pending=_pending_matches() if edit else [])
+              pending=_pending_matches() if edit else [], onHold=on_hold(world, sch))
 
 
 def mutate(fn):
@@ -244,6 +244,53 @@ def merge_job(request):
     Job.objects.filter(mo_id=mo_id, op=op, part__gt=1).delete()
     Job.objects.filter(mo_id=mo_id, op=op, part=1).update(split_mode="", split_at=None, split_qty=None)
     return ok()
+
+
+@json_api
+@mutate
+def park_rest(request):
+    """Park the rest of a split: part 2 comes off the board into Scheduler › On hold. Part 1 still stops where it was
+    split; nothing of the rest is planned or queued until it is put back."""
+    p = body(request)
+    mo_id, op, _ = _key(p)
+    if not Job.objects.filter(mo_id=mo_id, op=op, part=1).exclude(split_mode="").exists():
+        return fail("Split this stage first: Park the rest is for part 2 of a split.")
+    if Job.objects.filter(mo_id=mo_id, op=op, part=1, split_mode="operator").exists():
+        return fail("A split that ends when the operator ends the MO can't be parked yet: pick a quantity or a time.")
+    Job.objects.filter(mo_id=mo_id, op=op, part__gt=1).delete()
+    return ok()
+
+
+@json_api
+@mutate
+def unpark_rest(request):
+    """Put a parked rest back on the board: part 2 starts right after part 1 on the same line, to drag anywhere."""
+    p = body(request)
+    mo_id, op, _ = _key(p)
+    j = Job.objects.select_for_update().filter(mo_id=mo_id, op=op, part=1).exclude(split_mode="").first()
+    if not j or Job.objects.filter(mo_id=mo_id, op=op, part=2).exists():
+        return fail("That rest isn't on hold any more. Reload the board.")
+    r1 = compute(load_world())["res"].get(j.key)
+    Job.objects.create(mo_id=mo_id, op=op, part=2, machine_id=j.machine_id, req_start=from_ms(r1["end"]) if r1 else j.req_start)
+    return ok(key=job_key(mo_id, op, 2))
+
+
+def on_hold(world, sch):
+    """Scheduler › On hold: split stages whose rest is parked, with how many the rest makes (the same split as the
+    board's part 2 would make)."""
+    from .engine import _stage_total
+    out = []
+    for j in Job.objects.filter(part=1).exclude(split_mode="").exclude(split_mode="operator").select_related("mo", "machine"):
+        if Job.objects.filter(mo_id=j.mo_id, op=j.op, part=2).exists():
+            continue
+        mo = world["mos"].get(j.mo_id)
+        r1 = sch["res"].get(j.key)
+        if not mo:
+            continue
+        left = _stage_total(mo, j.op) - (r1["qty"] if r1 else 0)
+        out.append({"key": j.key, "moId": j.mo_id, "op": j.op, "mo": mo["mo"], "part": mo["part"], "machine": j.machine.name,
+                    "left": max(0, round(left)), "after": r1["end"] if r1 else None})
+    return sorted(out, key=lambda x: x["mo"])
 
 
 @json_api

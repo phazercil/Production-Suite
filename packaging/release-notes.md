@@ -1,3 +1,17 @@
+## What's new in 1.9.70
+
+**Tap In.** Keep a machine running through the operator's lunch or break with someone else covering it.
+- On the Operator Kiosk, the top bar has a **Tap In** button next to the line operator. The person covering picks their name and enters their PIN.
+- From then on, counts, QC checks and stops are under the name of the person covering. The MO and any changeover carry straight on, and the operator keeps everything up to that point.
+- While someone is covering, the top bar says *Covering for* the operator's name, with a **tap back in** button. Only that operator's PIN takes the line back. Anyone else taking over for good uses Change operator, as before.
+- If a second person takes over the cover, the original operator is still the one who taps back in.
+
+**Park the rest of a split MO.** Run part of an MO now and save the rest for later, without planning a time for it.
+- On the Scheduler, split the run by quantity or at a time of day, then use **Park the rest** in the split dialog.
+- Part 1 stays on the board and stops where it was split. The rest goes to **On hold** at the top of the Orders page, with how many are left to make. It isn't planned and doesn't show in the kiosk's Up next.
+- **Put back on the board** puts it right after part 1 on the same line. You can drag it anywhere from there.
+- A split that ends when the operator ends the MO can't be parked: split it by quantity or by time instead.
+
 ## What's new in 1.9.69
 
 **No crew wages on the scheduler for now.** The Scheduler no longer shows crew wages for a run (the *Crew wages* line in a run's details) or the crew cost per hour on the Labor plan table, for anyone. Wages still show in the Labor Budget and reports for people with the labor permission.

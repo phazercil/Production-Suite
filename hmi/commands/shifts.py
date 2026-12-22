@@ -182,17 +182,55 @@ def change_operator(p, ctx):
         take_log(sh, ctx.user, ctx, "took over")
         return {"msg": f"{ctx.user.name} is on {m.name} now"}
     need(sh.person_id != ctx.user.pk, f"{ctx.user.name} is already the operator on {m.name}.")
+    before = sh.user_name
+    hand_over(sh, ctx.user, ctx, "operator change")
+    return {"msg": f"{ctx.user.name} took over {m.name} from {before}"}
+
+
+def hand_over(sh, person, ctx, why, relief_for=None):
+    """The line goes to `person` from now: the log so far stays with the one before, a new log carries on with the
+    same MO (and changeover) under `person`. Change Operator, Tap In and tapping back all use this."""
+    m = sh.machine
     before, mo, was_co = sh.user_name, sh.mo, bool(sh.co) and (sh.state == "changeover" or bool(sh.co.get("ranAt")))
     sh._stopped_at, sh._stopped_what = sh.stop_start, sh.stop_what
-    close_log(sh, ctx.now, why="operator change")
+    close_log(sh, ctx.now, why=why)
     co = dict(sh.co) if was_co else None
-    new = ShiftRun.objects.create(machine=m, line=m.name, person=ctx.user, user_name=ctx.user.name, shift_name=sh.shift_name, start=ctx.now,
+    new = ShiftRun.objects.create(machine=m, line=m.name, person=person, user_name=person.name, shift_name=sh.shift_name, start=ctx.now,
                                   mo=mo if mo and mo.status == "OPEN" else None, mo_start=ctx.now,
-                                  state="changeover" if co and not co.get("ranAt") else "running",
+                                  state="changeover" if co and not co.get("ranAt") else "running", relief_for=relief_for,
                                   co=co, qc_last=ctx.now, safety=sh.safety, pm=sh.pm, **_carried(sh, ctx.now))
-    audit(ctx, f"Operator change on {m.name}: {before} → {ctx.user.name}")
-    event("shift_start", {"line": m.name, "mo": new.mo.number if new.mo else None, "user": ctx.user.name, "change": before})
-    return {"msg": f"{ctx.user.name} took over {m.name} from {before}"}
+    audit(ctx, f"Operator change on {m.name}: {before} → {person.name}" + (f" (covering for {relief_for.name})" if relief_for else ""))
+    event("shift_start", {"line": m.name, "mo": new.mo.number if new.mo else None, "user": person.name, "change": before})
+    return new
+
+
+@cmd("tapIn")
+def tap_in(p, ctx):
+    """Tap In: someone covers the line for a while (the operator's lunch or break) and the machine keeps running. What
+    runs while they cover is theirs; the operator taps back in with their PIN and carries on."""
+    m = line_of(p.get("line") or ctx.line)
+    need(m, "Pick which machine this screen is for.")
+    sh = ShiftRun.objects.select_for_update().select_related("mo", "relief_for").filter(machine=m, active=True).first()
+    need(sh and sh.person_id and not unattended(sh), f"Nobody is running {m.name} to cover for. Start a shift or use Change operator.")
+    main = sh.relief_for or sh.person
+    need(sh.person_id != ctx.user.pk, f"{ctx.user.name} is already on {m.name}.")
+    need(main.pk != ctx.user.pk, f"{ctx.user.name}: you're the operator being covered. Use the \"tap back in\" button at the top of the screen.")
+    hand_over(sh, ctx.user, ctx, "tapped in", relief_for=main)
+    return {"msg": f"{ctx.user.name} is covering {m.name} for {main.name}"}
+
+
+@cmd("tapBack")
+def tap_back(p, ctx):
+    """The operator a relief was covering for taps back in: the line is theirs again from now."""
+    m = line_of(p.get("line") or ctx.line)
+    need(m, "Pick which machine this screen is for.")
+    sh = ShiftRun.objects.select_for_update().select_related("mo", "relief_for").filter(machine=m, active=True).first()
+    need(sh and sh.relief_for_id, f"Nobody is covering {m.name} right now.")
+    need(sh.relief_for_id == ctx.user.pk, f"{sh.user_name} is covering for {sh.relief_for.name}: only {sh.relief_for.name} can tap back in. "
+                                           "To take the line over yourself, use Change operator.")
+    relief = sh.user_name
+    hand_over(sh, ctx.user, ctx, "tapped back")
+    return {"msg": f"Welcome back, {ctx.user.name}. {relief} covered {m.name}."}
 
 
 def pass_over(sh, ctx, ended, note):

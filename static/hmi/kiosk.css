@@ -53,6 +53,7 @@ main{min-width:0;display:flex;flex-direction:column;overflow-y:auto}
 .banner .who{display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--ground);border:1px solid var(--rule);border-radius:8px}
 .banner .who small{display:block;font-size:11px;color:var(--ink-2)}
 .banner .who b{font-size:14px;font-weight:600}
+.banner .tapin{min-height:44px;padding:0 14px;white-space:nowrap}
 .banner .conn{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-2);white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:5px;background:var(--ink-3);flex:none}
 .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
