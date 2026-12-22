@@ -432,6 +432,11 @@ def loop(stop=None, interval=5):
                         live.keep()          # live camera video (go2rtc) while an RTSP camera is set to it
                     except Exception:  # noqa: BLE001 - never let video stop the plant clock
                         log.exception("live video")
+                    try:
+                        from plant import practice
+                        practice.tick(t, owner)   # the practice plant's machines (simulated), while it is in use
+                    except Exception:  # noqa: BLE001 - practice never stops the live plant clock
+                        log.exception("practice plant")
             elif not waiting:
                 waiting = True
                 # not a fault: after an update or restart the new server waits while the old one hands over

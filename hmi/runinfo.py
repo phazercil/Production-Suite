@@ -147,7 +147,8 @@ def averages(part, line, t=None):
     key = part_key(part or "")
     if not key:
         return None
-    ck = (key, line)
+    from plant import practice
+    ck = (practice.on(), key, line)
     hit = _avg_cache.get(ck)
     if hit and time.time() - hit[0] < AVG_TTL:
         return hit[1]

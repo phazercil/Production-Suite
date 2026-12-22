@@ -67,6 +67,9 @@ def sms_ready():
 
 
 def send_email(to, subject, body, html=None):
+    from plant.practice import blocked
+    if blocked("email"):
+        raise AlertError(blocked("Email"))
     s = settings.SUITE
     host, port = s.get("ALERT_SMTP_HOST"), int(s.get("ALERT_SMTP_PORT") or 25)
     if not host:
@@ -98,6 +101,9 @@ def send_email(to, subject, body, html=None):
 
 
 def send_sms(to, body):
+    from plant.practice import blocked
+    if blocked("text"):
+        raise AlertError(blocked("A text message"))
     s = settings.SUITE
     if not sms_ready():
         raise AlertError("Text messages are not set up (Admin > Alerts > Twilio).")

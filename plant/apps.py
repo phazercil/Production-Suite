@@ -29,3 +29,5 @@ class PlantConfig(AppConfig):
                 pre_save.connect(_fit_text, sender=model, dispatch_uid=f"fit-text-{model.__name__}")
         from . import schedule
         schedule.connect()
+        from . import practice
+        practice.connect()

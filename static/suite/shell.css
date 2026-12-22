@@ -42,6 +42,7 @@ body.suite{display:flex;flex-direction:column;background:var(--s-ground);color:v
 .suitemore,.suiteuser{position:relative}
 .suitemenu{position:fixed;z-index:2147483100;margin-top:6px;background:var(--s-surface);border:1px solid var(--s-rule);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:2px;min-width:200px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .suitemenu a,.suitemenu button{font:600 15px var(--s-body);color:var(--s-ink);text-decoration:none;padding:10px 12px;border-radius:7px;background:none;border:0;text-align:left;cursor:pointer;min-height:40px}
+.suitemenu form{display:contents}
 .suitemenu a:hover,.suitemenu button:hover,.suitemenu a[aria-current="page"]{background:var(--s-sel);color:var(--s-sel-ink)}
 .suitemenu .note{font-size:13px;color:var(--s-ink-2);margin:4px 8px 6px;max-width:300px;line-height:1.35}
 .suitemenu .ver{font:500 11px var(--s-mono,ui-monospace,monospace);opacity:.7}
@@ -155,6 +156,12 @@ html.fs-on [data-fullscreen] .fs-out{display:inline}
 .suitewarn{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px max(16px,env(safe-area-inset-left,0px));
   background:var(--s-warn-bg);color:var(--s-warn-ink);border-bottom:1px solid var(--s-warn);font:500 14px var(--s-body)}
 .suitewarn a{color:var(--s-ink);font-weight:600}
+/* the practice plant (plant/practice.py): a stripe no one can mistake for the live plant */
+.suitepractice{flex:none;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px max(16px,env(safe-area-inset-left,0px));
+  background:repeating-linear-gradient(135deg,#5b2a86 0 18px,#4a2270 18px 36px);color:#fff;font:500 15px var(--s-body)}
+.suitepractice b{letter-spacing:.08em;background:#fff;color:#4a2270;padding:2px 8px;border-radius:4px}
+.suitepractice form{margin-left:auto}
+.suitepractice button{font:600 15px var(--s-body);min-height:44px;padding:0 16px;border-radius:6px;border:0;background:#fff;color:#4a2270;cursor:pointer}
 .suitemenu a:focus-visible,.suitemenu button:focus-visible,.suitemore>summary:focus-visible,.suiteuser>summary:focus-visible{outline:3px solid var(--s-accent);outline-offset:2px}
 /* hover over a chart's line: the reading under the mouse (static/suite/charthover.js) */
 .chartbox .plot[data-hover]{cursor:crosshair}

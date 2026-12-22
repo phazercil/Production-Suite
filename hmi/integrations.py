@@ -46,6 +46,9 @@ _PUBLIC_OPENER = urllib.request.build_opener(urllib.request.HTTPSHandler(context
 
 
 def _request(url, data=None, headers=None, timeout=6, auth=None, public_ok=False):
+    from plant.practice import blocked
+    if blocked("x"):
+        raise ConnError(blocked("Reaching other systems"))
     if not public_ok:
         try:
             netsafety.check_url(url)
@@ -420,6 +423,9 @@ def preview(table, db="assets", where=None):
 
 def s2k_db_rows(sql):
     """Open MOs from the S2K database, with column names lower-cased (mo, item, qty, due, process, mfg, hot)."""
+    from plant.practice import blocked
+    if blocked("S2K"):
+        raise ConnError(blocked("S2K"))
     r = run_saved(sql, {}, limit=5000, db="s2k")
     rows = [{str(k).lower(): v for k, v in row.items()} for row in r["rows"]]
     if rows and "mo" not in rows[0]:

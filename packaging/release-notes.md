@@ -1,3 +1,17 @@
+## What's new in 1.9.68
+
+**Practice plant.** Try the floor before going live, without touching the real records. A shift lead or admin signs in, opens the person menu at the top right and taps **Open the practice plant on this screen**.
+- That screen gets a purple **PRACTICE PLANT** stripe across the top of every page. Other screens and the real machines stay on the live plant.
+- Everything works as normal: operators sign in with their own PINs, start shifts, do QC checks, log downtime, call maintenance and do End shift.
+- The practice plant is a copy of your setup: machines, shifts, people, parts, work instructions, PM tasks, settings and open MOs. It has no shift logs or production history.
+- The practice machines run on simulated readings, like the demo.
+- Nothing in practice reaches the live records, S2K, Paycom, email or texts. Updates, network and backup settings can't be changed from a practice screen.
+- **Back to the live plant**, on the stripe, switches the screen back. Anyone can tap it.
+- **Start practice over (copy today's setup again)**, in the same menu on a live screen, wipes the practice plant and copies the setup again.
+- The practice plant is kept in its own file on the server (practice.sqlite3 in the suite folder), separate from the live database.
+
+**Error log links.** On Maintenance › Error log, a code's maintenance requests now open that request.
+
 ## What's new in 1.9.67
 
 **The wall screen's clock no longer flickers.** On the Live Production Board and other screens that refresh themselves, the clock's am/pm switched between bold *PM* and small *pm* every few seconds, because two parts of the page were both keeping the clock. One part keeps it now, with a small *pm*.

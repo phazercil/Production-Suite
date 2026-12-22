@@ -515,7 +515,9 @@ def planned_for_tick(sh, t):
     time out). Kept until the settings' version moves, which the ticker does every minute: the minute's tick looks
     them up fresh, and kiosk screens checking a stop in that minute reuse them."""
     ver = PlantSettings.objects.filter(pk=1).values_list("version", flat=True).first()
-    hit = _planned_cache.get(sh.id)
+    from plant import practice
+    ck = (practice.on(), sh.id)   # the practice plant's shifts have their own ids
+    hit = _planned_cache.get(ck)
     if hit and (t - hit[0]).total_seconds() < 600 and hit[2] == ver:
         return hit[1]
     win = planned_windows(sh, kinds=True)
@@ -524,7 +526,7 @@ def planned_for_tick(sh, t):
         PlannedTime.objects.bulk_create([PlannedTime(shift=sh, line=sh.line, start=a, end=b, kind=k[:60]) for a, b, k in win])
     if len(_planned_cache) > 200:
         _planned_cache.clear()
-    _planned_cache[sh.id] = (t, win, ver)
+    _planned_cache[ck] = (t, win, ver)
     return win
 
 
@@ -1052,6 +1054,9 @@ def execute(name, p, ctx):
         what = perms.PERMS[role]["label"]
         return {"ok": False, "error": f"{ctx.user.name} doesn't have permission for this ({what}). Log in as someone who does.",
                 "admin": True, "perm": role}
+    from plant import practice
+    if role in practice.SERVER_PERMS and practice.on():
+        return {"ok": False, "error": "This changes the server itself, so it is not available in the practice plant. Go back to the live plant first."}
     token = _running.set(name)
     try:
         with transaction.atomic():

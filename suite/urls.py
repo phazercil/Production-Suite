@@ -8,6 +8,7 @@ from datakiosk import views as dk
 from labor import views as labor
 from maintenance import views as maintenance
 from plant import calview
+from plant import views as plantviews
 from scheduler import stations
 from reports import views as reports
 from hmi import kviews as kv
@@ -162,6 +163,9 @@ urlpatterns = [
     # Packaging Kiosk: pallet tags
     path("packaging/", packkiosk.page, name="packaging-section"),
     path("stations/", stations.page, name="stations"),
+    path("practice/on", plantviews.practice_on),
+    path("practice/off", plantviews.practice_off),
+    path("practice/reset", plantviews.practice_reset),
     path("schedule/", calview.page, name="schedule"),
     path("schedule/do/<str:name>", calview.do),
     path("maintenance/reorder.csv", maintenance.reorder_csv),
