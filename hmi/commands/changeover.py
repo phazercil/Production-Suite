@@ -10,7 +10,8 @@ from hmi import stagework
 from hmi.engine import audit, claim, cmd, co_counts, co_piece, co_shown, co_steps, event, inkjet_change, log, machine_list, need, no_floor_mo, notify, open_mo, pick_order, queued_elsewhere, recipe_cut, refresh_schedule, running_elsewhere, shift_of, take_rolls, to_number
 from hmi.models import ChangeoverPiece, Downtime, MoRun, QCCheck, RollTag, ShiftRun
 from plant import perms
-from plant.models import MO, PartSpec, part_key
+from plant import specs as on_file
+from plant.models import MO, part_key
 from plant.util import Catalog, default_ops, from_ms, ms
 
 
@@ -381,15 +382,15 @@ def co_back(p, ctx):
 
 
 def known_part(part):
-    """True when the suite knows this filter: the cost sheet, Parts & specs, or the asset database has it."""
-    if (Catalog().matches(part) or [None])[0] or PartSpec.objects.filter(key=part_key(part)).exists():
+    """True when the suite knows this filter: the Filter catalog (or cost sheet) or the asset database has it."""
+    if (Catalog().matches(part) or [None])[0] or on_file.exists(part):
         return True
     if parts.specs_from_library() or engine.integrations.query_ready("part_spec", "part_drawing"):
         try:
             parts.pull_drawing(part_key(part))
         except Exception as e:  # noqa: BLE001
             log.warning("asset lookup for %s failed: %s", part, e)
-        return PartSpec.objects.filter(key=part_key(part)).exists()
+        return on_file.exists(part)
     return False
 
 

@@ -55,7 +55,7 @@ def _extra_labels():
         from plant.models import FilterModel3D
         seen = {}
         try:
-            for data in FilterModel3D.objects.values_list("data", flat=True):
+            for data in FilterModel3D.designs.values_list("data", flat=True):
                 for r in (data or {}).get("extra") or []:
                     lbl = " ".join(str((r or {}).get("label") or "").split())[:60]
                     if lbl:

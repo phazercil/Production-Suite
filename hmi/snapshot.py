@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db import connections
 from django.db.models import Q
 
-from plant.models import MO, Machine, PartSpec, Person, PlantSettings, Shift, part_key
+from plant.models import MO, Machine, Person, PlantSettings, Shift, part_key
 from plant.util import Catalog, hm, iso_date, ms, now, part_spec, shift_at, shift_windows, sod_ms
 from scheduler.engine import eta, load_world
 
@@ -145,7 +145,8 @@ def build(me=None, station=None, light=False):
              for m in machines]
     mos = list(MO.objects.select_related("line").filter(Q(status="OPEN") | Q(updated__gte=t - timedelta(days=30))))
     cat = Catalog()
-    specs_db = {p.key: p.as_dict() for p in PartSpec.objects.all()}
+    from plant import specs as on_file
+    specs_db = on_file.dicts()
     keys = {part_key(m.part) for m in mos} | set(specs_db)
     specs = {k: part_spec(k, specs_db, cat) for k in keys}
     world = None

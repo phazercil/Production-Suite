@@ -57,7 +57,7 @@ def parts(request):
     if request.GET.get("v") == v:
         return JsonResponse({"ok": True, "v": v, "same": True})
     return JsonResponse({"ok": True, "v": v, "docs": [{"id": x.pid, "data": x.data, "flat": bool(x.flat), "meta": meta(x)}
-                                                      for x in FilterModel3D.objects.all()]})
+                                                      for x in FilterModel3D.designs.all()]})
 
 
 def meta(x):
@@ -150,6 +150,8 @@ def part_set(request):
     if "flat" in p:
         d["flat"] = clean_flat(p.get("flat"))
     x, created = FilterModel3D.objects.update_or_create(pid=pid, defaults=d)
+    from plant import specs as on_file
+    on_file.adopt(x)   # values typed for its part numbers while they had no 3D design move onto it
     rev = None
     if created:
         rev = FilterRevision.objects.create(model=x, rev=0, t=timezone.now(), by=me.name[:80], changes=["Added to the part library"])
@@ -534,10 +536,10 @@ def find(part):
     if not p:
         return None
     pid = __import__("re").sub(r"[^A-Z0-9_\-.~:@+]+", "-", p)[:120]
-    x = FilterModel3D.objects.filter(pid=pid).first() or FilterModel3D.objects.filter(pid=part_key(p)).first()
+    x = FilterModel3D.designs.filter(pid=pid).first() or FilterModel3D.designs.filter(pid=part_key(p)).first()
     if x:
         return x
-    for y in FilterModel3D.objects.all().only("pid", "part", "data"):
+    for y in FilterModel3D.designs.all().only("pid", "part", "data"):
         custs = [c.strip().upper() for c in __import__("re").split(r"[,;\n]+", str(((y.data or {}).get("info") or {}).get("cust") or "")) if c.strip()]
         if p in custs or part_key(p) in {part_key(c) for c in custs}:   # 2MG7002 listed: MG7002 is the same spec
             return y
@@ -576,7 +578,7 @@ def refresh_all(request):
                "Until then each filter is kept as saved here.")
     else:
         n = bad = 0
-        for x in FilterModel3D.objects.all():
+        for x in FilterModel3D.designs.all():
             try:
                 if refresh_from_db(x, engine.Ctx(user=me), force=True):
                     n += 1

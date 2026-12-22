@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import MO, CostItem, Machine, PartSpec, Person, PlantSettings, Shift, ShiftBreak
+from .models import MO, CostItem, Machine, Person, PlantSettings, Shift, ShiftBreak
 
 
 class BreakInline(admin.TabularInline):
@@ -34,7 +34,6 @@ class PersonAdmin(admin.ModelAdmin):
     filter_horizontal = ("trained",)
 
 
-admin.site.register(PartSpec)
 admin.site.register(CostItem, list_display=("aq", "cust", "cat", "pleats", "ppm", "nppm"), search_fields=("aq", "cust"))
 admin.site.register(PlantSettings)
 admin.site.site_header = "Production Suite"

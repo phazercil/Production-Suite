@@ -183,12 +183,12 @@ def own_speed(part, line=""):
     """A filter's own speed from Part data (0: none set), read once every 30 seconds for the whole board."""
     import time
 
-    from plant.models import PartSpec
+    from plant import specs as on_file
     from plant.util import part_key
     if time.monotonic() - _OWN["t"] > 30:
-        rows = list(PartSpec.objects.values_list("key", "speed", "extra", "pleats"))
-        _OWN["d"] = {k: {"speed": sp, "speedBy": (ex or {}).get("speedBy") or {}} for k, sp, ex, _ in rows if sp or (ex or {}).get("speedBy")}
-        _OWN["p"] = {k: pl for k, _, _, pl in rows if pl}
+        rows = on_file.all()
+        _OWN["d"] = {k: {"speed": s.speed, "speedBy": s.speed_by} for k, s in rows.items() if s.speed or s.speed_by}
+        _OWN["p"] = {k: s.pleats for k, s in rows.items() if s.pleats}
         _OWN["t"] = time.monotonic()
     from plant.util import own_speed as own
     return own(_OWN["d"].get(part_key(part)), line)

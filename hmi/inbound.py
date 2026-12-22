@@ -19,7 +19,8 @@ from datetime import datetime, timedelta, timezone as dt_tz
 from django.db import transaction
 from django.utils import timezone
 
-from plant.models import MO, Machine, PartSpec, part_key
+from plant import specs as on_file
+from plant.models import MO, Machine, part_key
 
 from . import qc
 from .models import AutoQC, DataSource, InboundRecord, ShiftRun
@@ -182,7 +183,7 @@ def ingest(src, payload):
         raise InboundError(f"Send at most {MAX_ITEMS} records at a time.")
     now = timezone.now()
     lines = {m.name.lower(): m.name for m in Machine.objects.all()}
-    specs = {s.key: s for s in PartSpec.objects.all()}
+    specs = on_file.all()
     tols = None   # Quality › Tolerances, read when a record needs judging
     stored, errors, fixed = 0, [], 0
     with transaction.atomic():

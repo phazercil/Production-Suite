@@ -4,7 +4,8 @@ from django.db import transaction
 from hmi.engine import LISTS, Need, PER_MACHINE, _list, audit, cmd, need, notify, settings_obj, to_number
 from hmi.models import ChangeoverCache, Downtime, Event, LineState, MachineError, MoRun, Notice, PpmReading, QCCheck, RollTag, ShiftNote, ShiftRun, Ticket, ToolingCache
 from plant import netsafety, perms
-from plant.models import DEFAULT_CONFIG, Machine, MO, PartSpec, Person, part_key
+from plant import specs as on_file
+from plant.models import DEFAULT_CONFIG, Machine, MO, Person, part_key
 
 
 def _lname(p):
@@ -372,7 +373,7 @@ def config_import(p, ctx):
         st.config["rules"].update(cfg["rules"])
     st.save(update_fields=["config"])
     for k, v in (cfg.get("parts") or {}).items():
-        PartSpec.objects.update_or_create(key=part_key(k), defaults={f: v[f] for f in ("pleats", "len", "wid", "ph", "sb", "tol", "rev", "media") if f in v})
+        on_file.put(k, **{f: v[f] for f in ("pleats", "len", "wid", "ph", "sb", "tol", "rev", "media") if f in v})
     for ln in o["lines"]:
         m = Machine.objects.filter(name=ln.get("id")).first()
         if m:

@@ -34,7 +34,7 @@ def quality_tabs(current, tabq=None):
     return tab_groups(TAB_GROUPS, TABS + [("setup-checks", "Setup checks")], current,
                       lambda k: "/instructions/" if k == "wi" else "/quality/setup-checks/" if k == "setup-checks" else ("?" + tabq[k] if tabq and k in tabq else f"/quality/{k}/"))
 ACTIONS = {"qcTolSet": "tol", "qcItemAdd": "checks", "qcItemDel": "checks", "qcItemMove": "checks", "qcItemName": "checks", "qualityIssuesSet": "checks", "scrapReasonsSet": "checks", "listReplace": "checks", "flagLimitsSet": "report", "qualityIssueReview": "report",
-           "partsSave": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
+           "partsSave": "parts", "partSet": "parts", "partsImport": "parts", "partAdd": "parts", "partDel": "parts", "assetUnitsSet": "parts", "partsRefresh": "parts",
            "specFeatureAdd": "tol", "specFeatureDel": "tol", "rollTagSet": "trace", "rollTagReset": "trace"}
 PART_FIELDS = [("pleats", "Pleats/unit", "1"), ("speed", "Own speed, all lines", "1"), ("len", "Length", ".001"), ("wid", "Width", ".001"), ("ph", "Pleat ht", ".001"),
                ("sb", "Side band", ".001"), ("tol", "Tol ±", ".001")]
@@ -274,19 +274,13 @@ def catalog(q=""):
     from hmi.snapshot import fv_columns
     from plant.models import FilterModel3D
     from quality import viewer
-    from hmi.commands.parts import filter_numbers
-    from plant.models import PartSpec
     labels = {c["key"]: c["h"] for c in fv_columns() if c.get("key")}
-    specs = {p.key: p for p in PartSpec.objects.all()}
 
-    def speeds(x):   # its Speed goal (Parts & specs, under the numbers it goes by): the first one that has one
-        have = [specs[k] for k in filter_numbers(x) if k in specs]
-        ps = next((p for p in have if p.speed or (p.extra or {}).get("speedBy")), have[0] if have else None)
-        ex = (ps.extra or {}) if ps else {}
-        plan = next(((p.extra or {}).get("plan") for p in have if (p.extra or {}).get("plan")), {})
-        return {"all": ps.speed if ps else None, "by": dict(ex.get("speedBy") or {}), "plan": dict(plan or {})}
+    def speeds(x):   # its Speed goal and planning rates, kept on the filter (plant/specs.py)
+        sp = x.spec or {}
+        return {"all": sp.get("speed"), "by": dict(sp.get("speedBy") or {}), "plan": dict(sp.get("plan") or {})}
     rows = []
-    for x in FilterModel3D.objects.order_by("part"):
+    for x in FilterModel3D.designs.order_by("part"):
         data = x.data or {}
         info = data.get("info") or {}
         d = viewer.dims(x)
@@ -386,7 +380,7 @@ def page(request):
         from plant.models import FilterModel3D
 
         from .viewer import db_ready
-        ctx.update(fvDb=db_ready(), fvCount=FilterModel3D.objects.count(), fvPart=str(request.GET.get("part") or "")[:60],
+        ctx.update(fvDb=db_ready(), fvCount=FilterModel3D.designs.count(), fvPart=str(request.GET.get("part") or "")[:60],
                    fvNew=request.GET.get("new") == "1")
     if f["tab"] == "checks":
         from plant.models import STAGES
@@ -408,28 +402,24 @@ def page(request):
     if f["tab"] == "parts":
         from hmi import integrations
         from hmi.models import SavedQuery
-        from plant.models import PartSpec
+        from plant import specs as on_file
         cfg = PlantSettings.load().config
         q = request.GET.get("q", "").strip().upper()[:40]
-        parts = PartSpec.objects.order_by("key")
-        if q:
-            parts = parts.filter(key__icontains=q)
-        n = parts.count()
-        from hmi.commands.parts import specs_from_library
-        lib = specs_from_library()
-        fields = PART_FIELDS + [(x["key"], x["label"], ".001") for x in qc.features(cfg)]   # measurements added in Tolerances
-        lines = speed_lines()
-        from hmi.qc import fmt_tol
-        sheet_lbl = {"len": "Length", "wid": "Width", "ph": "Pleat ht"}
-        ctx.update(parts=[{"p": x, "sheet": [(sheet_lbl[k], fmt_tol(k, {"sheetTol": x.sheet_tol})) for k in sheet_lbl if k in (x.sheet_tol or {})], "vals": [(f, lbl, st, getattr(x, f) if not f.startswith("x") else (x.extra or {}).get(f)) for f, lbl, st in fields],
-                           "lineSpeeds": [(n, ((x.extra or {}).get("speedBy") or {}).get(n)) for n in lines]}
-                          for x in parts[:500]], nParts=n, q=q, speedLines=[(n, u) for n, u in lines.items()],
+        every = on_file.all()
+        # parts on file with no 3D design yet: their typed values are what QC checks until the design is added
+        parts = sorted((s for k, s in every.items() if s.no_design and (not q or q in k)), key=lambda s: s.key)
+        # filters with a design that still carry an old single Tol ± (the last fallback in QC; cleared here)
+        old_tol = sorted({s.x.pk: s for s in every.values() if not s.no_design and s.tol}.values(), key=lambda s: s.key)
+        lib = on_file.from_library()
+        fields = [x for x in PART_FIELDS if x[0] != "speed"] + [(x["key"], x["label"], ".001") for x in qc.features(cfg)]   # measurements added in Tolerances
+        ctx.update(parts=[{"p": x, "vals": [(f, lbl, st, getattr(x, f) if not f.startswith("x") else x.extra.get(f)) for f, lbl, st in fields]}
+                          for x in parts[:500]], nParts=len(parts), oldTol=old_tol[:500], q=q,
                    fields=fields, units=cfg.get("assetUnits") or {}, unitSpecs=[(k, lbl) for k, lbl in qc.tol_specs(cfg)] + [("tol", "Tolerance")],
                    unwired=[] if lib else unwired_features(cfg), assetsReady=integrations.assets_ready(), fromLib=lib,
-                   canImport=lib or integrations.query_ready("part_spec", "part_drawing"),
+                   canImport=integrations.query_ready("part_drawing") if lib else integrations.query_ready("part_spec", "part_drawing"),
                    uomWired="AS uom" in (getattr(SavedQuery.objects.filter(name="part_spec").first(), "sql", "") or ""),
                    pasted=request.POST.get("parts", "") if err else "")
-        ctx.update(catalog(q), canModel=perms.can(me, "quality.tolerances"), catOpen=str(request.GET.get("open") or "")[:120], qcOpen=bool(request.GET.get("qc") or request.GET.get("msg")) or bool(err))
+        ctx.update(catalog(q), canModel=perms.can(me, "quality.tolerances"), catOpen=str(request.GET.get("open") or "")[:120], qcOpen=True)
         return render(request, "quality/page.html", ctx)
     if f["tab"] == "trace":
         return trace_tab(request, f, ctx, err)

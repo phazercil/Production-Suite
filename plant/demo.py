@@ -4,7 +4,8 @@ from datetime import date, timedelta
 
 from django.db import transaction
 
-from .models import MO, CostItem, Machine, PartSpec, Person, PlantSettings, Shift, ShiftBreak
+from . import specs as on_file
+from .models import MO, CostItem, FilterModel3D, Machine, Person, PlantSettings, Shift, ShiftBreak
 from .util import ms, now, shift_at
 
 PARTS = {
@@ -34,8 +35,11 @@ def wipe():
     from scheduler.models import Job
     for model in (H.PpmReading, H.Downtime, H.QCCheck, H.RollTagPhoto, H.RollTag, H.Ticket, H.PMTask, H.ShiftNote, H.MoRun, H.Notice, H.AuditLog,
                   H.Event, H.MachineError,
-                  H.ChangeoverCache, H.ToolingCache, H.LineState, H.ShiftRun, Job, MO, Person, PartSpec, ShiftBreak):
+                  H.ChangeoverCache, H.ToolingCache, H.LineState, H.ShiftRun, Job, MO, Person, ShiftBreak):
         model.objects.all().delete()
+    FilterModel3D.objects.filter(spec__noDesign=True).delete()   # the demo's parts (no 3D design); real filters stay
+    from django.utils import timezone
+    FilterModel3D.objects.exclude(spec={}).update(spec={}, updated=timezone.now())
     Machine.objects.all().delete()
     Shift.all_objects.all().delete()
 
@@ -83,7 +87,7 @@ def seed_demo(reset=True):
             shifts=[s1], sort=5)
 
     for k, v in PARTS.items():
-        PartSpec.objects.create(key=k, **v)
+        on_file.put(k, **v)
 
     people = {}
     for pid, name, pin, role, trained in (("jortiz", "J. Ortiz", "1111", "operator", [bar]), ("mlee", "M. Lee", "2222", "operator", [bar, sal]),
