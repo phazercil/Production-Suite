@@ -1,9 +1,9 @@
 ## What's new in 1.9.72
 
-**An MO only counts once the machine is on its recipe.** When an MO starts on a line that reports its recipe, the kiosk now checks that the loaded recipe is the right one for the MO's filter before anything counts for it. The right recipe is the filter's own part number, the recipe set for it in the 3D library, or the one learned from its last run on that line.
+**An MO only counts once the machine is on its recipe.** When an MO starts on a line that reports its recipe, and the filter's **Machine recipe** is set on its information sheet (Quality › 3D viewer), the kiosk now checks the loaded recipe before anything counts for the MO. The recipe is right when it is the one on the sheet, or the filter's own part number.
 - If the machine is on another recipe, the top bar says *Wrong recipe*, nothing counts for the MO, and what's made meanwhile is held.
 - When the right recipe is loaded, the held filters go to the MO and it counts as normal. If another MO is scanned instead, they go to that one, as after a recipe change.
-- A filter with no recipe on file still counts straight away, and the first recipe it runs on is learned, as before.
+- A filter with no Machine recipe on its sheet counts straight away, as before, and the first recipe it runs on is learned. A recipe that was only learned is still a hint: the kiosk says *Check the recipe* when it differs, but the MO keeps counting.
 
 **Later stages can be scheduled before Stage 1.** End Band, Arts & Crafts, Glue Bead and Packaging can now go on the board when Stage 1 isn't on it, for example when you plan Stage 2 first, or start using the Scheduler while Stage 1 is already running on the floor. The run is planned as if its parts are ready and says so in its details. Once Stage 1 is on the board, the run is held back behind it again as before.
 
