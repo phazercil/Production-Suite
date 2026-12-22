@@ -213,6 +213,9 @@ def part_add(p, ctx):
     k = part_key(p.get("k"))
     need(k, "Type a part number.")
     need(not on_file.exists(k), f"{k} is already on file.")
+    same = on_file.shared(k)
+    need(not same, f"{k} is the base number of {len(same)} filters in the catalog ({', '.join(on_file.label(x) for x in same)}). "
+                   "MOs run under their customer numbers, which are already on file.")
     g = spec_for(k)
     on_file.put(k, ctx.by, **({"pleats": g["pleats"]} if g["pleats"] else {}))   # the cost sheet's pleat count
     audit(ctx, f"Added part {k}")

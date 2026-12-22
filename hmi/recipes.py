@@ -34,7 +34,8 @@ def same_recipe(a, b, line):
 
 
 def part_for_recipe(recipe, line):
-    """The filter a recipe loaded in the machine is for, when no MO says: (part, how) or ("", "").
+    """The filter a recipe loaded in the machine is for, when no MO says: (part, how), ("", "") when it isn't
+    known, or ("", "shared") when the recipe is a base number several filters share (plant.specs.shared lists them).
     "named": the recipe is the filter's own part number (an AQ number, or one the 3D library or the specs know);
     "set": a filter whose Recipe in the 3D filter builder's info sheet is this one;
     "learned": the filter of the last MO run on this line that had this recipe loaded."""
@@ -46,13 +47,15 @@ def part_for_recipe(recipe, line):
         return "", ""
     up = rx.upper()
     x = find(up)
-    if x:
-        return (x.part or up).upper(), "named"
+    if x:   # named by the number MOs run it under (its customer number), not its part name in the library
+        return on_file.label(x), "named"
+    if on_file.shared(up):
+        return "", "shared"   # a base number several filters share: the MO's part number says which
     if on_file.exists(up) or MO.objects.filter(part=up).exists():
         return up, "named"
     for y in FilterModel3D.designs.all().only("part", "data"):
         if str((((y.data or {}).get("info") or {}).get("recipe")) or "").strip().upper() == up and y.part:
-            return y.part.upper(), "set"
+            return on_file.label(y), "set"
     ran = PpmReading.objects.filter(line=line, recipe=rx, t__gt=OuterRef("start_time"), t__lte=OuterRef("end_time"))
     run = MoRun.objects.filter(line=line).exclude(item="").filter(Exists(ran)).order_by("-end_time").first()
     if run:

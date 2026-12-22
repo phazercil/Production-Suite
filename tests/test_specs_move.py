@@ -82,3 +82,67 @@ class OnTheFilter(TestCase):
         self.assertEqual((x.spec["tol"], x.spec["speed"], x.spec["typed"]), (0.05, 30, {"pleats": 40}))
         self.assertFalse(FilterModel3D.objects.filter(spec__noDesign=True, part="MG7001").exists())
         self.assertEqual(specs.get("MG7001").x.pk, x.pk)
+
+
+class WhichFilter(TestCase):
+    """A part number means a filter by its customer / OE numbers, then by a base number only one filter has. The
+    part name in the library ("AQ1241-Particulate") is a label."""
+
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+
+        def filt(pid, base, cust, media, pleats):
+            d = doc(pid)
+            d["info"].update(base=base, cust=cust, mtype=media)
+            d["config"]["P"]["pc"] = pleats
+            return FilterModel3D.objects.create(pid=pid, part=pid, data=d)
+        self.part = filt("AQ1241-Particulate", "AQ1241", "MG4090", "Particulate", 31)
+        self.hepa = filt("AQ1241-HEPA", "AQ1241", "MG4090HP", "HEPA", 26)
+        self.solo = filt("AQ1300-Carbon", "AQ1300", "MG5000", "Carbon", 40)
+
+    def test_customer_number_then_unique_base(self):
+        from quality.viewer import find
+        self.assertEqual(find("MG4090").pk, self.part.pk)
+        self.assertEqual(find("2MG4090HP").pk, self.hepa.pk)          # a stage prefix is the same filter
+        self.assertEqual(find("AQ1300").pk, self.solo.pk)             # its base number: only one filter has it
+        self.assertEqual((part_spec("MG4090")["pleats"], part_spec("MG4090HP")["pleats"], part_spec("AQ1300")["pleats"]), (31, 26, 40))
+        self.assertEqual(find("AQ1241-HEPA").pk, self.hepa.pk)        # the part name still opens it
+
+    def test_a_shared_base_number_picks_nothing(self):
+        from quality.viewer import find
+        self.assertIsNone(find("AQ1241"))
+        self.assertEqual(sorted(x.pk for x in specs.shared("AQ1241")), sorted([self.part.pk, self.hepa.pk]))
+        self.assertTrue(part_spec("AQ1241").get("estimated"))        # no sizes guessed from either
+
+    def test_screens_name_a_filter_by_its_numbers(self):
+        from hmi.recipes import part_for_recipe
+        self.assertEqual(specs.label(self.part), "MG4090")
+        self.assertEqual(part_for_recipe("AQ1300", "Barbara"), ("MG5000", "named"))
+        self.assertEqual(part_for_recipe("AQ1241", "Barbara"), ("", "shared"))
+
+    def test_the_line_display_names_both_when_the_recipe_is_a_shared_base(self):
+        from django.test import Client
+        from hmi.models import LineState, ShiftRun
+        from plant.models import MO, Machine
+        m = Machine.objects.get(name="Barbara")
+        ShiftRun.objects.filter(machine=m).update(active=False, active_machine=None)
+        MO.objects.filter(line=m).update(line=None, seq=0)
+        from scheduler.models import Job
+        Job.objects.filter(machine=m).delete()
+        LineState.objects.update_or_create(machine=m, defaults={"feed": {"type": "demo", "recipe": "AQ1241"}})
+        h = Client().get("/display/Barbara/").content.decode()
+        self.assertIn("base number of more than one filter", h)
+        self.assertIn("MG4090 (Particulate)", h)
+        self.assertIn("MG4090HP (HEPA)", h)
+
+    def test_the_viewer_opens_the_filter_the_number_means(self):
+        import json
+
+        from django.test import Client
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        r = c.post("/api/quality/fv/refresh", json.dumps({"part": "MG4090"}), content_type="application/json").json()
+        self.assertEqual((r["id"], r["label"]), ("AQ1241-Particulate", "MG4090"))
+        r = c.post("/api/quality/fv/refresh", json.dumps({"part": "AQ1241"}), content_type="application/json").json()
+        self.assertEqual(sorted(x["label"] for x in r["shared"]), ["MG4090", "MG4090HP"])

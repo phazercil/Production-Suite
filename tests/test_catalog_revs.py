@@ -73,7 +73,8 @@ class CatalogAndRevisions(TestCase):
         self.assertIn("Check foam", h)
         self.assertIn('data-open="AQ4"', h)
         self.assertIn("quality/catalog.js", h)
-        self.assertIn("What QC checks use", h)   # the specs section below the catalog stays
+        self.assertNotIn("What QC checks use", h)   # no second table: everything about a filter is on the filter
+        self.assertIn("Parts with no 3D design yet", h)   # (the demo's parts have no filter in the catalog)
 
     def test_search_suggestions(self):
         """What the search box suggests as you type: the sizes catalog.js understands (with their range) and words."""

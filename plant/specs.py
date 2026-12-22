@@ -16,7 +16,13 @@ Everything about a filter lives on the filter in the Filter catalog / 3D library
     speed, speedBy, plan   the Speed goal and planning rates set in the Filter catalog
     noDesign  True: a part on file with no 3D design yet (Filter catalog › No 3D design yet)
 
-A filter answers to its own number and its customer / OE numbers (filter_numbers); 1MG… and 2MG… share MG… (part_key).
+Which filter a part number means (find, get), in order; 1MG… and 2MG… share MG… (part_key):
+  1. a customer / OE number on a filter's information sheet (what MOs run);
+  2. a filter's base number (information sheet), when exactly one filter has it;
+  3. a filter's part name in the library (a label such as "AQ1241-Particulate"; kept so older links still open).
+A base number shared by several filters (the Particulate and HEPA versions of one AQ number) means none of them:
+`shared()` lists them, and nothing is picked by guessing. A filter with a 3D design comes before a part with none.
+
 Sizes are in inches. Missing is None: never a default. Where a size comes from, in order: the 3D design (or the
 asset database's copy when dimensions are read from there), then what was typed.
 """
@@ -25,7 +31,7 @@ import re
 from .models import FilterModel3D, part_key
 
 SIZES = ("pleats", "len", "wid", "ph", "sb")
-_CACHE = {"sig": None, "all": {}}
+_CACHE = {"sig": None, "all": {}, "shared": {}}
 
 
 def from_library():
@@ -34,15 +40,37 @@ def from_library():
     return (PlantSettings.load().settings.get("specsFrom") or "3d") == "3d"
 
 
-def numbers(x):
-    """The spec keys a filter goes by: its customer / OE numbers (what MOs run) first, then its own."""
-    custs = re.split(r"[,;\n]+", str(((x.data or {}).get("info") or {}).get("cust") or ""))
+def customers(x):
+    """A filter's customer / OE numbers as keys (what MOs run), in the order typed."""
     out = []
-    for k in [*custs, x.part]:
+    for k in re.split(r"[,;\n]+", str(((x.data or {}).get("info") or {}).get("cust") or "")):
         k = part_key(k)
         if k and k not in out:
             out.append(k)
     return out
+
+
+def base(x):
+    """A filter's base number as a key ("" when its information sheet has none)."""
+    return part_key(((x.data or {}).get("info") or {}).get("base"))
+
+
+def numbers(x):
+    """The keys a filter is its own under: its customer / OE numbers first, then its part name in the library. (Its
+    base number is looked up too, but may be shared with other filters: see the module's rule.)"""
+    out = customers(x)
+    k = part_key(x.part)
+    if k and k not in out:
+        out.append(k)
+    return out
+
+
+def label(x):
+    """How screens name a filter: the number MOs run it under (its first customer / OE number), else its base
+    number, else its part name."""
+    info = (x.data or {}).get("info") or {}
+    c = [t.strip() for t in re.split(r"[,;\n]+", str(info.get("cust") or "")) if t.strip()]
+    return (c[0] if c else str(info.get("base") or "").strip() or x.part or "").upper()
 
 
 class Spec:
@@ -90,18 +118,48 @@ def _sig():
     return a["n"], a["t"], from_library()
 
 
-def all():   # noqa: A001 - specs.all() reads like PartSpec.objects.all() did
-    """{key: Spec} for every key a filter answers to. Worked out once per change to the library (any filter saved)."""
+def _build():
     sig = _sig()
     if _CACHE["sig"] != sig:
-        lib, out = sig[2], {}
-        # a filter with a design wins a key over a part with none; among designs, the first by part number
-        for x in sorted(FilterModel3D.objects.order_by(), key=lambda x: (bool((x.spec or {}).get("noDesign")), x.part)):
-            for k in numbers(x):
-                if k not in out:
-                    out[k] = Spec(x, k, lib)
-        _CACHE.update(sig=sig, all=out)
-    return _CACHE["all"]
+        lib, out, shared = sig[2], {}, {}
+        every = sorted(FilterModel3D.objects.order_by(), key=lambda x: (bool((x.spec or {}).get("noDesign")), x.part))
+        for keys in (customers, lambda x: [part_key(x.part)]):   # customer numbers first, part names last (step 3)
+            for x in every:
+                for k in keys(x):
+                    if k and k not in out:
+                        out[k] = Spec(x, k, lib)
+            if keys is customers:   # step 2: a base number, when exactly one filter has it
+                by_base = {}
+                for x in every:
+                    if base(x) and not (x.spec or {}).get("noDesign"):
+                        by_base.setdefault(base(x), []).append(x)
+                for k, xs in by_base.items():
+                    if k in out:
+                        continue
+                    if len(xs) == 1:
+                        out[k] = Spec(xs[0], k, lib)
+                    else:
+                        shared[k] = xs
+        for k in shared:   # a part name equal to a shared base number doesn't settle it either
+            out.pop(k, None)
+        _CACHE.update(sig=sig, all=out, shared=shared)
+    return _CACHE
+
+
+def all():   # noqa: A001 - specs.all() reads like PartSpec.objects.all() did
+    """{key: Spec} for every key that means one filter. Worked out once per change to the library (any filter saved)."""
+    return _build()["all"]
+
+
+def shared(item):
+    """The filters that share this base number ([] when it isn't a shared one): none is picked for it."""
+    return list(_build().get("shared", {}).get(part_key(item), []))
+
+
+def find(item):
+    """The filter with a 3D design that a part number means (None: none, or a base number several share)."""
+    s = get(item)
+    return s.x if s and not s.no_design else None
 
 
 def get(item):
