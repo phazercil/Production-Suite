@@ -60,7 +60,7 @@ class FilterViewerTests(TestCase):
         self.assertEqual([d["id"] for d in j["docs"]], ["AQ1136C"])
         self.assertTrue(anon.get(f"/api/quality/fv/parts?v={j['v']}").json()["same"])
         self.post(c, "/api/quality/fv/parts/delete", {"id": "AQ1136C"})
-        self.assertFalse(FilterModel3D.objects.exists())
+        self.assertFalse(FilterModel3D.designs.exists())
         page = c.get("/quality/?tab=viewer").content.decode()
         self.assertIn('src="/quality/viewer/app/"', page)
         self.assertIn("data-fit-height", page)                                  # sized to the screen
@@ -176,7 +176,7 @@ class ViewerLibrarySourceTests(TestCase):
         for bad in ("DELETE FROM filter_parts", "SELECT 1; DROP TABLE filter_parts"):
             with self.assertRaises(integrations.ConnError):
                 integrations.run_saved(bad, {}, db="viewer")
-        self.assertEqual(FilterModel3D.objects.count(), 2)
+        self.assertEqual(FilterModel3D.designs.count(), 2)
 
     def test_saving_keeps_the_flat_row(self):
         c = Client()

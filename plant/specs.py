@@ -123,7 +123,7 @@ def _build():
     if _CACHE["sig"] != sig:
         lib, out, shared = sig[2], {}, {}
         every = sorted(FilterModel3D.objects.order_by(), key=lambda x: (bool((x.spec or {}).get("noDesign")), x.part))
-        for keys in (customers, lambda x: [part_key(x.part), part_key(x.pid)]):   # customer numbers first, part names (and the library's id for it) last (step 3)
+        for keys in (customers, lambda x: [part_key(x.part)] + ([] if (x.spec or {}).get("noDesign") else [part_key(x.pid)])):   # customer numbers first, part names (and the library's id for it) last (step 3)
             for x in every:
                 for k in keys(x):
                     if k and k not in out:
@@ -177,7 +177,9 @@ def dicts():
 
 
 def pid_for(key):
-    return re.sub(r"[^A-Z0-9_\-.~:@+]+", "-", str(key or "").strip().upper())[:120]
+    """The library id of a part's entry while it has no 3D design: never the id the viewer gives a filter of that
+    number, so adding the design makes its own entry and takes these values over (adopt)."""
+    return ("NODESIGN:" + re.sub(r"[^A-Z0-9_\-.~:@+]+", "-", str(key or "").strip().upper()))[:120]
 
 
 def ensure(item, by=""):

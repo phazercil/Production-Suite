@@ -115,9 +115,7 @@ def forwards(apps, schema_editor):
     for k, r in rows.items():
         if k in used:
             continue
-        pid = re.sub(r"[^A-Z0-9_\-.~:@+]+", "-", k)[:120]
-        if not pid or Filter.objects.filter(pid=pid).exists():
-            pid = ("NODESIGN-" + pid)[:120]
+        pid = ("NODESIGN:" + re.sub(r"[^A-Z0-9_\-.~:@+]+", "-", k))[:120]   # (never the id the viewer gives a filter)
         sp, rev, url = row_spec(r, False, lib)
         info = {"part": k}
         sheet(info, sp, k, rev, url)

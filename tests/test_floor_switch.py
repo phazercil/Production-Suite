@@ -113,7 +113,7 @@ class FloorSwitchTests(TestCase):
     def test_supervisor_switches_to_an_mo_the_suite_does_not_have(self):
         self.end_order(checks=ALL)
         r = self.do("coPickMo", {"mo": "777001", "part": "ZZ123", "qty": "500", "why": "x"})
-        self.assertIn("isn't in the cost sheet", r["error"])
+        self.assertIn("isn't in the Filter catalog, the cost sheet", r["error"])
         r = self.do("coPickMo", {"mo": "777001", "part": "MG4062HP", "qty": "", "why": "x"})
         self.assertIn("quantity", r["error"])
         r = self.do("coPickMo", {"mo": "777001", "part": "MG4062HP", "qty": "500", "why": "emergency"})

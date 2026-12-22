@@ -181,7 +181,7 @@ class NoMoTests(TestCase):
         self.assertIn("letters and numbers", engine.execute("coPickPart", {"part": "MG<4062>", "why": "x"}, lead)["error"])
         self.assertIn("whole number", engine.execute("coPickPart", {"part": "MG4062HP", "qty": "1.5", "why": "x"}, lead)["error"])
         r = engine.execute("coPickPart", {"part": "ZZ9999", "why": "new part"}, lead)
-        self.assertIn("isn't in the cost sheet, Parts & specs or the asset database", r["error"])   # a filter number typed wrong
+        self.assertIn("isn't in the Filter catalog, the cost sheet or the asset database", r["error"])   # a filter number typed wrong
         self.assertFalse(MO.objects.filter(source="floor").exists())
         r = engine.execute("coPickPart", {"part": "MG4062HP", "why": "S2K down"}, lead)
         self.assertTrue(r["ok"], r)
