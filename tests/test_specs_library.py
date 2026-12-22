@@ -6,7 +6,8 @@ from django.test import Client, TestCase
 from hmi import engine
 from instructions import formula
 from plant.demo import seed_demo
-from plant.models import FilterModel3D, PartSpec, Person
+from plant import specs
+from plant.models import FilterModel3D, Person
 from quality import viewer
 
 
@@ -41,14 +42,14 @@ class PartsFromLibrary(TestCase):
 
     def test_pull_fills_parts_and_specs_in_inches(self):
         filt("MG9100", needs=["P.mw"])
-        PartSpec.objects.create(key="MG9100", wid=8.5, tol=0.06, hand=["wid"], rev="C")
+        specs.put("MG9100", wid=8.5, tol=0.06, hand=["wid"], rev="C")
         msg = engine.pull_drawing("MG9100")
         self.assertIn("loaded from the 3D filter library", msg)
-        ps = PartSpec.objects.get(key="MG9100")
+        ps = specs.get("MG9100")
         self.assertEqual((ps.pleats, round(ps.len, 4), ps.ph, ps.sb), (40, round(240 / 25.4, 4), round(30 / 25.4, 4), 1.0))
         self.assertEqual((ps.wid, ps.tol, ps.rev, ps.media), (8.5, 0.06, "C", "Synthetic"))   # typed / not in the library: kept
         self.assertIn("isn't in the 3D filter library", engine.pull_drawing("NOPE77"))
-        self.assertFalse(PartSpec.objects.filter(key="NOPE77").exists())
+        self.assertFalse(specs.exists("NOPE77"))
 
     def test_import_and_the_switch(self):
         filt("MG9200")
@@ -90,10 +91,10 @@ class SheetTolerances(TestCase):
         x.data["info"].update({"tol_len": "+1 / -2 mm", "tol_wid": "", "tol_ph": "nonsense"})
         x.save()
         engine.pull_drawing("MG9400")
-        ps = PartSpec.objects.get(key="MG9400")
+        ps = specs.get("MG9400")
         self.assertEqual(ps.sheet_tol, {"len": {"minus": round(2 / 25.4, 5), "plus": round(1 / 25.4, 5)}})
-        PartSpec.objects.filter(pk=ps.pk).update(tol=0.03)
-        part = PartSpec.objects.get(pk=ps.pk).as_dict()
+        specs.put("MG9400", tol=0.03)
+        part = specs.get("MG9400").as_dict()
         every = {"len": {"minus": 0.5, "plus": 0.5}, "wid": {"minus": 0.25, "plus": 0.25}}
         self.assertEqual(qc.tol_for("len", part, every), (round(2 / 25.4, 5), round(1 / 25.4, 5)))   # its sheet
         self.assertEqual(qc.tol_for("wid", part, every), (0.25, 0.25))                              # Tolerances tab

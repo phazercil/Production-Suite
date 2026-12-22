@@ -16,8 +16,9 @@ from hmi import alerts, engine, inbound
 from hmi.models import AlertContact, AlertLog, AutoQC, DataSource, Downtime, InboundRecord, PlannedTime, PpmReading, ShiftRun
 from labor.models import LaborPlan
 from plant import liveconfig
+from plant import specs
 from plant.demo import seed_demo
-from plant.models import Machine, PartSpec, PlantSettings, Shift
+from plant.models import Machine, PlantSettings, Shift
 
 PLAN = {
     "schedules": [{"id": "S1A", "shift": 1, "startTime": "06:00", "endTime": "14:30"}, {"id": "S2A", "shift": 2, "startTime": "14:30", "endTime": "23:00"}],
@@ -300,7 +301,7 @@ class InboundTests(Base):
         super().setUp()
         self.c = Client()
         login(self.c, "9999")
-        PartSpec.objects.update_or_create(key="MG4062HP", defaults=dict(pleats=25, len=10, wid=8, ph=1, sb=0.75, tol=0.06))
+        specs.put("MG4062HP", pleats=25, len=10, wid=8, ph=1, sb=0.75, tol=0.06)
 
     def add(self, **f):
         r = cmd(self.c, "srcSave", {"src": {"name": "vision-barbara", "kind": "qc", "line": "Barbara", "mode": "push",

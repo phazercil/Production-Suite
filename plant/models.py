@@ -227,7 +227,7 @@ class DesignManager(models.Manager):
     with no design yet (spec.noDesign, plant/specs.py)."""
 
     def get_queryset(self):
-        return super().get_queryset().exclude(spec__noDesign=True)
+        return super().get_queryset().filter(spec__noDesign__isnull=True)   # (the key is only there when True)
 
 
 class FilterModel3D(models.Model):

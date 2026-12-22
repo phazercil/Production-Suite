@@ -474,23 +474,23 @@ class DrawingFileTests(Base):
             return engine.execute("getDrawing", {"part": "MG4017"}, self.ctx)
 
     def test_get_updated_drawing_keeps_the_link(self):
-        from plant.models import PartSpec
+        from plant import specs
         SavedQuery.objects.create(name="part_spec", sql="SELECT 1 FROM part_attribute", saved_by="x")
         SavedQuery.objects.create(name="part_drawing", sql="SELECT 1 FROM part_drawing", saved_by="x")
-        PartSpec.objects.filter(key="MG4017").delete()
+        specs.remove("MG4017")
         link = "https://drawings.s3.amazonaws.com/MG4017_C.pdf?X-Amz-Signature=" + "a" * 1200
         r = self.run_drawing([{"len": "9.25 in", "rev": "B"}], [{"url": link, "rev": "C"}])
         self.assertIn("Drawing rev C loaded", r["msg"])                   # the drawing file's rev wins
-        p = PartSpec.objects.get(key="MG4017")
+        p = specs.get("MG4017")
         self.assertEqual((p.rev, p.len, p.drawing_url), ("C", 9.25, link))
         self.run_drawing([{"len": "9.25"}], [{"url": "javascript:alert(1)", "rev": "D"}])
-        p.refresh_from_db()
+        p = specs.get("MG4017")
         self.assertEqual((p.rev, p.drawing_url), ("D", link))             # not a web address: the link on file stays
         # a drawing file but no dimensions for a part not on file: estimated specs aren't saved as the drawing's
-        PartSpec.objects.filter(key="MG4017").delete()
+        specs.remove("MG4017")
         r = self.run_drawing([], [{"url": link, "rev": "C"}])
         self.assertIn("no dimensions", r["msg"])
-        self.assertFalse(PartSpec.objects.filter(key="MG4017").exists())
+        self.assertFalse(specs.exists("MG4017"))
 
     def test_open_drawing_button(self):
         from django.template.loader import render_to_string

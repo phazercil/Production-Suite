@@ -225,8 +225,8 @@ SPEC_LABEL = dict(zip(SPEC_NUMS, ("pleats", "length", "width", "pleat height", "
 
 def _typed(s, f, v, ctx):
     """One value typed for a filter: a size (kept as typed: used where its design has none), Tol ±, rev or media."""
-    if f in on_file.SIZES:
-        on_file.save(s.x, typed={f: v})
+    if f in on_file.SIZES:   # (typed over the asset database's copy: it shows until the database is read again)
+        on_file.save(s.x, typed={f: v}, db={f: None})
     else:
         on_file.save(s.x, **{f: v})
 
@@ -290,7 +290,9 @@ def parts_save(p, ctx):
         now = {**{f: getattr(s, f) for f in SPEC_NUMS}, "rev": s.rev, "media": s.media, **s.extra}
         diff = [f for f, v in new.items() if (now.get(f) or None) != (v or None)]
         if diff:
+            # typed over the asset database's copy of a value: it shows until the database is read again
             on_file.save(s.x, typed={f: new[f] for f in diff if f in on_file.SIZES}, extra={f: new[f] for f in diff if f.startswith("x")},
+                         db={f: None for f in diff if f in on_file.SIZES or f.startswith("x") or f == "media"},
                          **{f: new[f] for f in diff if f in ("tol", "rev", "media")})
             changed.append(f"{s.key} ({', '.join(diff)})")
     if changed:

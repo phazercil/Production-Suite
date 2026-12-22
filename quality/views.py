@@ -293,7 +293,8 @@ def catalog(q=""):
             "tols": [[lbl, info.get(k)] for k, lbl in (("tol_len", "Length"), ("tol_wid", "Width"), ("tol_fh", "Height"), ("tol_ph", "Pleat height"),
                                                         ("tol_pc", "Pleats")) if str(info.get(k) or "").strip()],
             "glue": info.get("glue") or "", "screw": info.get("screw") or "", "helix": info.get("helix") or "",
-            "info": [[lbl, info.get(k)] for k, lbl in _info_labels() if str(info.get(k) or "").strip() and not k.startswith("tol_")]
+            "info": [[lbl, info.get(k)] for k, lbl in [*_info_labels(), ("drev", "Drawing rev"), ("drawing", "Drawing link")]
+                     if str(info.get(k) or "").strip() and not k.startswith("tol_")]
                     + [[str(r.get("label") or ""), r.get("value")] for r in (data.get("extra") or []) if isinstance(r, dict) and str(r.get("value") or "").strip()],
             "features": features(x), "needs": needs, "speeds": speeds(x),
             "status": catalog_status(x, needs, empty),

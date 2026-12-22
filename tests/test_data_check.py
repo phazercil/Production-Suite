@@ -5,8 +5,9 @@ from django.core.cache import cache
 from django.test import Client, TestCase
 
 from plant import datacheck
+from plant import specs
 from plant.demo import seed_demo
-from plant.models import MO, FilterModel3D, PartSpec
+from plant.models import MO, FilterModel3D
 
 from .test_filter_viewer import doc
 
@@ -21,8 +22,8 @@ class DataCheck(TestCase):
         b["info"]["cust"] = "MG7001"   # the same customer number on a second filter
         FilterModel3D.objects.create(pid="AQ7", part="AQ7", data=a)
         FilterModel3D.objects.create(pid="AQ9", part="AQ9", data=b)
-        PartSpec.objects.update_or_create(key="MG7001", defaults={"pleats": 40, "speed": 30, "extra": {"speedBy": {"Gone": 20}}})
-        PartSpec.objects.update_or_create(key="MG7002", defaults={"pleats": 28, "speed": 25})
+        specs.put("MG7001", speed=30, speedBy={"Gone": 20}, conflicts=[{"key": "MG7002", "what": "speed", "value": 25}])
+        specs.put("ZZ9", pleats=28)   # a part on file with no 3D design
         MO.objects.create(number="777001", part="XX1", qty=10, status="OPEN")
 
     def found(self):
@@ -30,11 +31,11 @@ class DataCheck(TestCase):
 
     def test_each_check(self):
         f = self.found()
-        self.assertIn("AQ7 · MG7001", f["pleats"])   # 28 in the catalog, 40 in Parts & specs
-        self.assertNotIn("AQ7 · MG7002", f["pleats"])
+        self.assertIn("ZZ9", f["nodesign"])
+        self.assertNotIn("AQ7", f["nodesign"])
+        self.assertEqual(f["conflicts"], ["AQ7 · MG7002"])   # a value the move from Parts & specs couldn't place
         self.assertEqual(f["alias"], ["MG7001"])
-        self.assertIn("AQ7", f["speeds"])   # MG7001 30, MG7002 25
-        self.assertEqual(f["machines"], ["MG7001"])
+        self.assertEqual(f["machines"], ["AQ7"])
         self.assertIn("MO 777001 · XX1", f["mos"])
 
     def test_the_admin_tab(self):

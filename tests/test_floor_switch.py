@@ -9,7 +9,8 @@ from django.test import Client, TestCase
 from hmi import engine
 from hmi.models import AuditLog, Downtime, ShiftRun
 from plant.demo import seed_demo
-from plant.models import MO, Machine, PartSpec, Person, PlantSettings
+from plant import specs
+from plant.models import MO, Machine, Person, PlantSettings
 from plant.util import now
 from scheduler.models import Job
 
@@ -167,8 +168,8 @@ class FloorSwitchTests(TestCase):
 
     # --- inkjet-only changeovers
     def test_same_base_part_is_an_inkjet_change(self):
-        PartSpec.objects.get_or_create(key="AQ1278", defaults={"pleats": 30, "len": 9, "wid": 8, "ph": 1, "sb": 1, "tol": .06})
-        PartSpec.objects.get_or_create(key="AQ1278C", defaults={"pleats": 30, "len": 9, "wid": 8, "ph": 1, "sb": 1, "tol": .06})
+        specs.put("AQ1278", **{"pleats": 30, "len": 9, "wid": 8, "ph": 1, "sb": 1, "tol": .06})
+        specs.put("AQ1278C", **{"pleats": 30, "len": 9, "wid": 8, "ph": 1, "sb": 1, "tol": .06})
         a = MO.objects.create(number="900001", part="AQ1278", qty=100, status="OPEN", line=self.bar)
         b = MO.objects.create(number="900002", part="AQ1278C", qty=100, status="OPEN", line=self.bar)
         ShiftRun.objects.filter(pk=self.sh.pk).update(mo=a, mo_count=0)

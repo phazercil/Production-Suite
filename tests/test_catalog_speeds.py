@@ -7,7 +7,8 @@ from django.test import Client, TestCase
 
 from hmi import engine
 from plant.demo import seed_demo
-from plant.models import FilterModel3D, PartSpec, Person
+from plant import specs
+from plant.models import FilterModel3D, Person
 from plant.util import own_speed, part_spec
 from quality import views as qviews
 
@@ -21,8 +22,7 @@ class CatalogSpeeds(TestCase):
         d = doc("AQ7")
         d.setdefault("info", {})["cust"] = "MG7001, 2MG7002"
         self.x = FilterModel3D.objects.create(pid="AQ7", part="AQ7", data=d)
-        PartSpec.objects.filter(key__in=["MG7001", "MG7002", "AQ7"]).delete()
-        PartSpec.objects.create(key="MG7001", pleats=40)
+        specs.put("MG7001", tol=0.05)   # a value on file for one of its numbers
         self.admin = engine.Ctx(user=Person.objects.get(pin="9999"))
         from scheduler import engine as se
         se._OWN["t"] = 0   # the board's speed goals, read again (it keeps them 30 seconds)
@@ -35,10 +35,10 @@ class CatalogSpeeds(TestCase):
         r = self.save({"speed": "30", "by": {line: "24", "Other": ""}})
         self.assertTrue(r["ok"], r)
         self.assertEqual(r["speeds"], {"all": 30.0, "by": {line: 24.0}, "plan": {}})
-        for k in ("MG7001", "MG7002", "AQ7"):   # MG7002 and AQ7 added to Parts & specs from the library
-            ps = PartSpec.objects.get(key=k)
-            self.assertEqual((ps.speed, ps.extra.get("speedBy")), (30.0, {line: 24.0}))
-        self.assertEqual(PartSpec.objects.get(key="MG7001").pleats, 40)   # what was on file stays
+        for k in ("MG7001", "MG7002", "AQ7"):   # one filter: every number it goes by reads the same goal
+            ps = specs.get(k)
+            self.assertEqual((ps.x.pk, ps.speed, ps.speed_by), (self.x.pk, 30.0, {line: 24.0}))
+        self.assertEqual(specs.get("MG7001").tol, 0.05)   # what was on file stays
         self.assertEqual(own_speed(part_spec("2MG7002"), line), 24.0)   # what the goal and Reports read
         self.assertEqual(own_speed(part_spec("MG7001"), "Elsewhere"), 30.0)
         row = [x for x in qviews.catalog()["cat"] if x["id"] == "AQ7"][0]
@@ -80,26 +80,27 @@ class SchedulerFromCatalog(CatalogSpeeds):
         from scheduler.engine import rate_for
         it = Catalog().matches("MG7001")[0]
         m = {"stage": "s1", "mode": "old", "ppm": 180, "name": "Barbara", "unit": "ppm"}
-        self.assertEqual(rate_for(m, it, {"part": "MG7001"})[0], 180 * 60 / 40)   # the machine's rated speed (40 pleats on file)
+        pl = it["pleats"]   # the filter's own pleat count: one place for it
+        self.assertEqual(rate_for(m, it, {"part": "MG7001"})[0], 180 * 60 / pl)   # the machine's rated speed
         self.save({"by": {"Barbara": "240"}})
         from scheduler import engine as se
         se._OWN["t"] = 0
         rate, basis = rate_for(m, it, {"part": "MG7001"})
-        self.assertEqual(rate, 240 * 60 / 40)   # its own speed goal on that line
+        self.assertEqual(rate, 240 * 60 / pl)   # its own speed goal on that line
         self.assertIn("own speed", basis)
         eb = {"stage": "eb", "mode": "sheet", "rate": 100}
         self.assertEqual(rate_for(eb, it, {})[1], "No rate for this part · line default 100/hr")
 
     def test_same_pleats_as_the_kiosk(self):
-        """The scheduler plans with the pleat count the kiosk's goal and Reports use (Parts & specs)."""
+        """The scheduler plans with the pleat count the kiosk's goal and Reports use: the filter's own."""
         from plant.util import Catalog, part_spec
         from scheduler.engine import rate_for
         it = Catalog().matches("MG7001")[0]
         m = {"stage": "s1", "mode": "fixed", "ppm": 180, "name": "Barbara", "unit": "ppm"}
-        self.assertEqual(part_spec("MG7001")["pleats"], 40)   # on file in Parts & specs (the library says otherwise)
-        self.assertNotEqual(it["pleats"], 40)
-        self.assertEqual(rate_for(m, it, {"part": "MG7001"})[0], 180 * 60 / 40)
-        self.assertEqual(rate_for(m, it, {"part": "AQ7"})[0], 180 * 60 / it["pleats"])   # not in Parts & specs: the catalog's
+        specs.put("MG7001", pleats=40)   # a count typed for the number can't disagree with the design: the design's wins
+        self.assertEqual(part_spec("MG7001")["pleats"], it["pleats"])
+        self.assertEqual(rate_for(m, it, {"part": "MG7001"})[0], 180 * 60 / it["pleats"])
+        self.assertEqual(rate_for(m, it, {"part": "AQ7"})[0], 180 * 60 / it["pleats"])
 
     def test_no_library_uses_the_cost_sheet(self):
         from plant.util import Catalog

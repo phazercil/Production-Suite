@@ -9,7 +9,8 @@ from django.utils import timezone
 from hmi.filtergoal import filter_goal
 from hmi.models import MoRun, PpmReading, ShiftRun
 from plant.demo import seed_demo
-from plant.models import MO, Machine, PartSpec
+from plant import specs
+from plant.models import MO, Machine
 
 
 class FilterGoalTests(TestCase):
@@ -19,7 +20,7 @@ class FilterGoalTests(TestCase):
         self.m = Machine.objects.get(name="Barbara")
         Machine.objects.filter(pk=self.m.pk).update(ppm=300, speed_unit="ppm")
         self.m.refresh_from_db()
-        PartSpec.objects.update_or_create(key="FG30", defaults={"pleats": 30})
+        specs.put("FG30", **{"pleats": 30})
         self.now = timezone.now().replace(second=0, microsecond=0)
         self.a = self.now - timedelta(hours=1)
         mo = MO.objects.create(number="777001", part="FG30", qty=5000, line=self.m)
@@ -49,12 +50,12 @@ class FilterGoalTests(TestCase):
         self.assertEqual((g["moMade"], g["moGoal"], g["perMin"]), (480, 480, 8.0))
 
     def test_the_parts_own_speed_and_earlier_runs(self):
-        PartSpec.objects.filter(key="FG30").update(speed=240)   # 240 / 30 = 8 a minute
+        specs.put("FG30", speed=240)   # 240 / 30 = 8 a minute
         self.minutes(60, 8)
         g = filter_goal(self.sh, self.now)
         self.assertEqual((g["moGoal"], g["perMin"]), (480, 8.0))
         # an earlier run on this log counts towards the shift's goal, not this MO's
-        PartSpec.objects.update_or_create(key="FG20", defaults={"pleats": 20})
+        specs.put("FG20", **{"pleats": 20})
         early = self.a - timedelta(minutes=30)
         self.sh.start = early
         self.sh.save()
@@ -71,7 +72,7 @@ class FilterGoalTests(TestCase):
         self.assertIsNone(filter_goal(self.sh, self.now))
         Machine.objects.filter(pk=self.m.pk).update(ppm=300)
         self.sh.machine.refresh_from_db()
-        PartSpec.objects.filter(key="FG30").update(pleats=None)
+        specs.put("FG30", pleats=None)
         self.assertIsNone(filter_goal(self.sh, self.now))        # no pleat count: not guessed
 
     def test_shown_on_the_run_screen(self):

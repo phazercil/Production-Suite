@@ -6,7 +6,8 @@ from django.test import TestCase
 from hmi import engine
 from hmi.commands.parts import pull_specs_3d
 from plant.demo import seed_demo
-from plant.models import FilterModel3D, PartSpec, Person
+from plant import specs
+from plant.models import FilterModel3D, Person
 from quality.viewer import dims, resolved
 
 from .test_filter_viewer import doc
@@ -34,7 +35,7 @@ class ResolvedDesign(TestCase):
         self.assertAlmostEqual(d["wid"], 215.9 + 2.54 + 1.5)   # 8.5 in media; side A 0.1 in; side B as saved (the row set a band)
         self.assertEqual(self.x.data["config"]["P"]["pc"], 28)   # the saved design isn't changed
         pull_specs_3d("AQ8", engine.Ctx(user=Person.objects.get(pin="9999")))
-        ps = PartSpec.objects.get(key="AQ8")
+        ps = specs.get("AQ8")
         self.assertEqual(ps.pleats, 30)   # what QC checks against is what the viewer shows
 
     def test_a_bad_cell_is_skipped(self):

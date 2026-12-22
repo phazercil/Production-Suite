@@ -9,7 +9,8 @@ from django.utils import timezone
 
 from hmi.models import MoRun, PpmReading, ShiftRun
 from plant.demo import seed_demo
-from plant.models import Machine, PartSpec
+from plant import specs
+from plant.models import Machine
 
 
 class ThroughputTests(TestCase):
@@ -17,8 +18,8 @@ class ThroughputTests(TestCase):
         cache.clear()
         seed_demo(reset=True)
         Machine.objects.filter(name="Barbara").update(ppm=300, speed_unit="ppm")
-        PartSpec.objects.update_or_create(key="TP100", defaults={"pleats": 50})
-        PartSpec.objects.update_or_create(key="TP200", defaults={"pleats": 100})
+        specs.put("TP100", **{"pleats": 50})
+        specs.put("TP200", **{"pleats": 100})
         ShiftRun.objects.filter(line="Barbara", active=True).update(mo=None)   # only the runs made here
         PpmReading.objects.all().delete()
         MoRun.objects.all().delete()
@@ -77,7 +78,7 @@ class OwnSpeedAndPleatsTests(ThroughputTests):
     """A filter's own speed (Part data) overrides the machine's rated speed; the pleat count the machine reports
     overrides Part data's for throughput."""
     def test_own_speed_is_the_target(self):
-        PartSpec.objects.filter(key="TP200").update(speed=240)
+        specs.put("TP200", speed=240)
         # 100 pleats at its own 240 P/m: 2.4 a minute is 100%; it ran at 240 and made 2 → speed 100%, throughput 83.3%
         self.run_part("TP200", 0, 10, 240, 2)
         t = self.summary()
@@ -96,7 +97,7 @@ class OwnSpeedAndPleatsTests(ThroughputTests):
         m = Machine.objects.get(name="Barbara")
         engine.tick(m, {"ppm": 300, "pleats": "64"}, timezone.now())
         self.assertEqual(PpmReading.objects.filter(line="Barbara").latest("t").pleats, 64)
-        PartSpec.objects.filter(key="TP200").update(speed=240)
+        specs.put("TP200", speed=240)
         sched._OWN["t"] = 0   # (read again now)
         mm = {"stage": "s1", "mode": "fixed", "ppm": 300, "unit": "ppm"}
         rate, basis = sched.rate_for(mm, {"pleats": 100}, {"part": "TP200"})
@@ -110,14 +111,14 @@ class OwnSpeedAndPleatsTests(ThroughputTests):
         from django.test import Client
         c = Client()
         c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
-        keys = list(PartSpec.objects.order_by("key").values_list("key", flat=True))[:500]
+        keys = sorted(k for k, s in specs.all().items() if s.no_design)[:500]
         post = {"action": "partsSave", "k": keys, "speed": ["240" if k == "TP200" else "" for k in keys]}
         for f in ("pleats", "len", "wid", "ph", "sb", "tol", "rev", "media"):
-            post[f] = [("" if getattr(p, f) is None else str(getattr(p, f))) for p in [PartSpec.objects.get(key=k) for k in keys]]
+            post[f] = [("" if getattr(p, f) is None else str(getattr(p, f))) for p in [specs.get(k) for k in keys]]
         r = c.post("/quality/?tab=parts", post)
         self.assertEqual(r.status_code, 302, r.content.decode()[:300])
-        self.assertIsNone(PartSpec.objects.get(key="TP200").speed)   # speeds are set in the Filter catalog only
-        self.assertIn("Own speed", c.get("/quality/?tab=parts").content.decode())   # shown here, read-only
+        self.assertIsNone(specs.get("TP200").speed)   # speeds are set in the Filter catalog only
+        self.assertNotIn('name="speed"', c.get("/quality/?tab=parts").content.decode())   # one editor: the filter's Speed goal
 
 
 class PleatsFilterTests(TestCase):

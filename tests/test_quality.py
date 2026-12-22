@@ -383,19 +383,19 @@ class PartsTabTests(TestCase):
 
     def test_moved_from_admin_and_saved_as_a_table(self):
         from hmi import kadmin
-        from plant.models import PartSpec
+        from plant import specs
         self.assertNotIn("parts", dict(kadmin.TABS))
         r = self.c.get("/quality/?tab=parts")
-        self.assertContains(r, "Parts &amp; QC specs")
+        self.assertContains(r, "Parts with no 3D design yet")
         self.assertContains(r, "MG4062HP")
-        rows = list(PartSpec.objects.order_by("key"))
+        rows = sorted((s for s in specs.all().values() if s.no_design), key=lambda s: s.key)
         data = {"action": "partsSave", "k": [x.key for x in rows], "rev": [x.rev for x in rows], "media": [x.media for x in rows]}
         for f in ("pleats", "len", "wid", "ph", "sb", "tol"):
-            data[f] = [str(getattr(x, f)) for x in rows]
+            data[f] = ["" if getattr(x, f) is None else str(getattr(x, f)) for x in rows]
         data["len"][0] = "9.999"
         r = self.post(data)
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(PartSpec.objects.get(key=rows[0].key).len, 9.999)
+        self.assertEqual(specs.get(rows[0].key).len, 9.999)
         data["wid"][1] = "0"
         self.assertContains(self.post(data), "enter a number above 0")
 
@@ -408,7 +408,7 @@ class PartsTabTests(TestCase):
             return self.post({"action": "partsImport", "parts": text})
 
     def test_paste_part_numbers_to_import(self):
-        from plant.models import PartSpec
+        from plant import specs
         r = self.run_import("ZZ100, zz200\nZZ300\tZZ100", {"ZZ100": [{"len": "241", "len_uom": "mm", "wid": "8.0", "wid_uom": "in", "sb": "30",
                                                                           "uom": "MM", "ph": "1.17", "ph_uom": "in"}],
                                                          "ZZ200": [{"len": "10"}]})
@@ -416,16 +416,16 @@ class PartsTabTests(TestCase):
         msg = self.c.get(r["Location"]).context["msg"]
         self.assertIn("Imported 2 of 3", msg)
         self.assertIn("ZZ300", msg)
-        p = PartSpec.objects.get(key="ZZ100")
+        p = specs.get("ZZ100")
         self.assertEqual((p.len, p.wid, p.ph, p.sb), (round(241 / 25.4, 4), 8.0, 1.17, round(30 / 25.4, 4)))   # each by its own unit
-        self.assertFalse(PartSpec.objects.filter(key="ZZ300").exists())
+        self.assertFalse(specs.exists("ZZ300"))
 
     def test_units_when_there_is_no_unit_column(self):
-        from plant.models import PartSpec
+        from plant import specs
         self.post({"action": "assetUnitsSet", "len": "mm", "wid": "in"})
         self.assertEqual(PlantSettings.load().config["assetUnits"], {"len": "mm"})
         self.run_import("ZZ400", {"ZZ400": [{"len": "254", "wid": "8"}]})
-        p = PartSpec.objects.get(key="ZZ400")
+        p = specs.get("ZZ400")
         self.assertEqual((p.len, p.wid), (10.0, 8.0))
 
     def test_unit_column_in_the_folded_query(self):
@@ -594,30 +594,30 @@ class NoGuessedSpecsTests(TestCase):
             return engine.execute(cmd, {"parts": "\n".join(keys)}, self.ctx)
 
     def test_unknown_values_are_blank_and_typed_ones_kept(self):
-        from plant.models import PartSpec
+        from plant import specs
         r = self.pull({"len": "9.5", "wid": "8.0", "rev": "B"})
         self.assertTrue(r["ok"], r)
-        ps = PartSpec.objects.get(key="ZZ100")
+        ps = specs.get("ZZ100")
         self.assertEqual((ps.len, ps.wid, ps.ph, ps.sb, ps.tol, ps.pleats), (9.5, 8.0, None, None, None, None))   # no guesses
         self.assertIsNone(engine.spec_for("ZZ100")["ph"])
         engine.execute("partsSave", {"rows": [{"k": "ZZ100", "pleats": "30", "len": "9.5", "wid": "8.0", "ph": "1.1", "sb": "",
                                                "tol": "", "rev": "B", "media": ""}]}, self.ctx)
-        ps.refresh_from_db()
+        ps = specs.get("ZZ100")
         self.assertEqual((ps.ph, sorted(ps.hand)), (1.1, ["ph", "pleats"]))
         self.pull({"len": "9.6"})                                                             # the database still has no pleat height
-        ps.refresh_from_db()
+        ps = specs.get("ZZ100")
         self.assertEqual((ps.len, ps.ph, ps.pleats, ps.wid), (9.6, 1.1, 30, None))           # typed values stay; unknown ones blank
         self.assertIsNone(engine.part_spec("NOTLISTED")["len"])                              # a part not listed: nothing made up
 
     def test_refresh_reads_every_part_again(self):
-        from plant.models import PartSpec
+        from plant import specs
         self.pull({"len": "9.5"})
-        n = PartSpec.objects.count()
+        n = len(specs.all())
         r = self.pull({"len": "9.7"}, keys=(), cmd="partsRefresh")
         self.assertTrue(r["ok"], r)
         self.assertIn("Refreshed from the asset database", r["msg"])
-        self.assertEqual(PartSpec.objects.get(key="ZZ100").len, 9.7)
-        self.assertGreaterEqual(PartSpec.objects.count(), n)
+        self.assertEqual(specs.get("ZZ100").len, 9.7)
+        self.assertGreaterEqual(len(specs.all()), n)
         c = Client(enforce_csrf_checks=True)
         self.assertTrue(sup_login(c, "4444", "section.quality", "/quality/")["ok"])
         from unittest import mock
@@ -643,7 +643,7 @@ class AddedMeasurementTests(TestCase):
     def test_add_wire_measure_and_remove(self):
         from hmi.models import SavedQuery
         from hmi.snapshot import qdef
-        from plant.models import PartSpec
+        from plant import specs
         r = self.post({"action": "specFeatureAdd", "label": "Frame thickness", "minus": "0.02", "plus": "0.03"})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(qc.features(), [{"key": "x1", "label": "Frame thickness"}])
@@ -661,7 +661,7 @@ class AddedMeasurementTests(TestCase):
         with mock.patch.object(engine.integrations, "assets_ready", return_value=True), \
                 mock.patch.object(engine.integrations, "run_saved", return_value=rows):
             self.assertTrue(engine.execute("partsImport", {"parts": "ZZ200"}, self.lead)["ok"])
-        self.assertEqual(PartSpec.objects.get(key="ZZ200").extra, {"x1": 0.75})
+        self.assertEqual(specs.get("ZZ200").extra, {"x1": 0.75})
         self.assertEqual(engine.spec_for("ZZ200")["x1"], 0.75)
         # a QC check can measure it, against the part's value and its tolerance
         self.assertTrue(engine.execute("qcItemAdd", {"stage": "s1", "key": "x1"}, self.lead)["ok"])
@@ -671,7 +671,7 @@ class AddedMeasurementTests(TestCase):
         # typed in Parts & specs
         engine.execute("partsSave", {"rows": [{"k": "ZZ200", "pleats": "", "len": "9.5", "wid": "", "ph": "", "sb": "", "tol": "",
                                                "x1": "0.8", "rev": "", "media": ""}]}, self.lead)
-        self.assertEqual(PartSpec.objects.get(key="ZZ200").extra, {"x1": 0.8})
+        self.assertEqual(specs.get("ZZ200").extra, {"x1": 0.8})
         self.post({"action": "specFeatureDel", "key": "x1"})
         self.assertEqual(qc.features(), [])
         self.assertNotIn("x1", [i["key"] for i in qc.items_for("s1")])

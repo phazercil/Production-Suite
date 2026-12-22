@@ -18,7 +18,8 @@ from hmi.models import (
 )
 from packkiosk.models import PalletTag
 from plant.demo import seed_demo
-from plant.models import MO, Machine, PartSpec
+from plant import specs
+from plant.models import MO, Machine
 from plant.util import ms
 from quality import spc
 from scheduler.engine import compute, load_world
@@ -35,7 +36,7 @@ class Spc(TestCase):
     def setUp(self):
         seed_demo(reset=True)
         cache.clear()
-        PartSpec.objects.update_or_create(key="MG4062HP", defaults=dict(pleats=25, len=10, wid=8, ph=1, sb=0.75, tol=0.06))
+        specs.put("MG4062HP", pleats=25, len=10, wid=8, ph=1, sb=0.75, tol=0.06)
         QCCheck.objects.all().delete()
         self.t0 = timezone.now() - timedelta(hours=5)
 
