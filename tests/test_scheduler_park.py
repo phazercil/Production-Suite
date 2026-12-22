@@ -40,6 +40,18 @@ class ParkTheRest(TestCase):
         self.assertEqual(self.state()["onHold"], [])
         self.assertFalse(post(self.c, "/api/scheduler/job/unpark", {"key": self.k})["ok"])   # already back
 
+    def test_park_a_split_at_a_time_of_day(self):
+        r1 = compute(load_world())["res"][self.k]
+        at = (r1["runStart"] + r1["end"]) // 2
+        self.assertTrue(post(self.c, "/api/scheduler/job/split", {"key": self.k, "mode": "time", "at": at})["ok"])
+        made = compute(load_world())["res"][self.k]["qty"]
+        self.assertTrue(0 < made < self.total)
+        self.assertTrue(post(self.c, "/api/scheduler/job/park", {"key": self.k + "__2"})["ok"])
+        res = compute(load_world())["res"]
+        self.assertEqual(res[self.k]["qty"], made)                     # part 1 still stops at the time
+        self.assertLessEqual(res[self.k]["end"], at)
+        self.assertEqual([h["left"] for h in self.state()["onHold"]], [self.total - made])
+
     def test_an_operator_split_is_not_parked(self):
         self.assertTrue(post(self.c, "/api/scheduler/job/split", {"key": self.k, "mode": "operator"})["ok"])
         r = post(self.c, "/api/scheduler/job/park", {"key": self.k})
