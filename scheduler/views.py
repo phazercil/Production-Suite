@@ -182,7 +182,30 @@ def put_job(request):
         return fail("That part of the split was merged back. Reload the board.")
     if op == "s1" and mo.status != "OPEN" and part == 1:
         return fail(f"MO {mo.number} is closed, so its Stage 1 run is finished.")
-    Job.objects.update_or_create(mo=mo, op=op, part=part, defaults={"machine": m, "req_start": req})
+    split = p.get("splitQty") not in (None, "")
+    if split and (part != 1 or Job.objects.filter(mo=mo, op=op).exists()):
+        return fail("This stage is already on the board: split it from its bar.")
+    j, _ = Job.objects.update_or_create(mo=mo, op=op, part=part, defaults={"machine": m, "req_start": req})
+    if split:
+        return _presplit(j, mo, op, p)
+    return ok()
+
+
+def _presplit(j, mo, op, p):
+    """Split before it goes on the board: part 1 makes `splitQty`; the rest is parked (Orders › On hold) or, with
+    rest="after", goes right after part 1 on the same line. Same rules as the Split dialog's By quantity."""
+    total = float(mo.qty or 0) - (float(mo.produced or 0) if op == "s1" else 0)
+    try:
+        q = float(p.get("splitQty"))
+    except (TypeError, ValueError):
+        return fail("Type how many to make now.")
+    if not 0 < q < total:
+        return fail(f"Make between 1 and {int(total) - 1:,} now (the stage has {int(total):,} to make).")
+    j.split_mode, j.split_qty = "qty", q
+    j.save(update_fields=["split_mode", "split_qty"])
+    if p.get("rest") == "after":
+        r1 = compute(load_world())["res"].get(j.key)
+        Job.objects.create(mo=mo, op=op, part=2, machine=j.machine, req_start=from_ms(r1["end"]) if r1 else j.req_start)
     return ok()
 
 
