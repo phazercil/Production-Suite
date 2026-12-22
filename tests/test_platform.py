@@ -158,6 +158,9 @@ class SchedulerLaborTests(Base):
         self.assertTrue(any(h >= 15 for h in hours), hours)        # 2nd shift time is there
 
     def test_wages_only_for_shift_leads(self):
+        from scheduler import views as sviews
+        mock.patch.object(sviews, "SHOW_CREW_COSTS", True).start()
+        self.addCleanup(mock.patch.stopall)
         r = Client().get("/api/scheduler/state").json()
         self.assertTrue(r["labor"]["on"])
         sh = next(iter(r["labor"]["lines"].values()))["shifts"]
@@ -167,6 +170,13 @@ class SchedulerLaborTests(Base):
         login(c, "9999")
         r = c.get("/api/scheduler/state").json()
         self.assertTrue(any("costPerHour" in x for x in next(iter(r["labor"]["lines"].values()))["shifts"].values()))
+
+    def test_no_crew_costs_on_the_board_for_now(self):
+        c = Client()
+        login(c, "9999")
+        r = c.get("/api/scheduler/state").json()
+        self.assertTrue(all("costPerHour" not in x for ln in r["labor"]["lines"].values() for x in ln["shifts"].values()))
+        self.assertTrue(all("laborCost" not in x for x in r["res"].values()))
 
     def test_can_be_turned_off(self):
         st = PlantSettings.load()
