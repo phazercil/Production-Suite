@@ -79,6 +79,8 @@ class ShiftRun(models.Model):
     qc_after_co = models.BooleanField(default=False)   # a QC check is due as soon as the machine runs after a changeover
     qc_due_at = models.DateTimeField(null=True, blank=True)   # when that check became due
     uptime = models.IntegerField(null=True, blank=True)
+    # Tap In: this log is a relief operator covering for this person (lunch, a break); they tap back in with their PIN
+    relief_for = models.ForeignKey(Person, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     down_mins = models.IntegerField(null=True, blank=True)
 
     # the machine while this log is active, else empty: unique, so the database itself never holds two active logs

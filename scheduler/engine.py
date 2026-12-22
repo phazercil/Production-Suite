@@ -428,15 +428,16 @@ def _stage_total(mo, st):
 
 def _part_qty(j, mo, st, parts, cuts):
     """(quantity, waiting for the operator) for one job. Unsplit stages make everything; a split stage's part 1
-    stops at its quantity, its time (cuts: what part 1 makes until then) or when the operator ends the MO."""
+    stops at its quantity, its time (cuts: what part 1 makes until then) or when the operator ends the MO.
+    A split whose part 2 is parked (no part 2 on the board, Scheduler › On hold) still stops part 1 the same way."""
     total = _stage_total(mo, st)
     closed = st == "s1" and mo["status"] != "OPEN"
     ps = parts.get((mo["id"], st)) or [j]
-    if len(ps) < 2:
-        return (0 if closed else total), False
     p1 = ps[0]
     sp = p1.get("split") or {}
     mode, first = sp.get("mode"), j is p1
+    if len(ps) < 2 and mode not in ("qty", "time"):
+        return (0 if closed else total), False
     if mode == "operator":
         if closed:   # the operator ended part 1 at the kiosk: part 2 makes what is left
             return (0, False) if first else (total, False)
