@@ -580,8 +580,8 @@ def _compute(world, jobs, cuts):
                         p, paced = best, True
                 segs, run_segs = p["segs"], p["run"]
                 sp = j.get("split") or {}
-                if sp.get("mode") == "time" and sp.get("at") and len(parts.get((mo["id"], st)) or []) > 1 and run_segs:
-                    # part 1 stops at the time set: it makes what fits before then, part 2 the rest
+                if sp.get("mode") == "time" and sp.get("at") and run_segs:
+                    # part 1 stops at the time set: it makes what fits before then, part 2 (or the parked rest) the rest
                     cut = sp["at"]
                     tot = sum(b - a for a, b in run_segs)
                     run_segs = [(a, min(b, cut)) for a, b in run_segs if a < cut]

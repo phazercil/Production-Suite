@@ -1,3 +1,19 @@
+## What's new in 1.9.71
+
+**Practice plant after an update.** After a server update, the practice plant now brings its own database up to date the first time it is used. Before, a practice screen could get stuck (the Scheduler on "Loading the plan…") after 1.9.70 until **Start practice over** was pressed.
+
+**Split an MO before it goes on the board.** Run only part of an MO and decide about the rest, before scheduling it.
+- **＋ Schedule** on an order card has a new **Make now** box. Leave it blank to schedule everything, as before. Type a number to schedule only that many, then pick what happens to the rest: **On hold until you decide** (Orders › On hold) or **Right after it on the same line**.
+- To drag instead, tap **✂ Split first** on the order card, set how many to make now and what happens to the rest, then drag the card onto a line. The card shows the split until it lands; ✕ takes it off.
+- The same rules apply as for splitting from the run's bar. The number must be less than what the stage has to make, and you can still change, park or undo the split from the run's bar afterwards.
+
+**Park the rest of a split at a time of day.** Parking the rest of a run split at a time of day now keeps part 1 stopping at that time, and On hold shows the right number left to make. Before, part 1 went back to making everything and On hold showed 0.
+
+**Scheduler board easier to read.**
+- The MO number, part number and quantity on each run are bigger and bolder.
+- The machine rows now share the board's height, so there's no empty space at the bottom when there are only a few lines.
+- A **Late warnings** tick box at the end of the legend turns the red outline on late runs (and the red due-date marks) on or off for that screen. The *finish after due date* count stays.
+
 ## What's new in 1.9.70
 
 **Tap In.** Keep a machine running through the operator's lunch or break with someone else covering it.

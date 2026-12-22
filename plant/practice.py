@@ -15,6 +15,7 @@ the minute readings, audit log and corrections). Open MOs are kept so there is w
 """
 import contextlib
 import logging
+import threading
 import time
 from contextvars import ContextVar
 from pathlib import Path
@@ -136,6 +137,30 @@ def connect():
     post_migrate.connect(_post_migrate, dispatch_uid="practice-post-migrate")
 
 
+_current = False
+_lock = threading.Lock()
+
+
+def _pending():
+    from django.db.migrations.executor import MigrationExecutor
+    ex = MigrationExecutor(connections[ALIAS])
+    return bool(ex.migration_plan(ex.loader.graph.leaf_nodes()))
+
+
+def ensure_current():
+    """After a server update the practice file still has the old tables: bring it up to date once per process,
+    before anything uses it (a missing column would break every page that reads that table)."""
+    global _current
+    if _current:
+        return
+    with _lock:
+        if not _current:
+            if _pending():
+                log.info("practice plant: applying this update's database changes")
+                migrate()
+            _current = True
+
+
 def migrate():
     from django.core.management import call_command
     call_command("migrate", database=ALIAS, interactive=False, verbosity=0)
@@ -200,6 +225,7 @@ class PracticeMiddleware:
             from django.http import JsonResponse
             return JsonResponse({"ok": False, "error": "Not in the practice plant: go back to the live plant first."}, status=403)
         request.practice = True
+        ensure_current()
         touch()
         with using():
             resp = self.get_response(request)
@@ -218,6 +244,7 @@ def tick(t, owner):
     if not in_use():
         return
     from hmi import ticker
+    ensure_current()
     with using():
         if ticker.claim_lease(owner, t):
             ticker.tick_machines(t, renew=lambda: ticker.claim_lease(owner), owner=owner)

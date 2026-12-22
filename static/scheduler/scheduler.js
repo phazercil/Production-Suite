@@ -177,6 +177,12 @@ function render(){
   ({schedule:renderSchedule,lines:renderLines,orders:renderOrders,parts:renderParts})[r]();
 }
 window.addEventListener("hashchange",()=>{fixHash();closeDialog();render()});
+/* machine rows share the board's height, so a few lines don't leave the bottom of the board empty (52–120 px a row) */
+function fitRows(){const gw=$(".gwrap");if(!gw)return;
+  const rows=gw.querySelectorAll(".g-row:not(.group)").length;if(!rows)return;
+  const fixed=(gw.querySelector(".g-head")?.offsetHeight||46)+[...gw.querySelectorAll(".g-row.group")].reduce((t,r)=>t+r.offsetHeight,0)+2;
+  const room=Math.max(320,innerHeight-gw.getBoundingClientRect().top-24)-fixed;
+  gw.style.setProperty("--trackh",Math.max(52,Math.min(120,Math.floor(room/rows)-1))+"px")}
 let resizeT;window.addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if($(".gwrap")&&!$("#layer").firstChild)render()},250)});
 const endDrag=()=>{DRAG=null;$$(".ghost-line").forEach(g=>g.remove());$$(".drop-ok,.drop-no").forEach(t=>t.classList.remove("drop-ok","drop-no"))};
 document.addEventListener("dragend",endDrag);
@@ -184,7 +190,7 @@ document.addEventListener("pointerdown",()=>{if(DRAG)endDrag()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#layer").firstChild){if($("#plater"))$("#plater").click();else closeDialog()}});
 let toastT;
 function toast(msg){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");$(".planner").appendChild(t)}t.textContent=msg;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),4200)}
-function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,showDone:S.view.showDone})}
+function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,showDone:S.view.showDone,lateOff:!!S.view.lateOff})}
 
 /* ---------- schedule page ---------- */
 const SCALES={
@@ -375,7 +381,7 @@ function renderSchedule(){
       ${mo.produced||mo.scrapped?`<div class="mo-nums" title="Counted at the pleater: gross is every filter made, scrap what was scrapped, net the good ones"><span>Gross <b>${fmtN(mo.produced||0)}</b></span><span>Net <b>${fmtN(mo.net||0)}</b></span><span class="${mo.scrapped?"sc":""}">Scrap <b>${fmtN(mo.scrapped||0)}</b></span></div>`:""}
       ${r&&r.pace?`<div class="mo-pace ${r.pace.savedMin>=0?"ahead":"behind"}">${r.pace.eff>=r.pace.planEff?"Faster":"Slower"} than planned · ${paceTxt(r.pace.savedMin)} · finish moved ${r.pace.finishMin>=0?fmtDur(r.pace.finishMin)+" earlier":fmtDur(-r.pace.finishMin)+" later"}</div>`:""}
       <div class="mo-where">${where}${others?`<span class="others">${others}</span>`:""}</div>
-      ${!blocked&&!j&&!S.editLocked?`<button type="button" class="btn sm plus" data-plus="${esc(mo.id)}" data-op="${o}" title="Put it on a line without dragging">＋ Schedule</button>`:""}</div>`};
+      ${!blocked&&!j&&!S.editLocked?`${PRE[k]?`<div class="mo-pre small">Split: ${fmtN(PRE[k].qty)} now · the rest ${PRE[k].rest==="hold"?"on hold":"right after"} <button type="button" class="btn ghost sm" data-unpre="${esc(k)}" aria-label="Don't split ${esc(mo.mo)}">✕</button></div>`:""}<div class="row" style="gap:6px"><button type="button" class="btn sm plus" data-plus="${esc(mo.id)}" data-op="${o}" title="Put it on a line without dragging">＋ Schedule</button><button type="button" class="btn sm" data-pre="${esc(mo.id)}" data-op="${o}" title="Make only part of it now: set how many before you drag it onto a line">✂ Split first</button></div>`:""}</div>`};
   const sections=STAGE_ORDER.map(o=>{
     const list=moList.filter(mo=>{if(!(mo.ops&&mo.ops[o]))return false;const s1Done=noS1(mo)||mo.status!=="OPEN"||(mo.net??mo.produced??0)>=mo.qty;
       if(o==="s1"&&s1Done)return false;
@@ -392,7 +398,7 @@ function renderSchedule(){
     <input type="date" id="jump" aria-label="Jump to date" value="${isoDay(S.view.anchor)}">
     <span class="range${S.view.scale==="day"?" day":""}${S.view.scale==="day"&&sod(a0)===sod(Date.now())?" is-today":""}" id="range">${esc(rangeLabel(a0,b0))}</span>
     <span class="spacer"></span>
-    <div class="legend"><span><i style="background:var(--st1)"></i>Stage 1</span><span><i style="background:var(--eb)"></i>End Band</span><span><i style="background:var(--ac)"></i>Arts &amp; Crafts</span><span><i style="background:var(--gb)"></i>Glue Bead</span><span><i class="hatch"></i>Changeover</span>${S.cfg.shifts.filter(s=>(s.days||[]).length).slice().sort((x,y)=>hm(x.start)-hm(y.start)).slice(0,3).map((s,i)=>`<span><i class="sband-key n${i+1}"></i>${esc(s.name)}</span>`).join("")}<span><i class="offkey"></i>Off shift / break</span></div>
+    <div class="legend"><span><i style="background:var(--st1)"></i>Stage 1</span><span><i style="background:var(--eb)"></i>End Band</span><span><i style="background:var(--ac)"></i>Arts &amp; Crafts</span><span><i style="background:var(--gb)"></i>Glue Bead</span><span><i class="hatch"></i>Changeover</span>${S.cfg.shifts.filter(s=>(s.days||[]).length).slice().sort((x,y)=>hm(x.start)-hm(y.start)).slice(0,3).map((s,i)=>`<span><i class="sband-key n${i+1}"></i>${esc(s.name)}</span>`).join("")}<span><i class="offkey"></i>Off shift / break</span><label class="latetog" title="Red outline on runs that finish after their order's due date (this screen only)"><input type="checkbox" id="latetog" ${S.view.lateOff?"":"checked"}> Late warnings</label></div>
   </div>
   <div class="kpis">
     <span class="kpi"><b>${mos.length}</b> orders</span><span class="kpi"><b>${scheduled}</b> fully scheduled</span>
@@ -412,7 +418,7 @@ function renderSchedule(){
       </div>
       <div class="rail-list">${rail||`<div class="empty"><b>No orders yet</b>Import your MO list on the <a href="#orders">Orders</a> page.</div>`}</div>
     </aside>
-    <div class="gwrap"><div class="g" style="width:calc(var(--labw) + ${W}px)">
+    <div class="gwrap ${S.view.lateOff?"nolate":""}"><div class="g" style="width:calc(var(--labw) + ${W}px)">
       <div class="g-head"><div class="g-corner">Line</div><div class="g-axis" style="width:${W}px">${bands}${axis}</div></div>
       ${rows||`<div class="empty"><b>No lines set up</b>Add machines on the <a href="#lines">Lines &amp; Shifts</a> page.</div>`}
       <div style="position:absolute;top:46px;bottom:0;left:var(--labw);width:${W}px;pointer-events:none">${nowX}</div>
@@ -483,6 +489,22 @@ function wirePop(){
   });
   document.addEventListener("pointerdown",e=>{if(POP&&!POP.contains(e.target)&&!e.target.closest(".bar"))hidePop()},{once:true});
 }
+/* ✂ Split first: how many to make now, set before the card is dragged onto a line (kept on this screen until then) */
+const PRE={};
+function openPreSplit(moId,op){
+  const mo=S.mos[moId];if(!mo)return;const k=jobKey(moId,op),cur=PRE[k];
+  $("#layer").innerHTML=`<div class="scrim" id="scrim"><form class="dlg" role="dialog" aria-modal="true" aria-labelledby="pst" id="psform" style="width:min(460px,100%)">
+    <div class="hd"><div><h2 id="pst">Split MO ${esc(mo.mo)} first</h2><div class="muted small">${esc(mo.part)} · ${esc(STAGES[op].name)} · ${fmtN(stageQty(mo,op))} on the order</div></div><button type="button" class="btn ghost" id="psx" aria-label="Close">✕</button></div>
+    <label class="f" style="display:grid;gap:4px">Make now<input type="number" id="psqty" min="1" step="1" required value="${cur?cur.qty:""}"></label>
+    <fieldset class="f" style="border:0;padding:0;margin:0"><legend class="small muted">The rest</legend>
+      <label class="small" style="display:block;margin:4px 0"><input type="radio" name="psrest" value="hold" ${!cur||cur.rest==="hold"?"checked":""}> On hold until you decide (Orders › On hold)</label>
+      <label class="small" style="display:block;margin:4px 0"><input type="radio" name="psrest" value="after" ${cur&&cur.rest==="after"?"checked":""}> Right after it on the same line</label></fieldset>
+    <p class="muted small">Then drag the card onto a line. The split is checked when it lands.</p>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="btn ghost" id="psc">Cancel</button><button class="btn primary">Set the split</button></div></form></div>`;
+  const close=()=>{$("#layer").innerHTML=""};$("#psx").onclick=close;$("#psc").onclick=close;
+  $("#psform").onsubmit=e=>{e.preventDefault();PRE[k]={qty:+$("#psqty").value,rest:$("#psform input[name=psrest]:checked").value};close();render();toast("Now drag it onto a line.")};
+}
+
 /* ＋ Schedule: a card onto a line without dragging, at the line's next open slot or after a run already there */
 function openPlus(moId,op){
   const mo=S.mos[moId],lines=S.cfg.machines.filter(m=>m.stage===op&&m.active!==false);if(!mo||!lines.length){toast("No line for this stage yet.");return}
@@ -492,12 +514,18 @@ function openPlus(moId,op){
     <div class="hd"><div><h2 id="plt">Schedule MO ${esc(mo.mo)}</h2><div class="muted small">${esc(mo.part)} · ${esc(STAGES[op].name)}</div></div><button type="button" class="btn ghost" id="plx" aria-label="Close">✕</button></div>
     <label class="f">Line<select id="plline">${lines.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select></label>
     <label class="f">When<select id="plwhen"></select></label>
+    <label class="f" style="display:grid;gap:4px"><span>Make now <span class="muted small">(blank = all ${fmtN(stageQty(mo,op))})</span></span><input type="number" id="plqty" min="1" step="1" placeholder="All of it"></label>
+    <fieldset class="f" id="plrest" style="border:0;padding:0;margin:0"><legend class="small muted">The rest</legend>
+      <label class="small" style="display:block;margin:4px 0"><input type="radio" name="plrest" value="hold" checked> On hold until you decide (Orders › On hold)</label>
+      <label class="small" style="display:block;margin:4px 0"><input type="radio" name="plrest" value="after"> Right after it on the same line</label></fieldset>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="btn ghost" id="plc">Cancel</button><button class="btn primary">Put it on the board</button></div></form></div>`;
   const fill=()=>{const mid=+$("#plline").value,rs=runsOn(mid),last=rs.length?Math.max(...rs.map(r=>r.end)):Date.now();
     $("#plwhen").innerHTML=`<option value="${Math.max(last,Date.now())}">Next open slot (${fmtDT(Math.max(last,Date.now()))})</option>${opts(mid)}`};
   fill();$("#plline").onchange=fill;
   const close=()=>{$("#layer").innerHTML=""};$("#plx").onclick=close;$("#plc").onclick=close;
-  $("#plform").onsubmit=async e=>{e.preventDefault();const r=await putJob({moId,op,part:1,machineId:+$("#plline").value,reqStart:+$("#plwhen").value});if(r.ok){close();toast(`MO ${mo.mo} is on the board.`)}};
+  $("#plform").onsubmit=async e=>{e.preventDefault();const body={moId,op,part:1,machineId:+$("#plline").value,reqStart:+$("#plwhen").value};
+    if($("#plqty").value){body.splitQty=+$("#plqty").value;body.rest=$("#plform input[name=plrest]:checked").value}
+    const r=await putJob(body);if(r.ok){close();toast(body.splitQty?(body.rest==="hold"?`MO ${mo.mo}: ${fmtN(body.splitQty)} on the board, the rest on hold.`:`MO ${mo.mo} is on the board in two parts.`):`MO ${mo.mo} is on the board.`)}else toast(r.error||"Couldn't schedule it.")};
 }
 /* Suggest order for one Stage 1 line (scheduler/sequence.py): what it would change, applied only when asked */
 async function openSuggest(mid){
@@ -528,8 +556,12 @@ function wireSchedule(a,px){
   $("#showdone").onchange=e=>{S.view.showDone=e.target.checked;saveView();render()};
   $$("[data-filter]").forEach(b=>b.onclick=()=>{FILTER=FILTER===b.dataset.filter?"":b.dataset.filter;render()});
   $$("[data-plus]").forEach(b=>b.onclick=e=>{e.stopPropagation();openPlus(+b.dataset.plus,b.dataset.op)});
+  $$("[data-pre]").forEach(b=>b.onclick=e=>{e.stopPropagation();openPreSplit(+b.dataset.pre,b.dataset.op)});
+  $$("[data-unpre]").forEach(b=>b.onclick=e=>{e.stopPropagation();delete PRE[b.dataset.unpre];render()});
   $$("[data-sugg]").forEach(b=>b.onclick=e=>{e.stopPropagation();openSuggest(+b.dataset.sugg)});
   wirePop();
+  if($("#latetog"))$("#latetog").onchange=e=>{S.view.lateOff=!e.target.checked;saveView();$(".gwrap")?.classList.toggle("nolate",S.view.lateOff)};
+  fitRows();
   $$(".rail-sec-h").forEach(h=>h.onclick=()=>{S.view.closed=Object.assign({},S.view.closed,{[h.dataset.sec]:h.getAttribute("aria-expanded")==="true"});render()});
   $$(".rail .mo[data-op]").forEach(c=>{
     const blocked=c.classList.contains("blocked");
@@ -572,7 +604,10 @@ function wireSchedule(a,px){
       const k=d.from||jobKey(d.moId,d.op),want=tAt(tr,e,d);
       const was=S.res[k],old=S.jobs[k]?{machineId:S.jobs[k].machineId,reqStart:S.jobs[k].reqStart}:null;
       if(was&&was.running&&was.machineId===m.id){toast(`${S.mos[d.moId]?.mo||"This MO"} is running on ${m.name} now, so it stays at now until the operator ends it at the kiosk.`);return}
-      const r=await putJob({moId:d.moId,op:d.op,part:d.part||1,machineId:m.id,reqStart:want});
+      const pre=!old&&!d.from&&PRE[k],body={moId:d.moId,op:d.op,part:d.part||1,machineId:m.id,reqStart:want};
+      if(pre){body.splitQty=pre.qty;body.rest=pre.rest}
+      const r=await putJob(body);
+      if(pre){if(r.ok){delete PRE[k];toast(pre.rest==="hold"?`${fmtN(pre.qty)} on the board, the rest on hold (Orders › On hold).`:"On the board in two parts.")}else toast(r.error||"Couldn't schedule it.")}
       const x=S.res[k];
       if(r.ok&&old&&window.suiteUndo)suiteUndo(`Moved ${S.mos[d.moId]?.mo||"the MO"} to ${m.name}`,()=>putJob({moId:d.moId,op:d.op,part:d.part||1,...old}));
       if(r.ok&&x){

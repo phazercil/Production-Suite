@@ -108,6 +108,15 @@ class PracticePlant(TestCase):
                 practice.tick(None, "me")
         self.assertEqual(seen, [True])
 
+    def test_an_update_brings_the_practice_file_up_to_date_once(self):
+        practice.migrate.reset_mock()
+        with mock.patch.object(practice, "_current", False), mock.patch.object(practice, "_pending", return_value=True):
+            c = Client()
+            c.cookies[practice.COOKIE] = "1"
+            c.get("/maintenance/")
+            c.get("/maintenance/")
+        self.assertEqual(practice.migrate.call_count, 1)
+
     def test_skipped_log_tables_are_not_pointed_at(self):
         """Tables left out of the copy must have nothing pointing at them, or the copy would break its links."""
         for m in apps.get_models(include_auto_created=True):
