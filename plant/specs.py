@@ -123,7 +123,7 @@ def _build():
     if _CACHE["sig"] != sig:
         lib, out, shared = sig[2], {}, {}
         every = sorted(FilterModel3D.objects.order_by(), key=lambda x: (bool((x.spec or {}).get("noDesign")), x.part))
-        for keys in (customers, lambda x: [part_key(x.part)]):   # customer numbers first, part names last (step 3)
+        for keys in (customers, lambda x: [part_key(x.part), part_key(x.pid)]):   # customer numbers first, part names (and the library's id for it) last (step 3)
             for x in every:
                 for k in keys(x):
                     if k and k not in out:
