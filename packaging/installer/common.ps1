@@ -6,8 +6,8 @@
   Windows PowerShell 5.1 compatible.
 #>
 
-$script:SuiteVersion = "1.9.66"
-$script:SuiteRevision = 87
+$script:SuiteVersion = "1.9.67"
+$script:SuiteRevision = 88
 $script:PyVersion = "3.12.7"
 $script:TaskWeb = "Production Suite Web"
 $script:TaskTicker = "Production Suite Ticker"
