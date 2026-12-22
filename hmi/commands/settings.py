@@ -398,19 +398,24 @@ def config_reset(p, ctx):
     audit(ctx, "Restored default lists and rules")
 
 
+def clear_records(keep_open_mos=False):
+    """Removes the shift logs, production, QC, tickets and notes (Clear demo data, and the practice plant's reset)."""
+    from hmi.models import RollTagPhoto
+    for model in (ShiftRun, PpmReading, Downtime, QCCheck, RollTagPhoto, RollTag, Ticket, ShiftNote, MoRun, Notice, Event, ChangeoverCache, ToolingCache,
+                  MachineError):
+        model.objects.all().delete()
+    (MO.objects.exclude(status="OPEN") if keep_open_mos else MO.objects.all()).delete()
+    LineState.objects.all().delete()
+
+
 @cmd("dataReset", "backup.manage")
 def data_reset(p, ctx):
     if p.get("mode") == "demo":
         from plant.demo import seed_demo
         seed_demo(reset=True)
         return {"msg": "Demo data loaded", "relogin": True}
-    from hmi.models import RollTagPhoto
-    for model in (ShiftRun, PpmReading, Downtime, QCCheck, RollTagPhoto, RollTag, Ticket, ShiftNote, MoRun, Notice, Event, ChangeoverCache, ToolingCache,
-                  MachineError):
-        model.objects.all().delete()
-    MO.objects.all().delete()
+    clear_records()
     Machine.objects.filter(feed_type="demo").update(feed_type="none")
-    LineState.objects.all().delete()
     st = settings_obj()
     st.demo = False
     st.save(update_fields=["demo"])

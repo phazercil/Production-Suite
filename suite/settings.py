@@ -92,6 +92,7 @@ MIDDLEWARE = [
     "plant.middleware.PrivateNetworkOnlyMiddleware",   # first: anything not from the private network stops here
     "django.middleware.security.SecurityMiddleware",
     "plant.middleware.SecurityHeadersMiddleware",
+    "plant.practice.PracticeMiddleware",              # before sessions: a practice screen signs in to the practice plant
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -186,6 +187,9 @@ for _alias, _prefix in (("assets", "ASSET_DB"), ("s2k", "S2K_DB"), ("machines", 
     _db = read_only_mysql(env, _prefix)
     if _db:
         DATABASES[_alias] = _db
+# The practice plant (plant/practice.py): its own SQLite file, whatever the live database is
+DATABASES["practice"] = {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / env("PRACTICE_SQLITE_PATH", "practice.sqlite3"),
+                         "OPTIONS": {"timeout": 20, "transaction_mode": "IMMEDIATE"}}
 DATABASE_ROUTERS = ["plant.dbconf.SuiteRouter"]
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

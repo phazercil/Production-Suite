@@ -153,7 +153,8 @@ def _off_windows(m, a, b):
     from hmi.engine import planned_windows
     from plant.util import local
     d0, d1 = local(a).date(), local(b - timedelta(microseconds=1)).date()
-    key = (m.pk, d0, d1)
+    from plant import practice
+    key = (practice.on(), m.pk, d0, d1)
     if key not in _windows_cache:
         lo = timezone.make_aware(datetime.combine(d0, datetime.min.time()), timezone.get_current_timezone())
         hi = timezone.make_aware(datetime.combine(d1 + timedelta(days=1), datetime.min.time()), timezone.get_current_timezone())

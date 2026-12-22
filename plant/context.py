@@ -83,6 +83,11 @@ def _pin_lens():
         return ""
 
 
+def _can_practice(me):
+    from plant import perms, practice
+    return bool(me) and perms.can(me, practice.PERM)
+
+
 def suite(request):
     """Shell context: which mode is open and whether the screen is locked to one mode (?kiosk=1)."""
     kiosk = request.GET.get("kiosk")
@@ -110,5 +115,6 @@ def suite(request):
             "suite_now": int(timezone.now().timestamp() * 1000), "suite_tz": settings.TIME_ZONE,
             "suite_pin_lens": _pin_lens(), "suite_sse": sse, "kiosk_lock": getattr(request, "session", {}).get("kiosk_lock", False), "suite_modes": modes,
             "suite_main": [m for m in modes if m[0] not in MORE], "suite_more": [m for m in modes if m[0] in MORE],
-            "suite_me": me, "suite_role": role,
+            "suite_me": me, "suite_role": role, "suite_practice": getattr(request, "practice", False),
+            "suite_can_practice": _can_practice(me),
             "suite_rev": f"v{settings.SUITE['VERSION']} · rev {settings.SUITE['REVISION']}", "suite_revision": settings.SUITE["REVISION"], "suite_version": settings.SUITE["VERSION"]}

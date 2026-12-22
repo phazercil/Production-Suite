@@ -63,3 +63,21 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 - **Problem.** The viewer laid the asset database's row over the saved design in JavaScript; `dims()` didn't.
 - **Decision.** `quality.viewer.resolved` applies the same rules on the server before `dims()`.
 - **Consequences.** The viewer's merge (`__fvMerge` in `fv_app.html`) and `resolved` must change together.
+
+## AD-9 · The practice plant is a second database, chosen per screen (2026-12)
+
+- **Problem.** People need to try the floor (sign in, run a shift, paperwork, changeovers) before going live, without
+  putting practice counts, QC or stops into the live records or sending anything to S2K, Paycom or email.
+- **Decision.** `plant/practice.py`: its own SQLite file (`PRACTICE_SQLITE_PATH`, default `practice.sqlite3`), whatever
+  the live database is. A browser with the `practice` cookie has its requests run with Django's "default" connection
+  pointed at that file, so every query, transaction, `select_for_update`, sign-in session and cache entry stays there;
+  the minute ticker does the same for practice machines (demo readings) while practice was used in the last 12 hours.
+  Reset copies every table from live except sessions and the largest logs, then removes the same records as Clear demo
+  data (open MOs stay). Email, texts, web requests, S2K and InfluxDB check `practice.blocked()`; updates, network and
+  backup commands and addresses are refused. Migrations of the practice file also run with "default" pointed at it
+  (pre/post_migrate), so data migrations never touch live.
+- **Alternatives.** A "practice" flag on records (every query in the suite would need it, and one missed filter mixes
+  practice into live figures); a test machine in the live plant (its counts would reach reports and OEE).
+- **Consequences.** In-process caches keyed by record id include `practice.on()`. Code that opens its own connection
+  outside Django's (none today) would not follow the switch. Reset needs the live setup readable; a lead or admin
+  signed in on the live plant presses it.

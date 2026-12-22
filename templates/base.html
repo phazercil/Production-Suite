@@ -31,6 +31,10 @@
       {% if suite_me %}<p class="note">Signed in on this screen as <b>{{ suite_me.name }}</b> ({{ suite_role }}). On the Operator Kiosk the <i>line operator</i> is whoever started the shift; this is who is using the screen.</p>
         <button type="button" data-suite-logout>Sign out</button><button type="button" data-suite-signin>Switch person</button>
       {% else %}<p class="note">Sign in (your name, then your PIN) to change things. Looking needs no sign-in.</p><button type="button" data-suite-signin>Sign in</button>{% endif %}
+      {% if suite_can_practice and not suite_practice %}<p class="note">The practice plant is a separate copy of this plant's setup for trying shifts, paperwork and
+        changeovers. Nothing done there reaches the live records, S2K, Paycom or email.</p>
+        <form method="post" action="/practice/on">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit">Open the practice plant on this screen</button></form>
+        <form method="post" action="/practice/reset">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit">Start practice over (copy today's setup again)</button></form>{% endif %}
       <p class="note ver">{{ suite_rev }}</p></div></details>
   <button type="button" class="suite-fs" data-fullscreen title="Full screen (Esc leaves it)" aria-label="Full screen">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path class="fs-in" d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/><path class="fs-out" d="M8 3v5H3M17 8h-5V3M12 17v-5h5M3 12h5v5"/></svg><span>Full screen</span></button>
@@ -38,6 +42,8 @@
 {% else %}{% block fsfloat %}<button type="button" class="suite-fs float" data-fullscreen title="Full screen (Esc leaves it)" aria-label="Full screen">
   <svg viewBox="0 0 20 20" aria-hidden="true"><path class="fs-in" d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/><path class="fs-out" d="M8 3v5H3M17 8h-5V3M12 17v-5h5M3 12h5v5"/></svg></button>{% endblock %}
 {% endif %}
+{% if suite_practice %}<div class="suitepractice" role="status"><b>PRACTICE PLANT</b> This screen is in practice: nothing here counts or reaches the live records.
+  <form method="post" action="/practice/off">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit">Back to the live plant</button></form></div>{% endif %}
 {% if suite_warn and not kiosk_lock %}<div class="suitewarn" role="status"><span class="sbadge sbadge-stale"><i aria-hidden="true">◷</i>STALE</span> {{ suite_warn.text }} <a href="{{ suite_warn.href }}">Open Health</a></div>{% endif %}
 <div class="mode">{% block content %}{% endblock %}</div>
 {% if kiosk_lock %}<div class="suite-rev" aria-label="Production Suite version">{{ suite_rev }}</div>{% endif %}

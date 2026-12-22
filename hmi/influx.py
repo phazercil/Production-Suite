@@ -66,7 +66,11 @@ def out_ready(cfg=None):
 
 # ------------------------------------------------------------------ HTTP
 def _open(cfg, method, path, params=None, body=None, headers=None, timeout=8):
+    from plant.practice import blocked
+
     from .integrations import _PRIVATE_OPENER  # plant network only, no proxy, no redirects off the network
+    if blocked("InfluxDB"):
+        raise InfluxError(blocked("InfluxDB"))
     if not cfg["url"]:
         raise InfluxError("InfluxDB is not set up (Admin > Connections > InfluxDB).")
     url = cfg["url"] + path + ("?" + urllib.parse.urlencode(params) if params else "")

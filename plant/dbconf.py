@@ -34,7 +34,8 @@ def read_only_mysql(env, prefix):
 
 
 class SuiteRouter:
-    """All of the suite's own tables live in the default database. Nothing is ever written or migrated elsewhere."""
+    """All of the suite's own tables live in the default database. The practice plant (plant/practice.py) has the same
+    tables in its own file: a practice screen's "default" connection is pointed there, so this router never sees it."""
 
     def db_for_read(self, model, **hints):
         return "default"
@@ -46,4 +47,4 @@ class SuiteRouter:
         return True
 
     def allow_migrate(self, db, app_label, model_name=None, **hints):
-        return db == "default"
+        return db in ("default", "practice")
