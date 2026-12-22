@@ -1,4 +1,6 @@
 {# Start of shift: the line ran another MO with nobody logged in. When did it change over? #}
+{% if found %}<div class="mopick"><b>{{ found.part }}</b><span class="note">MO {{ found.floor_number }} · {{ found.qty|num }} to make</span></div>
+{% elif typed %}<div class="mopick bad"><span class="note">No open MO {{ typed }} on file. Check the number, or leave it blank to run without an MO.</span></div>{% endif %}
 {% if ask %}<div class="panel" style="border-color:var(--warn)"><h3 class="h2">When did {{ old.floor_number }} change to {{ new.floor_number }}?</h3>
   <p class="note">Since {{ since|clock }} the line made {{ made|num }} with nobody logged in, counted on MO {{ old.floor_number }}. Pick the stop when it changed over: what was made before it stays on {{ old.floor_number }}, what was made after goes to {{ new.floor_number }}.</p>
   <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">

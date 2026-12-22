@@ -304,17 +304,11 @@ class Screen:
         sh, rx = self.shift, str(self.feed.get("recipe") or "").strip()
         if not (self.shift_on and sh and sh.mo and rx and not sh.co):
             return ""
-        from plant.models import part_key
-
-        from .recipes import recipe_for
+        from .recipes import recipe_for, recipe_ok
         part = sh.mo.part
-        if rx.upper() in {part.upper(), part_key(part).upper()}:
-            return ""
+        if recipe_ok(part, self.station, rx) is not False:
+            return ""   # right, or nothing on file to compare it with
         want, _ = recipe_for(part, self.station)
-        if want and rx.upper() == want.upper():
-            return ""
-        if not want and rx.isdigit():
-            return ""   # a recipe number with no recipe on file for this filter: nothing to compare it with
         return (f"{self.station} has recipe {rx} loaded, but MO {sh.mo.floor_number} is for {part}"
                 + (f" (recipe {want})" if want and want.upper() != part.upper() else "") + ". Check the recipe.")
 
@@ -500,7 +494,11 @@ class Screen:
             parts.append({"modal": "pull", "pre": f"Pull {what} · ", "text": f"MO {pull['m'].floor_number} ({pull['m'].part})",
                           "post": f": this MO finishes in about {pull['mins']} min."})
         sh = self.shift
-        if sh and (sh.rx or {}).get("off") and sh.mo_id and not sh.co:
+        if sh and (sh.rx or {}).get("check") and sh.rx.get("off") and sh.mo_id and not sh.co:
+            parts.append({"pre": "Wrong recipe · ", "text": f"{sh.rx.get('to')} is loaded", "page": "run",
+                          "post": f": nothing counts for MO {sh.mo.floor_number} ({sh.mo.part}) until its recipe is loaded "
+                                  f"({int(sh.rx.get('held') or 0):,} held so far)."})
+        elif sh and (sh.rx or {}).get("off") and sh.mo_id and not sh.co:
             cut = from_ms(sh.rx["changed"])
             parts.append({"modal": "changeover", "pre": "Recipe changed · ",
                           "text": f"{sh.rx.get('to')} since {local(cut).strftime('%H:%M')}",
@@ -931,30 +929,32 @@ def line_blocks(s, m, sh, t_ms):
         live = {"kind": "co", "live": True, "start": cs, "end": max(t_ms, cs + allot * 60000), "mins": allot, "took": took,
                 "over": took > allot, "overBy": took - allot, "new": new}
         out.append(live)
+    from scheduler.engine import compute, eta, load_world
+
     from .stagework import is_stage
-    # (a later-stage machine's planned runs are its stage's jobs on the Scheduler board; here it shows what's running)
-    for mo in (MO.objects.filter(line=m, status="OPEN").order_by("seq") if not is_stage(m) else ([sh.mo] if sh and sh.mo else [])):
-        running = bool(sh and sh.mo_id == mo.pk)
-        if running:
-            if eta_ms is None and sh.state != "changeover":
-                from scheduler.engine import eta, load_world
-                world = load_world()
-                wm = world["mos"].get(mo.pk)
-                eta_ms = eta(m, max(0, mo.qty - mo.produced), t_ms, world, Catalog().item_for(wm), wm) if wm else None
-            out.append({"kind": "mo", "m": mo, "start": ms(sh.mo_start) or t_ms, "end": max(t_ms, eta_ms or ms(mo.plan_end) or t_ms), "running": True})
-            continue
-        if not mo.plan_start:
-            continue
-        ps = ms(mo.plan_start)
-        run_ms = ms(mo.plan_end) - ps - (mo.plan_co or 0) * 60000
-        if live and live["new"] and mo.pk == live["new"].pk:
-            out.append({"kind": "mo", "m": mo, "start": live["end"], "end": live["end"] + max(run_ms, 60000), "running": False})
-            continue
-        if live and ps < live["end"]:
-            continue   # planned before the changeover now under way; the Scheduler moves it on its next pass
-        if mo.plan_co:
-            out.append({"kind": "co", "start": ps, "end": ps + mo.plan_co * 60000, "mins": round(mo.plan_co)})
-        out.append({"kind": "mo", "m": mo, "start": ps + (mo.plan_co or 0) * 60000, "end": ms(mo.plan_end), "running": False})
+    world = load_world()
+    if sh and sh.mo and sh.state != "changeover":   # the running MO: from its real start to the live finish estimate
+        wm = world["mos"].get(sh.mo_id)
+        eta_ms = eta(m, max(0, sh.mo.qty - sh.mo.produced), t_ms, world, Catalog().item_for(wm), wm) if wm else None
+        out.append({"kind": "mo", "m": sh.mo, "start": ms(sh.mo_start) or t_ms, "end": max(t_ms, eta_ms or ms(sh.mo.plan_end) or t_ms), "running": True})
+    if not is_stage(m):   # (a later-stage machine's planned runs are its stage's jobs on the Scheduler board)
+        # the planned runs as the Scheduler works them out now (from the running MO's live progress), so they line
+        # up with each other; the times stored on the MOs are from the last time the queue was written
+        sch = compute(world)
+        mos = {x.pk: x for x in MO.objects.filter(pk__in={sch["res"][k]["moId"] for k in sch["byM"].get(m.pk, [])}, status="OPEN")}
+        for key in sch["byM"].get(m.pk, []):
+            r = sch["res"][key]
+            mo = mos.get(r["moId"])
+            if not mo or r.get("rest") or r.get("running") or (sh and sh.mo_id == mo.pk and sh.state != "changeover"):
+                continue
+            if live and live["new"] and mo.pk == live["new"].pk:
+                out.append({"kind": "mo", "m": mo, "start": live["end"], "end": live["end"] + max(r["end"] - r["runStart"], 60000), "running": False})
+                continue
+            if live and r["start"] < live["end"]:
+                continue   # planned before the changeover now under way; the Scheduler moves it on its next pass
+            if r["coMin"]:
+                out.append({"kind": "co", "start": r["start"], "end": r["runStart"], "mins": round(r["coMin"])})
+            out.append({"kind": "mo", "m": mo, "start": r["runStart"], "end": r["end"], "running": False})
     out.sort(key=lambda b: b["start"])
     return out
 

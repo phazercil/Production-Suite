@@ -26,6 +26,22 @@ def recipe_for(part, line):
     return "", ""
 
 
+def recipe_ok(part, line, loaded):
+    """Is the recipe the machine has loaded the right one for this filter? True, False, or None when it can't be told
+    (no recipe reported, or none on file for the filter and the loaded one is a bare number). Right: the filter's own
+    part number (or its base), or its recipe from recipe_for (set in the 3D library, or learned from its last run)."""
+    from plant.models import part_key
+    rx = str(loaded or "").strip().upper()
+    if not rx or not part:
+        return None
+    if rx in {part.upper(), part_key(part).upper()}:
+        return True
+    want, _ = recipe_for(part, line)
+    if want:
+        return rx == want.strip().upper()
+    return None if rx.isdigit() else False
+
+
 def same_recipe(a, b, line):
     """The recipe two parts share on a line ("" when either isn't known or they differ): the next MO needs only a
     short changeover."""

@@ -171,9 +171,6 @@ def put_job(request):
         return fail("That order or line no longer exists.")
     if m.stage != op:
         return fail(f"That work can only go on a {dict([('s1','Stage 1'),('eb','End Band'),('ac','Arts & Crafts'),('gb','Glue Bead'),('pk','Packaging')])[op]} line.")
-    s1_finished = mo.status != "OPEN" or mo.produced >= mo.qty
-    if op != "s1" and not s1_finished and not Job.objects.filter(mo=mo, op="s1").exists():
-        return fail("Schedule Stage 1 for this order first.")
     from hmi.models import ShiftRun
     if op == "s1" and to_int(p.get("part") or 1, "part") == 1 and ShiftRun.objects.filter(active=True, mo=mo).exclude(machine=m).exists():
         return fail(f"MO {mo.number} is running on another machine right now. Move it after that run is changed over.")

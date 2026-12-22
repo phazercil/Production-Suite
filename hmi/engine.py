@@ -828,9 +828,20 @@ def recipe_watch(sh, recipe, t, units):
     if not recipe or not sh.mo_id:
         return False
     rx = dict(sh.rx or {})
+    from .recipes import recipe_ok
     if rx.get("mo") != sh.mo_id:
-        sh.rx = {"mo": sh.mo_id, "recipe": recipe}   # the recipe this MO runs with
+        if recipe_ok(sh.mo.part, sh.line, recipe) is False:
+            # the machine isn't on this filter's recipe: nothing counts for the MO until it is (what's made meanwhile is
+            # held, as after a recipe change: it goes to this MO once the right recipe runs, or to the MO scanned next)
+            sh.rx = {"mo": sh.mo_id, "recipe": "", "check": True, "to": recipe, "n": 1, "off": True, "held": units,
+                     "changed": ms(t - timedelta(minutes=1))}
+            notify(f"{sh.line} is running recipe {recipe}, which isn't the recipe for MO {sh.mo.number} ({sh.mo.part}). Nothing counts "
+                   f"for the MO until the right recipe is loaded; what's made meanwhile is held.", "co", lines=[sh.line])
+            return True
+        sh.rx = {"mo": sh.mo_id, "recipe": recipe}   # the recipe this MO runs with (right, or none on file: learned)
         return False
+    if rx.get("check") and recipe_ok(sh.mo.part, sh.line, recipe):
+        rx["recipe"] = recipe   # the right recipe is loaded now: the MO runs with it
     if recipe == rx.get("recipe"):
         if rx.get("off"):   # back on the MO's recipe: what was held is this MO's after all
             held = int(rx.get("held") or 0)

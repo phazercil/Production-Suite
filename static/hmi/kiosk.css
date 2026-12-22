@@ -350,6 +350,11 @@ label.ibtn{cursor:pointer}
 .seg label input:checked+span{background:var(--sel);color:var(--sel-ink)}
 .seg label input:focus-visible+span{outline:3px solid var(--accent)}
 .btn.chip{min-height:32px;padding:4px 10px}
+.btn.chip b{font-size:15px}
+.btn.chip small{font-size:11px;color:var(--ink-2);font-weight:500}
+.mopick{display:flex;align-items:baseline;gap:10px;margin:-4px 0 10px}
+.mopick b{font-size:22px;font-family:var(--f-mono)}
+.mopick.bad .note{color:var(--bad)}
 a.act{text-decoration:none;color:inherit}
 .htmx-indicator{display:none}
 .htmx-request .htmx-indicator,.htmx-request.htmx-indicator{display:block}
