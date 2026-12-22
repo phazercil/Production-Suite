@@ -1,3 +1,7 @@
+## What's new in 1.9.69
+
+**No crew wages on the scheduler for now.** The Scheduler no longer shows crew wages for a run (the *Crew wages* line in a run's details) or the crew cost per hour on the Labor plan table, for anyone. Wages still show in the Labor Budget and reports for people with the labor permission.
+
 ## What's new in 1.9.68
 
 **Practice plant.** Try the floor before going live, without touching the real records. A shift lead or admin signs in, opens the person menu at the top right and taps **Open the practice plant on this screen**.

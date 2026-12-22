@@ -56,6 +56,16 @@ def fail(msg, status=400):
     return JsonResponse({"ok": False, "error": msg}, status=status)
 
 
+# Crew wages per run and crew cost per hour on the board. Off for now (owner's call, 1.9.69): set True to show them again to
+# people with the "costs.view" permission.
+SHOW_CREW_COSTS = False
+
+
+def _costs(me):
+    from plant import perms
+    return SHOW_CREW_COSTS and perms.can(me, "costs.view")
+
+
 def result_json(r, lead=False):
     out = {k: r[k] for k in ("id", "moId", "op", "machineId", "rate", "basis", "eff", "gross", "qty", "scrap", "dt", "coMin", "runMin", "start",
                              "runStart", "end", "warn", "waiting", "paced", "overlap", "pushed", "late", "reqStart")}
@@ -118,7 +128,7 @@ def state(request):
     cat = world["catalog"]
     from plant import perms
     me, _ = current_person(request)
-    lead = perms.can(me, "costs.view")   # labor cost per run
+    lead = _costs(me)   # labor cost per run
     edit = perms.can(me, "schedule.edit")
     closed = [{"id": m.pk, "mo": m.floor_number, "part": m.part, "qty": m.qty, "produced": m.produced, "scrapped": m.scrap,
                "updated": ms(m.updated)} for m in MO.objects.filter(status="CLOSE", parent__isnull=True).order_by("-updated")[:25]]
@@ -325,7 +335,7 @@ def preview(request):
         line = next((m["name"] for m in world["cfg"]["machines"] if m["id"] == to_int(p.get("machineId"), "line")), "")
         t = tooling(mo["part"], line)
         pull = {"materials": materials(mo["part"]), "tooling": t.get("groups") or [], "toolSrc": t.get("src", "")}
-    return ok(res=result_json(r, perms.can(me, "costs.view")) if r else None, s1End=s1["end"] if s1 else None, pull=pull)
+    return ok(res=result_json(r, _costs(me)) if r else None, s1End=s1["end"] if s1 else None, pull=pull)
 
 
 @json_api
