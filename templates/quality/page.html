@@ -189,10 +189,10 @@
   {% if oldTol %}<div class="card" style="margin-top:14px" id="oldtol">
     <h2 style="margin:0 0 8px">Filters still using an old Tol ± <span class="muted">· {{ oldTol|length }}</span></h2>
     <p class="muted">These filters had a single Tol ± in the old Parts &amp; specs table. QC still uses it for a measurement that has no tolerance on the filter's information sheet and none in Quality › Tolerances. Fill in the tolerance rows on the filter's information sheet (3D viewer), then clear it here.</p>
-    <div class="tblwrap"><table class="st"><thead><tr><th>Filter</th><th class="num">Tol ± (in)</th><th>On its information sheet</th><th></th></tr></thead><tbody>
-    {% for s in oldTol %}<tr><td class="nw"><b>{{ s.x.part }}</b></td><td class="num">{{ s.tol }}</td>
-      <td class="muted">{% for k, t in s.sheet_tol.items %}{{ k }}{% if not forloop.last %}, {% endif %}{% empty %}no tolerances yet{% endfor %}</td>
-      <td>{% if canTol %}<form method="post" style="margin:0">{% csrf_token %}<input type="hidden" name="action" value="partSet"><input type="hidden" name="k" value="{{ s.key }}"><input type="hidden" name="f" value="tol"><input type="hidden" name="v" value=""><button class="btn sm" type="submit" aria-label="Clear the old Tol ± for {{ s.x.part }}">Clear</button></form>{% endif %}</td></tr>{% endfor %}
+    <div class="tblwrap"><table class="st"><thead><tr><th>Filter</th><th class="num">Tol ± (in)</th><th>Tolerances on its information sheet</th><th></th></tr></thead><tbody>
+    {% for o in oldTol %}<tr><td class="nw"><b>{{ o.s.x.part }}</b></td><td class="num">{{ o.s.tol }}</td>
+      <td class="muted">{% for lbl in o.have %}{{ lbl }}{% if not forloop.last %}, {% endif %}{% empty %}no tolerances yet{% endfor %}</td>
+      <td>{% if canTol %}<form method="post" style="margin:0">{% csrf_token %}<input type="hidden" name="action" value="partSet"><input type="hidden" name="k" value="{{ o.s.key }}"><input type="hidden" name="f" value="tol"><input type="hidden" name="v" value=""><button class="btn sm" type="submit" aria-label="Clear the old Tol ± for {{ o.s.x.part }}">Clear</button></form>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div></div>{% endif %}
   {% if not fromLib or canImport %}<details class="card" style="margin-top:14px" {% if not fromLib %}open{% endif %}><summary><b>Asset database</b> <span class="muted">· {% if fromLib %}drawing file links and revs{% else %}filter dimensions are read from it (Admin › Part data to change){% endif %}</span></summary>
   {% if unwired %}<div class="flash" role="status" style="border-color:var(--warn,#F2B66D)"><b>Not connected to the asset database yet:</b> {% for x in unwired %}{{ x.label }}{% if not forloop.last %}, {% endif %}{% endfor %}. Build the connection in <a href="/admin/?tab=connector&amp;focus=part_spec">Admin › Connector builder › Part specs</a>, then press Refresh.</div>{% endif %}

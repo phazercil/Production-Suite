@@ -414,7 +414,9 @@ def page(request):
         lib = on_file.from_library()
         fields = [x for x in PART_FIELDS if x[0] != "speed"] + [(x["key"], x["label"], ".001") for x in qc.features(cfg)]   # measurements added in Tolerances
         ctx.update(parts=[{"p": x, "vals": [(f, lbl, st, getattr(x, f) if not f.startswith("x") else x.extra.get(f)) for f, lbl, st in fields]}
-                          for x in parts[:500]], nParts=len(parts), oldTol=old_tol[:500], q=q,
+                          for x in parts[:500]], nParts=len(parts), q=q,
+                   oldTol=[{"s": s, "have": [lbl for k, lbl in (("len", "Length"), ("wid", "Width"), ("ph", "Pleat height")) if k in s.sheet_tol]}
+                           for s in old_tol[:500]],
                    fields=fields, units=cfg.get("assetUnits") or {}, unitSpecs=[(k, lbl) for k, lbl in qc.tol_specs(cfg)] + [("tol", "Tolerance")],
                    unwired=[] if lib else unwired_features(cfg), assetsReady=integrations.assets_ready(), fromLib=lib,
                    canImport=integrations.query_ready("part_drawing") if lib else integrations.query_ready("part_spec", "part_drawing"),
