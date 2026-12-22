@@ -23,7 +23,7 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 - **Consequences.** No schema change to add one. Keys that name a machine must be moved by
   `rename_machine_records` (see AD-6). Not suitable for anything with history or many rows.
 
-## AD-4 · The 3D library is the filter design master; Parts & specs is its QC copy
+## AD-4 · The 3D library is the filter design master; Parts & specs is its QC copy (replaced by AD-10)
 
 - **Context.** Filter sizes came from the asset database, the cost sheet and the 3D viewer.
 - **Decision.** The 3D viewer's library (`FilterModel3D`) owns the design. Parts & specs (`PartSpec`, by part number)
@@ -56,7 +56,7 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 ## AD-7 · One editor for filter speeds and scheduling values (2026-12, open PR)
 
 - **Decision.** Quality › Filter catalog is the only place to edit them; it writes the same values under every number
-  the filter goes by. Parts & specs shows them read-only and its save leaves them alone.
+  the filter goes by. (Since AD-10 they are kept once, on the filter.)
 
 ## AD-8 · QC uses the sizes the 3D viewer shows (2026-12, open PR)
 
@@ -81,3 +81,20 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 - **Consequences.** In-process caches keyed by record id include `practice.on()`. Code that opens its own connection
   outside Django's (none today) would not follow the switch. Reset needs the live setup readable; a lead or admin
   signed in on the live plant presses it.
+
+## AD-10 · Everything about a filter is on the filter; the Parts & specs table is gone (2026-12)
+
+- **Problem.** Sizes lived twice: in the 3D design and in a copy by part number (`PartSpec`) that QC, goals, Reports
+  and the Scheduler read. The copy went stale until refreshed, could disagree (Data check listed where), and gave
+  the Filter catalog page a second table to keep.
+- **Decision.** `PartSpec` is removed. `plant/specs.py` builds what the readers need from each filter:
+  sizes from its design (`viewer.dims`, live), and from `FilterModel3D.spec` the values that aren't part of the
+  design (typed sizes used where the design has none, the old Tol ±, added measurements, Speed goal and planning
+  rates, the asset database's copy when dimensions are read from there, the drawing file's rev and link).
+  `part_spec()` is still the one lookup. A part on file with no filter is a library entry marked `noDesign`:
+  `FilterModel3D.designs` (what the viewer, catalog, scheduler parts and recipes see) leaves those out; saving a
+  design for one of its numbers takes over its values (`specs.adopt`). Drawing rev and link are rows on the
+  information sheet. The move is migration plant 0030 (rows copied, then the table dropped; reversible).
+- **Alternatives.** Keep the table hidden as a read copy (no schema change, but still two stores to keep in step).
+- **Consequences.** A design change shows in QC at once, without Refresh. The old Tol ± has no editor: it stays the
+  last fallback until cleared. Caches keyed on the library (`specs.all`, scheduler parts) follow `updated`.

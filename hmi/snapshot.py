@@ -17,7 +17,7 @@ from .models import (AuditLog, Downtime, LineState, MachineError, MoRun, Notice,
                      TicketPhoto)
 
 QDEF = {
-    "part_spec": {"title": "Part specs (drawing)", "help": "One row for the part. \"Get updated drawing\" copies these into Parts & specs, so QC checks use them.",
+    "part_spec": {"title": "Part specs (drawing)", "help": "One row for the part. \"Get updated drawing\" copies these onto the part's filter in the Filter catalog, so QC checks use them.",
                   "perPart": True,
                   "roles": [["rev", "Drawing rev"], ["pleats", "Pleats per unit"], ["len", "Length"], ["wid", "Width"], ["ph", "Pleat height"],
                             ["sb", "Side band height"], ["tol", "Tolerance ±"], ["media", "Media"],

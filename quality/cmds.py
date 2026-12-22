@@ -44,7 +44,7 @@ def qc_tol_set(p, ctx):
 
 @cmd("specFeatureAdd", PERM)
 def spec_feature_add(p, ctx):
-    """Quality › Tolerances › Add a measurement: every filter gets a value for it in Parts & specs (read from the asset
+    """Quality › Tolerances › Add a measurement: every filter gets a value for it, kept on the filter (read from the asset
     database once its Part specs has a column for it), QC checks can measure it, and it has its own tolerance."""
     import re
     from hmi.engine import notify
@@ -65,10 +65,10 @@ def spec_feature_add(p, ctx):
         cfg["qcTol"] = {**(cfg.get("qcTol") or {}), key: {"minus": lo if lo is not None else hi, "plus": hi if hi is not None else lo}}
     st.config = cfg
     st.save(update_fields=["config"])
-    audit(ctx, f"Added the measurement {label} ({key}) to Parts & specs and Tolerances")
+    audit(ctx, f"Added the measurement {label} ({key}) to every filter and Tolerances")
     notify(f"New measurement {label}: connect it to the asset database in Admin › Connector builder › Part specs "
-           f"(its role is \"{label}\"), then Refresh Quality › Parts & specs to read every filter's value.", "planner", go="admin")
-    return {"msg": f"{label} added to every filter in Parts & specs. Connect it to the asset database (Admin › Connector builder › "
+           f"(its role is \"{label}\"), then press Refresh from the asset database in Quality › Filter catalog to read every filter's value.", "planner", go="admin")
+    return {"msg": f"{label} added to every filter. Connect it to the asset database (Admin › Connector builder › "
                    "Part specs) to read each filter's value, or type them in."}
 
 

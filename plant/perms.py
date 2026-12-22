@@ -35,7 +35,7 @@ PERMS = OrderedDict((k, {"key": k, "group": g, "label": l, "help": h, "roles": r
     ("Quality", [
         ("wi.edit", "Write work instructions", "Quality › Work instructions: write and change drafts (steps, photos, videos, process parameters).", LEAD),
         ("wi.approve", "Approve work instructions", "Approve a work instruction's revision so it's the one the kiosks show (the one before it becomes obsolete).", LEAD),
-        ("quality.tolerances", "Quality settings", "Quality › QC checks, Parts & specs and Tolerances: what each stage's QC check asks, each part's drawing specs (and importing them from the asset database), how far each measurement may be under or over for every filter, and the Process Out issue list.", LEAD),
+        ("quality.tolerances", "Quality settings", "Quality › QC checks, Filter catalog and Tolerances: what each stage's QC check asks, each part's drawing specs (and importing them from the asset database), how far each measurement may be under or over for every filter, and the Process Out issue list.", LEAD),
     ]),
     ("People", [
         ("team.manage", "Manage the team", "Add people and change names, PINs, roles (up to shift lead), training and status.", LEAD),

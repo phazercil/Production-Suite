@@ -84,7 +84,7 @@ Only the names change. The URLs (`/schedule/`, `/scheduler/`, `/data/`) and the 
 | Traceability [Performance] | `?tab=trace` | quality | Quality settings for roll tags |
 | QC checks: items, scrap reasons, issue list [Inspection setup] | `?tab=checks` | quality | Quality settings |
 | Tolerances [Inspection setup] | `?tab=tol` | quality | Quality settings |
-| Filter catalog: Parts & specs [Product & specs] | `?tab=parts` | quality | Quality settings |
+| Filter catalog (filters, parts with no 3D design yet) [Product & specs] | `?tab=parts` | quality | Quality settings |
 | 3D viewer and part library, including Machine recipe [Product & specs] | `?tab=viewer` | quality, engineering | section (library edits) |
 | Work instructions [Documentation] | `/instructions/` | quality, engineering | Write / Approve work instructions |
 

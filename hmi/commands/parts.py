@@ -134,7 +134,7 @@ UNIT_IN = {"mm": 1 / 25.4, "millimeter": 1 / 25.4, "millimeters": 1 / 25.4, "mil
 
 def to_inches(v, unit, spec=""):
     """A dimension from the asset database in inches: by its unit of measure column when wired (mm, cm, in…),
-    else by Quality › Parts & specs › units (which values the asset database keeps in mm). Pleats aren't lengths."""
+    else by Quality › Filter catalog › Asset database › units (which values the asset database keeps in mm). Pleats aren't lengths."""
     if spec == "pleats":
         return v
     u = str(unit or "").strip().lower().rstrip(".")
@@ -145,7 +145,7 @@ def to_inches(v, unit, spec=""):
 
 
 def refresh_part(item, force=False):
-    """Make sure Parts & specs has the asset database's latest for this part before it's used (a QC check judged, a
+    """Make sure the part's filter has the asset database's latest before it's used (a QC check judged, a
     drawing or Part Info shown). At most every "assetsEvery" minutes per part (Admin › Connections › Pulls every; also
     when the database can't be reached), unless force. Never raises: the dimensions on file are used when the database can't be read."""
     from django.core.cache import cache

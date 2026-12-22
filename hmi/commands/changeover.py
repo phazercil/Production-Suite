@@ -398,8 +398,8 @@ def _filter_number(p):
     part = re.sub(r"\s+", "", str(p.get("part") or "")).upper()[:40]
     need(part, "Enter the filter number to run.")
     need(re.fullmatch(r"[A-Z0-9][A-Z0-9._/-]*", part), "A filter number is letters and numbers (and - . / _), e.g. MG4062HP.")
-    need(known_part(part), f"{part} isn't in the cost sheet, Parts & specs or the asset database. Check the number, "
-                           "or add the part in Quality › Parts & specs first.")
+    need(known_part(part), f"{part} isn't in the Filter catalog, the cost sheet or the asset database. Check the number, "
+                           "or add the filter in Quality › Filter catalog first.")
     return part
 
 

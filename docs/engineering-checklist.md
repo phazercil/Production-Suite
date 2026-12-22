@@ -29,7 +29,7 @@ Go through the part that fits before calling a change done. The rules behind it 
 
 ## Import or integration
 - [ ] Validates and normalises (`part_key`), matches on a stable id, and is safe to run twice.
-- [ ] Never overwrites a value a person typed or approved without saying so (Parts & specs keeps hand values).
+- [ ] Never overwrites a value a person typed or approved without saying so (a filter keeps the values typed for it).
 - [ ] A failure leaves nothing half-done (one transaction) and is shown to an admin (Health, Data check).
 
 ## Manufacturing calculation

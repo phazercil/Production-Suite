@@ -28,14 +28,14 @@ BUILTIN = OrderedDict([
 ])
 # The drawing measurements Quality › Tolerances sets for every filter: how far under and over the drawing a
 # measurement may be. Stored in PlantSettings.config["qcTol"] = {spec: {"minus": in, "plus": in}}. A spec with no
-# tolerance set there uses the part's own tolerance (Parts & specs › Tol ±) both ways.
+# tolerance set there uses the part's own tolerance (its old Tol ±, plant/specs.py) both ways.
 TOL_SPECS = [("len", "Length"), ("wid", "Width"), ("ph", "Pleat height"), ("sb", "Side band height")]
 EPS = 1e-9
 
 
 def features(cfg=None):
     """Measurements added in Quality › Tolerances (frame thickness, gasket width…): each part has a value for it in
-    Parts & specs (read from the asset database's Part specs, role = its key), QC checks can measure it, and it has a
+    the Filter catalog (read from the asset database's Part specs, role = its key), QC checks can measure it, and it has a
     tolerance like the drawing's own. config["specFeatures"] = [{"key": "x1", "label": "Frame thickness"}]."""
     from plant.models import PlantSettings
     cfg = cfg if cfg is not None else PlantSettings.load().config
