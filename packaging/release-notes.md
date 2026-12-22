@@ -1,3 +1,16 @@
+## What's new in 1.9.72
+
+**An MO only counts once the machine is on its recipe.** When an MO starts on a line that reports its recipe, the kiosk now checks that the loaded recipe is the right one for the MO's filter before anything counts for it. The right recipe is the filter's own part number, the recipe set for it in the 3D library, or the one learned from its last run on that line.
+- If the machine is on another recipe, the top bar says *Wrong recipe*, nothing counts for the MO, and what's made meanwhile is held.
+- When the right recipe is loaded, the held filters go to the MO and it counts as normal. If another MO is scanned instead, they go to that one, as after a recipe change.
+- A filter with no recipe on file still counts straight away, and the first recipe it runs on is learned, as before.
+
+**Later stages can be scheduled before Stage 1.** End Band, Arts & Crafts, Glue Bead and Packaging can now go on the board when Stage 1 isn't on it, for example when you plan Stage 2 first, or start using the Scheduler while Stage 1 is already running on the floor. The run is planned as if its parts are ready and says so in its details. Once Stage 1 is on the board, the run is held back behind it again as before.
+
+**Start of shift shows the part number first.** The *Next on this line* buttons show the part number in bold with the MO number under it. When an MO is scanned or typed, its part number and quantity show under the box, or a note that no open MO has that number.
+
+**The kiosk's Schedule page follows the live plan.** The timeline and the Runs column now come from the Scheduler's plan as it stands that minute, including the running MO's real progress. Before, they used times saved at the last schedule change, so runs could sit on top of each other or show two changeovers back to back.
+
 ## What's new in 1.9.71
 
 **Practice plant after an update.** After a server update, the practice plant now brings its own database up to date the first time it is used. Before, a practice screen could get stuck (the Scheduler on "Loading the plan…") after 1.9.70 until **Start practice over** was pressed.
