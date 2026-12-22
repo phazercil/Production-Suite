@@ -41,5 +41,13 @@ class KioskTimeline(TestCase):
             self.assertLessEqual(a["end"], b["start"] + 60000)   # nothing drawn on top of anything else
 
 
+    def test_a_queued_mo_with_no_run_on_the_board_uses_its_stored_times(self):
+        t = now() + timedelta(days=2)
+        mo = MO.objects.create(number="950009", part="MG4062HP", qty=100, status="OPEN", line=self.m, seq=90,
+                               plan_start=t, plan_end=t + timedelta(hours=2))
+        b = next(b for b in self.blocks() if b["kind"] == "mo" and b["m"].pk == mo.pk)
+        self.assertEqual((b["start"], b["end"]), (ms(t), ms(t + timedelta(hours=2))))
+
+
 class _S:
     rules = {}

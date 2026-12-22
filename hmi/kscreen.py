@@ -939,7 +939,8 @@ def line_blocks(s, m, sh, t_ms):
         out.append({"kind": "mo", "m": sh.mo, "start": ms(sh.mo_start) or t_ms, "end": max(t_ms, eta_ms or ms(sh.mo.plan_end) or t_ms), "running": True})
     if not is_stage(m):   # (a later-stage machine's planned runs are its stage's jobs on the Scheduler board)
         # the planned runs as the Scheduler works them out now (from the running MO's live progress), so they line
-        # up with each other; the times stored on the MOs are from the last time the queue was written
+        # up with each other. An MO in this line's queue that has no run on the board (step 2) is drawn from the
+        # times stored on it when the queue was last written.
         sch = compute(world)
         mos = {x.pk: x for x in MO.objects.filter(pk__in={sch["res"][k]["moId"] for k in sch["byM"].get(m.pk, [])}, status="OPEN")}
         for key in sch["byM"].get(m.pk, []):
@@ -955,6 +956,13 @@ def line_blocks(s, m, sh, t_ms):
             if r["coMin"]:
                 out.append({"kind": "co", "start": r["start"], "end": r["runStart"], "mins": round(r["coMin"])})
             out.append({"kind": "mo", "m": mo, "start": r["runStart"], "end": r["end"], "running": False})
+        for mo in MO.objects.filter(line=m, status="OPEN", plan_start__isnull=False).exclude(pk__in=mos).order_by("seq"):
+            if (sh and sh.mo_id == mo.pk) or (live and ms(mo.plan_start) < live["end"]):
+                continue
+            ps = ms(mo.plan_start)
+            if mo.plan_co:
+                out.append({"kind": "co", "start": ps, "end": ps + mo.plan_co * 60000, "mins": round(mo.plan_co)})
+            out.append({"kind": "mo", "m": mo, "start": ps + (mo.plan_co or 0) * 60000, "end": ms(mo.plan_end), "running": False})
     out.sort(key=lambda b: b["start"])
     return out
 
