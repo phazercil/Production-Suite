@@ -256,11 +256,13 @@ document.addEventListener("htmx:afterSettle", function () {
   document.addEventListener("htmx:afterSwap", apply);
   document.addEventListener("htmx:afterSettle", apply);
 })();
-// the bar's plant clock: the server's time when the page was made, then kept by this screen's clock (no requests)
+// the bar's plant clock: the server's time when the page was made, then kept by this screen's clock (no requests).
+// A page with thin.js (window.Suite: the kiosks, the wall screen) has its clocks kept there, with "pm" small: two
+// writers took turns on the same clock and it flickered between the two styles.
 (function () {
   "use strict";
   var el = document.querySelector("[data-clock]");
-  if (!el) return;
+  if (!el || window.Suite) return;
   var skew = (+el.getAttribute("data-now") || Date.now()) - Date.now();
   var opts = { hour: "numeric", minute: "2-digit" };
   try { new Intl.DateTimeFormat(undefined, { timeZone: el.getAttribute("data-tz") }); opts.timeZone = el.getAttribute("data-tz"); } catch (e) { /* the screen's own zone */ }
