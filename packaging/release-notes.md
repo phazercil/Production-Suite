@@ -1,3 +1,17 @@
+## What's new in 1.9.76
+
+**Scheduler: tooling sets (Phase 2 of the Scheduler plan).** The Scheduler now knows how many of each screw set and helix set the plant has.
+- **What a filter needs** is the Screw # and Helix # on its information sheet (Quality › Filter catalog). 1MG…, 2MG… and customer numbers use their filter's sheet.
+- **How many there are:** Scheduler › Lines & Shifts has a new **Tooling sets** table listing every set the filters name, with a count beside each. Leave a count blank for a set that isn't limited.
+- **The check:** a set is in use from the start of a run's changeover to its end. When more Stage 1 runs need a set at the same time than there are, those runs turn red on the board and show as errors in the conflict list, naming the set, the count, the time and the runs. Preview shows the clash before you drop the run. Nothing is blocked.
+- A run whose filter names no set says *Tooling not on file* in its details, and is counted as needing none. A bar's tooltip shows the sets its filter needs.
+
+**Fixes.**
+- **Changing a line's stage.** A pleater moved to a later stage in Lines & Shifts now stays on the Operator Kiosk as a machine with operators, instead of becoming a station. While a shift is running on a line, its Stage box is locked and says to end the shift first; before, the change was refused with a short message and the box jumped back.
+- **Removing a line that is a station.** Maintenance › Machines › Lines after the pleater now has a **Remove** button for station lines. Its runs come off the Scheduler board, on record in Scheduler › Changes. A line that came from the Labor Budget stays in the budget as "no longer in the suite" until you move its crew and delete it there.
+- **Practice plant after being signed out.** Shift leads and admins are signed out after the idle time in Rules, while a page left open still shows the name. Opening or resetting the practice plant from such a page now returns to the page with the sign-in open and says why, instead of a bare refusal.
+- No database change in this update.
+
 ## What's new in 1.9.75
 
 **Incoming MOs go to the stage their part number says, including the ones already on file.** A part number that starts with 1 is Stage 1, one that starts with 2 is Stage 2 (end bands), and one with no number in front is the finished part, for packaging. New MOs already worked this way; MOs that were on file from before did not, and sat under Stage 1.

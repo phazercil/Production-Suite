@@ -34,6 +34,8 @@ changes it only through its owner's own path (see `docs/engineering-checklist.md
 | Record of schedule changes | Nobody: written by `scheduler.changes.recording()` around every change, never edited | `scheduler.ScheduleChange` (`sched_change`) | `scheduler.changes.recent()` | Scheduler › Changes |
 | What is wrong with the plan (errors, warnings, information) | Worked out, not stored | — | `scheduler.conflicts.conflicts(world, sch)` | Board, Preview, kiosk Schedule page |
 | Which stage an S2K MO is for | Its part number (1MG… Stage 1, 2MG… end bands, MG… the finished part) | `MO.stage`, `MO.parent` | `plant.mofamily.stage_of()`, `group()`, `classify_on_file()` | Scheduler orders, S2K posting, `part_spec()` (sizes at that stage) |
+| Which screw and helix set a filter needs | 3D viewer information sheet (Screw #, Helix #) | `FilterModel3D.data["info"]["screw"]`, `["helix"]` | `scheduler.tooling.needs()` | Scheduler tooling check, run tooltips |
+| How many of each tooling set there are | Planning › Scheduler › Lines & Shifts › Tooling sets | `PlantSettings.planner["toolSets"]` | `load_world()["cfg"]["toolSets"]` | `scheduler.tooling.conflicts()` |
 | Asset tree, numbers, settings by filter | Maintenance › Assets | `Asset`; settings in `PlantSettings.config["assetSettings"]` (open PR) | `maintenance.assets`, `maintenance.assetsettings` | Maintenance, work instructions |
 
 ## Orders, people, production
