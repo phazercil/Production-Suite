@@ -9,7 +9,7 @@ from contextlib import contextmanager
 
 from django.utils.timezone import now
 
-from plant.util import from_ms, local, ms
+from plant.util import from_ms, ms
 
 from .models import Job, ScheduleChange
 
@@ -55,7 +55,8 @@ def recording(by="", via="", why=""):
 
 
 def _when(t):
-    return local(t).strftime("%a %-m/%-d %-I:%M %p").replace("AM", "am").replace("PM", "pm") if t else ""
+    from .engine import fmt_dt   # (the board's own way of writing a time)
+    return fmt_dt(ms(t)) if t else ""
 
 
 def _split_words(sp):
