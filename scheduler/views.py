@@ -73,7 +73,8 @@ def result_json(r, lead=False, world=None):
     out["pace"] = r.get("pace")
     out["inkjet"] = r.get("inkjet", False)
     from . import conflicts
-    out["issues"] = conflicts.issues_of(world, r) if world else list(r.get("issues") or [])   # each with its level; worst first
+    out["issues"] = [{**x, "levelName": conflicts.LEVEL_NAME[x["level"]]}   # each with its level, worst first
+                     for x in (conflicts.issues_of(world, r) if world else list(r.get("issues") or []))]
     out["level"] = conflicts.worst(out["issues"])
     out["runSegs"] = r["runSegs"]
     out["unplanned"] = r.get("unplanned", False)

@@ -213,6 +213,9 @@ table.xl select,table.xl input{min-height:36px;padding:4px 6px;font-size:14px}
 .lane .lab div{color:#fff;border-radius:8px;width:100%;height:76px;display:flex;flex-direction:column;justify-content:center;align-items:center;font:600 18px var(--f-disp)}
 .blk{position:absolute;top:12px;height:72px;border-radius:9px;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font:600 14px var(--f-disp);padding:0 8px;overflow:hidden;white-space:nowrap}
 .blk.run{outline:3px solid var(--ink);outline-offset:-3px}
+.blk.err{outline:3px solid var(--bad);outline-offset:-3px}   /* the Scheduler's error for this run: red until fixed */
+.blk-flag{position:absolute;top:3px;right:5px;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--warn);font:700 13px/18px var(--f-disp)}
+.blk.err .blk-flag{color:var(--bad)}
 .blk.co{background:var(--co);color:var(--ink);font-size:11px;clip-path:polygon(0 0,82% 0,100% 50%,82% 100%,0 100%);border-radius:0}
 .blk.lunch{background:var(--lunch);color:var(--ink-2);z-index:1}
 .blk .more{position:absolute;right:6px;font-size:18px}

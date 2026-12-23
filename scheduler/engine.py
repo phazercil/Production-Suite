@@ -572,7 +572,10 @@ def _compute(world, jobs, cuts):
                     src = [x for x in src if x["code"] not in ("speed-default", "no-pleats", "no-size")]
                 issues.extend(src)
                 if not eff and not rest:
-                    flag("error", "no-speed", "No run speed for this part on this line")
+                    if any(x["level"] == "error" for x in src):   # already said why (no pleat count, no size): once is enough
+                        warn.append("No run speed for this part on this line")
+                    else:
+                        flag("error", "no-speed", "No run speed for this part on this line")
                 run_min = gross / eff * 60 if eff > 0 else 0
                 pace = actual_pace(cal, m, (world.get("actual") or {}).get(mo["id"]), eff) if is_running and st == "s1" else None
                 if pace:   # running faster or slower than planned: what's left is planned at the real pace

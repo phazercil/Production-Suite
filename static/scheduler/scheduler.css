@@ -132,6 +132,13 @@ textarea{width:100%;font-family:var(--f-mono);font-size:12px}
 .bar.s1{--c:var(--st1)} .bar.eb{--c:var(--eb)} .bar.ac{--c:var(--ac)} .bar.gb{--c:var(--gb)} .bar.pk{--c:var(--pk)}
 .bar.late{outline:2px solid var(--bad);outline-offset:1px}
 .nolate .bar.late{outline:0}
+/* an error on a run (it can't be right as planned): red until it is fixed. Warnings and information show in the list and on the "!" */
+.bar.err{outline:2px solid var(--bad);outline-offset:1px;box-shadow:inset 0 0 0 2px var(--bad)}
+.bar .flag.lv-info{color:var(--accent)}
+.note.lv-error{background:var(--bad-soft);color:var(--bad)} .note.lv-warning{background:var(--warn-soft,#3a2f12);color:var(--warn,#e0a020)}
+.lvtag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;border:1px solid var(--line)}
+.lvtag.lv-error{color:var(--bad);border-color:var(--bad);background:var(--bad-soft)} .lvtag.lv-warning{color:var(--warn,#e0a020);border-color:var(--warn,#e0a020)}
+.cfrow{cursor:pointer} .cfrow:hover,.cfrow:focus{background:var(--accent-soft);outline:0}
 .nolate .duemark.late{border-left-color:var(--line)}
 .nolate .duemark.late span{color:var(--fg);background:var(--surface-2)}
 .legend .latetog{display:inline-flex;align-items:center;gap:5px;cursor:pointer;margin-left:6px}
