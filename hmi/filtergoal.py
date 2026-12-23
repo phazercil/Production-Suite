@@ -57,7 +57,7 @@ def filter_goal(sh, now):
     specs, out, last, seen = {}, {"made": 0, "goal": 0.0, "moMade": 0, "moGoal": 0.0, "perMin": None, "series": []}, None, None
 
     def per_min(part, pleats):
-        spec = specs.setdefault(part, (part_spec(part) if part else None) or {})
+        spec = specs.setdefault(part, (part_spec(part, stage=m.stage if m else None) if part else None) or {})
         if ppm and not (pleats or spec.get("pleats")):
             return None   # no pleat count: no goal for this minute
         per = units.per_part(m, spec, pleats)

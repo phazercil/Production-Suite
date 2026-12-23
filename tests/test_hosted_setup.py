@@ -29,6 +29,13 @@ class Hosted(TestCase):
             self.assertEqual(panel.status_code, 200, tab)
             self.assertNotIn("adm-side", panel.content.decode())                   # no Admin around it
 
+    def test_the_machine_schedule_page_is_the_plant_calendar(self):
+        """Shifts are edited on the Plant Calendar, so the page that only showed them is gone; its addresses go there."""
+        self.assertNotIn("Machine schedule", self.c.get("/scheduler/").content.decode())
+        for old in ("/scheduler/shifts/", "/admin/shifts/", "/admin/?tab=shifts"):
+            r = self.c.get(old)
+            self.assertEqual((r.status_code, r["Location"]), (302, "/schedule/"), old)
+
     def test_admin_keeps_connections_and_sends_the_rest_on(self):
         nav = self.c.get("/kiosk/v/admin?tab=overview", HTTP_HX_REQUEST="true").content.decode()
         for tab in hosted.WHERE:
@@ -44,4 +51,3 @@ class Hosted(TestCase):
         op.post("/api/hmi/login", json.dumps({"pin": "1111"}), content_type="application/json")
         r = op.get("/kiosk/v/setup?tab=reasons", HTTP_HX_REQUEST="true").content.decode()
         self.assertIn("View only", r)
-        self.assertIn("Machine schedule", self.c.get("/scheduler/").content.decode())   # Planning's menu

@@ -1,3 +1,31 @@
+## What's new in 1.9.77
+
+**Lines measured in mm per second (John Sr) are timed by the filter on the belt.** One filter now takes its **width plus the gap** instead of the media folded inside it, so runs on John Sr are no longer planned several times too long. MG4107HP at 260 mm wide with a 20 mm gap takes 280 mm of belt, not 1,176 mm.
+- **Width or length:** Maintenance › Machines has a Width / Length switch under the speed unit of an mm/s machine. Width is the default.
+- **The gap** is the machine's maximum gap from Admin › Connections › Machine data, the same one its goal uses (20 mm unless changed).
+- **At any stage:** the Scheduler uses the belt speed for an mm/s machine set to Stage 2 as well. Its filters-per-hour rate in Lines & Shifts is no longer used, and the page shows how it is timed instead.
+- A fixed mm per part can still be typed. It is the whole travel, gap included. Clear it to go back to the filter's own size.
+- A filter with no width (or length) in the Filter catalog shows an error on its run instead of a guessed time.
+- Throughput in Reports for an mm/s machine follows the same rule, for past dates too. Recorded counts and goals are not changed.
+
+**Scheduler: every order shows its stages, colored by where they stand.** Each order card has a tag for every stage it goes through (S1, EB, A&C, GB, PK). Hold the pointer over a tag for the line and times.
+- **Green:** on the board, or finished (✓).
+- **Yellow:** the order has this stage, but it isn't scheduled yet, or the rest of its split is on hold.
+- **Red (!):** the filter needs this stage next and no MO for it was found. Every order needs packaging. End bands are needed when the filter's 3D design has them added after Stage 1; a part with no design goes by its Stage 2 rate or mask quantity on the cost sheet. A part on neither is not flagged for end bands.
+- Stages before the first one an order has are not flagged: a finished-part MO on its own shows only PK.
+
+**Scheduler: the run window.**
+- **Requested end:** pick when a run should be finished and its start is worked back through the line's shifts, breaks and changeover. If it can't finish by then, it says when it would. Use a start or an end, not both.
+- **Split** is now a button in the run window too.
+- **Split and park the rest** splits a run and puts the rest in Orders › On hold in one step.
+
+**Fixes.**
+- **Lines & Shifts kept putting numbers back.** Typing scrap % (or any number) on one line while the line before it was still saving lost the second one. Every number is now kept and saved in turn.
+- **"Not in the Labor Budget (deleted there)"** no longer shows for a machine that took over a budget line's name, such as JohnSR renamed to JSR.
+- **Machine schedule** is gone from the Planning menu: it only showed the shifts. They are on the Plant Calendar, and the old address goes there.
+
+- This update adds one column to the machines table. Take a backup first.
+
 ## What's new in 1.9.76
 
 **Scheduler: tooling sets (Phase 2 of the Scheduler plan).** The Scheduler now knows how many of each screw set and helix set the plant has.

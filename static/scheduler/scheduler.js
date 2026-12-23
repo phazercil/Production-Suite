@@ -55,7 +55,7 @@ async function api(path,body,isForm){
   try{
     const r=await fetch(path,body===undefined?{credentials:"same-origin",cache:"no-store"}:{method:"POST",credentials:"same-origin",
       headers:isForm?{"X-CSRFToken":csrf()}:{"Content-Type":"application/json","X-CSRFToken":csrf()},
-      body:isForm?body:JSON.stringify(S.bv&&path.startsWith("/api/scheduler/")?{bv:S.bv,...body}:body)});
+      body:isForm?body:JSON.stringify(S.bv&&path.startsWith("/api/scheduler/")&&path!=="/api/scheduler/config"?{bv:S.bv,...body}:body)});
     const j=await r.json();
     if(j.login){S.me=null;S.editLocked=true;renderWho();openLogin(j.error);return j}
     if(j.stale){toast(j.error);closeDialog();await load(true);return j}   /* someone else changed the board first */
@@ -73,7 +73,8 @@ async function load(force){
   const j=await api(`/api/scheduler/state?from=${a}&to=${b}`);
   if(!j.ok)return;
   S.me=j.me;S.editLocked=j.editLocked;renderWho();
-  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.bv=j.bv||null;S.conflicts=j.conflicts||{items:[],counts:{}};S.tooling=j.tooling||{sets:{},needs:{},kinds:[]};S.shiftOn=j.shiftOn||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
+  if(!saveTimer&&!CFG_SAVING){S.cfg=j.cfg;S.cfgSig=j.cfgSig}   /* (an edit on Lines & Shifts not saved yet stays) */
+  S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.bv=j.bv||null;S.conflicts=j.conflicts||{items:[],counts:{}};S.tooling=j.tooling||{sets:{},needs:{},kinds:[]};S.shiftOn=j.shiftOn||[];S.stageTags=j.stageTags||{};S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
   LAST={res:S.res,byM:S.byM};
   requestRender(force);showPending();
 }
@@ -103,10 +104,14 @@ function poll(){clearTimeout(pollT);pollT=setTimeout(async()=>{
   poll()},8000)}
 function setSync(ok){const d=$("#syncdot"),t=$("#synctext");if(!d)return;d.className="dot "+(ok?"live":"local");t.textContent=ok?(S.saving?"Saving…":"Shared plan · live"):"Server not answering"}
 async function guard(p){S.saving=true;setSync(true);const r=await p;S.saving=false;setSync(r.ok!==false);return r}
-let saveTimer=null;
-function saveCfg(){clearTimeout(saveTimer);saveTimer=setTimeout(async()=>{saveTimer=null;
-  await guard(api("/api/scheduler/config",Object.assign({},S.cfg,{cfgSig:S.cfgSig})));
-  await load()},600)}
+let saveTimer=null,CFG_SAVING=false;
+/* one save at a time; an edit made while one is under way is kept and saved next, not replaced by the answer */
+function saveCfg(){clearTimeout(saveTimer);saveTimer=setTimeout(async()=>{
+  if(CFG_SAVING){saveCfg();return}
+  saveTimer=null;CFG_SAVING=true;
+  const r=await guard(api("/api/scheduler/config",Object.assign({},S.cfg,{cfgSig:S.cfgSig})));CFG_SAVING=false;
+  if(r.ok&&r.cfgSig)S.cfgSig=r.cfgSig;
+  if(!saveTimer)await load()},600)}
 async function putJob(j){const r=await guard(api("/api/scheduler/job",j));await load();return r}
 async function delJob(key,cascade){await guard(api("/api/scheduler/job/delete",{key,cascade:!!cascade}));await load()}
 async function putMO(mo){const r=await guard(api("/api/scheduler/mo",mo));await load();return r}
@@ -252,7 +257,7 @@ function viewWindow(){const sc=SCALES[S.view.scale],a0=sc.start(S.view.anchor),b
 /* Hours no shift covers (e.g. midnight to 6 am) are left off the board: every day shows only the hours from the
    earliest shift start to the latest shift end of all the plant's shifts (also a shift no line is crewed for yet,
    so a planner sees the whole working day). A shift past midnight shows whole days. */
-/* A shift as worked on the day starting at d: its seasonal variant (Planning › Machine schedule) when one covers the day. */
+/* A shift as worked on the day starting at d: its seasonal variant (Planning › Plant Calendar) when one covers the day. */
 function shiftOn(sh,d){const iso=isoDay(d);for(const v of sh.variants||[])if(v.from<=iso&&iso<=v.to)return {...sh,start:v.start,end:v.end,days:v.days,breaks:v.breaks,variant:v.name||"Seasonal variant"};return sh}
 /* Each shift's stretch of every day in view, shaded on the board: 1st shift lightest, 2nd darker, 3rd darker still. */
 function shiftBands(a,b){
@@ -416,8 +421,8 @@ function renderSchedule(){
     const s1Done=noS1(mo)||mo.status!=="OPEN"||(mo.net??mo.produced??0)>=mo.qty;
     const blocked=false,noS1Yet=o!=="s1"&&!s1Done&&!S.jobs[jobKey(mo.id,"s1")];   // a later stage can go on before Stage 1 (planned as if its parts are ready)
     const smo=stageMo(mo,o);
-    const others=STAGE_ORDER.filter(x=>x!==o&&mo.ops&&mo.ops[x]).map(x=>{const rx=S.res[jobKey(mo.id,x)];const dn=x==="s1"&&s1Done;
-      return `<span class="chip mini ${x} ${rx||dn?"done":""}" title="${esc(STAGES[x].name)}: ${dn?"finished at the pleater":rx?`${esc(machineById(rx.machineId)?.name||"")} ${fmtDT(rx.start)} → ${fmtDT(rx.end)}`:"not on the board yet"}">${STAGES[x].tag}</span>`}).join("");
+    /* every stage of the order, colored by where it stands (scheduler/stagetags.py): green on the board or finished, yellow not scheduled, red no MO found */
+    const others=(S.stageTags[mo.id]||[]).map(t=>`<span class="chip mini stg-${esc(t.state)}" title="${esc(t.text)}" aria-label="${esc(t.text)}">${STAGES[t.st].tag}${t.state==="done"?" ✓":t.state==="missing"?" !":""}</span>`).join("");
     const where=r?`<span class="on">${esc(machineById(r.machineId)?.name||"")} · ${fmtDT(r.start)} → ${fmtDT(r.end).slice(4)}</span>`:noS1Yet?`<span class="muted">Not on the board yet · Stage 1 isn't either</span>`:`<span class="muted">Not on the board yet</span>`;
     return `<div class="mo ${o} ${blocked?"blocked":"grab"} ${j?"placed":""}" ${blocked?"":`draggable="true"`} data-mo="${esc(mo.id)}" data-op="${o}" tabindex="0" role="button" title="${blocked?"Schedule Stage 1 for this order first":`Drag onto a ${esc(STAGES[o].short)} line, or click to set a start time`}">
       <div class="mo-top"><span class="mo-id">${esc(mo.mo)}${mo.example?' <span class="pill">example</span>':""}${o!=="s1"&&mo.status!=="OPEN"?' <span class="pill" title="Closed at the pleater">S1 closed</span>':""}</span><span class="mo-qty">${fmtN(stageQty(mo,o))}</span></div>
@@ -718,15 +723,17 @@ function openJobDialog(moId,op,pre){
     <div class="fieldrow">
       <label>Line<select id="dm">${lines.map(m=>`<option value="${m.id}" ${m.id===st.machineId?"selected":""}>${esc(m.name)}</option>`).join("")}</select></label>
       <label>Requested start<input type="datetime-local" id="ds" value="${toLocalInput(st.reqStart)}"></label>
+      <label title="Pick when it should be finished: the start is worked back from it">Requested end<input type="datetime-local" id="de" value="${st.reqEnd?toLocalInput(st.reqEnd):""}"></label>
     </div>
     <div id="dest"><div class="muted small">Working out the run…</div></div>
-    <div class="foot">${existing&&!S.editLocked?`<button class="btn danger" id="dun">Unschedule</button>`:""}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="dok">${S.editLocked?"Log in to ":""}${existing?(S.editLocked?"change":"Save"):(S.editLocked?"schedule":"Schedule")}</button></div>
+    <div class="foot">${existing&&!S.editLocked?`<button class="btn danger" id="dun">Unschedule</button>`:""}${S.editLocked?"":`<button class="btn" id="dsplit" title="${existing?"Split this run in two":"Make only part of it now"}">✂ Split${existing?"":" first"}</button>`}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="dok">${S.editLocked?"Log in to ":""}${existing?(S.editLocked?"change":"Save"):(S.editLocked?"schedule":"Schedule")}</button></div>
   </div></div>`;
   let seq=0,estT=null;
   const est=()=>{clearTimeout(estT);estT=setTimeout(async()=>{
     const v=$("#ds").value;if(v)st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
-    const n=++seq;const j=await api("/api/scheduler/preview",{moId,op,machineId:st.machineId,reqStart:st.reqStart});
+    const n=++seq;const j=await api("/api/scheduler/preview",{moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd||undefined});
     if(n!==seq||!$("#dest"))return;const r=j.res,m=machineById(st.machineId);
+    if(st.reqEnd&&j.reqStart){st.reqStart=j.reqStart;$("#ds").value=toLocalInput(j.reqStart)}
     if(!r){$("#dest").innerHTML=`<div class="note bad">This line has no shifts assigned, so no end time can be estimated.</div>`;return}
     const deps=op==="s1"?STAGE_ORDER.filter(o=>o!=="s1"&&S.jobs[jobKey(moId,o)]).length:0;
     $("#dest").innerHTML=`<dl>
@@ -740,16 +747,18 @@ function openJobDialog(moId,op,pre){
       <dt>Estimated end</dt><dd class="big">${fmtDT(r.end)}</dd>
       ${j.pull?`<dt>Materials</dt><dd>${j.pull.materials.length?j.pull.materials.map(([w,v])=>`${esc(w)} <b>${esc(v)}</b>`).join(" · "):`<span class="muted">none in the Filter catalog</span>`}</dd>
       <dt>Tooling</dt><dd>${j.pull.tooling.length?j.pull.tooling.map(g=>`${esc(g.label)} <b>${g.items.map(i=>esc(i.name)).join(", ")||"—"}</b>`).join(" · "):`<span class="muted">${({off:"asset database not connected",noquery:"tooling lookup not set up",error:"asset database didn't answer"})[j.pull.toolSrc]||"none listed"}</span>`}</dd>`:""}</dl>
-      ${r.overlap?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Runs alongside Stage 1${r.paced?", paced so it never runs out of Stage 1 parts":""}. Stage 1 finishes ${fmtDT(j.s1End||r.start)}.</div>`:""}${issueNotes(r)}${deps?`<div class="note">Downstream stages for this order will move to follow the new Stage 1 end time.</div>`:""}${m.stage==="s1"?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Saving updates the ${esc(m.name)} queue on the Operator Kiosk.</div>`:""}`;
+      ${j.endNote?`<div class="note ${r.end>st.reqEnd+MIN?"lv-warning":""}">${esc(j.endNote)}</div>`:""}${r.overlap?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Runs alongside Stage 1${r.paced?", paced so it never runs out of Stage 1 parts":""}. Stage 1 finishes ${fmtDT(j.s1End||r.start)}.</div>`:""}${issueNotes(r)}${deps?`<div class="note">Downstream stages for this order will move to follow the new Stage 1 end time.</div>`:""}${m.stage==="s1"?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Saving updates the ${esc(m.name)} queue on the Operator Kiosk.</div>`:""}`;
   },150)};
   est();
-  $("#dm").onchange=est;$("#ds").oninput=est;
+  $("#dm").onchange=est;$("#ds").oninput=()=>{st.reqEnd=null;$("#de").value="";est()};   /* a start or an end, not both */
+  $("#de").oninput=()=>{st.reqEnd=$("#de").value?fromInput($("#de").value):null;est()};
+  if($("#dsplit"))$("#dsplit").onclick=()=>existing?openSplitDialog(moId,op):openPreSplit(moId,op);
   const close=()=>closeDialog();$("#dx").onclick=close;$("#dc").onclick=close;
   $("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
   $("#dok").onclick=async()=>{const v=$("#ds").value;if(v)st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
-    const again=()=>openJobDialog(moId,op,{machineId:st.machineId,reqStart:st.reqStart});
+    const again=()=>openJobDialog(moId,op,{machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd});
     if(S.editLocked){openLogin("Log in to change the schedule.",null,again);return}
-    $("#dok").disabled=true;const r=await putJob({moId,op,machineId:st.machineId,reqStart:st.reqStart});
+    $("#dok").disabled=true;const r=await putJob({moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd||undefined});
     if(r.ok){if($("#dok"))close();toast(existing?"Schedule updated.":"Scheduled.")}else if(r.login)openLogin(null,null,again);else if($("#dok"))$("#dok").disabled=false};
   if(existing&&$("#dun"))$("#dun").onclick=async()=>{
     if(op==="s1"){const dn=STAGE_ORDER.filter(o=>o!=="s1"&&S.jobs[jobKey(moId,o)]);if(dn.length){const b=$("#dun");if(!b.dataset.sure){b.dataset.sure="1";b.textContent=`Also unschedule ${dn.length} later stage${dn.length>1?"s":""}?`;return}close();await delJob(k,true);toast("Unscheduled.");return}}
@@ -773,15 +782,17 @@ function openSplitDialog(moId,op){
       <label class="opt"><input type="radio" name="sm" value="qty" ${mode==="qty"?"checked":""}><span><b>By quantity</b><small>Part 1 makes this many; part 2 makes the rest.</small><input type="number" id="sqty" min="1" max="${Math.max(1,Math.floor(total)-1)}" step="1" value="${sp&&sp.qty?Math.round(sp.qty):Math.round(total/2)}"></span></label>
     </fieldset>
     ${r2?`<div class="note">Now: part 1 ${r1.rest?"":fmtN(r1.qty)+" pcs"} ${fmtDT(r1.start)} → ${fmtDT(r1.end)}; part 2 ${r2.rest?"the rest once part 1 ends":fmtN(r2.qty)+" pcs"} on ${esc(machineById(r2.machineId)?.name||"")} ${fmtDT(r2.start)}${r2.rest?"":" → "+fmtDT(r2.end)}.</div>`:""}
-    <div class="foot">${r2?`<button class="btn danger" id="smerge">Undo the split</button>${sp&&sp.mode!=="operator"?`<button class="btn" id="spark" title="Take part 2 off the board until you decide when to make it (Orders › On hold)">Park the rest</button>`:""}`:""}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="sok">${r2?"Save":"Split"}</button></div>
+    <div class="foot">${r2?`<button class="btn danger" id="smerge">Undo the split</button>${sp&&sp.mode!=="operator"?`<button class="btn" id="spark" title="Take part 2 off the board until you decide when to make it (Orders › On hold)">Park the rest</button>`:""}`:""}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button>${r2?"":`<button class="btn" id="ssplitpark" title="Part 1 runs as set here; the rest goes to Orders › On hold until you decide when to make it">Split and park the rest</button>`}<button class="btn primary" id="sok">${r2?"Save":"Split"}</button></div>
   </div></div>`;
   const close=()=>closeDialog();$("#dx").onclick=close;$("#dc").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
   $$(".splitopts input[type=datetime-local],.splitopts input[type=number]").forEach(x=>x.addEventListener("focus",()=>{x.closest(".opt").querySelector("input[type=radio]").checked=true}));
-  $("#sok").onclick=async()=>{const m=$(".splitopts input[name=sm]:checked").value;
+  const go=async park=>{const m=$(".splitopts input[name=sm]:checked").value;
     const body={key:k,mode:m};if(m==="time"){const v=$("#sat").value;if(!v){toast("Pick the time part 1 stops.");return}body.at=fromInput(v)}
     if(m==="qty")body.qty=+$("#sqty").value;
+    if(park)body.park=true;
     const r=await guard(api("/api/scheduler/job/split",body));if(!r.ok){toast(r.error||"Couldn't split.");return}
-    close();await load();toast(r2?"Split changed.":"Split: part 2 is right after part 1. Drag it anywhere.")};
+    close();await load();toast(park?"Split. The rest is on hold: Orders › On hold.":r2?"Split changed.":"Split: part 2 is right after part 1. Drag it anywhere.")};
+  $("#sok").onclick=()=>go(false);if($("#ssplitpark"))$("#ssplitpark").onclick=()=>go(true);
   if(r2)$("#smerge").onclick=async()=>{close();await guard(api("/api/scheduler/job/merge",{key:k}));await load();toast("Back to one run.")};
   if($("#spark"))$("#spark").onclick=async()=>{const r=await guard(api("/api/scheduler/job/park",{key:k}));if(!r.ok){toast(r.error||"Couldn't park it.");return}
     close();await load();toast("The rest is on hold: Orders › On hold.")};
@@ -821,8 +832,8 @@ function renderLines(){
     return `<tr data-i="${i}">
       <td><b>${esc(m.name)}</b>${diff.length?`<div class="budget-diff" title="The Labor Budget plans this line differently. This page is what the suite runs; change the budget to match if it should.">⚠ ${diff.map(esc).join("<br>")}</div>`:""}</td>
       <td><select data-f="stage" id="ms-${m.id}" aria-label="Stage" ${(S.shiftOn||[]).includes(m.id)?"disabled":""}>${STAGE_ORDER.map(s=>`<option value="${s}" ${m.stage===s?"selected":""}>${STAGES[s].name}</option>`).join("")}</select>${(S.shiftOn||[]).includes(m.id)?`<div class="small muted" style="margin-top:3px;max-width:190px">Someone is logged in on ${esc(m.name)} or an MO is running there. End the shift on the Operator Kiosk to change the stage.</div>`:""}</td>
-      <td><select data-f="mode" id="mm-${m.id}" aria-label="Speed basis">${(S.modes[m.stage]||[]).map(([v,l])=>`<option value="${v}" ${m.mode===v?"selected":""}>${l}</option>`).join("")}</select></td>
-      <td class="n">${m.stage==="s1"?`<span class="num">${m.ppm}</span> <span class="muted small">${({ppm:"PPM",mms:"mm/s",pcs:"parts/min"})[m.unit]||"PPM"}</span>`:`<input type="number" min="1" step="1" data-f="rate" id="mr-${m.id}" value="${m.rate}" aria-label="Filters per hour"> <span class="muted small">/hr</span>`}</td>
+      <td>${m.stage!=="s1"&&m.unit==="mms"?`<span class="small">Belt speed ÷ (filter ${m.travel==="len"?"length":"width"} + ${m.gap} mm gap)</span>`:`<select data-f="mode" id="mm-${m.id}" aria-label="Speed basis">${(S.modes[m.stage]||[]).map(([v,l])=>`<option value="${v}" ${m.mode===v?"selected":""}>${l}</option>`).join("")}</select>`}</td>
+      <td class="n">${m.stage==="s1"||m.unit==="mms"?`<span class="num">${m.ppm}</span> <span class="muted small">${({ppm:"PPM",mms:"mm/s",pcs:"parts/min"})[m.unit]||"PPM"}</span>`:`<input type="number" min="1" step="1" data-f="rate" id="mr-${m.id}" value="${m.rate}" aria-label="Filters per hour"> <span class="muted small">/hr</span>`}</td>
       <td class="n"><input type="number" min="0" max="90" step="0.1" data-f="scrap" id="msc-${m.id}" value="${m.scrap}" aria-label="Scrap percent"></td>
       <td class="n"><input type="number" min="0" max="90" step="0.1" data-f="downtime" id="mdt-${m.id}" value="${m.downtime}" aria-label="Downtime percent"></td>
       <td class="n num">${m.changeover} min</td>
@@ -855,7 +866,7 @@ function renderLines(){
     if(e.target.dataset.f){const f=e.target.dataset.f;if(e.target.type==="number"&&e.target.value.trim()===""){e.target.value=m[f];return}   /* emptied: keep what it was */
       let v=e.target.type==="checkbox"?e.target.checked:e.target.value;if(["rate","scrap","downtime"].includes(f))v=Number(v)||0;m[f]=v;
       if(f==="stage"){m.mode=(S.modes[v]||[["fixed"]])[0][0];if(v!=="s1"&&!m.rate)m.rate=300;if(v==="s1"&&!m.ppm)m.ppm=180}
-      saveCfg();if(e.type==="change"&&(f==="stage"||f==="mode"||f==="downtime"))renderLines()}
+      saveCfg();if(f==="stage"||f==="mode")renderLines();else requestRender()}
     if(e.target.dataset.lunch&&e.type==="change"){const id=isNaN(+e.target.dataset.lunch)?e.target.dataset.lunch:+e.target.dataset.lunch;m.lunchShifts=(m.lunchShifts||[]).filter(x=>x!==id);if(e.target.checked)m.lunchShifts.push(id);saveCfg();renderLines()}
     if(e.target.dataset.shift&&e.type==="change"){const id=isNaN(+e.target.dataset.shift)?e.target.dataset.shift:+e.target.dataset.shift;m.shifts=m.shifts||[];if(e.target.checked){if(!m.shifts.includes(id))m.shifts.push(id)}else{m.shifts=m.shifts.filter(x=>x!==id);m.lunchShifts=(m.lunchShifts||[]).filter(x=>x!==id)}saveCfg();renderLines()}};
   if($("#uselabor"))$("#uselabor").onchange=e=>{S.cfg.useLabor=e.target.checked;saveCfg()};

@@ -140,7 +140,9 @@ class Machine(models.Model):
     def speed_short(self):
         from plant import units
         return units.short(self)
-    mm_per_part = models.FloatField(null=True, blank=True, help_text="mm/s machines: mm of travel per part (blank = pleats × 2 × pleat height)")
+    mm_per_part = models.FloatField(null=True, blank=True, help_text="mm/s machines: mm of belt per part, gap included (blank = the filter's size along the belt + the gap)")
+    travel_side = models.CharField(max_length=3, default="wid", choices=[("wid", "Filter width"), ("len", "Filter length")],
+                                   help_text="mm/s machines: which size of the filter lies along the belt")
     rate = models.FloatField(default=0, help_text="Other stages: filters per hour when the sheet has no rate")
     scrap_pct = models.FloatField(default=5)
     downtime_pct = models.FloatField(default=10)

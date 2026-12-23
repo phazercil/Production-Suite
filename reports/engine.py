@@ -285,7 +285,7 @@ def _throughput(qs, a, b, g, grp, total, row):
     """For each MO run: its target speed (the part's own speed in Part data, else the machine's rated speed), and
     throughput, the filters made while running against the filters that speed makes of the part in the same running
     minutes (speed ÷ speed-minutes per filter: the pleats the machine reported that minute, else the part's pleats in
-    Part data, or its mm per part). A part with its own speed also moves Speed's target for those minutes."""
+    Part data, or the belt it takes on an mm/s machine). A part with its own speed also moves Speed's target for those minutes."""
     from plant import units
     from plant.util import own_speed, part_spec
     rated, specs, ms = _rated(), {}, {}
@@ -293,7 +293,7 @@ def _throughput(qs, a, b, g, grp, total, row):
         m = ms.setdefault(line, Machine.objects.filter(name=line).first())
         if not m or not rated.get(line):
             continue
-        spec = specs.setdefault(part, part_spec(part))
+        spec = specs.setdefault((part, m.stage), part_spec(part, stage=m.stage))
         target = own_speed(spec, line) or rated[line]
         run = qs.filter(run=True, line=line, t__gte=max(s, a), t__lt=min(e, b))
         keys = ["pleats"] + ([grp] if grp and grp != "mo" else [])
@@ -326,7 +326,7 @@ def by_part(qs, a, b, g):
         m = ms.setdefault(line, Machine.objects.filter(name=line).first())
         if not m or not part:
             continue
-        spec = specs.setdefault(part, part_spec(part))
+        spec = specs.setdefault((part, m.stage), part_spec(part, stage=m.stage))
         target = own_speed(spec, line) or rated.get(line) or 0
         x = out.setdefault(part, {"part": part, "lines": set(), "unit": units.short(m), "units": 0, "run": 0, "speedSum": 0.0,
                                   "targetSum": 0.0, "ideal": 0.0, "tpUnits": 0, "scrap": 0})

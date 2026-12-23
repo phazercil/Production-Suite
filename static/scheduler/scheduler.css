@@ -242,6 +242,10 @@ td input[type=text]{width:140px}
 .mo-where .on{font-family:var(--f-mono);font-size:11px}
 .mo-where .others{margin-left:auto;display:flex;gap:3px}
 .chip.mini{font-size:10px;padding:1px 5px;cursor:default}
+/* an order's stage tags: green on the board or finished, yellow not scheduled, red no MO found for a stage it needs */
+.chip.stg-on,.chip.stg-done{background:var(--ok);border-color:var(--ok);color:var(--surface);font-weight:700}
+.chip.stg-open{background:var(--warn);border-color:var(--warn);color:var(--surface);font-weight:700}
+.chip.stg-missing{background:var(--bad);border-color:var(--bad);color:var(--surface);font-weight:700}
 .bar.running{outline:2px solid var(--ok);outline-offset:-2px}
 .bar.running::after{content:"RUNNING";position:absolute;right:6px;bottom:3px;font:600 9px var(--f-mono);letter-spacing:.06em;color:var(--surface);opacity:.85}
 /* split a run: the button in a bar's top-right corner, and the parts */

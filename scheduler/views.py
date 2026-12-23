@@ -18,7 +18,7 @@ from plant.api import BadRequest, json_api, to_int
 
 from . import imports
 from . import changes
-from .engine import compute, config_sig, fmt_dt, load_world, rate_for, refresh_floor_queue
+from .engine import compute, config_sig, fmt_dt, load_world, rate_for, refresh_floor_queue, start_for_end
 from .models import Job, job_key
 
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
@@ -34,6 +34,9 @@ def board(request):
 
 def board_route(request, route):
     """/scheduler/lines/, /scheduler/orders/, /scheduler/parts/, /scheduler/changes/: the Scheduler opened on that page."""
+    if route == "shifts":   # the old Machine schedule page: shifts are on the Plant Calendar
+        from django.http import HttpResponseRedirect
+        return HttpResponseRedirect("/schedule/")
     if route not in ROUTES:
         from django.http import HttpResponseRedirect
         return HttpResponseRedirect("/scheduler/")
@@ -163,6 +166,8 @@ def state(request):
     edit = perms.can(me, "schedule.edit")
     from . import conflicts as cf
     per = cf.by_run(world, sch)
+    from .stagetags import tags as stage_tags
+    hold = on_hold(world, sch)
     closed = [{"id": m.pk, "mo": m.floor_number, "part": m.part, "qty": m.qty, "produced": m.produced, "scrapped": m.scrap,
                "updated": ms(m.updated)} for m in MO.objects.filter(status="CLOSE", parent__isnull=True).order_by("-updated")[:25]]
     return ok(me={"name": me.name, "lead": edit, "close": perms.can(me, "orders.close")} if me else None, closed=closed, editLocked=settings.SUITE["SCHEDULER_REQUIRE_LEAD"] and not edit,
@@ -172,7 +177,8 @@ def state(request):
               shiftOn=_shift_on(),   # lines whose stage is locked: someone logged in or an MO running there (save_config)
               labor=labor_json(world, lead, *( (a, b) if work else (None, None))),
               catalog={"count": len(cat.items), **(st.catalog_source or {})}, v=st.version, now=ms(now()),
-              pending=_pending_matches() if edit else [], onHold=on_hold(world, sch))
+              pending=_pending_matches() if edit else [], onHold=hold,
+              stageTags=stage_tags(world, sch, {(h["moId"], h["op"]) for h in hold}))
 
 
 def mutate(fn):
@@ -224,6 +230,13 @@ def put_job(request):
     split = p.get("splitQty") not in (None, "")
     if split and (part != 1 or Job.objects.filter(mo=mo, op=op).exists()):
         return fail("This stage is already on the board: split it from its bar.")
+    if p.get("reqEnd") and not split:   # a requested end: the start is worked back from it, as Preview showed it
+        world, key = load_world(), job_key(mo.pk, op, part)
+        at, why = start_for_end(world, {**world["jobs"], key: {**world["jobs"].get(key, {}), "id": key, "moId": mo.pk, "op": op, "part": part,
+                                                              "machineId": m.pk, "reqStart": ms(req)}}, key, to_int(p["reqEnd"], "end time"))
+        if at is None:
+            return fail(why)
+        req = from_ms(at)
     j, _ = Job.objects.update_or_create(mo=mo, op=op, part=part, defaults={"machine": m, "req_start": req})
     if split:
         return _presplit(j, mo, op, p)
@@ -265,7 +278,8 @@ def _key(p):
 @mutate
 def split_job(request):
     """Split a stage in two: part 1 stops at a time of day, after a quantity, or when the operator ends the MO at the
-    kiosk (Stage 1); part 2 makes the rest. Part 2 starts out right after part 1 on the same line, to drag anywhere."""
+    kiosk (Stage 1); part 2 makes the rest. Part 2 starts out right after part 1 on the same line, to drag anywhere, or
+    with `park` goes straight to Orders › On hold (as park_rest)."""
     p = body(request)
     mo_id, op, _ = _key(p)
     j = Job.objects.select_for_update().filter(mo_id=mo_id, op=op, part=1).select_related("mo").first()
@@ -276,6 +290,8 @@ def split_job(request):
         return fail("Pick how to split: at a time, when the operator ends it, or by quantity.")
     if mode == "operator" and op != "s1":
         return fail("Only Stage 1 is ended by an operator at the kiosk. Split this stage at a time or by quantity.")
+    if mode == "operator" and p.get("park"):
+        return fail("A split that ends when the operator ends the MO can't be parked yet: pick a quantity or a time.")
     world = load_world()
     sch = compute(world)
     r1 = sch["res"].get(j.key)
@@ -295,6 +311,9 @@ def split_job(request):
             return fail(f"Part 1 has to make between 1 and {int(total) - 1:,} (the stage has {int(total):,} to make).")
         j.split_qty, j.split_base = q, _made(j.mo, op)
     j.save()
+    if p.get("park"):
+        Job.objects.filter(mo_id=mo_id, op=op, part__gt=1).delete()
+        return ok()
     if not Job.objects.filter(mo_id=mo_id, op=op, part=2).exists():
         start = from_ms(r1["end"]) if r1 else j.req_start
         if mode == "time":
@@ -390,6 +409,11 @@ def preview(request):
         raise BadRequest("Unknown stage.")
     jobs[key] = {**jobs.get(key, {}), "id": key, "moId": to_int(p.get("moId"), "order"), "op": p.get("op"), "machineId": to_int(p.get("machineId"), "line"),
                  "reqStart": to_int(p.get("reqStart"), "start time")}
+    end_note = ""
+    if p.get("reqEnd"):
+        at, end_note = start_for_end(world, jobs, key, to_int(p["reqEnd"], "end time"))
+        if at is not None:
+            jobs[key] = {**jobs[key], "reqStart": at}
     sch = compute(world, jobs)
     r = sch["res"].get(key)
     s1 = sch["res"].get(f"{p.get('moId')}__s1")
@@ -404,7 +428,8 @@ def preview(request):
         t = tooling(mo["part"], line)
         pull = {"materials": materials(mo["part"]), "tooling": t.get("groups") or [], "toolSrc": t.get("src", "")}
     from . import conflicts as cf   # the whole board with this run where it would go: a tooling clash it would cause shows too
-    return ok(res=result_json(r, _costs(me), cf.by_run(world, sch).get(key, [])) if r else None, s1End=s1["end"] if s1 else None, pull=pull)
+    return ok(res=result_json(r, _costs(me), cf.by_run(world, sch).get(key, [])) if r else None, s1End=s1["end"] if s1 else None, pull=pull,
+              reqStart=jobs[key]["reqStart"], endNote=end_note)
 
 
 @json_api
@@ -651,7 +676,7 @@ def save_config(request):
         obj.sort = i
         obj.save(update_fields=[*fields, "sort"])
         obj.shifts.set(runs)
-    return ok()
+    return ok(cfgSig=config_sig(load_world()["cfg"]))   # an edit typed while this one was saving goes on from here
 
 
 # ------------------------------------------------------------------ imports

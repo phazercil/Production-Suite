@@ -394,7 +394,7 @@ def pm_save(p, ctx):
         if t.operator_at == "break":
             need(brk, "Pick the scheduled break it's done in, e.g. Shut-down.")
             known_breaks = {b.lower() for b in ShiftBreak.objects.values_list("label", flat=True)}
-            need(brk.lower() in known_breaks, f"No shift has a break called {brk}. Pick one from the list (Planning › Machine schedule).")
+            need(brk.lower() in known_breaks, f"No shift has a break called {brk}. Pick one from the list (Planning › Plant Calendar).")
         t.at_break = brk if t.operator_at == "break" else ""
     if "active" in p:
         t.active = bool(p.get("active")) and p.get("active") not in ("0", "false", "off")
