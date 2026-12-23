@@ -39,6 +39,15 @@ class Stages(TestCase):
         self.assertEqual((one["names"], one["a"]["end"]), (["Stage 1"], 1))
 
 
+    def test_a_change_of_stage_is_recorded_with_the_design(self):
+        old = {"config": {"foams": [{"where": "all", "t": 5}]}}
+        self.assertEqual(viewer.stage_changes(old, {"config": {"foams": [{"where": "all", "t": 5, "stage": 1}], "stages": viewer.STAGE_DEFAULT}}), [])
+        new = {"config": {"foams": [{"where": "all", "t": 5, "stage": 3}],
+                          "stages": {"names": ["Pleat", "Band", "Foam"], "a": {**viewer.STAGE_DEFAULT["a"], "tab": 3}}}}
+        self.assertEqual(viewer.stage_changes(old, new), ["Production stages Stage 1, Stage 2 → Pleat, Band, Foam",
+                                                          "Pull tab added at stage 2 → 3", "Foam 1 added at stage 1 → 3"])
+
+
 class SizeByStage(TestCase):
     def test_end_bands_at_stage_2_are_not_in_the_stage_1_length(self):
         x = filt("MG1")
@@ -127,3 +136,53 @@ class QCAtTheMachinesStage(TestCase):
         old = QCCheck(item="MGQ1", line="Barbara", values={"len": 9.45})            # saved before sizes went by stage
         self.assertEqual(qc.check_spec(new)["stage"], 1)
         self.assertEqual((qc.check_spec(old)["stage"], qc.check_spec(old)["len"]), (None, round(243 / 25.4, 4)))
+
+
+class OnTheFloor(TestCase):
+    """A pleater's kiosk checks and shows the filter as it leaves Stage 1; the viewer page is told that stage."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        from django.test import Client
+
+        from hmi.models import ShiftRun
+        from plant.demo import seed_demo
+
+        from .test_suite import no_planned_time
+        no_planned_time(self)
+        cache.clear()
+        seed_demo(reset=True)
+        self.sh = ShiftRun.objects.filter(line="Barbara", active=True).select_related("mo").first()
+        self.part = self.sh.mo.part
+        x = filt(self.part)                 # the running part gets a 3D design: end bands on, added at stage 2
+        specs.adopt(x)
+        specs.save(x, tol=0.03)
+        self.c = Client(HTTP_HX_REQUEST="true")
+        self.c.post("/kiosk/do/station", {"line": "Barbara"})
+        self.c.post("/kiosk/do/login", {"pin": "1111"})
+
+    def test_the_qc_check_is_judged_and_kept_at_stage_1(self):
+        self.assertContains(self.c.get("/kiosk/m/qc"), "as it leaves Stage 1 (stage 1 of 2), not the finished filter")
+        at_s1 = round(240 / 25.4, 3)
+        good = {"len": at_s1, "wid": round(203 / 25.4, 3), "ph": round(30 / 25.4, 3), "sbl": 1.0, "sbr": 1.0, "glue": "Pass", "cut": "Pass"}
+        self.c.post("/kiosk/do/qcSave", {"lateReason": "test", **good})
+        q = QCCheck.objects.filter(shift=self.sh).latest("id")
+        self.assertEqual((q.passed, q.fails, q.values["sizesAt"]), (True, [], "s1"))
+        self.c.post("/kiosk/do/qcSave", {"lateReason": "test", **good, "len": round(243 / 25.4, 3)})   # the finished length fails here
+        self.assertEqual(QCCheck.objects.filter(shift=self.sh).latest("id").fails, ["len"])
+
+    def test_part_info_shows_the_stage_and_tells_the_model(self):
+        r = self.c.get("/kiosk/v/part-info")
+        self.assertContains(r, "at=Barbara")
+        self.assertContains(r, f"These sizes are {self.part} as it leaves Stage 1")
+
+    def test_the_viewer_is_told_the_machines_stage(self):
+        import json
+
+        from plant.models import Machine
+
+        def stage(**body):
+            return self.c.post("/api/quality/fv/refresh", json.dumps({"part": self.part, **body}), content_type="application/json").json()["stage"]
+        self.assertEqual((stage(at="Barbara"), stage(line="Barbara"), stage()), (1, 1, None))
+        Machine.objects.filter(name="Salvatore").update(stage="eb")
+        self.assertIsNone(stage(at="Salvatore"))                                    # the filter's last stage: the finished filter

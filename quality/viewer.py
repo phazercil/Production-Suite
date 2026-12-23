@@ -91,6 +91,25 @@ def design_changes(old, new):
     return out
 
 
+def stage_changes(old, new):
+    """What changed in a filter's production stages between two saved designs, in words (they aren't in the flat row).
+    A design saved before stages and one saved with the default stages are the same."""
+    co, cn = (old or {}).get("config") or {}, (new or {}).get("config") or {}
+    a, b = stages(co), stages(cn)
+    out = []
+    if a["names"] != b["names"]:
+        out.append(f"Production stages {', '.join(a['names'])} → {', '.join(b['names'])}")
+    for k, label in STAGE_ELEMENTS:
+        if a["a"][k] != b["a"][k]:
+            out.append(f"{label} added at stage {a['a'][k]} → {b['a'][k]}")
+    fo, fn = [[f for f in (c.get("foams") or []) if isinstance(f, dict)] for c in (co, cn)]
+    for i, (x, y) in enumerate(zip(fo, fn)):
+        was, now = _stage_no(x.get("stage"), len(a["names"])), _stage_no(y.get("stage"), len(b["names"]))
+        if was != now:
+            out.append(f"Foam {i + 1} added at stage {was} → {now}")
+    return out
+
+
 def _same(a, b):
     if a in (None, "") and b in (None, ""):
         return True
@@ -157,7 +176,7 @@ def part_set(request):
     if created:
         rev = FilterRevision.objects.create(model=x, rev=0, t=timezone.now(), by=me.name[:80], changes=["Added to the part library"])
     elif "flat" in p and old and old.flat:
-        ch = design_changes(old.flat, d["flat"])
+        ch = design_changes(old.flat, d["flat"]) + stage_changes(old.data, data)
         if ch:
             rev = record_revision(x, ch, me.name)
     elif old and _design(old.data) != _design(data):   # no flat row to compare: compare the settings themselves

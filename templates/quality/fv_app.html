@@ -127,6 +127,22 @@
   .foam { border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:10px; background:#1a1f29; }
   .foam .hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-weight:600; font-size:13px; }
   .foam .hd button { padding:2px 8px; font-size:12px; }
+  /* production stages: the editor's section, and what is being viewed (with the kiosk's Current stage / Final product switch) */
+  .stg-row { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
+  .stg-row .n { color:var(--muted); font-size:12px; width:52px; flex:none; }
+  .stg-row input { flex:1; background:#141821; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 6px; font:inherit; }
+  .stg-row button { padding:2px 8px; }
+  .stg-assign { display:grid; grid-template-columns:1fr 118px; gap:4px 8px; align-items:center; font-size:13px; margin-top:8px; }
+  .stg-assign select { background:#141821; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 4px; font:inherit; font-size:12px; }
+  #stageBar { position:absolute; left:12px; bottom:12px; z-index:5; display:flex; flex-wrap:wrap; gap:8px; align-items:center; max-width:calc(100% - 24px); }
+  #stageTag { font-size:12px; padding:3px 8px; border-radius:4px; background:rgba(16,22,32,.8); border:1px solid var(--line); color:var(--muted); }
+  #stageTag b { color:#7fe0a0; }
+  #stageSwitch { display:flex; }
+  #stageSwitch button { min-height:44px; padding:6px 16px; font-size:15px; border-radius:0; }
+  #stageSwitch button:first-child { border-radius:6px 0 0 6px; }
+  #stageSwitch button:last-child { border-radius:0 6px 6px 0; border-left:0; }
+  #stageSwitch button[aria-pressed="true"] { background:#2b6cb0; border-color:#2b6cb0; color:#fff; font-weight:600; }
+  @media (max-height: 300px) { #stageBar { left:6px; bottom:6px; gap:6px; } #stageSwitch button { min-height:32px; padding:3px 10px; font-size:13px; } }
   .tabs { display:flex; gap:0; margin:6px 0 12px; }
   .tabs button { flex:1; border-radius:0; }
   .tabs button:first-child { border-radius:4px 0 0 4px; } .tabs button:last-child { border-radius:0 4px 4px 0; }
@@ -193,6 +209,8 @@
   <div id="panel">
     <h1>Pleated Filter Viewer</h1>
     <button id="b_new" title="Start a new filter with its own part number">+ New filter</button>
+    <div class="field"><label>View production stage</label>
+      <select id="view_stage" style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit"></select></div>
     <div id="modeBox"></div>
     <div id="needsBox"><div class="t"><span id="needsTitle"></span><button id="needsClear">Clear flags</button></div><div class="chips" id="needsChips"></div></div>
     <div class="sub">All dimensions in mm. Defaults: AQ1136C.</div>
@@ -307,6 +325,12 @@
       <tr><td>Media area</td><td id="o_area"></td></tr>
     </table>
 
+    <h2>Production stages</h2>
+    <div class="sub" style="margin-bottom:8px">Name the stages this filter goes through, then pick the stage where each part is added. Use "View production stage" at the top to see the filter as it leaves any stage. Machines show the filter at their own stage, and their QC checks measure it there.</div>
+    <div id="stgNames"></div>
+    <button id="stgAdd" style="width:100%">+ Add stage</button>
+    <div class="stg-assign" id="stgAssign"></div>
+
     <h2>Display</h2>
     <div class="field"><label>Media colour</label>
       <select id="s_mcol" style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit"><option value="carbon">Carbon (dark grey)</option><option value="white">White</option><option value="grey">Light grey</option><option value="hepa">HEPA (carbon top / white bottom)</option></select></div>
@@ -327,7 +351,7 @@
     </div>
   </div>
   <div id="view">
-    <div id="canvasWrap"><div id="fvNote" hidden></div><div id="hint">Drag to rotate · Right-drag to pan · Scroll to zoom</div></div>
+    <div id="canvasWrap"><div id="fvNote" hidden></div><div id="stageBar"><div id="stageSwitch" role="group" aria-label="Which stage of the filter to show" hidden><button type="button" id="stageHere" aria-pressed="true">Current stage</button><button type="button" id="stageFinal" aria-pressed="false">Final product</button></div><div id="stageTag" hidden></div></div><div id="hint">Drag to rotate · Right-drag to pan · Scroll to zoom</div></div>
     <div id="drawer" class="closed">
       <div id="drawerBar">
         <button id="d_sheet">Filter info sheet</button><button id="d_lib">Part library</button><button id="d_batch">Batch sheet</button><button id="d_export">Export</button>
@@ -595,6 +619,47 @@ const FOAM_DEFAULT = { where:'all', w:10, t:6, off:0, len:0, pos:0, link:'', gap
 const GAPS = { '':'No gap', side0:'Side A (front)', side1:'Side B (back)', end0:'End A (right)', end1:'End B (left)' };
 const LINKS = { '':'Not linked', A:'Link group A', B:'Link group B', C:'Link group C', D:'Link group D' };
 let FOAMS = [];
+// ---------- production stages ----------
+// Each part of the filter is added at a stage; viewing a stage shows the filter as it leaves it (everything added at
+// that stage or earlier). The server reads the same rules to size the filter per stage (quality/viewer.py stages()).
+const STAGE_ELEMENTS = [['side','Side bands'],['sflap','Side band score flaps'],['end','End bands'],['efold','End band fold-overs'],['eflap','End band score flaps'],['tab','Pull tab'],['glue','Glue beads'],['ink','Inkjet']];
+const stageDefault = () => ({ names:['Stage 1','Stage 2'], a:{ side:1, sflap:1, end:2, efold:2, eflap:2, tab:2, glue:2, ink:1 } });
+// a filter saved before stages (none, or the old single "Stage 1" with everything at 1) takes the default
+const oldSingleStage = st => !st || (!(st.names || []).filter(t => String(t).trim()).length || (st.names || []).length === 1 && String(st.names[0]).trim() === 'Stage 1') && Object.values(st.a || {}).every(v => !v || +v === 1);
+let STAGES = stageDefault(), VIEW_STAGE = 'final';   // VIEW_STAGE: 'final' or a stage number
+const stageOn = n => VIEW_STAGE === 'final' || (+n || 1) <= +VIEW_STAGE;
+const elOn = k => stageOn(STAGES.a[k]);
+const foamsNow = () => FOAMS.filter(f => stageOn(f.stage));
+function normStages(st){
+  const d = stageDefault(), out = { names:(st?.names || []).map(String).filter(t => t.trim()), a:{ ...d.a, ...(st?.a || {}) } };
+  if (!out.names.length) out.names = d.names;
+  for (const k of Object.keys(out.a)) out.a[k] = Math.min(out.names.length, Math.max(1, Math.round(+out.a[k] || 1)));
+  return out;
+}
+const stageText = t => String(t).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+const stageOpts = v => STAGES.names.map((n, i) => `<option value="${i + 1}" ${+v === i + 1 ? 'selected' : ''}>${i + 1}: ${stageText(n)}</option>`).join('');
+function fillStageSelects(){
+  if (VIEW_STAGE !== 'final' && +VIEW_STAGE > STAGES.names.length) VIEW_STAGE = 'final';
+  document.getElementById('view_stage').innerHTML = stageOpts(VIEW_STAGE) + `<option value="final" ${VIEW_STAGE === 'final' ? 'selected' : ''}>Final product (all stages)</option>`;
+  for (const [k] of STAGE_ELEMENTS){ const el = document.getElementById('stg_' + k); if (el) el.innerHTML = stageOpts(STAGES.a[k]); }
+}
+function renderStages(){
+  STAGES = normStages(STAGES);
+  document.getElementById('stgNames').innerHTML = STAGES.names.map((n, i) => `<div class="stg-row"><span class="n">Stage ${i + 1}</span><input data-stg="${i}" value="${stageText(n)}" aria-label="Name of stage ${i + 1}">${STAGES.names.length > 1 ? `<button data-stgdel="${i}" title="Remove this stage">×</button>` : ''}</div>`).join('');
+  document.getElementById('stgAssign').innerHTML = STAGE_ELEMENTS.map(([k, l]) => `<span>${l}</span><select id="stg_${k}" aria-label="${l}: added at stage"></select>`).join('');
+  fillStageSelects();
+}
+function removeStage(i){   // what was added at it moves to the stage before; later stages move down one
+  const gone = i + 1, move = v => (v = +v || 1, v > gone ? v - 1 : v === gone ? Math.max(1, gone - 1) : v);
+  STAGES.names.splice(i, 1);
+  for (const k of Object.keys(STAGES.a)) STAGES.a[k] = move(STAGES.a[k]);
+  for (const f of FOAMS) f.stage = move(f.stage);
+  if (VIEW_STAGE !== 'final') VIEW_STAGE = String(move(VIEW_STAGE));
+}
+// the stage a machine's screen shows (the server works it out: null is the finished filter), with its switch
+let HERE_STAGE = null;
+function showStage(v){ VIEW_STAGE = v == null ? 'final' : String(v); fillStageSelects(); build(); }
+function setHereStage(n){ HERE_STAGE = n && n <= STAGES.names.length ? n : null; showStage(HERE_STAGE); }
 const WHERE = { all:'All around (sides + ends)', side0:'Side A (front)', side1:'Side B (back)', end0:'End A (right)', end1:'End B (left)' };
 const FOAM_FIELDS = {
   w:   ['Foam width (height on band)', 'mm', 1, 60, 0.5],
@@ -615,6 +680,7 @@ function foamCard(f, i){
   };
   return `<div class="foam"><div class="hd">Foam ${i + 1}<button data-del="${i}">Remove</button></div>
     <div class="field"><label>Placed on</label>${sel('where', WHERE)}</div>
+    ${STAGES.names.length > 1 ? `<div class="field"><label>Added at stage</label><select data-i="${i}" data-k="stage" style="width:100%;background:#141821;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font:inherit">${stageOpts(f.stage || 1)}</select></div>` : ''}
     ${num('w')}${num('t')}${num('off')}
     ${f.where === 'all' ? `<div class="field"><label>Gap on</label>${sel('gap', GAPS)}</div>` + (f.gap ? num('gl') + num('gp') + '<div class="sub" style="margin:-4px 0 4px">The foam on that side is left open for the gap length; the rest of the wrap and its corners stay.</div>' : '') : ''}
     ${f.where !== 'all' ? `<div class="field"><label>Link</label>${sel('link', LINKS)}</div>` : ''}
@@ -714,6 +780,7 @@ function pleatProfile(x0, yBot, L, ph, pc, pp, t, r){
 
 // ---------- build ----------
 function build(){
+  const FOAMS = foamsNow();                // the foam strips added by the stage being viewed
   clearGroup(filter);
   applyLook();
   const { ph, pc, pp, mw } = P;
@@ -760,7 +827,7 @@ function build(){
 
   // glue beads: strands running across the pleat tips, centred across the width.
   // Each bead rests on the fold tips and dips into the gap between them.
-  const glueOn = document.getElementById('c_glue').checked;
+  const glueSet = document.getElementById('c_glue').checked, glueOn = glueSet && elOn('glue');
   let glueWarn = '';
   if (glueOn){
     const gSel = document.getElementById('s_glue').value;
@@ -791,12 +858,12 @@ function build(){
       }
     }
   }
-  document.getElementById('glueOpts').style.display = glueOn ? '' : 'none';
+  document.getElementById('glueOpts').style.display = glueSet ? '' : 'none';
 
   // ---- bands ----
   const ghost = $('c_ghost').checked;
   bandMat.transparent = ghost; bandMat.opacity = ghost ? 0.25 : 1; bandMat.depthWrite = !ghost; bandMat.needsUpdate = true;
-  const sideOn = isOn('side'), endOn = isOn('end');
+  const sideOn = isOn('side') && elOn('side'), endOn = isOn('end') && elOn('end');
   const SB = GROUPS.side.bands, EB = GROUPS.end.bands;
   const sideT = [sideOn ? SB[0].bt : 0, sideOn ? SB[1].bt : 0];       // thickness at +Z, -Z
   const deg = THREE.MathUtils.degToRad;
@@ -804,9 +871,9 @@ function build(){
   // One band panel. Local frame: u = along the band, v = up, w = outward normal.
   // Band lies on the plane w = 0 (inner face) .. w = bt (outer face).
   // place(obj) maps the local frame into the world for this band.
-  const tabOn = $('c_tab').checked, tabAt = $('s_tabon').value;
+  const tabSet = $('c_tab').checked, tabOn = tabSet && elOn('tab'), tabAt = $('s_tabon').value;
   let tabDrawn = false, tabWarn = '';
-  const inkOn = $('c_ink').checked, inkAt = $('s_inkon').value;
+  const inkSet = $('c_ink').checked, inkOn = inkSet && elOn('ink'), inkAt = $('s_inkon').value;
   let inkDrawn = false;
   function addPanel(b, len, place, id){
     const yb = -b.ob, yt = ph + b.ot, h = yt - yb;
@@ -829,8 +896,8 @@ function build(){
         new THREE.Vector3(-len / 2, yh, b.bt + 0.05), new THREE.Vector3(len / 2, yh, b.bt + 0.05)]);
       root.add(new THREE.Line(sl, scoreMat));
     };
-    if (b.scored) for (const e of flapEndsOf(b)) hinge(e, b.fx, b.fa, 1);
-    if (b.fold)   for (const e of foldEndsOf(b)) hinge(e, b.ol, b.oa, -1);
+    if (b.scored && elOn(id.startsWith('side') ? 'sflap' : 'eflap')) for (const e of flapEndsOf(b)) hinge(e, b.fx, b.fa, 1);
+    if (b.fold && elOn('efold')) for (const e of foldEndsOf(b)) hinge(e, b.ol, b.oa, -1);
 
     // pull tab: strip glued to the outer face, then a free length running off past the junction
     if (tabOn && tabAt === id){
@@ -998,7 +1065,7 @@ function build(){
         dim(V(xs, -SBa.ob, oz1), V(xs, ph + SBa.ot, oz1), pz, D * 0.6, SBa.sb, 'side band');
         leader(V(L * 0.12, ph + SBa.ot, W / 2 + SBa.bt / 2), V(0, 0.7, 1), `side band <b>${fmt(SBa.bt, 2)}</b> thick`);
         if (!isSym('side')) dim(V(-xs, -SB[1].ob, oz0), V(-xs, ph + SB[1].ot, oz0), nz, D * 0.6, SB[1].sb, 'side band B');
-        for (const [i, b] of SB.entries()) if (b.scored) for (const e of flapEndsOf(b))
+        for (const [i, b] of SB.entries()) if (b.scored && elOn('sflap')) for (const e of flapEndsOf(b))
           leader(V(L * 0.1, e > 0 ? ph + b.ot : -b.ob, (i ? -1 : 1) * (W / 2 + b.bt)), V(0, e, i ? -1 : 1), `score flap <b>${fmt(b.fx, 2)}</b> @ ${fmt(b.fa, 0)}°`);
       }
       if (endOn){
@@ -1008,8 +1075,8 @@ function build(){
         if (!isSym('end')) dim(V(ox0, -EB[1].ob, zz), V(ox0, ph + EB[1].ot, zz), nx, D * 0.6, EB[1].sb, 'end band B');
         for (const [i, b] of EB.entries()){
           const sx = i ? -1 : 1;
-          if (b.fold) for (const e of foldEndsOf(b)) leader(V(sx * (L / 2 - Math.min(b.ol, L / 2) / 2), e > 0 ? ph + b.ot : -b.ob, W * 0.1), V(0, e, 0), `fold-over <b>${fmt(b.ol, 2)}</b>`);
-          if (b.scored) for (const e of flapEndsOf(b)) leader(V(sx * (L / 2 + b.bt), e > 0 ? ph + b.ot : -b.ob, 0), V(sx, e, 0), `score flap <b>${fmt(b.fx, 2)}</b> @ ${fmt(b.fa, 0)}°`);
+          if (b.fold && elOn('efold')) for (const e of foldEndsOf(b)) leader(V(sx * (L / 2 - Math.min(b.ol, L / 2) / 2), e > 0 ? ph + b.ot : -b.ob, W * 0.1), V(0, e, 0), `fold-over <b>${fmt(b.ol, 2)}</b>`);
+          if (b.scored && elOn('eflap')) for (const e of flapEndsOf(b)) leader(V(sx * (L / 2 + b.bt), e > 0 ? ph + b.ot : -b.ob, 0), V(sx, e, 0), `score flap <b>${fmt(b.fx, 2)}</b> @ ${fmt(b.fa, 0)}°`);
         }
       }
     }
@@ -1093,10 +1160,16 @@ function build(){
     });
   }
   if (tabOn && !tabDrawn) tabWarn = 'Pull tab: turn on the ' + (tabAt.startsWith('end') ? 'end' : 'side') + ' bands to show it.';
-  $('tabOpts').style.display = tabOn ? '' : 'none';
-  $('inkOpts').style.display = inkOn ? '' : 'none';
+  $('tabOpts').style.display = tabSet ? '' : 'none';
+  $('inkOpts').style.display = inkSet ? '' : 'none';
   const inkWarn = inkOn && !inkDrawn ? 'Inkjet: turn on the ' + (inkAt.startsWith('end') ? 'end' : 'side') + ' bands to show it.' : '';
   $('warn').textContent = prof.warn || glueWarn || tabWarn || foamWarn || inkWarn || bandWarn.join(' ');
+  const tag = $('stageTag'), staged = STAGES.names.length > 1 || VIEW_STAGE !== 'final';
+  tag.hidden = !staged;
+  if (staged) tag.innerHTML = VIEW_STAGE === 'final' ? 'Viewing: <b>final product</b>' : `Viewing: <b>stage ${VIEW_STAGE} of ${STAGES.names.length}</b> — ${stageText(STAGES.names[+VIEW_STAGE - 1] || '')}`;
+  $('stageSwitch').hidden = HERE_STAGE == null;
+  $('stageHere').setAttribute('aria-pressed', String(VIEW_STAGE !== 'final'));
+  $('stageFinal').setAttribute('aria-pressed', String(VIEW_STAGE === 'final'));
   if (typeof afterBuild === 'function') afterBuild();
   return { L, W };
 }
@@ -1222,7 +1295,7 @@ const foamEdit = e => {
   if (i === undefined) return;
   const f = FOAMS[+i];
   if (el.tagName === 'SELECT'){
-    f[k] = el.value;
+    f[k] = k === 'stage' ? +el.value : el.value;
     if (f.where === 'all') f.link = '';
     if (k === 'link' && f.link){                               // join a group: take its size
       const m = FOAMS.find(o => o !== f && o.link === f.link);
@@ -1245,8 +1318,30 @@ const foamEdit = e => {
 $('foamList').addEventListener('input', e => { if (e.target.type === 'range') foamEdit(e); });
 $('foamList').addEventListener('change', e => { if (e.target.type !== 'range') foamEdit(e); });
 
+renderStages();
+$('view_stage').addEventListener('change', e => { VIEW_STAGE = e.target.value; build(); });
+$('stageHere').onclick = () => showStage(HERE_STAGE);
+$('stageFinal').onclick = () => showStage(null);
+$('stgAdd').onclick = () => { STAGES.names.push('Stage ' + (STAGES.names.length + 1)); renderStages(); renderFoams(); build(); };
+$('stgNames').addEventListener('change', e => {
+  const i = e.target.dataset.stg;
+  if (i === undefined) return;
+  STAGES.names[+i] = e.target.value.trim() || 'Stage ' + (+i + 1);
+  renderStages(); renderFoams(); build();
+});
+$('stgNames').addEventListener('click', e => {
+  const i = e.target.dataset.stgdel;
+  if (i === undefined) return;
+  removeStage(+i); renderStages(); renderFoams(); build();
+});
+$('stgAssign').addEventListener('change', e => {
+  if (!e.target.id.startsWith('stg_')) return;
+  STAGES.a[e.target.id.slice(4)] = +e.target.value;
+  build();
+});
+
 document.getElementById('b_reset').onclick = () => {
-  FOAMS = []; renderFoams(); setNeeds([]);
+  FOAMS = []; STAGES = stageDefault(); VIEW_STAGE = 'final'; renderStages(); renderFoams(); setNeeds([]);
   loadedId = null; loadedBatch = null; custMode = null; $('lib_save').textContent = 'Save current filter'; applyLock(); renderLib(); renderBatch();
   Object.assign(P, DEFAULTS);
   resetGroups();
@@ -1388,13 +1483,14 @@ function afterBuild(){ if (!$('drawer').classList.contains('closed')) renderCalc
 function snapshotConfig(){
   const ui = {};
   for (const el of document.querySelectorAll('#panel input[id], #panel select[id], #panel textarea[id]')){
-    if (el.type === 'range' || el.type === 'number') continue;
+    if (el.type === 'range' || el.type === 'number' || el.id.startsWith('view_') || el.id.startsWith('stg_')) continue;
     ui[el.id] = el.type === 'checkbox' ? el.checked : el.value;
   }
   return {
     P: { ...P },
     groups: Object.fromEntries(Object.entries(GROUPS).map(([k, g]) => [k, { bands: g.bands.map(b => ({ ...b })), cur: g.cur }])),
     foams: FOAMS.map(f => ({ ...f })),
+    stages: JSON.parse(JSON.stringify(STAGES)),
     ui,
   };
 }
@@ -1407,6 +1503,7 @@ function applyConfig(c){
     GROUPS[k].cur = g.cur ? 1 : 0;
   }
   FOAMS = (c.foams || []).map(f => ({ ...FOAM_DEFAULT, ...f }));
+  STAGES = normStages(oldSingleStage(c.stages) ? null : c.stages); renderStages();
   for (const [id, v] of Object.entries(c.ui || {})){
     const el = document.getElementById(id);
     if (!el) continue;
@@ -2368,7 +2465,7 @@ renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, came
       window.parent.postMessage({ type: 'fv-pick', feature, point: [p.x, p.y, p.z].map(v => Math.round(v * 10) / 10) }, location.origin);
     });
   }
-  const VIEW_OK = new Set(['c_ghost', 'c_edges', 'c_grid', 'c_dims', 'c_dim_o', 'c_dim_p', 'c_dim_b', 'c_dim_x', 'b_iso', 'b_side', 'b_top', 'd_sheet', 'd_close']);
+  const VIEW_OK = new Set(['c_ghost', 'c_edges', 'c_grid', 'c_dims', 'c_dim_o', 'c_dim_p', 'c_dim_b', 'c_dim_x', 'b_iso', 'b_side', 'b_top', 'd_sheet', 'd_close', 'view_stage']);
   window.__fvCols = () => COLS.map(c => ({ db: c.db, h: c.h, type: c.type, group: c.group || '', key: c.key || '' }));
   // A part's saved settings as one flat row of the batch sheet's columns (B bands that mirror A get A's values):
   // the Connector builder's "3D viewer part library" table, sent with every save.
@@ -2447,10 +2544,10 @@ renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, came
   async function open(part, extra){
     shown = part;
     if (!part){ note(extra || 'Nothing is running on this line.', true); window.__fvView(); return; }
-    let msg = '', found = '', same = [];
+    let msg = '', found = '', same = [], here = null;   // here: the stage of the filter this machine works on (the server's answer)
     try {
-      const r = await fetch('/api/quality/fv/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify({ part, line: H.line || '' }) }).then(r => r.json());
-      msg = r.msg || ''; found = r.id || ''; same = r.shared || [];   // the server's rule: customer numbers, then a base number only one filter has
+      const r = await fetch('/api/quality/fv/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify({ part, line: H.line || '', at: H.at || '' }) }).then(r => r.json());
+      msg = r.msg || ''; found = r.id || ''; same = r.shared || []; here = r.stage || null;   // the server's rule: customer numbers, then a base number only one filter has
     } catch {}
     await window.__fvHost.reload();
     await new Promise(r => setTimeout(r, 30));
@@ -2463,6 +2560,7 @@ renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, came
     else if (d) loadPart(d);
     else if (byCust) loadPart(byCust, custsOf(byCust.data()).find(c => c.toUpperCase() === P));
     else { note(`<b>${esc(part)}</b> isn't in the 3D part library yet.${H.view ? ' Quality adds filters in Quality › 3D viewer.' : ''}${extra ? '<br>' + extra : ''}`, true); window.__fvView(); return; }
+    setHereStage(here);   // on a machine's screen: the filter as it leaves that machine's stage (Final product is one tap away)
     note(`<b>${esc(part)}</b>${extra ? ' · ' + extra : ''}${msg && !/no 3D/.test(msg) ? '<br><span class="note">' + esc(msg) + '</span>' : ''}`);
     window.__fvView();
   }
