@@ -68,7 +68,7 @@ def load_world(jobs_override=None):
         jobs = jobs_override
     else:
         jobs = {j.key: {"id": j.key, "moId": j.mo_id, "op": j.op, "machineId": j.machine_id, "reqStart": ms(j.req_start),
-                        "part": j.part, "split": {"mode": j.split_mode, "at": ms(j.split_at) if j.split_at else None, "qty": j.split_qty}
+                        "part": j.part, "split": {"mode": j.split_mode, "at": ms(j.split_at) if j.split_at else None, "qty": j.split_qty, "base": j.split_base}
                         if j.split_mode else None,
                         "wip": {"started": ms(j.wip_started) if j.wip_started else None, "qty": j.wip_qty,
                                 "done": ms(j.wip_done) if j.wip_done else None, "by": j.wip_by} if j.wip_started else None}
@@ -100,7 +100,8 @@ def load_world(jobs_override=None):
 
     from plant.util import extra_breaks
     t0 = now()
-    extra = [{"s": ms(w["s"]), "e": ms(w["e"]), "machines": sorted(w["machines"]) if w["machines"] else None}
+    extra = [{"s": ms(w["s"]), "e": ms(w["e"]), "machines": sorted(w["machines"]) if w["machines"] else None,
+              "label": w.get("label") or "Break", "maint": str(w.get("id", "")).startswith("mw")}
              for w in extra_breaks(t0 - _td(days=2), t0 + _td(days=120))]
     return {"cfg": cfg, "labor": plan, "laborLines": machine_labor(plan, cfg), "extraBreaks": extra,
             "mos": mos, "jobs": jobs, "catalog": Catalog(), "running": running, "actual": actual_runs(live, t0), "now": ms(t0)}
@@ -202,30 +203,54 @@ def spec_pleats(part):
     return (_OWN.get("p") or {}).get(part_key(part or ""))
 
 
-def rate_for(m, item, mo):
+def issue(level, code, text):
+    """One thing wrong or worth knowing about a run. level: "error" (the run can't be right as planned), "warning"
+    (it can run, but something is a guess or at risk) or "info" (why it is planned the way it is)."""
+    return {"level": level, "code": code, "text": text}
+
+
+def rate_for(m, item, mo, notes=None):
+    """(parts per hour, how it was worked out) for an order on a machine. `notes`: a list that gets an issue() for
+    every value that didn't come from where it should.
+    Stage 1 pleats, in this order: the filter's own in the Filter catalog (which owns them); else the cost sheet's
+    parts list (warning); else the count typed on the MO (warning); else none: the run can't be timed (error).
+    Stage 1 speed: the filter's own for this line, else its own for every line (Filter catalog); else, on a line set
+    to a cost sheet speed, the parts list's; else the line's rated speed (a warning on a cost-sheet PPM line: nothing
+    is on file for the filter. A line set to a fixed speed, or timed in mm/s or parts per minute, runs every filter at
+    its own speed by design)."""
+    notes = [] if notes is None else notes
     st = m["stage"]
     if st == "s1":
-        # pleats as the kiosk and Reports have them (the filter's own), else the parts list's, else the MO's
-        pleats = spec_pleats(mo.get("part") or "") or (item and item.get("pleats")) or float(mo.get("pleats") or 0)
-        if m["mode"] == "old":
-            ppm = (item and item.get("ppm")) or m["ppm"]
-        elif m["mode"] == "new":
-            ppm = (item and item.get("nppm")) or m["ppm"]
-        else:
-            ppm = m["ppm"]
+        pleats = spec_pleats(mo.get("part") or "")
+        if not pleats and item and item.get("pleats"):
+            pleats = item["pleats"]
+            notes.append(issue("warning", "pleats-cost-sheet", f"Pleat count ({fmt_n(pleats)}) is from the cost sheet's parts list: "
+                                                               "this filter has none in the Filter catalog"))
+        elif not pleats and float(mo.get("pleats") or 0):
+            pleats = float(mo["pleats"])
+            notes.append(issue("warning", "pleats-mo", f"Pleat count ({fmt_n(pleats)}) is the one typed on the MO: "
+                                                       "this filter has none in the Filter catalog"))
+        sheet = {"old": "ppm", "new": "nppm"}.get(m["mode"])
+        ppm = (sheet and item and item.get(sheet)) or m["ppm"]
         from plant import units
         own = own_speed(mo.get("part") or "", m.get("name") or "")   # the filter's own speed (Part data) overrides the rest
         note = " (this filter's own speed)" if own else ""
+        if not own and units.unit(m) == "ppm" and sheet and not (item and item.get(sheet)):
+            note = " (the line's rated speed)"
+            notes.append(issue("warning", "speed-default", f"No speed on file for this filter: planned at {m.get('name') or 'the line'}'s "
+                                                           f"rated {fmt_n(m['ppm'])} {units.short(m)}"))
         if units.unit(m) != "ppm":   # speed in mm/s or parts per minute: the machine's own speed, per part
             from plant.util import part_spec
             spec = part_spec(mo.get("part") or "")
             speed = own or m["ppm"]
             per = units.per_part(m, spec, pleats or None)
             if not per:
+                notes.append(issue("error", "no-size", "This filter's size isn't on file, so its run can't be timed on this line"))
                 return 0, units.basis(m, spec)
             return speed * 60 / per, f"{fmt_n(speed)} {units.short(m)}{note}: " + units.basis(m, spec, pleats or None)
         ppm = own or ppm
         if not pleats:
+            notes.append(issue("error", "no-pleats", "No pleat count for this filter (Filter catalog), so its run can't be timed"))
             return 0, "No pleat count for this part"
         return ppm * 60 / pleats, f"{fmt_n(ppm)} PPM{note} × 60 ÷ {fmt_n(pleats)} pleats"
     r = float(m["rate"] or 0)
@@ -238,6 +263,7 @@ def rate_for(m, item, mo):
         r, basis = item["s3"], f"This part's Stage 3: {fmt_n(item['s3'])}/hr"
     if st != "gb" and m["mode"] != "fixed" and basis.startswith("Fixed"):
         basis = f"No rate for this part · line default {fmt_n(r)}/hr"
+        notes.append(issue("warning", "speed-default", f"No rate on file for this part: planned at the line's default {fmt_n(r)}/hr"))
     return r, basis
 
 
@@ -421,14 +447,20 @@ def _stage_total(mo, st):
     order's stages each make what their own MO says (2 per finished part makes Stage 1 and 2 twice packaging)."""
     q = float((mo.get("stageQty") or {}).get(st) or mo["qty"] or 0)
     if st == "s1":   # good filters still to make (net: made less scrap)
-        made = mo.get("net") if mo.get("net") is not None else mo.get("produced")
-        return max(0, q - float(made or 0))
+        return max(0, q - made_so_far(mo))
     return q
+
+
+def made_so_far(mo):
+    """Good Stage 1 filters an order has made: made less scrap."""
+    made = mo.get("net") if mo.get("net") is not None else mo.get("produced")
+    return float(made or 0)
 
 
 def _part_qty(j, mo, st, parts, cuts):
     """(quantity, waiting for the operator) for one job. Unsplit stages make everything; a split stage's part 1
-    stops at its quantity, its time (cuts: what part 1 makes until then) or when the operator ends the MO.
+    stops at its quantity (counted from what the stage had made when the split was set: split.base), its time (cuts:
+    what part 1 makes until then) or when the operator ends the MO.
     A split whose part 2 is parked (no part 2 on the board, Scheduler › On hold) still stops part 1 the same way."""
     total = _stage_total(mo, st)
     closed = st == "s1" and mo["status"] != "OPEN"
@@ -445,7 +477,10 @@ def _part_qty(j, mo, st, parts, cuts):
     if closed:
         return 0, False
     if mode == "qty":
-        q1 = min(total, max(0.0, float(sp.get("qty") or 0)))
+        q1 = float(sp.get("qty") or 0)
+        if st == "s1" and sp.get("base") is not None:   # Stage 1's total shrinks as filters are made: so does part 1's share
+            q1 -= max(0.0, made_so_far(mo) - float(sp["base"]))
+        q1 = min(total, max(0.0, q1))
     else:   # time
         q1 = min(total, cuts.get(p1["id"], total))
     return (q1, False) if first else (max(0.0, total - q1), False)
@@ -474,8 +509,13 @@ def _compute(world, jobs, cuts):
             for j in lst:
                 mo = mos[j["moId"]]
                 item = cat.item_for(mo)
-                rate, basis = rate_for(m, item, mo)
-                warn = []
+                warn, issues = [], []   # warn: the words, as the board has always shown them; issues: the same with a level
+
+                def flag(level, code, text, warn=warn, issues=issues):
+                    warn.append(text)
+                    issues.append(issue(level, code, text))
+                src = []
+                rate, basis = rate_for(m, item, mo, src)
                 qty, rest = _part_qty(j, mo, st, parts, cuts)
                 wip = j.get("wip") if st in ("eb", "ac", "gb") else None   # checked in at the stage's station (/stations/)
                 if wip and wip.get("done"):
@@ -493,7 +533,7 @@ def _compute(world, jobs, cuts):
                 ps0 = parts.get((mo["id"], st)) or [j]
                 cut_first = len(ps0) > 1 and j is ps0[0] and (j.get("split") or {}).get("mode") == "time" and qty <= 0 and not rest
                 if cut_first:   # the split time comes before part 1 can run: it makes nothing; kept on the board, flagged
-                    warn.append("The split time is before part 1 can start, so part 1 makes nothing: part 2 makes it all")
+                    flag("error", "split-empty", "The split time is before part 1 can start, so part 1 makes nothing: part 2 makes it all")
                 if st == "s1":
                     if qty <= 0 and not rest and not cut_first:
                         if _stage_total(mo, st) <= 0 or mo["status"] != "OPEN" and all(_part_qty(x, mo, st, parts, cuts)[0] <= 0 for x in ps):
@@ -505,7 +545,7 @@ def _compute(world, jobs, cuts):
                     up = s1_res.get(mo["id"])
                     if not up and (mo.get("ops") or {}).get("s1", True):
                         # planned as if Stage 1's parts are ready; once Stage 1 is on the board it paces this run again
-                        warn.append("Stage 1 for this order isn't on the board: planned as if its parts are ready")
+                        flag("warning", "no-stage1", "Stage 1 for this order isn't on the board: planned as if its parts are ready")
                 pkey = item["uid"] if item else str(mo["part"]).upper()
                 co_min = float(m["changeover"] or 0) if ((prev_part is None and cfg.get("coFirst") is not False) or
                                                         (prev_part is not None and (prev_part != pkey or cfg.get("coSamePart")))) else 0
@@ -528,8 +568,11 @@ def _compute(world, jobs, cuts):
                 if hist:   # this part's past runs: their real rate (OEE carried in) instead of rated speed less downtime %
                     eff = hist["rate"] if not eff else min(eff * 4, max(eff / 4, hist["rate"]))   # a bad counter can't throw it out by more than 4×
                     basis = runhist_words(mo, hist)
+                if hist:   # planned from its real past rate: a missing or default rated speed isn't what's used
+                    src = [x for x in src if x["code"] not in ("speed-default", "no-pleats", "no-size")]
+                issues.extend(src)
                 if not eff and not rest:
-                    warn.append("No run speed for this part on this line")
+                    flag("error", "no-speed", "No run speed for this part on this line")
                 run_min = gross / eff * 60 if eff > 0 else 0
                 pace = actual_pace(cal, m, (world.get("actual") or {}).get(mo["id"]), eff) if is_running and st == "s1" else None
                 if pace:   # running faster or slower than planned: what's left is planned at the real pace
@@ -555,12 +598,13 @@ def _compute(world, jobs, cuts):
                 p = plan(earliest)
                 if not p:
                     # Report it instead of dropping it: the board and the floor queue still show the job.
+                    flag("error", "no-shift-time", "This line has no shift time ahead (no shifts ticked in Lines & Shifts, or the "
+                                                   "Labor Budget calendar has no work days), so this run can't be timed")
                     res[j["id"]] = {"id": j["id"], "moId": mo["id"], "op": st, "machineId": m["id"], "rate": rate, "basis": basis, "eff": 0,
                                     "gross": 0, "qty": qty, "scrap": 0, "dt": 0, "coMin": 0, "runMin": 0, "part": int(j.get("part") or 1),
                                     "parts": len(parts.get((mo["id"], st)) or [j]), "rest": rest, "split": (parts.get((mo["id"], st)) or [j])[0].get("split"),
                                     "start": j["reqStart"], "runStart": j["reqStart"], "end": j["reqStart"], "segs": [], "coSegs": [], "runSegs": [],
-                                    "warn": warn + ["This line has no shift time ahead (no shifts ticked in Lines & Shifts, or the "
-                                                    "Labor Budget calendar has no work days), so this run can't be timed"], "waiting": waiting,
+                                    "warn": warn, "issues": issues, "waiting": waiting,
                                     "paced": False, "overlap": False, "pushed": False, "late": False, "reqStart": j["reqStart"], "running": is_running,
                                     "unplanned": True}
                     by_m[m["id"]].append(j["id"])
@@ -596,7 +640,7 @@ def _compute(world, jobs, cuts):
                 out = {"id": j["id"], "moId": mo["id"], "op": st, "machineId": m["id"], "rate": rate, "basis": basis, "eff": eff,
                        "gross": gross, "qty": qty, "scrap": scrap, "dt": dt, "coMin": co_min, "runMin": run_min,
                        "start": segs[0][0], "runStart": run_start, "end": segs[-1][1], "segs": segs, "coSegs": p["co"],
-                       "runSegs": run_segs, "warn": warn, "waiting": waiting, "paced": paced,
+                       "runSegs": run_segs, "warn": warn, "issues": issues, "waiting": waiting, "paced": paced,
                        "overlap": bool(up and run_start < up["end"]), "pushed": segs[0][0] - j["reqStart"] > MIN, "late": False,
                        "reqStart": j["reqStart"], "running": is_running, "part": int(j.get("part") or 1),
                        "parts": len(parts.get((mo["id"], st)) or [j]), "rest": rest, "split": (parts.get((mo["id"], st)) or [j])[0].get("split"),
@@ -609,10 +653,13 @@ def _compute(world, jobs, cuts):
                 if cost is not None:
                     out["laborCost"] = cost
                 if out["pushed"] and not waiting:
-                    warn.append(f"Held back from {fmt_dt(j['reqStart'])} so it never runs out of Stage 1 parts" if paced
-                                else f"Starts later than requested ({fmt_dt(j['reqStart'])}) because the line is busy")
+                    if paced:
+                        flag("info", "held-back", f"Held back from {fmt_dt(j['reqStart'])} so it never runs out of Stage 1 parts")
+                    else:
+                        flag("info", "pushed", f"Starts later than requested ({fmt_dt(j['reqStart'])}) because the line is busy")
                 if mo.get("due") and out["end"] > add_days_ms(sod_ms(mo["due"]), 1):
                     out["late"] = True
+                    issues.append(issue("warning", "late", f"Finishes {fmt_dt(out['end'])}, after it is due"))   # (the board marks it itself)
                 res[j["id"]] = out
                 by_m[m["id"]].append(j["id"])
                 prev_end = out["end"]
@@ -678,24 +725,66 @@ def qty_in(r, a, b):
 
 
 # ------------------------------------------------------------------ floor queue
-def place_on_line(mo, machine, t):
+def place_on_line(mo, machine, t, by=""):
     """The floor runs this MO on this machine (an emergency switch, an MO picked at the kiosk): its Stage 1 goes on
-    that line on the Scheduler from t, as it really is. True when the board changed."""
+    that line on the Scheduler from t, as it really is. True when the board changed (recorded in Scheduler › Changes)."""
     if not machine or machine.stage != "s1":
         return False
     jobs = list(Job.objects.filter(mo=mo, op="s1").order_by("part"))
     if any(j.machine_id == machine.id for j in jobs):
         return False
-    if jobs:
-        j = jobs[0]
-        j.machine, j.req_start = machine, t
-        j.save(update_fields=["machine", "req_start"])
-    else:
-        Job.objects.create(mo=mo, op="s1", machine=machine, req_start=t)
+    from . import changes
+    with changes.recording(by=by or "the kiosk", via="kiosk", why=f"Run on {machine.name} at the kiosk"):
+        if jobs:
+            j = jobs[0]
+            j.machine, j.req_start = machine, t
+            j.save(update_fields=["machine", "req_start"])
+        else:
+            Job.objects.create(mo=mo, op="s1", machine=machine, req_start=t)
     if not (mo.ops or {}).get("s1"):
         mo.ops = {**(mo.ops or {}), "s1": True}
         mo.save(update_fields=["ops"])
     return True
+
+
+def _s1_planned(world, sch):
+    """{MO id: (machine id, place in that machine's queue, its run)} for every MO with Stage 1 on the board. A split MO
+    sits in the queue of the line its next part runs on."""
+    planned = {}
+    for m in world["cfg"]["machines"]:
+        if m["stage"] != "s1":
+            continue
+        for i, key in enumerate(sch["byM"].get(m["id"], [])):
+            r = sch["res"][key]
+            if r.get("rest") or (r["moId"] in planned and planned[r["moId"]][2]["start"] <= r["start"]):
+                continue
+            planned[r["moId"]] = (m["id"], i + 1, r)
+    return planned
+
+
+def refresh_plan_times(tolerance_min=2):
+    """Bring the planned times stored on the MOs (what the kiosk's Up next and MO list show) up to the live plan,
+    without touching anyone's queue: only plan_start / plan_end / plan_co of MOs already in the queue of the line the
+    plan has them on, and only when a time has moved by more than `tolerance_min` minutes. Run by the ticker every
+    few minutes, so a running MO that is ahead or behind moves the times after it without a change on the board.
+    Returns how many MOs changed. No notices: nobody's queue order changed."""
+    changed = 0
+    with transaction.atomic():
+        world = load_world()
+        planned = _s1_planned(world, compute(world))
+        tol = tolerance_min * 60_000
+        for mo in MO.objects.select_for_update().filter(status="OPEN", pk__in=list(planned), line__isnull=False):
+            mid, _, r = planned[mo.id]
+            if mo.line_id != mid:
+                continue   # its line changes only with a queue write (refresh_floor_queue), which tells the operators
+            old = (ms(mo.plan_start) if mo.plan_start else None, ms(mo.plan_end) if mo.plan_end else None)
+            if None in old or abs(old[0] - r["start"]) > tol or abs(old[1] - r["end"]) > tol:
+                mo.plan_start, mo.plan_end, mo.plan_co = from_ms(r["start"]), from_ms(r["end"]), r["coMin"]
+                mo.save(update_fields=["plan_start", "plan_end", "plan_co"])
+                changed += 1
+        if changed:
+            PlantSettings.bump()
+    return changed
 
 
 def refresh_floor_queue(by="Scheduler"):
@@ -714,15 +803,7 @@ def refresh_floor_queue(by="Scheduler"):
         mname = {m["id"]: m["name"] for m in world["cfg"]["machines"]}
         sch = compute(world)
         running_by_mo = world["running"]  # mo id -> machine id it is running on right now
-        planned = {}
-        for m in world["cfg"]["machines"]:
-            if m["stage"] != "s1":
-                continue
-            for i, key in enumerate(sch["byM"].get(m["id"], [])):
-                r = sch["res"][key]
-                if r.get("rest") or (r["moId"] in planned and planned[r["moId"]][2]["start"] <= r["start"]):
-                    continue   # a split MO sits in the queue of the line its next part runs on
-                planned[r["moId"]] = (m["id"], i + 1, r)
+        planned = _s1_planned(world, sch)
         for mo in MO.objects.select_for_update().filter(status="OPEN"):  # closed MOs never sit in a kiosk queue
             if mo.id in running_by_mo:
                 # A running MO always stays on the machine running it, whatever the board says.

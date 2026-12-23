@@ -95,6 +95,7 @@ urlpatterns = [
     path("api/scheduler/job/park", sch.park_rest),
     path("api/scheduler/job/unpark", sch.unpark_rest),
     path("api/scheduler/preview", sch.preview),
+    path("api/scheduler/changes", sch.change_log),
     path("api/scheduler/suggest", sch.suggest),
     path("api/scheduler/suggest/apply", sch.suggest_apply),
     path("api/scheduler/mo", sch.put_mo),

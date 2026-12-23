@@ -336,6 +336,12 @@ def timed_pulls(state, t):
             from .models import RollTagPhoto
             RollTagPhoto.objects.filter(roll__isnull=True, kind="", t__lt=t - timedelta(days=1)).delete()
         run("rollphotos", purge_roll_photos)
+    # The planned times on the kiosk's Up next and MO list follow the live plan (a running MO ahead or behind moves them)
+    if due("plantimes", 5):
+        def plan_times():
+            from scheduler.engine import refresh_plan_times
+            refresh_plan_times()
+        run("plan times", plan_times)
     # Scheduled database backups and their off-server copy (Admin › Backup), looked at every 10 minutes
     if due("dbbackup", 10):
         try:
