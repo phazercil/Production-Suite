@@ -430,28 +430,76 @@ def resolved(x):
     return d
 
 
-def dims(x):
+# The parts of a filter that are added at a production stage, as the viewer's "Production stages" section lists them
+# (STAGE_ELEMENTS in fv_app.html), and the stage each is added at when a filter doesn't say.
+STAGE_ELEMENTS = [("side", "Side bands"), ("sflap", "Side band score flaps"), ("end", "End bands"),
+                  ("efold", "End band fold-overs"), ("eflap", "End band score flaps"), ("tab", "Pull tab"),
+                  ("glue", "Glue beads"), ("ink", "Inkjet")]
+STAGE_DEFAULT = {"names": ["Stage 1", "Stage 2"],
+                 "a": {"side": 1, "sflap": 1, "end": 2, "efold": 2, "eflap": 2, "tab": 2, "glue": 2, "ink": 1}}
+
+
+def _stage_no(v, count):
+    """A stage number as saved, kept inside 1..count (anything unreadable is stage 1), as the viewer keeps it."""
+    n = _n(v)
+    return min(count, max(1, int(n + 0.5))) if n else 1
+
+
+def stages(cfg):
+    """A filter's production stages, {"names": [...], "a": {element: stage number}}, from its saved design
+    (config.stages), read the way the viewer reads them (normStages in fv_app.html): a filter saved with no stages,
+    or with the old single "Stage 1" that had everything at stage 1, has the default (side bands and inkjet at
+    Stage 1; end bands, pull tab and glue beads at Stage 2); names left blank are dropped; a stage number outside
+    the list is brought inside it."""
+    st = (cfg or {}).get("stages")
+    st = st if isinstance(st, dict) else {}
+    raw = [str(n) for n in (st.get("names") or []) if isinstance(n, (str, int, float))]
+    a = st.get("a") if isinstance(st.get("a"), dict) else {}
+    named = [n for n in raw if n.strip()]
+    old_single = (not named or (len(raw) == 1 and raw[0].strip() == "Stage 1")) and all(not v or _n(v) == 1 for v in a.values())
+    if not st or old_single:
+        return {"names": list(STAGE_DEFAULT["names"]), "a": dict(STAGE_DEFAULT["a"])}
+    names = named or list(STAGE_DEFAULT["names"])
+    return {"names": names, "a": {k: _stage_no(a.get(k, STAGE_DEFAULT["a"][k]), len(names)) for k, _ in STAGE_ELEMENTS}}
+
+
+def _built(cfg, stage):
+    """What gives the filter its size at a stage (None: the finished filter): (side bands on, end bands on, the foam
+    strips on as [(its place in the filter's list, the strip)]). A part is on from the stage it is added at; a foam
+    strip with no stage is added at stage 1."""
+    ui = cfg.get("ui") or {}
+    foams = [(i, f) for i, f in enumerate(cfg.get("foams") or []) if isinstance(f, dict)]
+    side_on, end_on = ui.get("side_c_on") is not False, bool(ui.get("end_c_on"))
+    if stage is None:
+        return side_on, end_on, foams
+    st = stages(cfg)
+    count = len(st["names"])
+    return (side_on and st["a"]["side"] <= stage, end_on and st["a"]["end"] <= stage,
+            [(i, f) for i, f in foams if _stage_no(f.get("stage"), count) <= stage])
+
+
+def dims(x, stage=None):
     """A library filter's size in mm, worked out as the viewer works it out (dimsOf in fv_app.html): pack length
     (pleats × pitch), overall length (plus end bands and foam), width (media width plus side bands and foam),
     height, pleat height, pleats and side band height. A value is None when anything it's built from wasn't
     entered: missing from the filter, or still flagged in the viewer's "needs review" list (a default, not a
-    real value). The asset database's row, when the filter has one, is laid over it as the viewer does (resolved)."""
+    real value). The asset database's row, when the filter has one, is laid over it as the viewer does (resolved).
+    `stage`: one of the filter's production stages (1, 2, …: stages()) gives the size as the filter leaves that
+    stage, with only the bands and foam added by then; None is the finished filter."""
     data = resolved(x)   # with the asset database's row laid over it, as the viewer shows it
     cfg = data.get("config") or {}
     P = cfg.get("P") or {}
-    ui = cfg.get("ui") or {}
     needs = set(data.get("needs") or [])
-    side_on, end_on = ui.get("side_c_on") is not False, bool(ui.get("end_c_on"))
+    side_on, end_on, foams = _built(cfg, stage)
 
     def bands(g):
         bb = list(((cfg.get("groups") or {}).get(g) or {}).get("bands") or [])[:2]
         return bb + [{}] * (2 - len(bb))
     SB, EB = bands("side"), bands("end")
-    foams = [f for f in (cfg.get("foams") or []) if isinstance(f, dict)]
-    foam_ok = not any(k.startswith("foam.") and k.endswith(".t") for k in needs)
+    foam_ok = not any(f"foam.{i}.t" in needs for i, _ in foams)
 
     def fT(w):
-        ts = [(_n(f.get("t")) or 0) for f in foams if f.get("where") in ("all", w)]
+        ts = [(_n(f.get("t")) or 0) for _, f in foams if f.get("where") in ("all", w)]
         return max([0] + ts)
 
     def ok(*keys):
@@ -478,6 +526,35 @@ def dims(x):
         offs = [(val(b, "ot", f"band.{g}.{i}.ot"), val(b, "ob", f"band.{g}.{i}.ob")) for g, i, b in act]
         if all(o is not None for pair in offs for o in pair):
             out["hgt"] = max([ph] + [ph + ot for ot, _ in offs]) - min([0] + [-ob for _, ob in offs])
+    return out
+
+
+
+def stage_sizes(x):
+    """The filter's size as it leaves each stage before its last, for the stages where that differs from the finished
+    filter: [(stage number, stage name, dims(x, stage), same)]. `same`: the sizes ("olen", "wid", "sb", "hgt") built
+    from exactly the same bands and foam as on the finished filter, so the finished filter's value is this stage's
+    too. The last stage is the finished filter and isn't listed."""
+    cfg = resolved(x).get("config") or {}
+    st = stages(cfg)
+    side_f, end_f, foams_f = _built(cfg, None)
+
+    def on(foams, faces):
+        return sorted(i for i, f in foams if f.get("where") in faces)
+    out = []
+    for n in range(1, len(st["names"])):
+        side, end, foams = _built(cfg, n)
+        same = set()
+        if end == end_f and on(foams, ("all", "end0", "end1")) == on(foams_f, ("all", "end0", "end1")):
+            same.add("olen")
+        if side == side_f and on(foams, ("all", "side0", "side1")) == on(foams_f, ("all", "side0", "side1")):
+            same.add("wid")
+        if side == side_f:
+            same.add("sb")
+        if side == side_f and end == end_f:
+            same.add("hgt")
+        if len(same) < 4:
+            out.append((n, st["names"][n - 1], dims(x, n), same))
     return out
 
 

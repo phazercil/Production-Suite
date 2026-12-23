@@ -146,11 +146,12 @@ class Screen:
 
     # ------------------------------------------------------------ parts
     def part(self, item):
+        """The part's spec as this kiosk shows and checks it: its sizes as the filter leaves this machine's stage."""
         if self._specs is None:
             from plant import specs as on_file
             self._specs = on_file.dicts()
             self._cat = Catalog()
-        return part_spec(item or "", self._specs, self._cat)
+        return part_spec(item or "", self._specs, self._cat, stage=self.machine.stage if self.machine else None)
 
     def fresh_part(self, item):
         """part(), after reading the asset database's latest for it (at most once a minute per part)."""
@@ -976,7 +977,8 @@ def qc_log_page(s):
     checks = list(QCCheck.objects.filter(line=s.station, t__gte=since).select_related("recheck").prefetch_related("rechecked").order_by("-t"))
     rows = []
     for q in checks:
-        p = {**s.part(q.item), "item": q.item}
+        s.part(q.item)   # (loads the specs once for the page)
+        p = {**qc.check_spec(q, s._specs, s._cat), "item": q.item}   # as it was judged: the stage kept with the check
         vals = q.values or {k: getattr(q, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut", "scrap")}
         fails = q.fails if q.values else qc.judge(items, vals, p)[1]   # checks saved before QC items were set per stage
         cells = [{"v": vals.get(it["key"]), "type": it["type"], "ok": it["key"] not in fails, "target": qc.target(it, p)} for it in items]

@@ -36,13 +36,15 @@ def _qc_values(sh, p):
     need(item, "No MO is running on this line, so there's no part to check against. Start an MO in Change over "
                "(or a supervisor runs it by filter number) first.")
     parts.refresh_part(item, force=True)   # judged against the drawing as it is now
-    P = {**spec_for(item), "item": item}   # item: the filter in the 3D library, for its values
-    items = qc.items_for(sh.machine.stage if sh.machine else "s1")
+    stage = sh.machine.stage if sh.machine else ""
+    P = {**spec_for(item, stage), "item": item}   # the filter's sizes as it leaves this machine's stage; item: its 3D library values
+    items = qc.items_for(stage or "s1")
     try:
         vals = qc.parse(items, p)
     except ValueError as e:
         raise Need(str(e))
     scrap_by(p, items, vals)
+    vals["sizesAt"] = stage   # the stage it was judged at, kept with the check (qc.check_spec)
     ok, fails = qc.judge(items, vals, P)
     cols = {k: vals.get(k) for k in ("len", "wid", "ph", "sbl", "sbr")}
     cols.update(glue=vals.get("glue", ""), cut=vals.get("cut", ""), scrap=int(vals.get("scrap") or 0))
@@ -87,15 +89,17 @@ def qc_edit(p, ctx):
     q = QCCheck.objects.filter(pk=p.get("id")).select_related("shift", "shift__machine", "shift__mo").first()
     need(q and q.shift, "That QC check is no longer on file.")
     from hmi import qc
-    items = qc.items_for(q.shift.machine.stage if q.shift.machine else "s1")
+    stage = q.shift.machine.stage if q.shift.machine else ""
+    items = qc.items_for(stage or "s1")
     try:
         vals = qc.parse(items, p)
     except ValueError as e:
         raise Need(str(e))
     scrap_by(p, items, vals)
+    vals["sizesAt"] = stage
     need(q.item, "This check has no part, so it can't be judged. Correct its part in Supervisor › History › Edit.")
     parts.refresh_part(q.item, force=True)
-    P = {**spec_for(q.item), "item": q.item}
+    P = {**spec_for(q.item, stage), "item": q.item}
     ok, fails = qc.judge(items, vals, P)
     old_scrap = q.scrap
     for k in ("len", "wid", "ph", "sbl", "sbr"):
