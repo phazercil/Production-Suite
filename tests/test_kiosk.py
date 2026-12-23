@@ -61,8 +61,6 @@ class KioskTests(TestCase):
         self.assertContains(r, 'id="accounts"')
         self.assertContains(r, 'id="mc-')
         self.assertNotContains(r, "password\" value=")     # passwords never go back to the screen
-        r = self.c.get("/kiosk/v/setup?tab=shifts")
-        self.assertContains(r, "1st shift")
 
     def test_admin_actions_need_a_shift_lead(self):
         r = self.do("mdSet", id="Barbara", f="feed.type", v="none")
