@@ -5,6 +5,9 @@
 - **It snaps to the runs already there.** Bring it close to a run, or onto it, and it turns green and butts up against it: on the left half it goes right before, on the right half right after, with no gap and no overlap. The final time is worked out again when you drop it.
 - **When there isn't room** in front of a run, it goes in between and the runs after it move later. The block says so before you drop it.
 - **Smoother.** The block follows the pointer without lag on a board with hundreds of orders, and the board no longer redraws under a run you're dragging.
+
+**Lines & Shifts:** the Tooling sets table is narrow now, so each count sits next to its set.
+
 - No database change in this update.
 
 ## What's new in 1.9.77

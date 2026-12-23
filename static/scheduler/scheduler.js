@@ -193,7 +193,7 @@ function toolingSection(c){
   const rows=(T.kinds||[]).flatMap(k=>((T.sets||{})[k.key]||[]).map(x=>`<tr><td>${esc(k.name)} set</td><td class="mono">${esc(x.name)}</td><td class="n">${x.filters}</td>
     <td class="n"><input type="number" min="0" max="99" step="1" data-tool="${esc(k.key)}" data-set="${esc(x.name)}" value="${esc((have[k.key]||{})[x.name]??"")}" placeholder="not limited" style="width:140px" aria-label="How many ${esc(k.name)} sets ${esc(x.name)} there are" ${S.editLocked?"disabled":""}></td></tr>`)).join("");
   return `<div class="page-head"><div><h3>Tooling sets</h3><p class="sub">How many of each screw set and helix set the plant has. When more Stage 1 runs need a set at the same time than there are, those runs turn red on the board and show in the conflict list. Nothing is blocked. Leave a count blank for a set that isn't limited. Which set a filter needs is the Screw # and Helix # on its information sheet (Quality › Filter catalog).</p></div></div>
-  ${rows?`<div class="tablewrap" style="margin-bottom:22px"><table><thead><tr><th>Kind</th><th>Set</th><th class="n">Filters that use it</th><th class="n">Sets on hand</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  ${rows?`<div class="tablewrap" style="margin-bottom:22px;max-width:560px"><table><thead><tr><th>Kind</th><th>Set</th><th class="n">Filters that use it</th><th class="n">Sets on hand</th></tr></thead><tbody>${rows}</tbody></table></div>`
     :`<p class="small muted" style="margin:0 0 22px">No filter in the 3D library has a Screw # or Helix # on its information sheet yet, so there is nothing to count.</p>`}`;
 }
 /* a run's issues, each with the level the server gave it (scheduler/conflicts.py) */
