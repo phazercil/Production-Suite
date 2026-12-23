@@ -432,7 +432,7 @@ def pleats_for(sh):
     speed readings add up to parts when the machine has no counter. 0 when it can't be told."""
     from plant import units
     pleats = float(sh.override["pleats"]) if sh.override and sh.override.get("pleats") else None
-    return units.per_part(sh.machine, spec_for(sh.mo.part if sh.mo else ""), pleats)
+    return units.per_part(sh.machine, spec_for(sh.mo.part if sh.mo else "", sh.machine.stage if sh.machine else None), pleats)
 
 
 # ------------------------------------------------------------------ machine

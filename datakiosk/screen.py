@@ -32,7 +32,7 @@ def throughput(m, sh, mo):
     from plant.util import part_spec
     if not (mo and sh and m.ppm):
         return None
-    spec, speed = part_spec(mo.part), target_speed(m, mo)
+    spec, speed = part_spec(mo.part, stage=m.stage), target_speed(m, mo)
     made = ideal = 0.0
     for r in PpmReading.objects.filter(shift=sh, run=True, t__gte=sh.mo_start or sh.start).values("pleats").annotate(u=Sum("units"), n=Count("id")):
         pl = r["pleats"] if r["pleats"] and units.unit(m) == "ppm" else None

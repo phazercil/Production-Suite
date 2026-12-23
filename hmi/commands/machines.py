@@ -226,6 +226,10 @@ def line_set(p, ctx):
             raise Need("Type the mm per part as a number, or leave it blank.")
         need(n is None or 0 < n < 100000, "mm per part must be above 0.")
         m.mm_per_part = n
+    elif f == "travel":   # an mm/s machine: which size of the filter lies along the belt
+        from plant import units
+        need(v in units.SIDES, "Pick the filter's width or length.")
+        m.travel_side = v
     elif f == "color":
         need(re.match(r"^#[0-9a-fA-F]{6}$", str(v or "")), "Pick a color.")
         m.color = v
@@ -301,7 +305,7 @@ def line_set(p, ctx):
     if machinedata.counter_source(m) != was:   # the counter is read from somewhere else now: its next value starts afresh
         ShiftRun.objects.filter(machine=m, active=True).update(acc=0.0, last_count=None, count_drop=None)
     audit(ctx, f"{m.name} {f} set to {m.feed_url or '(blank)' if f == 'feed.url' else '(query changed)' if f == 'feed.query' else json.dumps(v)}")
-    if f in ("rated", "active", "unit", "mmpp"):
+    if f in ("rated", "active", "unit", "mmpp", "travel"):
         refresh_schedule("a machine change")
 
 

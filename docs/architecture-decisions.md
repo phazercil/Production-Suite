@@ -176,3 +176,15 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
   sheet doesn't name.
 - **Not done.** No serial numbers, locations or check-out.
 
+## AD-15 · An mm/s line is a belt: filter width (or length) plus the gap (2026-12)
+
+- **Problem.** An mm/s line was timed by pleats × 2 × pleat height, the media in a filter. John Sr carries finished,
+  folded filters on a belt, so its runs were planned about four times too long. As a Stage 2 line its belt speed
+  wasn't used at all.
+- **Decision.** One filter takes its size along the belt (`Machine.travel_side`: width by default, or length) plus the
+  belt's maximum gap, the figure its goal already uses (`hmi.belt.cfg`). `units.mm_per_part()` is the one place.
+  `rate_for` times an mm/s line this way at any stage. A fixed mm per part, when typed, is the whole travel. A size
+  that isn't on file is an error, never another size. The media formula is gone.
+- **Effect on the past.** Throughput in Reports is worked out when asked, so an mm/s line's past throughput now shows by
+  this rule. Recorded counts, speeds and goals aren't changed.
+- **Schema.** plant 0031: column `plant_machine.travel_side` (approved by the owner).

@@ -700,7 +700,8 @@ class Screen:
                "countChart": self.count_chart() if sh else None,
                "countWhy": self.count_why() if sh else "",
                "lostWords": (self.fgoal() or {}).get("lostWords", "") if sh else "",
-               "goalHow": "set speed ÷ (filter + maximum gap)" if self.machine and machinedata_is_belt(self.machine) else "target speed ÷ pleats per filter",
+               "goalHow": "set speed ÷ (filter + maximum gap)" if self.machine and machinedata_is_belt(self.machine) else
+               "target speed ÷ (filter + gap)" if self.machine and self.machine.speed_unit == "mms" else "target speed ÷ pleats per filter",
                "unitName": unit_words(self.machine)["unit_name"],
                "chartDay": self.is_lead,
                "alert": self.reason_due() or bool(sh and sh.stop_start), "qcDue": self.qc_due(), "reasonDue": self.reason_due(),

@@ -44,11 +44,12 @@ def load_world(jobs_override=None):
                        "variants": [{"name": v.name, "from": v.date_from.isoformat(), "to": v.date_to.isoformat(), "start": v.start,
                                      "end": v.end, "days": list(v.days or []), "breaks": list(v.breaks or [])} for v in sh.variants.all()]})
     machines = []
+    from plant import units
     for m in Machine.objects.prefetch_related("shifts"):
         machines.append({"id": m.id, "name": m.name, "stage": m.stage, "mode": m.speed_mode, "ppm": m.ppm, "rate": m.rate,
                          "scrap": m.scrap_pct, "downtime": m.downtime_pct, "changeover": m.changeover_min, "lunchShifts": list(m.lunch_shifts or []),
                          "shifts": [s.id for s in m.shifts.all()], "active": m.active, "color": m.color, "code": m.code,
-                         "unit": m.speed_unit, "mmPerPart": m.mm_per_part})
+                         "unit": m.speed_unit, "mmPerPart": m.mm_per_part, "travel": m.travel_side, "gap": units.gap(m)})
     # Open orders take time on the board. A closed MO has finished Stage 1 at the pleater: it no longer holds a
     # Stage 1 slot, but any End Band / Arts & Crafts / Glue Bead work already on the board stays scheduled.
     from django.db.models import Q
@@ -218,9 +219,24 @@ def rate_for(m, item, mo, notes=None):
     Stage 1 speed: the filter's own for this line, else its own for every line (Filter catalog); else, on a line set
     to a cost sheet speed, the parts list's; else the line's rated speed (a warning on a cost-sheet PPM line: nothing
     is on file for the filter. A line set to a fixed speed, or timed in mm/s or parts per minute, runs every filter at
-    its own speed by design)."""
+    its own speed by design).
+    An mm/s machine is timed from its belt speed whatever its stage (John Sr puts on end bands): its own or the
+    filter's speed ÷ (the filter's width or length + the gap), plant/units.py. A later-stage line with any other unit
+    has a rate in filters per hour."""
+    from plant import units
     notes = [] if notes is None else notes
     st = m["stage"]
+    if units.unit(m) == "mms" or (st == "s1" and units.unit(m) != "ppm"):   # the machine's own speed, per part
+        from plant.util import part_spec
+        own = own_speed(mo.get("part") or "", m.get("name") or "")
+        spec = part_spec(mo.get("part") or "", stage=st)
+        speed = own or m["ppm"]
+        per = units.per_part(m, spec)
+        if not per:
+            notes.append(issue("error", "no-size", f"This filter's {units.SIDES[units.side(m)]} isn't on file, so its run can't be timed on this line"))
+            return 0, units.basis(m, spec)
+        note = " (this filter's own speed)" if own else ""
+        return speed * 60 / per, f"{fmt_n(speed)} {units.short(m)}{note}: " + units.basis(m, spec)
     if st == "s1":
         pleats = spec_pleats(mo.get("part") or "")
         if not pleats and item and item.get("pleats"):
@@ -233,22 +249,12 @@ def rate_for(m, item, mo, notes=None):
                                                        "this filter has none in the Filter catalog"))
         sheet = {"old": "ppm", "new": "nppm"}.get(m["mode"])
         ppm = (sheet and item and item.get(sheet)) or m["ppm"]
-        from plant import units
         own = own_speed(mo.get("part") or "", m.get("name") or "")   # the filter's own speed (Part data) overrides the rest
         note = " (this filter's own speed)" if own else ""
-        if not own and units.unit(m) == "ppm" and sheet and not (item and item.get(sheet)):
+        if not own and sheet and not (item and item.get(sheet)):
             note = " (the line's rated speed)"
             notes.append(issue("warning", "speed-default", f"No speed on file for this filter: planned at {m.get('name') or 'the line'}'s "
                                                            f"rated {fmt_n(m['ppm'])} {units.short(m)}"))
-        if units.unit(m) != "ppm":   # speed in mm/s or parts per minute: the machine's own speed, per part
-            from plant.util import part_spec
-            spec = part_spec(mo.get("part") or "")
-            speed = own or m["ppm"]
-            per = units.per_part(m, spec, pleats or None)
-            if not per:
-                notes.append(issue("error", "no-size", "This filter's size isn't on file, so its run can't be timed on this line"))
-                return 0, units.basis(m, spec)
-            return speed * 60 / per, f"{fmt_n(speed)} {units.short(m)}{note}: " + units.basis(m, spec, pleats or None)
         ppm = own or ppm
         if not pleats:
             notes.append(issue("error", "no-pleats", "No pleat count for this filter (Filter catalog), so its run can't be timed"))

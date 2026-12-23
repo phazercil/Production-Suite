@@ -39,6 +39,15 @@ def _hm(t):
 
 def line_rate(m, cat):
     """A machine's speed for the budget, in filters per hour, and how it was worked out."""
+    from plant import units
+    if units.unit(m) == "mms":   # filters on a belt: the same mm per filter the Scheduler uses, for the parts planned here
+        from plant.util import part_spec
+        from scheduler.models import Job
+        parts = Job.objects.filter(machine=m, mo__status="OPEN").values_list("mo__part", flat=True).distinct()[:200]
+        mm = [x for x in (units.mm_per_part(m, part_spec(p, stage=m.stage)) for p in parts) if x]
+        if not mm:
+            return 0, "No filter with a size on file is planned on this line yet"
+        return round(m.ppm * 3600 / median(mm)), f"{m.ppm:g} mm/s × 3600 ÷ {median(mm):,.0f} mm per filter with its gap (median of the open MOs planned on this line)"
     if m.stage == "s1":
         pleats = []
         for mo in MO.objects.filter(line=m, status="OPEN")[:200]:

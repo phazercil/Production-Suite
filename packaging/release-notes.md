@@ -1,3 +1,14 @@
+## What's new in 1.9.77
+
+**Lines measured in mm per second (John Sr) are timed by the filter on the belt.** One filter now takes its **width plus the gap** instead of the media folded inside it, so runs on John Sr are no longer planned several times too long. MG4107HP at 260 mm wide with a 20 mm gap takes 280 mm of belt, not 1,176 mm.
+- **Width or length:** Maintenance › Machines has a Width / Length switch under the speed unit of an mm/s machine. Width is the default.
+- **The gap** is the machine's maximum gap from Admin › Connections › Machine data, the same one its goal uses (20 mm unless changed).
+- **At any stage:** the Scheduler uses the belt speed for an mm/s machine set to Stage 2 as well. Its filters-per-hour rate in Lines & Shifts is no longer used, and the page shows how it is timed instead.
+- A fixed mm per part can still be typed. It is the whole travel, gap included. Clear it to go back to the filter's own size.
+- A filter with no width (or length) in the Filter catalog shows an error on its run instead of a guessed time.
+- Throughput in Reports for an mm/s machine follows the same rule, for past dates too. Recorded counts and goals are not changed.
+- This update adds one column to the machines table. Take a backup first.
+
 ## What's new in 1.9.76
 
 **Scheduler: tooling sets (Phase 2 of the Scheduler plan).** The Scheduler now knows how many of each screw set and helix set the plant has.
