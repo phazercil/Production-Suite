@@ -73,7 +73,7 @@ async function load(force){
   const j=await api(`/api/scheduler/state?from=${a}&to=${b}`);
   if(!j.ok)return;
   S.me=j.me;S.editLocked=j.editLocked;renderWho();
-  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.bv=j.bv||null;S.conflicts=j.conflicts||{items:[],counts:{}};S.tooling=j.tooling||{sets:{},needs:{},kinds:[]};S.shiftOn=j.shiftOn||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
+  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.bv=j.bv||null;S.conflicts=j.conflicts||{items:[],counts:{}};S.tooling=j.tooling||{sets:{},needs:{},kinds:[]};S.shiftOn=j.shiftOn||[];S.stageTags=j.stageTags||{};S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
   LAST={res:S.res,byM:S.byM};
   requestRender(force);showPending();
 }
@@ -416,8 +416,8 @@ function renderSchedule(){
     const s1Done=noS1(mo)||mo.status!=="OPEN"||(mo.net??mo.produced??0)>=mo.qty;
     const blocked=false,noS1Yet=o!=="s1"&&!s1Done&&!S.jobs[jobKey(mo.id,"s1")];   // a later stage can go on before Stage 1 (planned as if its parts are ready)
     const smo=stageMo(mo,o);
-    const others=STAGE_ORDER.filter(x=>x!==o&&mo.ops&&mo.ops[x]).map(x=>{const rx=S.res[jobKey(mo.id,x)];const dn=x==="s1"&&s1Done;
-      return `<span class="chip mini ${x} ${rx||dn?"done":""}" title="${esc(STAGES[x].name)}: ${dn?"finished at the pleater":rx?`${esc(machineById(rx.machineId)?.name||"")} ${fmtDT(rx.start)} → ${fmtDT(rx.end)}`:"not on the board yet"}">${STAGES[x].tag}</span>`}).join("");
+    /* every stage of the order, colored by where it stands (scheduler/stagetags.py): green on the board or finished, yellow not scheduled, red no MO found */
+    const others=(S.stageTags[mo.id]||[]).map(t=>`<span class="chip mini stg-${esc(t.state)}" title="${esc(t.text)}" aria-label="${esc(t.text)}">${STAGES[t.st].tag}${t.state==="done"?" ✓":t.state==="missing"?" !":""}</span>`).join("");
     const where=r?`<span class="on">${esc(machineById(r.machineId)?.name||"")} · ${fmtDT(r.start)} → ${fmtDT(r.end).slice(4)}</span>`:noS1Yet?`<span class="muted">Not on the board yet · Stage 1 isn't either</span>`:`<span class="muted">Not on the board yet</span>`;
     return `<div class="mo ${o} ${blocked?"blocked":"grab"} ${j?"placed":""}" ${blocked?"":`draggable="true"`} data-mo="${esc(mo.id)}" data-op="${o}" tabindex="0" role="button" title="${blocked?"Schedule Stage 1 for this order first":`Drag onto a ${esc(STAGES[o].short)} line, or click to set a start time`}">
       <div class="mo-top"><span class="mo-id">${esc(mo.mo)}${mo.example?' <span class="pill">example</span>':""}${o!=="s1"&&mo.status!=="OPEN"?' <span class="pill" title="Closed at the pleater">S1 closed</span>':""}</span><span class="mo-qty">${fmtN(stageQty(mo,o))}</span></div>

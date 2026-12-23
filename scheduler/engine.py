@@ -63,7 +63,7 @@ def load_world(jobs_override=None):
                       "rollsPlan": mo.rolls_plan, "rollsUsed": mo.rolls_used,
                       "scrapped": mo.scrap, "net": max(0, mo.produced - mo.scrap),
                       "example": mo.example, "stageQty": dict(mo.stage_qty or {}),
-                      "stageMos": {**{st: {"mo": c.s2k_number, "part": c.part, "left": c.remaining} for st, c in kids.items()},
+                      "stageMos": {**{st: {"mo": c.s2k_number, "part": c.part, "left": c.remaining, "closed": c.status != "OPEN"} for st, c in kids.items()},
                                    **({mo.stage: {"mo": mo.s2k_number, "part": mo.part, "left": mo.remaining}} if mo.stage else {})}}
     if jobs_override is not None:
         jobs = jobs_override

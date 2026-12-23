@@ -163,6 +163,8 @@ def state(request):
     edit = perms.can(me, "schedule.edit")
     from . import conflicts as cf
     per = cf.by_run(world, sch)
+    from .stagetags import tags as stage_tags
+    hold = on_hold(world, sch)
     closed = [{"id": m.pk, "mo": m.floor_number, "part": m.part, "qty": m.qty, "produced": m.produced, "scrapped": m.scrap,
                "updated": ms(m.updated)} for m in MO.objects.filter(status="CLOSE", parent__isnull=True).order_by("-updated")[:25]]
     return ok(me={"name": me.name, "lead": edit, "close": perms.can(me, "orders.close")} if me else None, closed=closed, editLocked=settings.SUITE["SCHEDULER_REQUIRE_LEAD"] and not edit,
@@ -172,7 +174,8 @@ def state(request):
               shiftOn=_shift_on(),   # lines whose stage is locked: someone logged in or an MO running there (save_config)
               labor=labor_json(world, lead, *( (a, b) if work else (None, None))),
               catalog={"count": len(cat.items), **(st.catalog_source or {})}, v=st.version, now=ms(now()),
-              pending=_pending_matches() if edit else [], onHold=on_hold(world, sch))
+              pending=_pending_matches() if edit else [], onHold=hold,
+              stageTags=stage_tags(world, sch, {(h["moId"], h["op"]) for h in hold}))
 
 
 def mutate(fn):

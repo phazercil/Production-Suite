@@ -7,6 +7,13 @@
 - A fixed mm per part can still be typed. It is the whole travel, gap included. Clear it to go back to the filter's own size.
 - A filter with no width (or length) in the Filter catalog shows an error on its run instead of a guessed time.
 - Throughput in Reports for an mm/s machine follows the same rule, for past dates too. Recorded counts and goals are not changed.
+
+**Scheduler: every order shows its stages, colored by where they stand.** Each order card has a tag for every stage it goes through (S1, EB, A&C, GB, PK). Hold the pointer over a tag for the line and times.
+- **Green:** on the board, or finished (✓).
+- **Yellow:** the order has this stage, but it isn't scheduled yet, or the rest of its split is on hold.
+- **Red (!):** the filter needs this stage next and no MO for it was found. Every order needs packaging. End bands are needed when the filter's 3D design has them added after Stage 1; a part with no design goes by its Stage 2 rate or mask quantity on the cost sheet. A part on neither is not flagged for end bands.
+- Stages before the first one an order has are not flagged: a finished-part MO on its own shows only PK.
+
 - This update adds one column to the machines table. Take a backup first.
 
 ## What's new in 1.9.76
