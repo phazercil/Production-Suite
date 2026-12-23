@@ -205,6 +205,16 @@ def spec_pleats(part):
     return (_OWN.get("p") or {}).get(part_key(part or ""))
 
 
+def not_one_filter(part):
+    """Why a part number has no filter, when it is a base number several filters share: which ones ("" otherwise)."""
+    from plant import specs as on_file
+    xs = on_file.shared(part)
+    if not xs:
+        return ""
+    names = ", ".join(f"{x.part}" + (f" ({', '.join(on_file.customers(x))})" if on_file.customers(x) else "") for x in xs)
+    return f"{part} is the base number of {len(xs)} filters in the Filter catalog: {names}. The order doesn't say which one"
+
+
 def issue(level, code, text):
     """One thing wrong or worth knowing about a run. level: "error" (the run can't be right as planned), "warning"
     (it can run, but something is a guess or at risk) or "info" (why it is planned the way it is)."""
@@ -233,7 +243,8 @@ def rate_for(m, item, mo, notes=None):
         speed = own or m["ppm"]
         per = units.per_part(m, spec)
         if not per:
-            notes.append(issue("error", "no-size", f"This filter's {units.SIDES[units.side(m)]} isn't on file, so its run can't be timed on this line"))
+            which = not_one_filter(mo.get("part") or "")
+            notes.append(issue("error", "no-size", f"{which}, so its run can't be timed" if which else f"This filter's {units.SIDES[units.side(m)]} isn't on file, so its run can't be timed on this line"))
             return 0, units.basis(m, spec)
         note = " (this filter's own speed)" if own else ""
         return speed * 60 / per, f"{fmt_n(speed)} {units.short(m)}{note}: " + units.basis(m, spec)
@@ -257,8 +268,9 @@ def rate_for(m, item, mo, notes=None):
                                                            f"rated {fmt_n(m['ppm'])} {units.short(m)}"))
         ppm = own or ppm
         if not pleats:
-            notes.append(issue("error", "no-pleats", "No pleat count for this filter (Filter catalog), so its run can't be timed"))
-            return 0, "No pleat count for this part"
+            which = not_one_filter(mo.get("part") or "")
+            notes.append(issue("error", "no-pleats", (which or "No pleat count for this filter (Filter catalog)") + ", so its run can't be timed"))
+            return 0, "Several filters share this number" if which else "No pleat count for this part"
         return ppm * 60 / pleats, f"{fmt_n(ppm)} PPM{note} × 60 ÷ {fmt_n(pleats)} pleats"
     r = float(m["rate"] or 0)
     basis = f"Fixed {fmt_n(r)}/hr"

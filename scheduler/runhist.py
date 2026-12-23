@@ -1,5 +1,5 @@
 """How long each part really runs, for the Scheduler (Lines & Shifts › "Use how long each part really ran", on by
-default): a Stage 1 MO for a part with at least MIN_N runs in the last DAYS days, on any line, is planned at the rate
+default): a Stage 1 MO for a filter (every number of one design together: AQ1293 and MG4127) with at least MIN_N runs in the last DAYS days, on any line, is planned at the rate
 those runs really made, instead of the line's rated speed less its flat downtime %.
 
 The rate is the filters counted ÷ the production minutes of those runs (planned breaks, lunch and start-up left out;
@@ -39,18 +39,31 @@ def estimates(parts, now=None):
     return out
 
 
+def _family(key):
+    """What a part number's runs are gathered under: its filter in the catalog, so an AQ and an MG number of one design
+    share their history; a number with no filter (or a base number several share) is on its own."""
+    from plant import specs as on_file
+    x = on_file.find(key)
+    return f"filter:{x.pk}" if x else key
+
+
 def _work_out(keys, now):
     from hmi.models import MoRun, PpmReading
     from plant import units
     from plant.models import Machine
     from plant.models import part_key
     lines = {m.name: m for m in Machine.objects.filter(stage="s1")}
-    runs = defaultdict(list)
+    runs, names = defaultdict(list), defaultdict(set)
+    of = {}
+    wanted = {_family(k) for k in keys}
     for r in (MoRun.objects.filter(end_time__gte=now - timedelta(days=DAYS), end_time__lte=now, qty__gt=0, line__in=list(lines))
               .exclude(start_time=None).order_by("-end_time")[:5000]):
         k = part_key(r.item)
-        if k in keys:
-            runs[k].append(r)
+        if k not in of:
+            of[k] = _family(k)
+        if of[k] in wanted:
+            runs[of[k]].append(r)
+            names[of[k]].add(k)
     out = {}
     for k, rs in runs.items():
         if len(rs) < MIN_N:
@@ -87,13 +100,13 @@ def _work_out(keys, now):
         one_unit = len(unit_of) == 1
         out[k] = {"rate": made / minutes * 60, "runs": len(rs), "minutes": minutes, "oee": round(oee_w / minutes * 100) if oee_w else None,
                   "speed": round(speed_w / running) if one_unit and running else None, "unit": next(iter(unit_of)) if one_unit else "",
-                  "lines": sorted(by_line)}
-    return out
+                  "lines": sorted(by_line), "parts": sorted(names[k])}
+    return {k: out[_family(k)] for k in keys if _family(k) in out}
 
 
 def words(part, h):
     """'Past runs: 7 runs of MG4062 (Barbara, Salvatore) · OEE 72% · 168 PPM → 412/hr'"""
-    bits = [f"Past runs: {h['runs']} runs of {part} ({', '.join(h['lines'])})"]
+    bits = [f"Past runs: {h['runs']} runs of {', '.join(h.get('parts') or [part])} ({', '.join(h['lines'])})"]
     if h.get("oee") is not None:
         bits.append(f"OEE {h['oee']}%")
     if h.get("speed"):

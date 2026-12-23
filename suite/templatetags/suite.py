@@ -68,6 +68,17 @@ def dur(minutes):
 
 
 @register.filter
+def saved(minutes):
+    """Time saved or lost: 130 -> +2 h 10 min, -45 -> −45 min"""
+    return ("−" if minutes < 0 else "+" if minutes > 0 else "") + dur(abs(minutes))
+
+
+@register.filter
+def saved_cls(minutes):
+    return "lost" if minutes < 0 else "saved" if minutes > 0 else ""
+
+
+@register.filter
 def day(dt):
     """11/3/2026 (plant date)."""
     if not dt:

@@ -816,6 +816,8 @@ function openSplitDialog(moId,op){
   const total=op==="s1"?Math.max(0,mo.qty-(mo.net??mo.produced??0)):mo.qty;
   const mid=r1?Math.round(((r1.runStart+r1.end)/2)/(15*MIN))*15*MIN:Date.now();
   const mode=sp?sp.mode:"time";
+  /* the later stages still planned in full on the board: offered to split the same way, the server works out how many */
+  const later=STAGE_ORDER.slice(STAGE_ORDER.indexOf(op)+1).filter(o=>{const j=S.jobs[jobKey(moId,o)];return j&&!(j.split&&j.split.mode)});
   $("#layer").innerHTML=`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt">
     <div class="hd"><div><h2 id="dlgt">Split ${esc(mo.mo)} · ${esc(STAGES[op].name)}</h2><div class="muted small">${esc(mo.part)} · ${fmtN(total)} to make${r1?` · on ${esc(machineById(r1.machineId)?.name||"")}, ${fmtDT(r1.runStart)} → ${fmtDT(r1.end)}`:""}</div></div><button class="btn ghost" id="dx" aria-label="Close">✕</button></div>
     <p class="muted small" style="margin:0 0 10px">Part 1 stays where it is and stops as set here. Part 2 makes the rest: it starts right after part 1 on the same line, and you can drag it to any time or line.</p>
@@ -824,6 +826,7 @@ function openSplitDialog(moId,op){
       ${op==="s1"?`<label class="opt"><input type="radio" name="sm" value="operator" ${mode==="operator"?"checked":""}><span><b>When the operator ends the MO</b><small>Part 1 runs until it's ended at the kiosk; part 2 makes whatever is left then.</small></span></label>`:""}
       <label class="opt"><input type="radio" name="sm" value="qty" ${mode==="qty"?"checked":""}><span><b>By quantity</b><small>Part 1 makes this many; part 2 makes the rest.</small><input type="number" id="sqty" min="1" max="${Math.max(1,Math.floor(total)-1)}" step="1" value="${sp&&sp.qty?Math.round(sp.qty):Math.round(total/2)}"></span></label>
     </fieldset>
+    ${later.length?`<div class="splitopts" id="salsorow" style="margin-top:8px"><label class="opt"><input type="checkbox" id="salso" checked><span><b>Split the later stages too</b><small>${later.map(o=>{const r=S.res[jobKey(moId,o)];return `${esc(STAGES[o].name)}${r?` on ${esc(machineById(r.machineId)?.name||"")}`:""}`}).join(", ")}: each makes what part 1 leaves ready, and the rest goes where this rest goes.</small></span></label></div>`:""}
     ${r2?`<div class="note">Now: part 1 ${r1.rest?"":fmtN(r1.qty)+" pcs"} ${fmtDT(r1.start)} → ${fmtDT(r1.end)}; part 2 ${r2.rest?"the rest once part 1 ends":fmtN(r2.qty)+" pcs"} on ${esc(machineById(r2.machineId)?.name||"")} ${fmtDT(r2.start)}${r2.rest?"":" → "+fmtDT(r2.end)}.</div>`:""}
     <div class="foot">${r2?`<button class="btn danger" id="smerge">Undo the split</button>${sp&&sp.mode!=="operator"?`<button class="btn" id="spark" title="Take part 2 off the board until you decide when to make it (Orders › On hold)">Park the rest</button>`:""}`:""}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button>${r2?"":`<button class="btn" id="ssplitpark" title="Part 1 runs as set here; the rest goes to Orders › On hold until you decide when to make it">Split and park the rest</button>`}<button class="btn primary" id="sok">${r2?"Save":"Split"}</button></div>
   </div></div>`;
@@ -833,8 +836,10 @@ function openSplitDialog(moId,op){
     const body={key:k,mode:m};if(m==="time"){const v=$("#sat").value;if(!v){toast("Pick the time part 1 stops.");return}body.at=fromInput(v)}
     if(m==="qty")body.qty=+$("#sqty").value;
     if(park)body.park=true;
+    if($("#salso")&&$("#salso").checked&&m!=="operator")body.also=true;
     const r=await guard(api("/api/scheduler/job/split",body));if(!r.ok){toast(r.error||"Couldn't split.");return}
-    close();await load();toast(park?"Split. The rest is on hold: Orders › On hold.":r2?"Split changed.":"Split: part 2 is right after part 1. Drag it anywhere.")};
+    close();await load();toast((park?"Split. The rest is on hold: Orders › On hold.":r2?"Split changed.":"Split: part 2 is right after part 1. Drag it anywhere.")+((r.also||[]).length?` Also split: ${r.also.join(", ")}.`:""))};
+  if($("#salsorow"))$(".splitopts").addEventListener("change",()=>{$("#salsorow").hidden=$(".splitopts input[name=sm]:checked").value==="operator"});
   $("#sok").onclick=()=>go(false);if($("#ssplitpark"))$("#ssplitpark").onclick=()=>go(true);
   if(r2)$("#smerge").onclick=async()=>{close();await guard(api("/api/scheduler/job/merge",{key:k}));await load();toast("Back to one run.")};
   if($("#spark"))$("#spark").onclick=async()=>{const r=await guard(api("/api/scheduler/job/park",{key:k}));if(!r.ok){toast(r.error||"Couldn't park it.");return}
@@ -927,6 +932,25 @@ function rollsUsed(mo){const u=mo.rollsUsed||0,pl=mo.rollsPlan;if(!u&&pl==null)r
   return `<div class="small ${pl!=null&&u>pl?"late":"muted"}" title="Rolls the operators logged using">${fmtN(u)}${pl!=null?` of ${fmtN(pl)}`:""} used</div>`}
 let IMP=null, IMPV=null; // IMP: {header, rows, map, labels}; IMPV: server preview
 async function previewImport(){if(!IMP)return;IMPV=null;const j=await api("/api/scheduler/import/preview",{rows:IMP.rows,map:IMP.map});if(j.ok)IMPV=j;renderOrders()}
+/* Open orders: what the list shows. Kept while the page redraws; the rows stay in the page, so what's typed in one isn't lost */
+const OF={q:"",stage:"",plan:"",due:"",sheet:""};
+function orderRows(){
+  const words=OF.q.trim().toUpperCase().split(/\s+/).filter(Boolean),today=Date.now(),all=$$("#motb tr[data-id]");let n=0;
+  for(const tr of all){const mo=S.mos[tr.dataset.id];if(!mo)continue;const ops=STAGE_ORDER.filter(o=>mo.ops&&mo.ops[o]);
+    const item=mo.item||{},text=[mo.mo,mo.part,item.aq,item.cust,item.cat,...STAGE_ORDER.map(o=>stageMo(mo,o)).filter(Boolean).flatMap(x=>[x.mo,x.part])].filter(Boolean).join(" ").toUpperCase();
+    const on=ops.filter(o=>S.res[jobKey(mo.id,o)]).length;
+    const show=words.every(w=>text.includes(w))&&(!OF.stage||ops.includes(OF.stage))
+      &&(!OF.plan||(OF.plan==="none"?!on:OF.plan==="some"?on>0&&on<ops.length:on===ops.length&&on>0))
+      &&(!OF.due||(OF.due==="none"?!mo.due:!!mo.due&&(OF.due==="late"?mo.due<today:mo.due>=today&&mo.due<today+7*864e5)))
+      &&(!OF.sheet||!mo.item);
+    tr.hidden=!show;n+=show}
+  const some=OF.q||OF.stage||OF.plan||OF.due||OF.sheet;
+  $("#ofn").textContent=some?`Showing ${n} of ${all.length}`:`${all.length} orders`;$("#ofx").hidden=!some;$("#ofnone").hidden=!!n||!all.length}
+function orderFilters(){const sel=(k,l,o)=>`<label class="small muted">${l}<select data-of="${k}">${o.map(([v,t])=>`<option value="${v}" ${OF[k]===v?"selected":""}>${t}</option>`).join("")}</select></label>`;
+  return `<div class="ofilter" role="search"><label class="small muted grow">Find<input type="search" data-of="q" value="${esc(OF.q)}" placeholder="MO, part, customer number or media" autocomplete="off"></label>
+    ${sel("stage","Stage",[["","Any"],...STAGE_ORDER.map(o=>[o,STAGES[o].name])])}${sel("plan","On the board",[["","Any"],["none","Not scheduled"],["some","Partly scheduled"],["all","Fully scheduled"]])}
+    ${sel("due","Due",[["","Any"],["late","Past due"],["week","Next 7 days"],["none","No due date"]])}${sel("sheet","Cost sheet",[["","Any"],["no","Not on cost sheet"]])}
+    <button type="button" class="btn ghost" id="ofx" hidden>Clear</button><span class="small muted" id="ofn" role="status"></span></div>`}
 function renderOrders(){
   const mos=Object.values(S.mos).sort((a,b)=>(a.due||9e15)-(b.due||9e15));
   const rows=mos.map(mo=>{const item=mo.item;const ms=mo.matches||[];
@@ -961,6 +985,7 @@ function renderOrders(){
   </div>
   <div class="page-head" style="margin-top:24px"><div><h3>Open orders (${mos.length})</h3><p class="sub small">Toggle the stages an order needs. Stage 1 is always required and must be scheduled before EB, A&amp;C or GB. Orders with parts already made can't be deleted here; close them from the Operator Kiosk.</p></div><div class="fieldrow">${S.pending.length?`<button class="btn" id="pendrev">Review ${S.pending.length} Pending MO${S.pending.length>1?"s":""}</button>`:""}<button class="btn" id="addpend" title="A placeholder while S2K hasn't sent the real MO yet (it updates overnight). You'll be asked to merge when it comes in.">+ Create Pending MO</button><button class="btn" id="addmo">+ Add order by hand</button></div></div>
   <div id="addform"></div>
+  ${mos.length?orderFilters():""}
   <div class="tablewrap"><table><thead><tr><th>MO</th><th>Part</th><th>Cost sheet</th><th class="n">Qty</th><th class="n" title="Media rolls planned for the order; operators log the rolls they use">Rolls</th><th>Due</th><th>Stages</th><th>Scheduled finish</th><th></th></tr></thead><tbody id="motb">${rows||`<tr><td colspan="9"><div class="empty"><b>No orders yet</b>Import an MO export above or add one by hand.</div></td></tr>`}</tbody></table></div>`;
   if(S.onHold.length){
     $("#main").insertAdjacentHTML("afterbegin",`<div class="card" style="margin-bottom:20px" id="holdbox"><h3>On hold (${S.onHold.length})</h3>
@@ -985,6 +1010,9 @@ function renderOrders(){
     if($("#impx"))$("#impx").onclick=()=>{IMP=null;IMPV=null;renderOrders()};
     if($("#impgo"))$("#impgo").onclick=async()=>{$("#impgo").disabled=true;const j=await guard(api("/api/scheduler/import/commit",{rows:IMP.rows,map:IMP.map}));
       if(j.ok){IMP=null;IMPV=null;toast(`Added ${j.added} orders${j.updated?`, updated ${j.updated}`:""}${j.skipped?`. Skipped ${j.skipped} (closed, already started on another part, or numbers too long)`:""}.`)}await load(true)}}
+  if(mos.length){$("#motb").insertAdjacentHTML("beforeend",`<tr id="ofnone" hidden><td colspan="9"><div class="empty">No open order matches.</div></td></tr>`);
+    const set=e=>{const k=e.target.dataset.of;if(!k)return;OF[k]=e.target.value;orderRows()};$(".ofilter").oninput=set;$(".ofilter").onchange=set;
+    $("#ofx").onclick=()=>{for(const k in OF)OF[k]="";$$("[data-of]").forEach(x=>x.value="");orderRows()};orderRows()}
   const tb=$("#motb");
   tb.onchange=e=>{const tr=e.target.closest("tr[data-id]");if(!tr)return;const id=+tr.dataset.id;const t=e.target;const p={id};
     if(t.hasAttribute("data-qty"))p.qty=Number(t.value)||S.mos[id].qty;

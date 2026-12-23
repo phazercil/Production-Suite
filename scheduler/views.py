@@ -10,7 +10,7 @@ from django.shortcuts import render
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
-from plant.models import MO, SPEED_MODES, STAGE_ORDER, CostItem, Machine, PlantSettings, Shift
+from plant.models import MO, SPEED_MODES, STAGE_ORDER, STAGES, CostItem, Machine, PlantSettings, Shift
 from plant.util import Catalog, from_ms, ms, now
 
 from hmi.views import current_person, touch
@@ -323,16 +323,48 @@ def split_job(request):
         if not 0 < q < total:
             return fail(f"Part 1 has to make between 1 and {int(total) - 1:,} (the stage has {int(total):,} to make).")
         j.split_qty, j.split_base = q, _made(j.mo, op)
+    if p.get("also") and mode == "operator":
+        return fail("How many part 1 makes isn't known until the operator ends it, so the later stages can't be split with it. Pick a quantity or a time.")
     j.save()
     if p.get("park"):
         Job.objects.filter(mo_id=mo_id, op=op, part__gt=1).delete()
-        return ok()
+        return ok(also=_split_later(j, True) if p.get("also") else [])
     if not Job.objects.filter(mo_id=mo_id, op=op, part=2).exists():
         start = from_ms(r1["end"]) if r1 else j.req_start
         if mode == "time":
             start = j.split_at
         Job.objects.create(mo_id=mo_id, op=op, part=2, machine_id=j.machine_id, req_start=start)
-    return ok(key=job_key(mo_id, op, 2))
+    return ok(key=job_key(mo_id, op, 2), also=_split_later(j, False) if p.get("also") else [])
+
+
+def _split_later(j, park):
+    """The order's later stages on the board split where stage `j` was: their part 1 makes what j's part 1 leaves ready
+    for them (for Stage 1, good filters already made count too), at each stage's own quantity on the order (2 end
+    bands per filter makes twice as many). A split by time uses what is planned until then, as a quantity. The rest is
+    parked, or goes after part 1 on the same line. A stage already split, not on the board, or that part 1 covers in
+    full stays as it is. Returns what was split: ["End Bands 9,400 of 24,624"]."""
+    world = load_world()
+    sch = compute(world)
+    r1, mo = sch["res"].get(j.key), world["mos"].get(j.mo_id)
+    if not r1 or not mo:
+        return []
+    each = mo.get("stageQty") or {}
+    whole = float(each.get(j.op) or mo["qty"] or 0)
+    ready = float(r1["qty"] or 0) + _made(j.mo, j.op)
+    out = []
+    for op in STAGE_ORDER[STAGE_ORDER.index(j.op) + 1:]:
+        k = Job.objects.select_for_update().filter(mo_id=j.mo_id, op=op, part=1, split_mode="").first()
+        total = float(each.get(op) or mo["qty"] or 0)
+        q = math.floor(ready * total / whole) if whole else 0
+        if not k or not 0 < q < total:
+            continue
+        was = sch["res"].get(k.key)
+        k.split_mode, k.split_qty, k.split_at, k.split_base = "qty", q, None, _made(j.mo, op)
+        k.save(update_fields=["split_mode", "split_qty", "split_at", "split_base"])
+        if not park:
+            Job.objects.create(mo_id=j.mo_id, op=op, part=2, machine_id=k.machine_id, req_start=from_ms(was["end"]) if was else k.req_start)
+        out.append(f"{dict(STAGES)[op]} {q:,} of {int(total):,}")
+    return out
 
 
 @json_api

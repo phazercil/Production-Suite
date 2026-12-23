@@ -14,6 +14,7 @@ from reports import views as reports
 from hmi import kviews as kv
 from hmi import views as hmi
 from instructions import views as wi
+from scheduler import report as schreport
 from scheduler import s2kview
 from scheduler import views as sch
 from quality import viewer as fviewer
@@ -75,6 +76,7 @@ urlpatterns = [
     # Scheduler
     path("scheduler/", sch.board, name="scheduler"),
     path("scheduler/s2k/", s2kview.page, name="s2k-posting"),
+    path("scheduler/report/", schreport.page, name="schedule-report"),
     path("instructions/", wi.index),
     path("instructions/<int:pk>/", wi.detail),
     path("instructions/<int:pk>/rev/<int:rev>/", wi.detail),
