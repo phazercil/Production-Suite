@@ -150,6 +150,7 @@ let rq=false,HELD=false;
 function requestRender(force){
   if(rq)return;rq=true;
   requestAnimationFrame(()=>{rq=false;
+    if(DRAG){HELD=true;return}   /* never redraw the board under a block being dragged */
     const ae=document.activeElement;
     if(!force&&ae&&$("#main").contains(ae)&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&(currentRoute()!=="schedule"||ae.id==="q")){HELD=true;return}
     HELD=false;render();
@@ -234,7 +235,9 @@ function fitRows(){const gw=$(".gwrap");if(!gw)return;
   const room=Math.max(320,innerHeight-gw.getBoundingClientRect().top-24)-fixed;
   gw.style.setProperty("--trackh",Math.max(52,Math.min(120,Math.floor(room/rows)-1))+"px")}
 let resizeT;window.addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if($(".gwrap")&&!$("#layer").firstChild)render()},250)});
-const endDrag=()=>{DRAG=null;$$(".ghost-line").forEach(g=>g.remove());$$(".drop-ok,.drop-no").forEach(t=>t.classList.remove("drop-ok","drop-no"))};
+/* the block on the line is what shows while a bar is dragged, not the browser's own picture of the whole bar */
+const DRAG_IMG=new Image();DRAG_IMG.src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const endDrag=()=>{if(DRAG&&DRAG.frame)cancelAnimationFrame(DRAG.frame);DRAG=null;if(HELD)heldRender();$$(".ghost-line:not(.placed)").forEach(g=>g.remove());$$(".drop-ok,.drop-no").forEach(t=>t.classList.remove("drop-ok","drop-no"))};
 document.addEventListener("dragend",endDrag);
 document.addEventListener("pointerdown",()=>{if(DRAG)endDrag()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#layer").firstChild){if($("#plater"))$("#plater").click();else closeDialog()}});
@@ -620,64 +623,104 @@ function wireSchedule(a,px){
     const blocked=c.classList.contains("blocked");
     c.addEventListener("dragstart",e=>{if(S.editLocked){e.preventDefault();openLogin("Log in to change the schedule.");return}
       if(blocked){e.preventDefault();toast("Schedule Stage 1 for this order first.");return}
-      DRAG={moId:+c.dataset.mo,op:c.dataset.op,grabPx:0};e.dataTransfer.setData("text/plain",jobKey(c.dataset.mo,c.dataset.op));e.dataTransfer.effectAllowed="move";c.classList.add("dragging");
+      DRAG={moId:+c.dataset.mo,op:c.dataset.op,grabPx:0,runs:{}};e.dataTransfer.setData("text/plain",jobKey(c.dataset.mo,c.dataset.op));e.dataTransfer.effectAllowed="move";c.classList.add("dragging");
       sizeDrag(DRAG)});
     c.addEventListener("dragend",()=>c.classList.remove("dragging"));
+    c.addEventListener("pointerenter",()=>{if(!S.editLocked&&!DRAG)sizesFor(+c.dataset.mo,c.dataset.op)});
     const open=()=>{if(blocked){toast("Schedule Stage 1 for this order first.");return}openJobDialog(+c.dataset.mo,c.dataset.op)};
     c.addEventListener("click",open);c.addEventListener("keydown",e=>{if(e.target===c&&(e.key==="Enter"||e.key===" ")){e.preventDefault();open()}});
   });
   $$(".bar").forEach(bEl=>{
     bEl.addEventListener("dragstart",e=>{hidePop();if(S.editLocked){e.preventDefault();openLogin("Log in to change the schedule.");return}
       const j=S.jobs[bEl.dataset.job];if(!j)return;const rect=bEl.getBoundingClientRect();
-      DRAG={moId:j.moId,op:j.op,part:j.part||1,grabPx:e.clientX-rect.left,w:rect.width,from:j.id};e.dataTransfer.setData("text/plain",j.id);e.dataTransfer.effectAllowed="move";
+      DRAG={moId:j.moId,op:j.op,part:j.part||1,grabPx:e.clientX-rect.left,w:rect.width,from:j.id,runs:{}};if(DRAG_IMG)e.dataTransfer.setDragImage(DRAG_IMG,0,0);e.dataTransfer.setData("text/plain",j.id);e.dataTransfer.effectAllowed="move";
       bEl.classList.add("dragging");sizeDrag(DRAG)});
     bEl.addEventListener("dragend",()=>bEl.classList.remove("dragging"));
+    bEl.addEventListener("pointerenter",()=>{const j=S.jobs[bEl.dataset.job];if(j&&!S.editLocked&&!DRAG)sizesFor(j.moId,j.op,j.part)});
     bEl.addEventListener("click",e=>{if(bEl.dataset.tapped){delete bEl.dataset.tapped;return}   // a first tap shows the details
       const j=S.jobs[bEl.dataset.job];if(!j)return;
       if(e.target.closest(".splitbtn")||(j.part||1)>1){openSplitDialog(j.moId,j.op);return}
       openJobDialog(j.moId,j.op)});
   });
-  /* where the MO would start: the dragged bar's left edge (a bar keeps the spot it was grabbed by), snapped */
-  const tAt=(tr,e,d=DRAG)=>{const rect=tr.getBoundingClientRect();const x=Math.max(0,e.clientX-rect.left-(d&&d.grabPx||0));
-    const t=TMAP?TMAP.t(x):a+x/px*HOUR;const sn=SCALES[S.view.scale].snap;return Math.round(t/sn)*sn};
+  /* Where the block goes on a line for the pointer at x: {t, end, near, side, pushes}. It snaps against a run already
+     there when an edge comes close or the pointer is on that run: ending where it starts (its left half), or starting
+     where it ends. The server works the final time out again when it is dropped (scheduler/engine.py snap_to). */
+  const SNAP=14;
+  const place=(mid,d,x)=>{
+    const sn=SCALES[S.view.scale].snap,at=p=>TMAP?TMAP.t(p):a+p/px*HOUR,left=Math.max(0,x-(d.grabPx||0));
+    let t=Math.round(at(left)/sn)*sn;const du=d.dur&&d.dur[mid],mins=du?du.co+du.run:0,k=d.from||jobKey(d.moId,d.op);
+    const runs=d.runs[mid]||(d.runs[mid]=resultsFor(mid).filter(r=>r.id!==k&&!r.rest).sort((p,q)=>p.start-q.start));
+    let end=du?endAfter(mid,t,mins):t,best=null;
+    const tryIt=(r,side,dist)=>{if(dist<=SNAP&&(!best||dist<best.dist))best={r,side,dist}};
+    for(const r of runs){
+      const rs=X(r.start,a,px),re=X(r.end,a,px);
+      if(left>rs+2&&left<re-2)best={r,side:!r.running&&x<(rs+re)/2?"before":"after",dist:-1};
+      else{tryIt(r,"after",Math.abs(re-left));if(du&&!r.running)tryIt(r,"before",Math.abs(X(end,a,px)-rs))}
+      if(best&&best.dist<0)break}
+    if(best){const {r}=best;
+      if(best.side==="after")t=r.end;
+      else{const prev=runs.filter(o=>o!==r&&o.end<=r.start).reduce((v,o)=>Math.max(v,o.end),0),floor=Math.max(prev,Date.now());
+        t=du?Math.max(floor,startBefore(mid,r.start,mins)):r.start}
+      end=du?endAfter(mid,t,mins):t}
+    const pushed=du&&runs.find(r=>!r.running&&r.start>=t&&r.start<end-MIN);
+    return {t,end,du,near:best&&best.r,side:best&&best.side,pushed}};
+  /* at most one redraw a frame, and only when the pointer moved */
+  const drawGhost=(tr,m)=>{const d=DRAG;if(!d||d.over!==tr)return;
+    const x=d.x-(tr.getBoundingClientRect().left),p=d.at=place(m.id,d,x);
+    let g=d.ghost;if(!g||!g.isConnected){g=d.ghost=document.createElement("div");g.className="ghost-line";g.innerHTML="<span></span>"}
+    if(g.parentNode!==tr)tr.appendChild(g);
+    const l=X(p.t,a,px),w=p.du?Math.max(4,X(p.end,a,px)-l):d.w||0;
+    g.style.transform=`translateX(${l}px)`;g.style.width=(w?Math.max(2,w):2)+"px";
+    g.classList.toggle("box",!!w);g.classList.toggle("snapped",!!p.near);g.classList.toggle("before",p.side==="before");
+    const mo=p.near&&S.mos[p.near.moId];
+    g.firstChild.textContent=(p.du?`${fmtDT(p.t)} → ${fmtDT(p.end)}`:"Starts "+fmtDT(p.t))+(mo?` · ${p.side==="after"?"right after":"right before"} ${mo.mo}`:"")+(p.pushed?` · moves ${S.mos[p.pushed.moId]?.mo||"the next run"} later`:"")};
   $$(".g-track[data-m]").forEach(tr=>{
     const m=machineById(+tr.dataset.m);
-    tr.addEventListener("dragover",e=>{if(!DRAG)return;const ok=m.stage===DRAG.op;tr.classList.toggle("drop-ok",ok);tr.classList.toggle("drop-no",!ok);
-      if(ok){e.preventDefault();e.dataTransfer.dropEffect="move";let g=tr.querySelector(".ghost-line");if(!g){g=document.createElement("div");g.className="ghost-line";g.innerHTML="<span></span>";tr.appendChild(g)}
-        /* the MO at its real length on this line (changeover and run, over the line's working hours), as soon as it's known */
-        const t=tAt(tr,e),du=DRAG.dur&&DRAG.dur[m.id];let w=DRAG.w||0,lab="Starts "+fmtDT(t);
-        if(du){const end=endAfter(m.id,t,du.co+du.run);w=Math.max(4,X(end,a,px)-X(t,a,px));lab=`${fmtDT(t)} → ${fmtDT(end)}${du.co?` · CO ${Math.round(du.co)}m`:""}`}
-        g.style.left=X(t,a,px)+"px";g.style.width=(w?Math.max(2,w):2)+"px";g.classList.toggle("box",!!w);g.firstChild.textContent=lab}});
-    tr.addEventListener("dragleave",e=>{if(!tr.contains(e.relatedTarget)){tr.classList.remove("drop-ok","drop-no");tr.querySelector(".ghost-line")?.remove()}});
+    tr.addEventListener("dragover",e=>{const d=DRAG;if(!d)return;const ok=m.stage===d.op;
+      if(ok){e.preventDefault();e.dataTransfer.dropEffect="move"}
+      if(d.over!==tr){d.over=tr;$$(".drop-ok,.drop-no").forEach(o=>o.classList.remove("drop-ok","drop-no"));tr.classList.add(ok?"drop-ok":"drop-no");if(!ok&&d.ghost)d.ghost.remove()}
+      else if(d.x===e.clientX)return;
+      d.x=e.clientX;d.redraw=()=>drawGhost(tr,m);
+      if(ok&&!d.frame)d.frame=requestAnimationFrame(()=>{d.frame=0;if(d.redraw)d.redraw()})});
+    tr.addEventListener("dragleave",e=>{if(!tr.contains(e.relatedTarget)){tr.classList.remove("drop-ok","drop-no");tr.querySelector(".ghost-line")?.remove();if(DRAG&&DRAG.over===tr){DRAG.over=null;DRAG.redraw=null}}});
     tr.addEventListener("drop",async e=>{e.preventDefault();tr.classList.remove("drop-ok","drop-no");
       const ghost=tr.querySelector(".ghost-line");
-      if(!DRAG){ghost?.remove();return}const d=DRAG;DRAG=null;
+      if(!DRAG){ghost?.remove();return}const d=DRAG;const spot=m.stage===d.op?place(m.id,d,e.clientX-tr.getBoundingClientRect().left):null;DRAG=null;
       if(m.stage!==d.op){ghost?.remove();toast(`${STAGES[d.op].short} work can only go on a ${STAGES[d.op].short} line.`);return}
       if(ghost){ghost.classList.add("placed");if(!ghost.classList.contains("box"))ghost.remove()}   // stays, at its size, until the board redraws
-      const k=d.from||jobKey(d.moId,d.op),want=tAt(tr,e,d);
+      const k=d.from||jobKey(d.moId,d.op),want=spot.t;
       const was=S.res[k],old=S.jobs[k]?{machineId:S.jobs[k].machineId,reqStart:S.jobs[k].reqStart}:null;
-      if(was&&was.running&&was.machineId===m.id){toast(`${S.mos[d.moId]?.mo||"This MO"} is running on ${m.name} now, so it stays at now until the operator ends it at the kiosk.`);return}
+      if(was&&was.running&&was.machineId===m.id){toast(`${S.mos[d.moId]?.mo||"This MO"} is running on ${m.name} now, so it stays at now until the operator ends it at the kiosk.`);ghost?.remove();return}
       const pre=!old&&!d.from&&PRE[k],body={moId:d.moId,op:d.op,part:d.part||1,machineId:m.id,reqStart:want};
+      if(spot.near){body.near=spot.near.id;body.side=spot.side}
       if(pre){body.splitQty=pre.qty;body.rest=pre.rest}
       const r=await putJob(body);
       if(pre){if(r.ok){delete PRE[k];toast(pre.rest==="hold"?`${fmtN(pre.qty)} on the board, the rest on hold (Orders › On hold).`:"On the board in two parts.")}else toast(r.error||"Couldn't schedule it.")}
       const x=S.res[k];
       if(r.ok&&old&&window.suiteUndo)suiteUndo(`Moved ${S.mos[d.moId]?.mo||"the MO"} to ${m.name}`,()=>putJob({moId:d.moId,op:d.op,part:d.part||1,...old}));
       if(r.ok&&x){
-        if(x.paced)toast(`Held back to ${fmtDT(x.start)} so it doesn't run out of Stage 1 parts.`);
-        else if(x.start-want>SCALES[S.view.scale].snap)toast(`Starts ${fmtDT(x.start)}: the first time ${m.name} is crewed and free from ${fmtDT(want)}.`)}
+        if(r.note)toast(r.note);
+        else if(x.paced)toast(`Held back to ${fmtDT(x.start)} so it doesn't run out of Stage 1 parts.`);
+        else if(!spot.near&&x.start-want>SCALES[S.view.scale].snap)toast(`Starts ${fmtDT(x.start)}: the first time ${m.name} is crewed and free from ${fmtDT(want)}.`)}
     });
   });
 }
 
-/* How long an MO takes on each line it could go on (changeover + run, in working minutes), asked of the server as
-   soon as the drag starts, so the drop target shows the real length while dragging. */
-async function sizeDrag(d){
-  const lines=S.cfg.machines.filter(m=>m.stage===d.op);d.dur={};
-  await Promise.all(lines.map(async m=>{
-    const j=await fetch("/api/scheduler/preview",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":csrf()},
-      body:JSON.stringify({moId:d.moId,op:d.op,part:d.part||1,machineId:m.id,reqStart:Date.now()})}).then(r=>r.json()).catch(()=>null);   // quietly: no toasts mid-drag
-    if(j&&j.ok&&j.res)d.dur[m.id]={co:j.res.coMin||0,run:j.res.runMin||0}}));
+/* How long an MO takes on each line it could go on (changeover + run, in working minutes): one question to the server
+   for all of them, asked as the pointer reaches the card, so the block has its real size from the first move. */
+const SIZES={};
+function sizesFor(moId,op,part){
+  const pre=PRE[jobKey(moId,op)]&&!S.jobs[jobKey(moId,op)]?PRE[jobKey(moId,op)].qty:"";
+  const k=[S.v,S.bv,moId,op,part||1,pre].join("|");
+  return SIZES[k]||(SIZES[k]=fetch(`/api/scheduler/sizes?moId=${moId}&op=${op}&part=${part||1}&splitQty=${pre}`,{credentials:"same-origin",cache:"no-store"})
+    .then(r=>r.json()).then(r=>r.ok?r.sizes:Promise.reject()).catch(()=>{delete SIZES[k];return null}));   // quietly: no toasts mid-drag
+}
+async function sizeDrag(d){d.dur=await sizesFor(d.moId,d.op,d.part)||{};if(d===DRAG&&d.redraw)d.redraw()}
+/* the time a run of `mins` working minutes has to start to end at t (endAfter, backwards) */
+function startBefore(mid,t,mins){
+  let left=mins*MIN,cur=t;const w=S.work[mid]||[];
+  for(let i=w.length-1;i>=0;i--){const [s,e]=w[i];if(s>=cur)continue;const en=Math.min(e,cur);if(en-s>=left)return en-left;left-=en-s;cur=s}
+  return cur-left;
 }
 /* the time `mins` working minutes after t on line mid (its shifts, breaks left out); past the hours on the board,
    straight time */

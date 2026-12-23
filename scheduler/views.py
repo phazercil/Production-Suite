@@ -18,7 +18,7 @@ from plant.api import BadRequest, json_api, to_int
 
 from . import imports
 from . import changes
-from .engine import compute, config_sig, fmt_dt, load_world, rate_for, refresh_floor_queue, start_for_end
+from .engine import compute, config_sig, fmt_dt, load_world, rate_for, refresh_floor_queue, snap_to, start_for_end
 from .models import Job, job_key
 
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
@@ -237,10 +237,23 @@ def put_job(request):
         if at is None:
             return fail(why)
         req = from_ms(at)
+    snapped = ""
+    if p.get("near"):   # dropped against another run on the board: right after it, or ending where it starts
+        world, key = load_world(), job_key(mo.pk, op, part)
+        mine = {**world["jobs"].get(key, {}), "id": key, "moId": mo.pk, "op": op, "part": part, "machineId": m.pk, "reqStart": ms(req)}
+        if split:   # (not on the board yet: sized as the part being made now)
+            mine["split"] = {"mode": "qty", "qty": to_int(p.get("splitQty"), "quantity"), "at": None, "base": _made(mo, op)}
+        at, hold, snapped = snap_to(world, {**world["jobs"], key: mine}, key, str(p["near"]), p.get("side") == "before")
+        if at is None:
+            return fail(snapped)
+        req = from_ms(at)
+        for k, t in hold.items():
+            o = world["jobs"][k]
+            Job.objects.filter(mo_id=o["moId"], op=o["op"], part=o["part"]).update(req_start=from_ms(t))
     j, _ = Job.objects.update_or_create(mo=mo, op=op, part=part, defaults={"machine": m, "req_start": req})
     if split:
         return _presplit(j, mo, op, p)
-    return ok()
+    return ok(note=snapped)
 
 
 def _made(mo, op):
@@ -441,6 +454,28 @@ def change_log(request):
     except ValueError:
         limit = 200
     return ok(changes=changes.recent(limit, str(request.GET.get("mo") or "").strip()[:40]))
+
+
+@json_api
+@require_GET
+def sizes(request):
+    """How long one run takes on each line of its stage, {line id: {"co", "run"}} in working minutes, for the block
+    drawn while it is dragged: one answer for every line, asked for as the pointer reaches the card. `splitQty`: only
+    that many (Split first)."""
+    p = request.GET
+    mo_id, op, part = to_int(p.get("moId"), "order"), p.get("op"), to_int(p.get("part") or 1, "part")
+    if op not in STAGE_ORDER:
+        raise BadRequest("Unknown stage.")
+    world, key, out = load_world(), job_key(mo_id, op, part), {}
+    mine = {**world["jobs"].get(key, {}), "id": key, "moId": mo_id, "op": op, "part": part}
+    if p.get("splitQty"):
+        mine["split"] = {"mode": "qty", "qty": to_int(p.get("splitQty"), "quantity"), "at": None, "base": None}
+    for m in world["cfg"]["machines"]:
+        if m["stage"] == op:
+            r = compute(world, {**world["jobs"], key: {**mine, "machineId": m["id"], "reqStart": world["now"]}})["res"].get(key)
+            if r and not r.get("unplanned"):
+                out[m["id"]] = {"co": r["coMin"], "run": r["runMin"]}
+    return ok(sizes=out)
 
 
 @json_api

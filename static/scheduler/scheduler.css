@@ -331,3 +331,13 @@ td input[type=text]{width:140px}
 .duemark.late{border-left-color:var(--bad)}
 .duemark.late span{color:#fff;background:var(--bad)}
 .duemark span::before{content:"Due ";font-weight:400}
+
+/* dragging: the block at its real size; solid edge where it touches the run it snaps to */
+.ghost-line{left:0;will-change:transform}
+.ghost-line.box.snapped{background:color-mix(in srgb,var(--ok) 34%,transparent);border-left:3px solid var(--ok)}
+.ghost-line.box.snapped.before{border-left:0;border-right:3px solid var(--ok)}
+.ghost-line.snapped span{background:var(--ok);color:var(--surface)}
+.bar.dragging{opacity:.35}
+/* hundreds of order cards: the browser skips the ones scrolled out of sight */
+.rail .mo{content-visibility:auto;contain-intrinsic-size:auto 118px}
+.note.lv-info{background:var(--accent-soft);color:var(--accent)}
