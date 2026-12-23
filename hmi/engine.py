@@ -126,7 +126,7 @@ def active_run(machine):
 
 # ------------------------------------------------------------------ the log always runs
 # Machine data is recorded whenever it comes in, whether or not anyone is logged in, and each stretch of time belongs
-# to a window: one of the machine's shifts (Planning › Machine schedule), or "No shift" for the time between them. A run
+# to a window: one of the machine's shifts (Planning › Plant Calendar), or "No shift" for the time between them. A run
 # (ShiftRun) is one window's log. When a window ends the log splits by itself: the next window's log starts with the
 # same MO, and an operator still logged in is asked whether they're working into the next shift (offer). With nobody
 # logged in a log is "unattended"; the operator who starts their shift in that window takes it over, so everything
@@ -448,7 +448,7 @@ def to_number(v):
 
 
 def planned_windows(sh, kinds=False, worked=False):
-    """Time the line is not meant to run during this shift run, from the machine schedule (Planning › Machine schedule)
+    """Time the line is not meant to run during this shift run, from the machine schedule (Planning › Plant Calendar)
     of every shift the machine runs over the whole run, not only the shift it started in:
     - each shift's lunch, breaks and authorized downtimes (start-up, shut-down), and the start-up allowance
       (Rules > startGrace minutes after each shift starts);

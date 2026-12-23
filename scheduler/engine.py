@@ -686,6 +686,43 @@ def _compute(world, jobs, cuts):
     return {"res": res, "byM": by_m, "cal": cal, "cuts": new_cuts}
 
 
+def start_for_end(world, jobs, key, end):
+    """When the run `key` (in `jobs`) has to start to finish by `end`: (start in ms, what to tell the planner), or
+    (None, why) when it can't be timed. Counts back its changeover and run time through the line's own shift time. A
+    start in the past becomes now, and the words say when the run can't finish by then."""
+    t_now = world.get("now") or ms(now())
+    j, start = jobs[key], end
+    m = next((x for x in world["cfg"]["machines"] if x["id"] == j["machineId"]), None)
+
+    def run(s):
+        sch = compute(world, {**jobs, key: {**j, "reqStart": s}})
+        return sch["res"].get(key), sch["cal"]
+    for _ in range(3):   # the changeover depends on what it then runs after, so it can take another pass
+        r, cal = run(start)
+        if not m or not r or r.get("unplanned") or r.get("rest") or r["runMin"] <= 0:
+            return None, "This run can't be timed on this line, so a start can't be worked out from the end."
+        need, at, got = (r["coMin"] + r["runMin"]) * MIN, end, None
+        for _ in range(110):   # back a week at a time
+            for s, e in reversed(cal.between(m, add_days_ms(at, -7), at)):
+                if e - s >= need:
+                    got = e - need
+                    break
+                need -= e - s
+            if got is not None:
+                break
+            at = add_days_ms(at, -7)
+        if got is None:
+            return None, "This line has too little shift time before that end."
+        got = max(t_now, int(got // MIN * MIN))
+        if got == start:
+            break
+        start = got
+    r, _ = run(start)
+    if r["end"] > end + MIN:
+        return start, f"It can't finish by {fmt_dt(end)} on this line: it would finish {fmt_dt(r['end'])}."
+    return start, f"Starts {fmt_dt(r['start'])} to finish by {fmt_dt(end)}."
+
+
 def history(world, cal, a, b):
     """What ran on each line between a and b (ms): every MO run the kiosks recorded, and the run going on now up to
     now, with its gross, scrap and net, and against the plan's speed how much time it saved or lost. Newest last."""

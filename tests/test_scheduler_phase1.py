@@ -221,6 +221,7 @@ class PlannedTimesFollowTheLivePlan(Base):
 
 class OnTheKiosk(Base):
     def test_the_schedule_page_marks_a_run_with_an_error(self):
+        Job.objects.filter(machine=self.j.machine).delete()      # nothing before it, so it's on today's page whatever the time
         mo = MO.objects.create(number="990004", part="ZZNOPE", qty=500, due=timezone.localdate() + timedelta(days=30), status="OPEN")
         self.assertTrue(self.post("job", moId=mo.pk, op="s1", machineId=self.j.machine_id, reqStart=int(timezone.now().timestamp() * 1000))["ok"])
         k = Client(HTTP_HX_REQUEST="true")

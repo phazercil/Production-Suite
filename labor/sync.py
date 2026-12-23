@@ -8,7 +8,7 @@ not the master.
   suite, and `budget_diff()` says where the budget differs (shown on Lines & Shifts). A line deleted in the budget
   stays in service; it shows as not in the Labor Budget. Labor-only lines (Packaging Only, Non Production,
   Backup) aren't machines.
-- The shifts (times, days, lunch and authorized downtimes) belong to Planning › Machine schedule.
+- The shifts (times, days, lunch and authorized downtimes) belong to Planning › Plant Calendar.
 - `merge()` puts the suite into the plan whenever it is read or saved: each line's name, stage and color, and
   machines added in the suite (with their speed, shifts and lunch to start with). A line's hourly production rate,
   shifts and lunch stay the plan's: the rate is what the budget plans to make, not the machine's rated speed. The
@@ -260,11 +260,15 @@ def budget_diff():
     data = plan.data
     suite = list(Shift.objects.order_by("sort", "id"))
     by_num = {k + 1: sh for k, sh in enumerate(suite[:MAX_SHIFTS])}
-    lines = {ln.get("machineId"): ln for ln in data.get("lines") or [] if isinstance(ln, dict) and ln.get("machineId")}
+    every = [ln for ln in data.get("lines") or [] if isinstance(ln, dict)]
+    lines = {ln.get("machineId"): ln for ln in every if ln.get("machineId")}
+    known = set(Machine.objects.values_list("pk", flat=True))
+    # a line whose machine is gone belongs to the machine that has its name now, as merge() links it on the page
+    by_name = {str(ln.get("name") or "").strip().lower(): ln for ln in every if ln.get("machineId") not in known}
     removed = set(data.get("suiteRemoved") or [])
     out = {}
     for m in Machine.objects.filter(active=True).prefetch_related("shifts"):
-        ln = lines.get(m.id)
+        ln = lines.get(m.id) or by_name.get(m.name.strip().lower())
         if ln is None:
             if m.id in removed:
                 out[m.id] = ["Not in the Labor Budget (deleted there)"]

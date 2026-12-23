@@ -15,11 +15,11 @@ PAGES = {
     "/supervisor/reasons/": ("reasons", "supervisor", "section.supervisor", "Downtime reasons"),
     "/supervisor/rules/": ("rules", "supervisor", "section.supervisor", "Rules"),
     "/quality/setup-checks/": ("setupchecks", "quality", "section.quality", "Setup checks"),
-    "/scheduler/shifts/": ("shifts", "shifts", "", "Machine schedule"),
 }
 WHERE = {v[0]: k for k, v in PAGES.items()}   # Admin page → its address now
+WHERE["shifts"] = "/schedule/"   # shifts, breaks and lunches: the Plant Calendar, the one place for them
 WHERE["checklists"] = "/instructions/?kind=endorder"   # the changeover checklists are work instructions now
-NAMES = {"maintenance": "Maintenance", "supervisor": "Oversight › Supervisor", "quality": "Quality", "shifts": "Planning"}
+NAMES = {"maintenance": "Maintenance", "supervisor": "Oversight › Supervisor", "quality": "Quality"}
 
 
 def where(tab):

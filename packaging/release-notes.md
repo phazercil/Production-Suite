@@ -14,6 +14,16 @@
 - **Red (!):** the filter needs this stage next and no MO for it was found. Every order needs packaging. End bands are needed when the filter's 3D design has them added after Stage 1; a part with no design goes by its Stage 2 rate or mask quantity on the cost sheet. A part on neither is not flagged for end bands.
 - Stages before the first one an order has are not flagged: a finished-part MO on its own shows only PK.
 
+**Scheduler: the run window.**
+- **Requested end:** pick when a run should be finished and its start is worked back through the line's shifts, breaks and changeover. If it can't finish by then, it says when it would. Use a start or an end, not both.
+- **Split** is now a button in the run window too.
+- **Split and park the rest** splits a run and puts the rest in Orders › On hold in one step.
+
+**Fixes.**
+- **Lines & Shifts kept putting numbers back.** Typing scrap % (or any number) on one line while the line before it was still saving lost the second one. Every number is now kept and saved in turn.
+- **"Not in the Labor Budget (deleted there)"** no longer shows for a machine that took over a budget line's name, such as JohnSR renamed to JSR.
+- **Machine schedule** is gone from the Planning menu: it only showed the shifts. They are on the Plant Calendar, and the old address goes there.
+
 - This update adds one column to the machines table. Take a backup first.
 
 ## What's new in 1.9.76
