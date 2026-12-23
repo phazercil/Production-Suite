@@ -151,7 +151,11 @@ class Screen:
             from plant import specs as on_file
             self._specs = on_file.dicts()
             self._cat = Catalog()
-        return part_spec(item or "", self._specs, self._cat, stage=self.machine.stage if self.machine else None)
+        p = part_spec(item or "", self._specs, self._cat, stage=self.machine.stage if self.machine else None)
+        if p.get("stageMm"):   # said in words wherever this machine's screens show or check the sizes
+            p["stageNote"] = (f"These sizes are {item} as it leaves {p['stageName']} (stage {p['stage']} of {len(p['stages'])}), "
+                              "not the finished filter: what is added at a later stage isn't on it yet.")
+        return p
 
     def fresh_part(self, item):
         """part(), after reading the asset database's latest for it (at most once a minute per part)."""

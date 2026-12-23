@@ -129,7 +129,7 @@ def report(f):
     if f["kind"] in ("", "qc"):
         feats = {x["key"]: qc.feature_item(x) for x in qc.features()}
         for q in checks.filter(passed=False).select_related("shift").order_by("-t")[:MAX_ROWS]:
-            sp = spec(q.item)
+            sp = qc.check_spec(q)   # as it was judged: at the stage kept with the check
             vals = q.values or {k: getattr(q, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut") if getattr(q, k) not in (None, "")}
             detail = []
             for k in q.fails or []:
@@ -466,7 +466,7 @@ def spc_tab(request, f, ctx):
     one = None
     if f["line"] and f["part"]:
         pts = spc.series(f["line"], part_key(f["part"]), f["m"], f["A"], f["B"])
-        lim = spc.limits(f["part"], f["m"])
+        lim = spc.limits(f["part"], f["m"], f["line"])
         st = spc.stats([v for _, v, _ in pts], lim)
         warn = []
         for i in range(max(0, len(pts) - 100), len(pts)):   # which of the last 100 set off a rule (at the time they came in)

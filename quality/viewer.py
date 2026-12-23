@@ -38,6 +38,7 @@ def app(request):
     resp = render(request, "quality/fv_app.html", {
         "canEdit": (not view) and perms.can(me, EDIT_PERM), "view": view,
         "part": str(request.GET.get("part") or "")[:60], "line": str(request.GET.get("line") or "")[:60],
+        "at": str(request.GET.get("at") or "")[:60],   # the machine whose screen this is: its stage of the filter is shown
         "newModel": request.GET.get("new") == "1", "embed": view and request.GET.get("embed") == "1",
         "pick": view and request.GET.get("pick") == "1",
         "who": me.name if me else ""})
@@ -617,7 +618,9 @@ def find(part):
 @json_api
 @require_POST
 def refresh(request):
-    """Before a filter opens: bring it up to date from the asset database (when that's set up)."""
+    """Before a filter opens: bring it up to date from the asset database (when that's set up), and say which filter
+    the number means and, for a machine's screen (`at`, or the `line` being followed), which of the filter's
+    production stages that machine works on (`stage`: None is the finished filter)."""
     from hmi import engine
     p = _body(request)
     from plant import specs as on_file
@@ -627,6 +630,9 @@ def refresh(request):
                 for y in on_file.shared(p.get("part"))]
         return JsonResponse({"ok": True, "msg": "", "shared": same})
     who = {"id": x.pid, "label": on_file.label(x)}   # the viewer opens this filter, whatever number it was asked by
+    from plant.util import viewer_stage
+    m = engine.line_of(str(p.get("at") or p.get("line") or ""))   # on a machine's screen: the filter as it leaves that stage
+    who["stage"] = viewer_stage(m.stage if m else None, len(stages(resolved(x).get("config") or {})["names"]))
     try:
         msg = refresh_from_db(x, engine.Ctx(line=str(p.get("line") or "")), force=bool(p.get("force")))
     except Exception as e:  # noqa: BLE001 - the stored filter still opens

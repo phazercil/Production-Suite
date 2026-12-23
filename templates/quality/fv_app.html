@@ -397,7 +397,7 @@
 </div>
 
 <script src="{% static 'vendor/xlsx/xlsx.full.min.js' %}"></script>
-<script>window.FV_HOST = {"canEdit": {{ canEdit|yesno:"true,false" }}, "view": {{ view|yesno:"true,false" }}, "embed": {{ embed|yesno:"true,false" }}, "part": "{{ part|escapejs }}", "line": "{{ line|escapejs }}", "newModel": {{ newModel|yesno:"true,false" }}, "pick": {{ pick|yesno:"true,false" }}};</script>
+<script>window.FV_HOST = {"canEdit": {{ canEdit|yesno:"true,false" }}, "view": {{ view|yesno:"true,false" }}, "embed": {{ embed|yesno:"true,false" }}, "part": "{{ part|escapejs }}", "line": "{{ line|escapejs }}", "at": "{{ at|escapejs }}", "newModel": {{ newModel|yesno:"true,false" }}, "pick": {{ pick|yesno:"true,false" }}};</script>
 <script src="{% static 'quality/fv-host.js' %}"></script>
 <script type="importmap">
 { "imports": {
