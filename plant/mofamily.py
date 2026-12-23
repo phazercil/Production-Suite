@@ -116,10 +116,41 @@ def group(mo, cat=None):
 
 
 @transaction.atomic
+def classify_on_file():
+    """Open MOs that were on file before orders went by stage (no `stage` yet): each takes the stage its part number
+    says (stage_of: 1MG… Stage 1, 2MG… end bands, MG… the finished part, for packaging) and joins the rest of its
+    order, by the rules a new MO follows (group). Run after every update and before every S2K pull or import; an MO
+    it has classified is never looked at again.
+    Only S2K's MOs: one from an S2K pull or an import, or numbered like one (306900-001). Not one typed in the
+    Scheduler, made at the kiosk, or a Pending MO: those have the stages the planner gave them.
+    Left as it stands: an MO with filters already made, running now, or with a run on the board. Its work was planned
+    and counted under its present stages; it keeps them until it is closed. Returns (classified, left as they stand)."""
+    from hmi.models import ShiftRun
+    from scheduler.models import Job
+    todo = [m for m in MO.objects.filter(status="OPEN", stage="", parent__isnull=True).order_by("base", "id")
+            if (m.source in ("s2k", "import") or NUM.fullmatch(m.number.strip())) and m.base.isdigit() and stage_of(m.part)]
+    if not todo:
+        return 0, 0
+    busy = set(Job.objects.values_list("mo_id", flat=True)) | set(ShiftRun.objects.filter(active=True, mo__isnull=False).values_list("mo_id", flat=True))
+    cat = Catalog()
+    done = left = 0
+    for mo in todo:
+        if mo.produced or mo.pk in busy:
+            left += 1
+            continue
+        mo.stage = stage_of(mo.part)
+        mo.save(update_fields=["stage"])
+        group(mo, cat)
+        done += 1
+    return done, left
+
+
+@transaction.atomic
 def upsert(rows, source="s2k"):
     """Open MOs from S2K (or a spreadsheet of them): [{"mo", "item", "qty", "due", "pleats"?}]. New MOs are added
     and merged into their orders; a newer revision of one on file updates it. Returns (added, updated, skipped)."""
     from hmi.engine import to_number, valid_date
+    classify_on_file()   # (MOs from before orders went by stage: a new stage MO can then join them)
     cat = Catalog()
     added = updated = skipped = 0
     for r in rows or []:

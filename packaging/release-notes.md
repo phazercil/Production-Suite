@@ -1,3 +1,20 @@
+## What's new in 1.9.75
+
+**Incoming MOs go to the stage their part number says, including the ones already on file.** A part number that starts with 1 is Stage 1, one that starts with 2 is Stage 2 (end bands), and one with no number in front is the finished part, for packaging. New MOs already worked this way; MOs that were on file from before did not, and sat under Stage 1.
+- After this update, every open S2K MO that had no stage takes the one its part number says, and the stage MOs of one order (numbered next to each other, same part) become one order. A 2MG… MO is no longer listed under Stage 1, and a finished-part MO on its own is listed under Packaging.
+- An MO with filters already made, running now, or with a run on the board is left as it stands until it is closed. MOs typed in the Scheduler, made at the kiosk and Pending MOs are not changed.
+- **1MG4062, 2MG4062 and MG4062 are the same filter** in the Filter catalog, each at its own stage: where no machine says otherwise, sizes for 1MG4062 are MG4062's as it leaves Stage 1.
+
+**Scheduler: correctness and trust (Phase 1 of the Scheduler plan).**
+- **Conflicts in one list, with levels.** A new button on the board, *errors · warnings*, opens every problem on the board: **Error** (the run can't be right as planned, shown red on its bar until fixed), **Warning** (a guess or a risk) and **Information** (why a run sits where it does). Nothing is blocked. Click a row to go to its run. The kiosk's Schedule page marks the same runs.
+- **A guess now says it is a guess.** A run planned at the line's rated speed because the filter has none on file, or with a pleat count from the cost sheet or the MO because the Filter catalog has none, gets a warning saying so. A run with no pleat count at all is an error.
+- **Changes page.** Scheduler › Changes lists every change to a run's line, start or split: who, when, from where to where. Changes are recorded from this version on, including an MO run on another line at the kiosk.
+- **Two planners can't undo each other unseen.** A change made on a board that someone else has changed since is refused with *The board changed; reloaded*, and the board reloads.
+- **Split by quantity counts down.** While part 1 of a Stage 1 split runs, it now shows what it still has to make, and the rest keeps its own share. Splits made before this update keep working as they did; merge and split again to get the new count.
+- **Kiosk times keep up.** Up next and the MO list follow the live plan every 5 minutes, so a running MO that is ahead or behind moves the times after it without anyone touching the board.
+- **Maintenance windows** (Maintenance › Windows) already took time off the board. A run that pauses for one now says so.
+- This update adds one table and one column to the Scheduler's own tables. Take a backup first.
+
 ## What's new in 1.9.74
 
 **Filters by production stage.** In the 3D viewer, each part of a filter is now tied to the stage where it is added. A new **Production stages** section names the filter's stages and sets the stage for side bands, score flaps, end bands, fold-overs, pull tab, glue beads and inkjet; each foam strip has its own **Added at stage**. **View production stage** at the top shows the filter as it leaves any stage.

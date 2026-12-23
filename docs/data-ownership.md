@@ -30,6 +30,10 @@ changes it only through its owner's own path (see `docs/engineering-checklist.md
 | Live machine values, counts, recipe, alarms | Machine data feeds (Admin › Connections) | `PpmReading`, feed cache | `hmi.machinedata`, `hmi.ticker` | Kiosk, Reports, Supervisor |
 | Shifts, breaks, holidays | Planning › Plant Calendar | `Shift`, `ShiftBreak`, day overrides | `engine.planned_windows()`, `hmi.engine` window helpers | Kiosk, Reports, scheduler calendar |
 | Crew and wages | Labor Budget | `LaborPlan` | `labor.sync` | Labor Budget, scheduler (crew) |
+| Where a run is on the board (line, requested start, split) | Planning › Scheduler board (and the kiosk, when an MO is run on another line) | `scheduler.Job` | `scheduler.engine.compute(load_world())`; its version: `scheduler.changes.version()` | Board, kiosk queue and Schedule page, Stations |
+| Record of schedule changes | Nobody: written by `scheduler.changes.recording()` around every change, never edited | `scheduler.ScheduleChange` (`sched_change`) | `scheduler.changes.recent()` | Scheduler › Changes |
+| What is wrong with the plan (errors, warnings, information) | Worked out, not stored | — | `scheduler.conflicts.conflicts(world, sch)` | Board, Preview, kiosk Schedule page |
+| Which stage an S2K MO is for | Its part number (1MG… Stage 1, 2MG… end bands, MG… the finished part) | `MO.stage`, `MO.parent` | `plant.mofamily.stage_of()`, `group()`, `classify_on_file()` | Scheduler orders, S2K posting, `part_spec()` (sizes at that stage) |
 | Asset tree, numbers, settings by filter | Maintenance › Assets | `Asset`; settings in `PlantSettings.config["assetSettings"]` (open PR) | `maintenance.assets`, `maintenance.assetsettings` | Maintenance, work instructions |
 
 ## Orders, people, production

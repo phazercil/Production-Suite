@@ -207,7 +207,7 @@ def check_spec(q, specs=None, catalog=None):
     """The spec a saved check was judged against: the part's, at the machine stage the check recorded ("sizesAt" in
     its values). A check saved before sizes went by stage has none and was judged against the finished filter."""
     from plant.util import part_spec
-    return part_spec(q.item, specs, catalog, stage=(q.values or {}).get("sizesAt") or None)
+    return part_spec(q.item, specs, catalog, stage=(q.values or {}).get("sizesAt") or "pk")   # "pk": the finished filter
 
 
 def target(item, part):

@@ -119,3 +119,44 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
   design's revision history (`viewer.stage_changes`).
 - **Not changed.** Machine vision checks, setup checks and work-instruction variables still use the finished filter.
   Batch-sheet columns for stages aren't in the suite's viewer yet.
+
+## AD-12 · Scheduler Phase 1: levels, a record of changes, a board version (2026-12)
+
+- **Problem.** Problems on the board were loose text with no severity; a move left no trace; two planners could undo
+  each other's work unseen; a split by quantity miscounted while Stage 1 ran; a guessed pleat count or speed looked
+  like a known one; the kiosk's stored plan times went stale between board changes.
+- **Decision.**
+  - *Levels.* The engine raises each issue with a level and a code (`engine.issue`): error (the run can't be right),
+    warning (a guess or a risk), info (why it sits where it does). `scheduler/conflicts.py` is the one list for the
+    board, Preview and the kiosk. Nothing is refused for being infeasible (the owner's rule): errors stay red.
+  - *Pleats and speed.* `rate_for` documents its order (Filter catalog, then the cost sheet's parts list, then the
+    MO) and labels every step that isn't the filter's own as a warning; no pleat count at all is an error. The
+    fallbacks are kept, not removed: a part that isn't in the catalog yet keeps its run time, and shows why.
+  - *Changes.* `scheduler.changes.recording()` compares the board before and after whatever changed it and writes
+    `ScheduleChange` rows (who, when, run, from, to, why). `views.mutate` and `engine.place_on_line` use it, so a new
+    endpoint is recorded without code of its own.
+  - *Version.* `changes.version()` is a hash of every run's line, start and split. The board sends the version it
+    loaded with each change; an older one is refused (409, "The board changed; reloaded"). A caller that sends none
+    isn't checked.
+  - *Split by quantity.* `Job.split_base` keeps what the stage had made when the split was set; part 1 counts down
+    from there. A split saved before has none and behaves as it did.
+  - *Plan times.* `engine.refresh_plan_times()` (ticker, every 5 minutes) brings the times stored on queued MOs up
+    to the live plan without changing anyone's queue or sending notices.
+- **Maintenance windows** (Maintenance › Windows) already took time off the board through `extra_breaks`; they now
+  show on the runs they interrupt as information.
+- **Schema.** scheduler 0006: table `sched_change`, column `sched_job.split_base` (both approved by the owner).
+- **Not done here.** Changes made by merging a Pending MO into its S2K MO aren't recorded; there is no undo
+  (snapshots are Phase 6); the reason for a change has a column but no box on the board yet.
+
+## AD-13 · An MO's stage comes from its part number, also for MOs already on file (2026-12)
+
+- **Problem.** Orders have gone by stage since plant 0017 (1MG… Stage 1, 2MG… end bands, MG… the finished part), but
+  only for MOs that arrived afterwards. Older open MOs had no stage and sat under Stage 1 with every stage ticked.
+- **Decision.** `mofamily.classify_on_file()` gives each such S2K MO its stage and groups it with its order by the
+  rules a new MO follows. It runs after an update's migrations (`post_migrate`) and before every pull or import. An MO
+  with filters made, running, or with a run on the board is left as it stands until it is closed. MOs typed in the
+  Scheduler, made at the kiosk and Pending MOs are not touched.
+- **Sizes.** With no machine given, `part_spec("1MG4062")` is MG4062 at Stage 1 and `part_spec("2MG4062")` at its end
+  band stage: the same filter in the Filter catalog, at that stage. A machine's stage, when given, comes first; "pk"
+  asks for the finished filter.
+
