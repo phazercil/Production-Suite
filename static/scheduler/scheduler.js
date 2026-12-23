@@ -66,7 +66,7 @@ async function api(path,body,isForm){
 
 /* ---------- state ---------- */
 const S={cfg:null,modes:{},mos:{},pending:[],jobs:{},res:{},byM:{},work:{},catalog:{},v:null,loaded:false,
-  view:Object.assign({scale:"week",anchor:Date.now(),q:"",showDone:true},lsGet("plp.view")||{})};
+  view:Object.assign({scale:"week",anchor:Date.now(),q:"",show:(lsGet("plp.view")||{}).showDone===false?"off":"all"},lsGet("plp.view")||{})};
 let LAST=null;
 async function load(force){
   const {a,b}=viewWindow();
@@ -243,7 +243,7 @@ document.addEventListener("pointerdown",()=>{if(DRAG)endDrag()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#layer").firstChild){if($("#plater"))$("#plater").click();else closeDialog()}});
 let toastT;
 function toast(msg){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");$(".planner").appendChild(t)}t.textContent=msg;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),4200)}
-function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,showDone:S.view.showDone,lateOff:!!S.view.lateOff})}
+function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,show:S.view.show,lateOff:!!S.view.lateOff})}
 
 /* ---------- schedule page ---------- */
 const SCALES={
@@ -438,11 +438,12 @@ function renderSchedule(){
   const sections=STAGE_ORDER.map(o=>{
     const list=moList.filter(mo=>{if(!(mo.ops&&mo.ops[o]))return false;const s1Done=noS1(mo)||mo.status!=="OPEN"||(mo.net??mo.produced??0)>=mo.qty;
       if(o==="s1"&&s1Done)return false;
-      return S.view.showDone||!S.jobs[jobKey(mo.id,o)]});
+      return S.view.show==="all"||(S.view.show==="on")===!!S.jobs[jobKey(mo.id,o)]});
+    if(S.view.show==="on"){const at=mo=>(S.res[jobKey(mo.id,o)]||{}).start||9e15;list.sort((x,y)=>at(x)-at(y))}   /* in the order they run */
     if(!list.length&&!S.cfg.machines.some(m=>m.stage===o))return "";
     const open=!(S.view.closed||{})[o];
     return `<section class="rail-sec ${o}"><button type="button" class="rail-sec-h" data-sec="${o}" aria-expanded="${open}"><span class="swatch" style="background:var(--${o==="s1"?"st1":o})"></span>${esc(STAGES[o].name)}<span class="n">${list.length}</span></button>
-      ${open?(list.map(mo=>card(mo,o)).join("")||`<p class="muted small" style="padding:6px 12px">${S.view.showDone?"No orders for this stage.":"Everything for this stage is on the board."}</p>`):""}</section>`}).join("");
+      ${open?(list.map(mo=>card(mo,o)).join("")||`<p class="muted small" style="padding:6px 12px">${{all:"No orders for this stage.",off:"Everything for this stage is on the board.",on:"Nothing for this stage is on the board."}[S.view.show]}</p>`):""}</section>`}).join("");
   const rail=moList.length?sections:"";
   main.innerHTML=`
   <div class="toolbar">
@@ -469,7 +470,7 @@ function renderSchedule(){
       <div class="rail-head">
         <div class="row"><h3>Orders</h3><span class="muted small">by stage · drag onto a line</span></div>
         <div class="row"><input type="search" id="q" placeholder="Find MO or part" value="${esc(S.view.q)}"></div>
-        <label class="check small"><input type="checkbox" id="showdone" ${S.view.showDone?"checked":""}> Show stages already on the board</label>
+        <div class="seg railseg" role="group" aria-label="Show orders">${[["all","All"],["off","Not on board"],["on","On the board"]].map(([k,t])=>`<button type="button" data-show="${k}" aria-pressed="${S.view.show===k}">${t}</button>`).join("")}</div>
       </div>
       <div class="rail-list">${rail||`<div class="empty"><b>No orders yet</b>Import your MO list on the <a href="#orders">Orders</a> page.</div>`}</div>
     </aside>
@@ -608,7 +609,7 @@ function wireSchedule(a,px){
   $("#today").onclick=()=>goTo(Date.now(),S.view.scale==="day"?.15:.05);
   $("#jump").onchange=e=>{if(e.target.value){const [y,m,d]=e.target.value.split("-").map(Number);goTo(wall(y,m,d),0)}};
   $("#q").oninput=e=>{S.view.q=e.target.value;const pos=e.target.selectionStart;render();const q=$("#q");q.focus();q.setSelectionRange(pos,pos)};
-  $("#showdone").onchange=e=>{S.view.showDone=e.target.checked;saveView();render()};
+  $$("[data-show]").forEach(b=>b.onclick=()=>{S.view.show=b.dataset.show;S.view.closed={};saveView();render()});   /* sections open, so the list can be seen */
   $$("[data-filter]").forEach(b=>b.onclick=()=>{FILTER=FILTER===b.dataset.filter?"":b.dataset.filter;render()});
   $$("[data-plus]").forEach(b=>b.onclick=e=>{e.stopPropagation();openPlus(+b.dataset.plus,b.dataset.op)});
   $$("[data-pre]").forEach(b=>b.onclick=e=>{e.stopPropagation();openPreSplit(+b.dataset.pre,b.dataset.op)});

@@ -351,3 +351,4 @@ td input[type=text]{width:140px}
 #salsorow[hidden]{display:none}
 .sr-page td.lost{color:var(--bad);font-weight:600}.sr-page td.saved{color:var(--ok);font-weight:600}
 .sr-page h2{margin:22px 0 6px;font-size:18px}.sr-page .st.narrow{width:auto;min-width:min(760px,100%)}
+.railseg{display:flex;width:100%}.railseg button{flex:1;padding:6px 4px;font-size:13px;letter-spacing:.02em;white-space:nowrap}

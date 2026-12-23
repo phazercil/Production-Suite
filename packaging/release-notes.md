@@ -9,6 +9,8 @@
 
 **Scheduler board.** A run's MO and part stay in view when its start is scrolled off the left side.
 
+**The order list beside the board** has a switch: All, Not on board, or On the board. On the board lists every scheduled MO by stage, in the order they run.
+
 **Orders.** Open orders can be searched by MO, part, customer number or media, and filtered by stage, scheduled or not, due date and not on cost sheet.
 
 **A number that means more than one filter says so.** An order for AQ1251, when several filters have AQ1251 as their base number, showed "No pleat count for this filter". It now names the filters that share the number.
