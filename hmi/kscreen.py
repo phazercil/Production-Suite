@@ -948,6 +948,8 @@ def line_blocks(s, m, sh, t_ms):
         # up with each other. An MO in this line's queue that has no run on the board (step 2) is drawn from the
         # times stored on it when the queue was last written.
         sch = compute(world)
+        from scheduler import conflicts   # the Scheduler's errors and warnings for each run, as its board shows them
+        per = conflicts.by_run(world, sch)
         mos = {x.pk: x for x in MO.objects.filter(pk__in={sch["res"][k]["moId"] for k in sch["byM"].get(m.pk, [])}, status="OPEN")}
         for key in sch["byM"].get(m.pk, []):
             r = sch["res"][key]
@@ -961,8 +963,7 @@ def line_blocks(s, m, sh, t_ms):
                 continue   # planned before the changeover now under way; the Scheduler moves it on its next pass
             if r["coMin"]:
                 out.append({"kind": "co", "start": r["start"], "end": r["runStart"], "mins": round(r["coMin"])})
-            from scheduler import conflicts   # the Scheduler's errors and warnings for this run, as its board shows them
-            iss = [x for x in conflicts.issues_of(world, r) if x["level"] != "info"]
+            iss = [x for x in per.get(key, []) if x["level"] != "info"]
             out.append({"kind": "mo", "m": mo, "start": r["runStart"], "end": r["end"], "running": False,
                         "level": conflicts.worst(iss), "why": " · ".join(f"{conflicts.LEVEL_NAME[x['level']]}: {x['text']}" for x in iss)})
         for mo in MO.objects.filter(line=m, status="OPEN", plan_start__isnull=False).exclude(pk__in=mos).order_by("seq"):

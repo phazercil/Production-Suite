@@ -39,13 +39,20 @@
     else signIn();
   });
 
+  // the practice plant refused because this screen had been signed out (plant/views.py): say so and offer the sign-in
+  if (location.hash === "#practice-signin") {
+    history.replaceState(history.state, "", location.pathname + location.search);
+    setTimeout(function () { signIn("This screen was signed out (shift leads and admins are signed out after a while idle). Sign in, then open the practice plant again."); }, 0);
+  }
+
   // ------------------------------------------------------------ sign in from the bar
   // switching person: pick the name, then the PIN (both are checked on the server)
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
-  function signIn() {
+  function signIn(why) {
     var box = document.createElement("div");
     box.className = "suite-signin";
-    box.innerHTML = '<form><h2 style="margin:0 0 8px">Switch person</h2><p class="note" style="margin:0 0 8px">Pick your name, then enter your PIN.</p>' +
+    box.innerHTML = '<form><h2 style="margin:0 0 8px">' + (why ? "Sign in" : "Switch person") + '</h2>' + (why ? '<p class="note" style="margin:0 0 8px"><b>' + esc(why) + '</b></p>' : "") +
+      '<p class="note" style="margin:0 0 8px">Pick your name, then enter your PIN.</p>' +
       '<div class="suite-people" role="radiogroup" aria-label="Who are you?"><span class="note">Loading names…</span></div>' +
       '<input type="password" name="pin" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="PIN" disabled>' +
       '<p class="err" aria-live="polite"></p><div style="display:flex;gap:8px;margin-top:8px"><button type="submit" class="btn go">Sign in</button><button type="button" class="btn ghost" data-x>Cancel</button></div></form>';

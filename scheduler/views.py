@@ -67,14 +67,16 @@ def _costs(me):
     return SHOW_CREW_COSTS and perms.can(me, "costs.view")
 
 
-def result_json(r, lead=False, world=None):
+def result_json(r, lead=False, issues=None):
+    """One run as the board gets it. `issues`: its issues from conflicts.by_run (the whole board's, so tooling
+    conflicts with other lines are in); without them, only what the engine raised while placing it."""
     out = {k: r[k] for k in ("id", "moId", "op", "machineId", "rate", "basis", "eff", "gross", "qty", "scrap", "dt", "coMin", "runMin", "start",
                              "runStart", "end", "warn", "waiting", "paced", "overlap", "pushed", "late", "reqStart")}
     out["pace"] = r.get("pace")
     out["inkjet"] = r.get("inkjet", False)
     from . import conflicts
     out["issues"] = [{**x, "levelName": conflicts.LEVEL_NAME[x["level"]]}   # each with its level, worst first
-                     for x in (conflicts.issues_of(world, r) if world else list(r.get("issues") or []))]
+                     for x in (list(r.get("issues") or []) if issues is None else issues)]
     out["level"] = conflicts.worst(out["issues"])
     out["runSegs"] = r["runSegs"]
     out["unplanned"] = r.get("unplanned", False)
@@ -111,11 +113,23 @@ def mo_json(mo, cat):
     return {**mo, "item": item, "matches": ms_ if len(ms_) > 1 else []}
 
 
-def _conflicts(world, sch):
+def _conflicts(world, sch, per):
     """The board's conflict list and how many of each level (scheduler/conflicts.py)."""
     from . import conflicts
-    items = conflicts.conflicts(world, sch)
+    items = conflicts.conflicts(world, sch, per)
     return {"items": items, "counts": conflicts.counts(items)}
+
+
+def _shift_on():
+    from hmi.models import ShiftRun
+    return sorted(set(ShiftRun.objects.filter(active=True, machine__isnull=False).values_list("machine_id", flat=True)))
+
+
+def _tooling(world):
+    """For Lines & Shifts and the bars: the sets the 3D library names, and the sets each order's filter needs."""
+    from . import tooling
+    return {"sets": tooling.sets_named(), "needs": {mo["id"]: tooling.needs(mo["part"]) for mo in world["mos"].values()},
+            "kinds": [{"key": k, "name": n} for k, n in tooling.KINDS]}
 
 
 def _pending_matches():
@@ -142,12 +156,15 @@ def state(request):
     me, _ = current_person(request)
     lead = _costs(me)   # labor cost per run
     edit = perms.can(me, "schedule.edit")
+    from . import conflicts as cf
+    per = cf.by_run(world, sch)
     closed = [{"id": m.pk, "mo": m.floor_number, "part": m.part, "qty": m.qty, "produced": m.produced, "scrapped": m.scrap,
                "updated": ms(m.updated)} for m in MO.objects.filter(status="CLOSE", parent__isnull=True).order_by("-updated")[:25]]
     return ok(me={"name": me.name, "lead": edit, "close": perms.can(me, "orders.close")} if me else None, closed=closed, editLocked=settings.SUITE["SCHEDULER_REQUIRE_LEAD"] and not edit,
               cfg=world["cfg"], cfgSig=config_sig(world["cfg"]), modes=SPEED_MODES, mos=[mo_json(m, cat) for m in world["mos"].values()],
-              jobs=world["jobs"], res={k: result_json(r, lead, world) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
-              conflicts=_conflicts(world, sch), bv=changes.version(),
+              jobs=world["jobs"], res={k: result_json(r, lead, per.get(k, [])) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
+              conflicts=_conflicts(world, sch, per), bv=changes.version(), tooling=_tooling(world),
+              shiftOn=_shift_on(),   # lines with a shift running: their stage can't change until it ends (save_config)
               labor=labor_json(world, lead, *( (a, b) if work else (None, None))),
               catalog={"count": len(cat.items), **(st.catalog_source or {})}, v=st.version, now=ms(now()),
               pending=_pending_matches() if edit else [], onHold=on_hold(world, sch))
@@ -381,7 +398,8 @@ def preview(request):
         line = next((m["name"] for m in world["cfg"]["machines"] if m["id"] == to_int(p.get("machineId"), "line")), "")
         t = tooling(mo["part"], line)
         pull = {"materials": materials(mo["part"]), "tooling": t.get("groups") or [], "toolSrc": t.get("src", "")}
-    return ok(res=result_json(r, _costs(me), world) if r else None, s1End=s1["end"] if s1 else None, pull=pull)
+    from . import conflicts as cf   # the whole board with this run where it would go: a tooling clash it would cause shows too
+    return ok(res=result_json(r, _costs(me), cf.by_run(world, sch).get(key, [])) if r else None, s1End=s1["end"] if s1 else None, pull=pull)
 
 
 @json_api
@@ -589,7 +607,12 @@ def save_config(request):
     st = PlantSettings.load()
     bases = p.get("inkjetBases") if isinstance(p.get("inkjetBases"), list) else st.planner.get("inkjetBases", ["AQ"])
     bases = [b for b in dict.fromkeys(re.sub(r"[^A-Z]", "", str(x).upper())[:6] for x in bases[:20]) if b]
-    planner = {"coSamePart": bool(p.get("coSamePart")), "coFirst": p.get("coFirst") is not False,
+    from . import tooling
+    try:   # how many of each screw / helix set there are (blank: not limited); a save from a screen without them keeps them
+        tool_sets = tooling.clean_counts(p["toolSets"]) if "toolSets" in p else (st.planner.get("toolSets") or {})
+    except ValueError as e:
+        raise BadRequest(str(e))
+    planner = {"toolSets": tool_sets, "coSamePart": bool(p.get("coSamePart")), "coFirst": p.get("coFirst") is not False,
                "useLabor": p.get("useLabor") is not False, "inkjetBases": bases, "coHistory": bool(p.get("coHistory", st.planner.get("coHistory"))),
                "runHistory": p.get("runHistory", st.planner.get("runHistory", True)) is not False,
                "inkjetMin": num(p.get("inkjetMin", st.planner.get("inkjetMin", 0)), "Inkjet changeover minutes", 0, 240)}
@@ -606,7 +629,10 @@ def save_config(request):
             raise BadRequest(f"{obj.name} has a shift running, so its stage can't change. End the shift on the Operator Kiosk first.")
         modes = [x for x, _ in SPEED_MODES[stage]]
         runs = [x for x in m.get("shifts") or [] if x in shift_ids]
-        rows.append((obj, {"stage": stage, "speed_mode": m.get("mode") if m.get("mode") in modes else modes[0],
+        # a pleater moved to a later stage keeps its Operator Kiosk (its screen, shifts and machine data): it becomes a
+        # machine with operators there, not a station. Maintenance › Machines can still make it a station afterwards.
+        kiosk = {"operated": True} if obj.stage == "s1" and stage != "s1" else {}
+        rows.append((obj, {**kiosk, "stage": stage, "speed_mode": m.get("mode") if m.get("mode") in modes else modes[0],
                            "rate": num(m.get("rate"), f"{obj.name} speed (/hr)", 0, 100000),
                            "scrap_pct": num(m.get("scrap"), f"{obj.name} scrap %", 0, 90),
                            "downtime_pct": num(m.get("downtime"), f"{obj.name} downtime %", 0, 90),

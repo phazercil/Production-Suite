@@ -79,7 +79,8 @@ def load_world(jobs_override=None):
     cfg = {"shifts": shifts, "machines": machines, "coSamePart": st.planner.get("coSamePart", False),
            "coFirst": st.planner.get("coFirst", True), "useLabor": st.planner.get("useLabor", True) is not False,
            "inkjetBases": list(st.planner.get("inkjetBases") or []), "inkjetMin": float(st.planner.get("inkjetMin") or 0),
-           "coHistory": bool(st.planner.get("coHistory")), "runHistory": st.planner.get("runHistory", True) is not False}
+           "coHistory": bool(st.planner.get("coHistory")), "runHistory": st.planner.get("runHistory", True) is not False,
+           "toolSets": st.planner.get("toolSets") or {}}   # how many of each screw and helix set there are (scheduler/tooling.py)
     if cfg["coHistory"]:   # how long each line's part-to-part changeovers really took (scheduler/cohist.py)
         from . import cohist
         try:
@@ -151,7 +152,7 @@ def config_sig(cfg):
     import hashlib
     keep = {"machines": cfg["machines"], "shifts": cfg["shifts"], "coSamePart": cfg["coSamePart"], "coFirst": cfg["coFirst"],
             "useLabor": cfg.get("useLabor", True), "inkjetBases": cfg.get("inkjetBases"), "inkjetMin": cfg.get("inkjetMin"),
-            "coHistory": cfg.get("coHistory", False), "runHistory": cfg.get("runHistory", True)}
+            "coHistory": cfg.get("coHistory", False), "runHistory": cfg.get("runHistory", True), "toolSets": cfg.get("toolSets") or {}}
     return hashlib.sha1(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()
 
 

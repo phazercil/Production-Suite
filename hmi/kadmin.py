@@ -1455,7 +1455,7 @@ def a_config_import(request, s, p):
 
 CONFIRM = {
     "permReset": ("Reset permissions to the defaults?", "Every role gets its standard permissions back, and every allow or deny set for a person is removed.", "", "Reset permissions"),
-    "lineDel": ("Remove {id}?", "{queued}Training and feed rates for this machine are deleted. Past downtime, QC and reports keep the name.",
+    "lineDel": ("Remove {id}?", "{queued}Its runs on the Scheduler come off the board. Training and feed rates for this machine are deleted. Past downtime, QC and reports keep the name.",
                 "To stop it temporarily, untick In service instead.", "Remove machine"),
     "shiftDel": ("Remove {name}?", "{name} and its breaks come off the schedule timeline. Past reports keep the name.", "", "Remove shift"),
     "configReset": ("Restore default settings?", "Reasons, checklists, shifts, parts and rules go back to the defaults. Machines, people, MOs and records are not changed.", "", "Restore defaults"),
