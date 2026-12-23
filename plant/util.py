@@ -246,11 +246,16 @@ def part_spec(item, specs=None, catalog=None, stage=None):
     bands on a pleater, say): "stage" is the filter's stage number there and "stageName" its name, for the 3D model;
     and where the 3D design's sizes there differ from the finished filter's, the length, width and side band height
     are that stage's, with "stageMm" (the design's sizes there, in mm) saying so. A size the design can't work out at
-    that stage is None there, never the finished filter's. With no stage, or at or past the filter's last stage,
-    "stage" is None and the sizes are the finished filter's. Sizes that don't come from a 3D design (typed by hand
+    that stage is None there, never the finished filter's. At or past the filter's last stage (and for "pk", which
+    asks for the finished filter outright), "stage" is None and the sizes are the finished filter's.
+    With no `stage`, the part number says it (plant.mofamily.stage_of): 1MG4062 is MG4062 at Stage 1, 2MG4062 at
+    its end band stage, MG4062 the finished filter. A machine's stage, when given, comes first. Sizes that don't come from a 3D design (typed by hand
     for a part with no design, or read from the asset database, which has one size per part) are the finished
     filter's at every stage."""
     k = part_key(item)
+    if stage is None:   # no machine given: the stage the part number itself names (1MG4062 Stage 1, 2MG4062 end bands)
+        from .mofamily import stage_of
+        stage = stage_of(item)
     if specs is None:
         from . import specs as on_file
         specs = on_file.dicts()

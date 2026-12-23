@@ -961,7 +961,10 @@ def line_blocks(s, m, sh, t_ms):
                 continue   # planned before the changeover now under way; the Scheduler moves it on its next pass
             if r["coMin"]:
                 out.append({"kind": "co", "start": r["start"], "end": r["runStart"], "mins": round(r["coMin"])})
-            out.append({"kind": "mo", "m": mo, "start": r["runStart"], "end": r["end"], "running": False})
+            from scheduler import conflicts   # the Scheduler's errors and warnings for this run, as its board shows them
+            iss = [x for x in conflicts.issues_of(world, r) if x["level"] != "info"]
+            out.append({"kind": "mo", "m": mo, "start": r["runStart"], "end": r["end"], "running": False,
+                        "level": conflicts.worst(iss), "why": " · ".join(f"{conflicts.LEVEL_NAME[x['level']]}: {x['text']}" for x in iss)})
         for mo in MO.objects.filter(line=m, status="OPEN", plan_start__isnull=False).exclude(pk__in=mos).order_by("seq"):
             if (sh and sh.mo_id == mo.pk) or (live and ms(mo.plan_start) < live["end"]):
                 continue

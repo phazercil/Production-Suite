@@ -54,9 +54,11 @@ function csrf(){const m=document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);retur
 async function api(path,body,isForm){
   try{
     const r=await fetch(path,body===undefined?{credentials:"same-origin",cache:"no-store"}:{method:"POST",credentials:"same-origin",
-      headers:isForm?{"X-CSRFToken":csrf()}:{"Content-Type":"application/json","X-CSRFToken":csrf()},body:isForm?body:JSON.stringify(body)});
+      headers:isForm?{"X-CSRFToken":csrf()}:{"Content-Type":"application/json","X-CSRFToken":csrf()},
+      body:isForm?body:JSON.stringify(S.bv&&path.startsWith("/api/scheduler/")?{bv:S.bv,...body}:body)});
     const j=await r.json();
     if(j.login){S.me=null;S.editLocked=true;renderWho();openLogin(j.error);return j}
+    if(j.stale){toast(j.error);closeDialog();await load(true);return j}   /* someone else changed the board first */
     if(!j.ok&&j.error)toast(j.error);
     setSync(true);return j;
   }catch(e){setSync(false);toast("The server is not answering. Check the network and try again.");return {ok:false}}
@@ -71,7 +73,7 @@ async function load(force){
   const j=await api(`/api/scheduler/state?from=${a}&to=${b}`);
   if(!j.ok)return;
   S.me=j.me;S.editLocked=j.editLocked;renderWho();
-  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
+  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.bv=j.bv||null;S.conflicts=j.conflicts||{items:[],counts:{}};S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
   LAST={res:S.res,byM:S.byM};
   requestRender(force);showPending();
 }
@@ -154,7 +156,7 @@ document.addEventListener("focusout",()=>{if(HELD)heldRender()});
 document.addEventListener("pointerdown",()=>{PDOWN=true},true);
 document.addEventListener("pointerup",()=>{PDOWN=false;if(HELD)heldRender()},true);
 document.addEventListener("pointercancel",()=>{PDOWN=false},true);
-const ROUTES=["schedule","lines","orders","parts"];
+const ROUTES=["schedule","lines","orders","parts","changes"];
 function currentRoute(){const m=location.pathname.match(/^\/scheduler\/([\w-]+)\/?$/),h=location.hash.replace("#","");const r=(m&&m[1])||h;return ROUTES.includes(r)?r:"schedule"}
 function routePath(r){return r==="schedule"?"/scheduler/":`/scheduler/${r}/`}
 // each page has its own address (/scheduler/orders/); old #orders links still work and are moved to it
@@ -174,7 +176,38 @@ function render(){
   const r=currentRoute();
   $$("nav.tabs a").forEach(a=>a.setAttribute("aria-current",a.dataset.r===r?"page":"false"));
   if(!S.loaded){$("#main").innerHTML=`<div class="empty"><b>Loading the plan…</b></div>`;return}
-  ({schedule:renderSchedule,lines:renderLines,orders:renderOrders,parts:renderParts})[r]();
+  ({schedule:renderSchedule,lines:renderLines,orders:renderOrders,parts:renderParts,changes:renderChanges})[r]();
+}
+/* a run's issues, each with the level the server gave it (scheduler/conflicts.py) */
+const issueLines=r=>(r.issues||[]).map(x=>`\n${x.level==="info"?"ⓘ":"⚠"} ${x.levelName}: ${x.text}`).join("");
+const issueNotes=r=>(r.issues||[]).map(x=>`<div class="note lv-${esc(x.level)}"><b>${esc(x.levelName)}:</b> ${esc(x.text)}</div>`).join("");
+/* Scheduler › Changes: who moved what, from where to where (the server writes the sentences) */
+let CH_Q="";
+async function renderChanges(){
+  $("#main").innerHTML=`<div class="row" style="align-items:center;gap:10px;margin-bottom:4px"><h2 style="margin:0">Schedule changes</h2><span class="spacer"></span>
+    <label class="small" for="chq">MO or part</label> <input type="search" id="chq" value="${esc(CH_Q)}" placeholder="All" style="width:160px"></div>
+    <p class="small muted" style="margin:6px 0 10px">Every change to a run's line, start or split, newest first: from the board, Suggest order, and the kiosk when an MO is run on another line.</p>
+    <div id="chlist"><div class="empty"><b>Loading…</b></div></div>`;
+  $("#chq").onchange=e=>{CH_Q=e.target.value.trim();renderChanges()};
+  const j=await api("/api/scheduler/changes?limit=300&mo="+encodeURIComponent(CH_Q));
+  if(!j.ok||!$("#chlist"))return;
+  $("#chlist").innerHTML=j.changes.length?`<div class="tablewrap"><table><thead><tr><th>When</th><th>Who</th><th>MO</th><th>Part</th><th>Stage</th><th>What changed</th><th>Why</th></tr></thead><tbody>${
+    j.changes.map(c=>`<tr><td class="mono">${esc(fmtDT(c.t))}</td><td>${esc(c.by)}</td><td class="mono">${esc(c.mo)}</td><td>${esc(c.item)}</td><td>${esc(c.stage)}</td><td>${esc(c.text)}</td><td>${esc(c.why)}</td></tr>`).join("")
+  }</tbody></table></div>`:`<div class="empty"><b>No schedule changes${CH_Q?" for "+esc(CH_Q):" recorded yet"}.</b><br><span class="small muted">Changes are recorded from version 1.9.75 on.</span></div>`;
+}
+/* the conflict list: every issue on the board, errors first; a row opens its run */
+function openConflicts(){
+  const c=S.conflicts||{items:[]};
+  $("#layer").innerHTML=`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cft" style="width:min(820px,100%)">
+    <div class="hd"><h2 id="cft">Conflicts on the board</h2><button type="button" class="btn ghost" id="cfx" aria-label="Close">✕</button></div>
+    <p class="small" style="margin:0 0 8px">Nothing here blocks a change. An error stays red until it is fixed; a warning is a guess or a risk; information says why a run sits where it does.</p>
+    ${c.items.length?`<div class="tablewrap" style="max-height:60vh;overflow:auto"><table><thead><tr><th>Level</th><th>MO</th><th>Part</th><th>Line</th><th>Starts</th><th>What</th></tr></thead><tbody>${
+      c.items.map((x,i)=>`<tr class="cfrow" data-cf="${i}" tabindex="0"><td><span class="lvtag lv-${esc(x.level)}">${esc(x.levelName)}</span></td><td class="mono">${esc(x.mo)}</td><td>${esc(x.part)}</td><td>${esc(x.line)}</td><td class="mono">${esc(fmtDT(x.start))}</td><td>${esc(x.text)}</td></tr>`).join("")
+    }</tbody></table></div>`:`<div class="empty"><b>No conflicts.</b></div>`}</div></div>`;
+  $("#cfx").onclick=closeDialog;$("#scrim").onclick=e=>{if(e.target.id==="scrim")closeDialog()};
+  const go=el=>{const x=c.items[+el.dataset.cf];if(!x)return;closeDialog();S.view.anchor=x.start;HL=String(x.mo);saveView();load(true).then(()=>setTimeout(focusHL,60))};
+  $$(".cfrow").forEach(el=>{el.onclick=()=>go(el);el.onkeydown=e=>{if(e.key==="Enter")go(el)}});
+  $("#cfx").focus();
 }
 window.addEventListener("hashchange",()=>{fixHash();closeDialog();render()});
 /* machine rows share the board's height, so a few lines don't leave the bottom of the board empty (52–120 px a row) */
@@ -337,10 +370,10 @@ function renderSchedule(){
         const l=X(r.start,a,px),w=r.rest?Math.max(96,X(r.end,a,px)-l):Math.max(4,X(r.end,a,px)-l),cw=r.coMin?Math.min(w,X(r.runStart,a,px)-l):0;
         const pl=r.parts>1?` · ${r.part}/${r.parts}`:"",sp=r.parts>1&&r.part===1?r.split:null;
         const spTxt=sp?(sp.mode==="qty"?`Part 1 stops after ${fmtN(sp.qty)}`:sp.mode==="time"?`Part 1 stops at ${fmtDT(sp.at)}`:"Part 1 runs until the operator ends the MO"):"";
-        const tip=`${mo.mo}${pl} · ${mo.part} · ${r.rest?"the rest once the operator ends part 1":fmtN(r.qty)+" pcs"}${r.running?" · RUNNING at the kiosk now":""}${paceLines(r.pace)}${spTxt?"\n"+spTxt:""}\n${fmtDT(r.start)} → ${fmtDT(r.end)}${r.coMin?`\n${r.inkjet?"Inkjet-only changeover":"Changeover"} ${fmtDur(r.coMin)}: ${fmtDT(r.start)} → ${fmtDT(r.runStart)}`:r.inkjet?"\nInkjet-only changeover (same base part): no changeover time":""}\nRunning ${fmtDT(r.runStart)} → ${fmtDT(r.end)}\n${r.basis}${r.laborCost!=null?`\nCrew wages ${fmtMoney(r.laborCost)}${r.qty?` (${fmtMoney(r.laborCost/r.qty,3)} / pc)`:""}`:""}${r.warn.length?"\n⚠ "+r.warn.join("\n⚠ "):""}${r.late?"\n⚠ Finishes after due date":""}`;
+        const tip=`${mo.mo}${pl} · ${mo.part} · ${r.rest?"the rest once the operator ends part 1":fmtN(r.qty)+" pcs"}${r.running?" · RUNNING at the kiosk now":""}${paceLines(r.pace)}${spTxt?"\n"+spTxt:""}\n${fmtDT(r.start)} → ${fmtDT(r.end)}${r.coMin?`\n${r.inkjet?"Inkjet-only changeover":"Changeover"} ${fmtDur(r.coMin)}: ${fmtDT(r.start)} → ${fmtDT(r.runStart)}`:r.inkjet?"\nInkjet-only changeover (same base part): no changeover time":""}\nRunning ${fmtDT(r.runStart)} → ${fmtDT(r.end)}\n${r.basis}${r.laborCost!=null?`\nCrew wages ${fmtMoney(r.laborCost)}${r.qty?` (${fmtMoney(r.laborCost/r.qty,3)} / pc)`:""}`:""}${issueLines(r)}`;
         const canSplit=!S.editLocked&&!r.unplanned&&(r.parts<2||r.part===1);
         const dim=pick&&!pick(mo);
-        return `<div class="bar ${r.op} ${r.late?"late":""} ${r.waiting?"waiting":""} ${r.running?"running":""} ${r.rest?"rest":""} ${r.parts>1?"split":""} ${dim?"dim":""} ${w<44?"narrow":""} ${HL&&String(mo.mo)===HL?"hl":""}" draggable="${S.editLocked?"false":"true"}" data-job="${esc(r.id)}" style="left:${l}px;width:${w}px" data-tip="${esc(tip)}">${cw>0?`<div class="co" style="width:${cw}px">${cw>=34?`<span><i>CO ${Math.round(r.coMin)}m</i></span>`:""}</div>`:""}<div class="run"><b>${esc(mo.mo)}${pl}</b><span>${r.rest?"rest · when part 1 ends":`${esc(mo.part)} · ${fmtK(r.qty)}`}</span></div>${r.pace&&w>=170?paceBadge(r.pace.savedMin):""}${(r.late||r.waiting||r.unplanned||r.warn.length)?`<span class="flag">!</span>`:""}${canSplit&&w>=40?`<button type="button" class="splitbtn" data-split="${esc(jobKey(r.moId,r.op))}" title="${r.parts>1?"Change or undo the split":"Split this run: stop at a time, when the operator ends it, or after a quantity"}" aria-label="Split ${esc(mo.mo)}">${r.parts>1?"⇄":"✂"}</button>`:""}</div>`}).join("");
+        return `<div class="bar ${r.op} ${r.late?"late":""} ${r.level==="error"?"err":""} ${r.waiting?"waiting":""} ${r.running?"running":""} ${r.rest?"rest":""} ${r.parts>1?"split":""} ${dim?"dim":""} ${w<44?"narrow":""} ${HL&&String(mo.mo)===HL?"hl":""}" draggable="${S.editLocked?"false":"true"}" data-job="${esc(r.id)}" style="left:${l}px;width:${w}px" data-tip="${esc(tip)}">${cw>0?`<div class="co" style="width:${cw}px">${cw>=34?`<span><i>CO ${Math.round(r.coMin)}m</i></span>`:""}</div>`:""}<div class="run"><b>${esc(mo.mo)}${pl}</b><span>${r.rest?"rest · when part 1 ends":`${esc(mo.part)} · ${fmtK(r.qty)}`}</span></div>${r.pace&&w>=170?paceBadge(r.pace.savedMin):""}${(r.waiting||r.level)?`<span class="flag lv-${r.level||"warning"}">${r.level==="info"?"i":"!"}</span>`:""}${canSplit&&w>=40?`<button type="button" class="splitbtn" data-split="${esc(jobKey(r.moId,r.op))}" title="${r.parts>1?"Change or undo the split":"Split this run: stop at a time, when the operator ends it, or after a quantity"}" aria-label="Split ${esc(mo.mo)}">${r.parts>1?"⇄":"✂"}</button>`:""}</div>`}).join("");
       /* due dates: a marker on the line at each scheduled MO's due date (red when the run finishes after it) */
       const seenDue=new Set();
       const dues=rs.filter(r=>{const mo=S.mos[r.moId];return mo&&mo.due&&mo.due>=a&&mo.due<b&&(r.parts<2||r.part===r.parts)&&!seenDue.has(r.moId)&&seenDue.add(r.moId)})
@@ -404,6 +437,8 @@ function renderSchedule(){
     <span class="kpi"><b>${mos.length}</b> orders</span><span class="kpi"><b>${scheduled}</b> fully scheduled</span>
     <button type="button" class="kpi ${unsched?"warn":""}" data-filter="unsched" aria-pressed="${FILTER==="unsched"}" title="Show only the orders not fully on the board"><b>${unsched}</b> need scheduling</button>
     <button type="button" class="kpi ${late.size?"bad":""}" data-filter="late" aria-pressed="${FILTER==="late"}" title="Show only the orders that finish after their due date"><b>${late.size}</b> finish after due date</button>
+    ${(()=>{const n=(S.conflicts||{}).counts||{};const e=n.error||0,w=n.warning||0;
+      return `<button type="button" class="kpi ${e?"bad":w?"warn":""}" id="cfbtn" title="Every error, warning and note on the board, in one list"><b>${e}</b> error${e===1?"":"s"} · <b>${w}</b> warning${w===1?"":"s"}</button>`})()}
     ${waiting.size?`<button type="button" class="kpi bad" data-filter="waiting" aria-pressed="${FILTER==="waiting"}"><b>${waiting.size}</b> waiting on Stage 1</button>`:""}
     ${(()=>{const ps=Object.values(S.res).filter(r=>r.pace);if(!ps.length)return "";const t=ps.reduce((s,r)=>s+r.pace.savedMin,0);
       return `<button type="button" class="kpi ${t>=0?"ok":"bad"}" data-filter="behind" aria-pressed="${FILTER==="behind"}" title="The MOs running now against their planned speed; their runs are re-planned at the real speed. Click to show only the ones behind."><b>${t>=0?"+":"−"}${fmtDur(Math.abs(t))}</b> ${t>=0?"ahead":"behind"} on running MOs</button>`})()}
@@ -560,6 +595,7 @@ function wireSchedule(a,px){
   $$("[data-unpre]").forEach(b=>b.onclick=e=>{e.stopPropagation();delete PRE[b.dataset.unpre];render()});
   $$("[data-sugg]").forEach(b=>b.onclick=e=>{e.stopPropagation();openSuggest(+b.dataset.sugg)});
   wirePop();
+  if($("#cfbtn"))$("#cfbtn").onclick=openConflicts;
   if($("#latetog"))$("#latetog").onchange=e=>{S.view.lateOff=!e.target.checked;saveView();$(".gwrap")?.classList.toggle("nolate",S.view.lateOff)};
   fitRows();
   $$(".rail-sec-h").forEach(h=>h.onclick=()=>{S.view.closed=Object.assign({},S.view.closed,{[h.dataset.sec]:h.getAttribute("aria-expanded")==="true"});render()});
@@ -692,7 +728,7 @@ function openJobDialog(moId,op,pre){
       <dt>Estimated end</dt><dd class="big">${fmtDT(r.end)}</dd>
       ${j.pull?`<dt>Materials</dt><dd>${j.pull.materials.length?j.pull.materials.map(([w,v])=>`${esc(w)} <b>${esc(v)}</b>`).join(" · "):`<span class="muted">none in the Filter catalog</span>`}</dd>
       <dt>Tooling</dt><dd>${j.pull.tooling.length?j.pull.tooling.map(g=>`${esc(g.label)} <b>${g.items.map(i=>esc(i.name)).join(", ")||"—"}</b>`).join(" · "):`<span class="muted">${({off:"asset database not connected",noquery:"tooling lookup not set up",error:"asset database didn't answer"})[j.pull.toolSrc]||"none listed"}</span>`}</dd>`:""}</dl>
-      ${r.overlap?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Runs alongside Stage 1${r.paced?", paced so it never runs out of Stage 1 parts":""}. Stage 1 finishes ${fmtDT(j.s1End||r.start)}.</div>`:""}${r.warn.map(w=>`<div class="note">${esc(w)}</div>`).join("")}${r.late?`<div class="note bad">Finishes after the due date (${fmtD(mo.due)}).</div>`:""}${deps?`<div class="note">Downstream stages for this order will move to follow the new Stage 1 end time.</div>`:""}${m.stage==="s1"?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Saving updates the ${esc(m.name)} queue on the Operator Kiosk.</div>`:""}`;
+      ${r.overlap?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Runs alongside Stage 1${r.paced?", paced so it never runs out of Stage 1 parts":""}. Stage 1 finishes ${fmtDT(j.s1End||r.start)}.</div>`:""}${issueNotes(r)}${deps?`<div class="note">Downstream stages for this order will move to follow the new Stage 1 end time.</div>`:""}${m.stage==="s1"?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Saving updates the ${esc(m.name)} queue on the Operator Kiosk.</div>`:""}`;
   },150)};
   est();
   $("#dm").onchange=est;$("#ds").oninput=est;

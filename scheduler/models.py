@@ -17,6 +17,9 @@ class Job(models.Model):
     split_mode = models.CharField(max_length=8, blank=True)
     split_at = models.DateTimeField(null=True, blank=True)
     split_qty = models.FloatField(null=True, blank=True)
+    # what the stage had made (good filters, less scrap) when a quantity split was set: part 1 has split_qty to make
+    # from there. Empty on a split saved before this was kept: part 1 then shows split_qty until the stage has less left.
+    split_base = models.FloatField(null=True, blank=True)
     # End Band, Arts & Crafts and Glue Bead stations check in here (/stations/): started, how many done, completed
     wip_started = models.DateTimeField(null=True, blank=True)
     wip_qty = models.FloatField(default=0)
@@ -38,3 +41,30 @@ class Job(models.Model):
 
 def job_key(mo_id, op, part=1):
     return f"{mo_id}__{op}" if int(part or 1) == 1 else f"{mo_id}__{op}__{part}"
+
+
+class ScheduleChange(models.Model):
+    """One change to the board: who made it, when, which run, and where it was and where it went. Written for every
+    change to a run's line, start or split, whatever made it (scheduler/changes.py); never edited afterwards."""
+    ACTIONS = [("placed", "Put on the board"), ("moved", "Moved"), ("removed", "Taken off the board"), ("split", "Split changed")]
+    t = models.DateTimeField(db_index=True)
+    by = models.CharField(max_length=120, blank=True)
+    via = models.CharField(max_length=40, blank=True)          # what made it: "job", "job/split", "kiosk", …
+    action = models.CharField(max_length=8, choices=ACTIONS)
+    mo = models.ForeignKey(MO, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    mo_number = models.CharField(max_length=40)                # kept as text too: the record outlives its MO
+    item = models.CharField(max_length=40, blank=True)
+    op = models.CharField(max_length=2, choices=STAGES)
+    part = models.PositiveSmallIntegerField(default=1)
+    machine_from = models.ForeignKey(Machine, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    machine_to = models.ForeignKey(Machine, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    start_from = models.DateTimeField(null=True, blank=True)
+    start_to = models.DateTimeField(null=True, blank=True)
+    split_from = models.JSONField(default=dict, blank=True)    # {"mode", "at" (ms), "qty"} or {} when not split
+    split_to = models.JSONField(default=dict, blank=True)
+    why = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        db_table = "sched_change"
+        ordering = ["-t", "-id"]
+

@@ -17,13 +17,14 @@ from hmi.views import current_person, touch
 from plant.api import BadRequest, json_api, to_int
 
 from . import imports
+from . import changes
 from .engine import compute, config_sig, fmt_dt, load_world, rate_for, refresh_floor_queue
 from .models import Job, job_key
 
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
 
 
-ROUTES = ("lines", "orders", "parts")
+ROUTES = ("lines", "orders", "parts", "changes")
 
 
 @ensure_csrf_cookie
@@ -32,7 +33,7 @@ def board(request):
 
 
 def board_route(request, route):
-    """/scheduler/lines/, /scheduler/orders/, /scheduler/parts/: the Scheduler opened on that page."""
+    """/scheduler/lines/, /scheduler/orders/, /scheduler/parts/, /scheduler/changes/: the Scheduler opened on that page."""
     if route not in ROUTES:
         from django.http import HttpResponseRedirect
         return HttpResponseRedirect("/scheduler/")
@@ -66,11 +67,15 @@ def _costs(me):
     return SHOW_CREW_COSTS and perms.can(me, "costs.view")
 
 
-def result_json(r, lead=False):
+def result_json(r, lead=False, world=None):
     out = {k: r[k] for k in ("id", "moId", "op", "machineId", "rate", "basis", "eff", "gross", "qty", "scrap", "dt", "coMin", "runMin", "start",
                              "runStart", "end", "warn", "waiting", "paced", "overlap", "pushed", "late", "reqStart")}
     out["pace"] = r.get("pace")
     out["inkjet"] = r.get("inkjet", False)
+    from . import conflicts
+    out["issues"] = [{**x, "levelName": conflicts.LEVEL_NAME[x["level"]]}   # each with its level, worst first
+                     for x in (conflicts.issues_of(world, r) if world else list(r.get("issues") or []))]
+    out["level"] = conflicts.worst(out["issues"])
     out["runSegs"] = r["runSegs"]
     out["unplanned"] = r.get("unplanned", False)
     out["running"] = r.get("running", False)
@@ -106,6 +111,13 @@ def mo_json(mo, cat):
     return {**mo, "item": item, "matches": ms_ if len(ms_) > 1 else []}
 
 
+def _conflicts(world, sch):
+    """The board's conflict list and how many of each level (scheduler/conflicts.py)."""
+    from . import conflicts
+    items = conflicts.conflicts(world, sch)
+    return {"items": items, "counts": conflicts.counts(items)}
+
+
 def _pending_matches():
     from hmi import engine
     return engine.pending.matches_json()
@@ -134,7 +146,8 @@ def state(request):
                "updated": ms(m.updated)} for m in MO.objects.filter(status="CLOSE", parent__isnull=True).order_by("-updated")[:25]]
     return ok(me={"name": me.name, "lead": edit, "close": perms.can(me, "orders.close")} if me else None, closed=closed, editLocked=settings.SUITE["SCHEDULER_REQUIRE_LEAD"] and not edit,
               cfg=world["cfg"], cfgSig=config_sig(world["cfg"]), modes=SPEED_MODES, mos=[mo_json(m, cat) for m in world["mos"].values()],
-              jobs=world["jobs"], res={k: result_json(r, lead) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
+              jobs=world["jobs"], res={k: result_json(r, lead, world) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
+              conflicts=_conflicts(world, sch), bv=changes.version(),
               labor=labor_json(world, lead, *( (a, b) if work else (None, None))),
               catalog={"count": len(cat.items), **(st.catalog_source or {})}, v=st.version, now=ms(now()),
               pending=_pending_matches() if edit else [], onHold=on_hold(world, sch))
@@ -149,8 +162,15 @@ def mutate(fn):
             if not perms.can(me, "schedule.edit"):
                 return JsonResponse({"ok": False, "login": True, "error": note or "Log in as someone allowed to change the schedule."}, status=403)
             touch(request)
+        p = body(request) if (request.content_type or "").startswith("application/json") else {}
+        me = current_person(request)[0]
         with transaction.atomic():
-            r = fn(request, *a, **kw)
+            # A board loaded before someone else's change sends an older version: refused, so nobody's move is undone
+            # unseen. (A caller that sends no version isn't checked: imports, and anything that isn't the board.)
+            if p.get("bv") and p["bv"] != changes.version():
+                return JsonResponse({"ok": False, "stale": True, "error": "The board changed; reloaded. Check it and make your change again."}, status=409)
+            with changes.recording(by=me.name if me else "", via=request.path.rstrip("/").split("/api/scheduler/")[-1], why=p.get("why") or ""):
+                r = fn(request, *a, **kw)
             if getattr(r, "status_code", 200) >= 400:
                 transaction.set_rollback(True)
         if getattr(r, "status_code", 200) < 400:
@@ -188,6 +208,12 @@ def put_job(request):
     return ok()
 
 
+def _made(mo, op):
+    """What a stage has made so far, as the engine counts it (Stage 1: good filters less scrap; later stages count
+    their whole order, so nothing)."""
+    return float(max(0, (mo.produced or 0) - (mo.scrap or 0))) if op == "s1" else 0.0
+
+
 def _presplit(j, mo, op, p):
     """Split before it goes on the board: part 1 makes `splitQty`; the rest is parked (Orders › On hold) or, with
     rest="after", goes right after part 1 on the same line. Same rules as the Split dialog's By quantity."""
@@ -198,8 +224,8 @@ def _presplit(j, mo, op, p):
         return fail("Type how many to make now.")
     if not 0 < q < total:
         return fail(f"Make between 1 and {int(total) - 1:,} now (the stage has {int(total):,} to make).")
-    j.split_mode, j.split_qty = "qty", q
-    j.save(update_fields=["split_mode", "split_qty"])
+    j.split_mode, j.split_qty, j.split_base = "qty", q, _made(mo, op)
+    j.save(update_fields=["split_mode", "split_qty", "split_base"])
     if p.get("rest") == "after":
         r1 = compute(load_world())["res"].get(j.key)
         Job.objects.create(mo=mo, op=op, part=2, machine=j.machine, req_start=from_ms(r1["end"]) if r1 else j.req_start)
@@ -232,7 +258,7 @@ def split_job(request):
     sch = compute(world)
     r1 = sch["res"].get(j.key)
     total = float(j.mo.qty or 0) - (float(j.mo.produced or 0) if op == "s1" else 0)
-    j.split_mode, j.split_at, j.split_qty = mode, None, None
+    j.split_mode, j.split_at, j.split_qty, j.split_base = mode, None, None, None
     if mode == "time":
         t = to_int(p.get("at"), "time")
         if r1 and not (r1["runStart"] < t < max(r1["end"], r1["runStart"] + 1)) and Job.objects.filter(mo_id=mo_id, op=op, part=2).count() == 0:
@@ -245,7 +271,7 @@ def split_job(request):
             return fail("Type the quantity part 1 makes.")
         if not 0 < q < total:
             return fail(f"Part 1 has to make between 1 and {int(total) - 1:,} (the stage has {int(total):,} to make).")
-        j.split_qty = q
+        j.split_qty, j.split_base = q, _made(j.mo, op)
     j.save()
     if not Job.objects.filter(mo_id=mo_id, op=op, part=2).exists():
         start = from_ms(r1["end"]) if r1 else j.req_start
@@ -262,7 +288,7 @@ def merge_job(request):
     p = body(request)
     mo_id, op, _ = _key(p)
     Job.objects.filter(mo_id=mo_id, op=op, part__gt=1).delete()
-    Job.objects.filter(mo_id=mo_id, op=op, part=1).update(split_mode="", split_at=None, split_qty=None)
+    Job.objects.filter(mo_id=mo_id, op=op, part=1).update(split_mode="", split_at=None, split_qty=None, split_base=None)
     return ok()
 
 
@@ -321,7 +347,7 @@ def del_job(request):
     mo_id, op, part = _key(p)
     if part > 1:
         Job.objects.filter(mo_id=mo_id, op=op, part__gt=1).delete()
-        Job.objects.filter(mo_id=mo_id, op=op, part=1).update(split_mode="", split_at=None, split_qty=None)
+        Job.objects.filter(mo_id=mo_id, op=op, part=1).update(split_mode="", split_at=None, split_qty=None, split_base=None)
         return ok()
     qs = Job.objects.filter(mo_id=mo_id, op=op)
     if op == "s1" and p.get("cascade"):
@@ -355,7 +381,18 @@ def preview(request):
         line = next((m["name"] for m in world["cfg"]["machines"] if m["id"] == to_int(p.get("machineId"), "line")), "")
         t = tooling(mo["part"], line)
         pull = {"materials": materials(mo["part"]), "tooling": t.get("groups") or [], "toolSrc": t.get("src", "")}
-    return ok(res=result_json(r, _costs(me)) if r else None, s1End=s1["end"] if s1 else None, pull=pull)
+    return ok(res=result_json(r, _costs(me), world) if r else None, s1End=s1["end"] if s1 else None, pull=pull)
+
+
+@json_api
+@require_GET
+def change_log(request):
+    """Scheduler › Changes: who moved what, from where to where, newest first."""
+    try:
+        limit = int(request.GET.get("limit") or 200)
+    except ValueError:
+        limit = 200
+    return ok(changes=changes.recent(limit, str(request.GET.get("mo") or "").strip()[:40]))
 
 
 @json_api

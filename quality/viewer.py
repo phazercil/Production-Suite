@@ -638,8 +638,9 @@ def find(part):
 @require_POST
 def refresh(request):
     """Before a filter opens: bring it up to date from the asset database (when that's set up), and say which filter
-    the number means and, for a machine's screen (`at`, or the `line` being followed), which of the filter's
-    production stages that machine works on (`stage`: None is the finished filter)."""
+    the number means and which of the filter's production stages to show (`stage`: None is the finished filter):
+    on a machine's screen (`at`, or the `line` being followed) the stage that machine works on, else the stage the
+    number itself names (1MG4062 → stage 1)."""
     from hmi import engine
     p = _body(request)
     from plant import specs as on_file
@@ -651,7 +652,8 @@ def refresh(request):
     who = {"id": x.pid, "label": on_file.label(x)}   # the viewer opens this filter, whatever number it was asked by
     from plant.util import viewer_stage
     m = engine.line_of(str(p.get("at") or p.get("line") or ""))   # on a machine's screen: the filter as it leaves that stage
-    who["stage"] = viewer_stage(m.stage if m else None, len(stages(resolved(x).get("config") or {})["names"]))
+    from plant.mofamily import stage_of   # (no machine: the stage the number asked for names, 1MG4062 → Stage 1)
+    who["stage"] = viewer_stage(m.stage if m else stage_of(p.get("part")), len(stages(resolved(x).get("config") or {})["names"]))
     try:
         msg = refresh_from_db(x, engine.Ctx(line=str(p.get("line") or "")), force=bool(p.get("force")))
     except Exception as e:  # noqa: BLE001 - the stored filter still opens
