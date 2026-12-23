@@ -51,6 +51,12 @@ def build(request, m):
             out.update(state="recipe", pill=("idle", "FROM RECIPE"), recipe={"rx": rx, "part": part, "how": how},
                        P=part_info(s, part), tool=runinfo.tooling(part, m.name, machine_params(m), s.t, bool(s.settings.get("useDb"))))
             out["mo"] = {"part": part}
+        elif how == "shared":
+            from plant import specs as on_file
+            names = ", ".join(on_file.label(x) + (f" ({mt})" if (mt := str(((x.data or {}).get("info") or {}).get("mtype") or "").strip()) else "")
+                              for x in on_file.shared(rx))
+            out["note"] = (f"No MO is scheduled. {m.name} has recipe {rx} loaded, which is the base number of more than one filter: {names}. "
+                           f"Schedule or scan the MO and this screen shows the right one.")
         elif rx:
             out["note"] = f"No MO is scheduled. {m.name} has recipe {rx} loaded, which isn't matched to a filter yet."
         return out

@@ -13,7 +13,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from plant.models import MO, STAGES, Machine, PartSpec, Person, PlantSettings, part_key
+from plant.models import MO, STAGES, Machine, Person, PlantSettings, part_key
 from plant.util import Catalog, from_ms, local, ms, now, part_spec, shift_at
 from suite.svg import count_chart, speed_chart
 
@@ -147,7 +147,8 @@ class Screen:
     # ------------------------------------------------------------ parts
     def part(self, item):
         if self._specs is None:
-            self._specs = {p.key: p.as_dict() for p in PartSpec.objects.all()}
+            from plant import specs as on_file
+            self._specs = on_file.dicts()
             self._cat = Catalog()
         return part_spec(item or "", self._specs, self._cat)
 

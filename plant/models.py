@@ -222,15 +222,27 @@ class ExtraBreak(models.Model):
         return self.until or self.day
 
 
+class DesignManager(models.Manager):
+    """The filters that have a 3D design (the library as the viewer and the catalog show it): not the parts on file
+    with no design yet (spec.noDesign, plant/specs.py)."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(spec__noDesign__isnull=True)   # (the key is only there when True)
+
+
 class FilterModel3D(models.Model):
     """A filter in the 3D Pleated Filter Viewer's part library (Quality › 3D viewer): the viewer's own document for
-    it (its settings, info sheet, flags and customer inkjets), kept as the viewer writes it."""
+    it (its settings, info sheet, flags and customer inkjets), kept as the viewer writes it. `objects` is every part
+    on file; `designs` only those with a 3D design."""
     pid = models.CharField(max_length=120, unique=True, help_text="The viewer's id for the part (its part number, cleaned)")
     part = models.CharField(max_length=120, db_index=True)
     data = models.JSONField(default=dict)
     # its settings as one flat row (the batch sheet's columns, worked out by the viewer when it saves): the
     # Connector builder's "3D viewer part library" table
     flat = models.JSONField(default=dict, blank=True)
+    # what's on file about the filter that isn't its 3D design (plant/specs.py): typed sizes, speed goals, added
+    # measurements, values read from the asset database. Kept by the server; the viewer never writes it.
+    spec = models.JSONField(default=dict, blank=True)
     updated = models.DateTimeField(auto_now=True)
     by = models.CharField(max_length=80, blank=True)
     rev = models.IntegerField(default=0, help_text="Design revision: goes up by one each time its design is saved changed")
@@ -238,6 +250,9 @@ class FilterModel3D(models.Model):
     flag_note = models.TextField(blank=True)
     flag_by = models.CharField(max_length=80, blank=True)
     flag_at = models.DateTimeField(null=True, blank=True)
+
+    objects = models.Manager()
+    designs = DesignManager()
 
     class Meta:
         ordering = ["part"]
@@ -258,38 +273,6 @@ class FilterRevision(models.Model):
 
     class Meta:
         ordering = ["-rev", "-t"]
-
-
-class PartSpec(models.Model):
-    """Drawing specs the QC check measures against. Prefixes like 1MG/2MG share the MG spec."""
-    key = models.CharField(max_length=40, unique=True)
-    # a value nobody knows (the asset database doesn't have it and nobody typed it) is blank, never a guess
-    pleats = models.FloatField(null=True, blank=True)
-    speed = models.FloatField(null=True, blank=True, help_text="Target speed for this filter, in the machine's speed unit: "
-                              "overrides the machine's rated speed (and the cost sheet's) for run times, Speed and Throughput")
-    len = models.FloatField(null=True, blank=True)
-    wid = models.FloatField(null=True, blank=True)
-    ph = models.FloatField(null=True, blank=True)
-    sb = models.FloatField(null=True, blank=True)
-    tol = models.FloatField(null=True, blank=True)
-    hand = models.JSONField(default=list, blank=True, help_text="Values typed in Parts & specs (kept when the asset database doesn't have them)")
-    extra = models.JSONField(default=dict, blank=True, help_text="Measurements added in Quality › Tolerances: {key: inches}")
-    rev = models.CharField(max_length=20, default="A")
-    media = models.CharField(max_length=80, blank=True)
-    drawing_url = models.URLField(max_length=2048, blank=True, default="")   # the drawing file (Admin › Connector builder › Drawing file)
-    # the filter's own tolerances from its information sheet in the 3D viewer's library: {spec: {"minus", "plus"}} in
-    # inches. They come before Quality › Tolerances (every filter) and Tol ± (hmi/qc.py tol_for).
-    sheet_tol = models.JSONField(default=dict, blank=True)
-
-    class Meta:
-        ordering = ["key"]
-        db_table = "plant_part_spec"
-
-    def as_dict(self):
-        return {**{k: v for k, v in (self.extra or {}).items() if isinstance(k, str) and k.startswith("x")},
-                "key": self.key, "pleats": self.pleats, "speed": self.speed, "len": self.len, "wid": self.wid, "ph": self.ph, "sb": self.sb,
-                "tol": self.tol, "rev": self.rev, "media": self.media, "url": self.drawing_url, "sheetTol": self.sheet_tol or {},
-                "speedBy": dict((self.extra or {}).get("speedBy") or {})}
 
 
 class CostItem(models.Model):

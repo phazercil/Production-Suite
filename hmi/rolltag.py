@@ -196,8 +196,8 @@ def gs1(value):
 
 
 def known_media():
-    from plant.models import PartSpec
-    return sorted({m.strip() for m in PartSpec.objects.exclude(media="").values_list("media", flat=True) if m and m.strip()}, key=len, reverse=True)
+    from plant import specs as on_file
+    return sorted({s.media for s in on_file.all().values() if s.media}, key=len, reverse=True)
 
 
 def read(lines, barcodes, cfg=None, media=None):

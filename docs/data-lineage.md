@@ -32,7 +32,7 @@ flowchart LR
 | Sizes | `quality.viewer.dims` | Unknown or still-flagged values are `None`, never a default. |
 | QC spec copy | `hmi.commands.parts.pull_specs_3d` | Library values replace the copy; values the library lacks keep what was typed. |
 | Part number lookup | `plant.models.part_key`; `quality.viewer.find` | 1MG/2MG prefixes share the MG spec. |
-| Pleats for planning | `scheduler.engine.spec_pleats` (open PR) | Parts & specs first, then the parts list, then the MO: the same order the kiosk uses. |
+| Pleats for planning | `scheduler.engine.spec_pleats` (open PR) | The filter's own count (`plant.specs`) first, then the parts list, then the MO: the same order the kiosk uses. |
 
 Historical snapshot: **none**. A QC check keeps its measurements and verdict (`QCCheck.values`, `passed`, `fails`), not
 the target or tolerance it was judged against. A shift log keeps the counts, not the pleat count or speed goal its goal

@@ -14,7 +14,7 @@ One Django app for the pleating floor, with its modes behind one top bar:
 | **Reports** | `/reports/` | Line summaries; click to drill plant → line → shift → MO and year → month → day → hour |
 | **Sensors & alarms** | `/sensors/` | Admin: your own sensors per machine, scaled, with custom alarm rules |
 | **Labor Budget** | `/labor/` | Shift leads: crews, wages and the work calendar the Scheduler plans with |
-| **Quality** | `/quality/` | Quality report, traceability (rolls and lots → MOs), QC checks, parts & specs, tolerances, 3D viewer |
+| **Quality** | `/quality/` | Quality report, traceability (rolls and lots → MOs), QC checks, Filter catalog, tolerances, 3D viewer |
 | **Maintenance** | `/maintenance/` | Maintenance team: pending and completed requests from the lines, PM schedule, PM history, inventory, parts by machine |
 
 All modes share one database. When a planner places or moves a Stage 1 run, the Scheduler rebuilds that

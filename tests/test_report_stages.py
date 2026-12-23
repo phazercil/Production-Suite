@@ -144,11 +144,11 @@ class ByPartTests(TestCase):
         seed_demo(reset=True)
 
     def test_by_filter_and_slow_ones(self):
-        from plant.models import PartSpec
+        from plant import specs
         bar = Machine.objects.get(name="Barbara")
         Machine.objects.filter(pk=bar.pk).update(ppm=300, speed_unit="ppm")
-        PartSpec.objects.update_or_create(key="BP30", defaults={"pleats": 30})
-        PartSpec.objects.update_or_create(key="BP20", defaults={"pleats": 20, "speed": 200})
+        specs.put("BP30", **{"pleats": 30})
+        specs.put("BP20", **{"pleats": 20, "speed": 200})
         t, day = ago(2)
         PpmReading.objects.filter(line="Barbara", t__gte=t).delete()
         MoRun.objects.create(line="Barbara", mo="880001", item="BP30", qty=200, start_time=t, end_time=t + timedelta(minutes=30))

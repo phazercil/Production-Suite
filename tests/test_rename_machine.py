@@ -42,10 +42,10 @@ class RenameTests(TestCase):
 
     def test_filter_speeds_follow_the_new_name(self):
         """A filter's own speed on the machine (Quality › Filter catalog) moves to its new name."""
-        from plant.models import PartSpec
+        from plant import specs
         from plant.util import own_speed, part_spec
-        PartSpec.objects.update_or_create(key="MG7001", defaults={"speed": 30, "extra": {"speedBy": {"Barbara": 24, "Salvatore": 20}, "plan": {"s2": 400}}})
+        specs.put("MG7001", speed=30, speedBy={"Barbara": 24, "Salvatore": 20}, plan={"s2": 400})
         engine.rename_machine_records("Barbara", "Barbara P7")
-        ex = PartSpec.objects.get(key="MG7001").extra
-        self.assertEqual(ex, {"speedBy": {"Salvatore": 20, "Barbara P7": 24}, "plan": {"s2": 400}})
+        s = specs.get("MG7001")
+        self.assertEqual((s.speed_by, s.plan), ({"Salvatore": 20, "Barbara P7": 24}, {"s2": 400}))
         self.assertEqual(own_speed(part_spec("MG7001"), "Barbara P7"), 24)

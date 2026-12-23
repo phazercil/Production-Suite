@@ -1329,6 +1329,7 @@ $('b_stl').onclick = async () => {
 // ---------- filter info sheet ----------
 const SHEET_ROWS = [
   ['part','Part number'], ['base','Base number'], ['prod','Production number'], ['aq','AirQualitee #'], ['cust','Customer / OE #'], ['recipe','Machine recipe'],
+  ['drev','Drawing rev'], ['drawing','Drawing link'],
   ['media','Media material #'], ['mtype','Media type'], ['sband','Side band material #'], ['eband','End band material #'],
   ['foam','Foam material #'], ['glue','Glue'], ['screw','Screw #'], ['helix','Helix #'],
   ['tol_len','Tolerance – length'], ['tol_wid','Tolerance – width'], ['tol_fh','Tolerance – filter height'],
@@ -2446,17 +2447,20 @@ renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, came
   async function open(part, extra){
     shown = part;
     if (!part){ note(extra || 'Nothing is running on this line.', true); window.__fvView(); return; }
-    let msg = '';
+    let msg = '', found = '', same = [];
     try {
       const r = await fetch('/api/quality/fv/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify({ part, line: H.line || '' }) }).then(r => r.json());
-      msg = r.msg || '';
+      msg = r.msg || ''; found = r.id || ''; same = r.shared || [];   // the server's rule: customer numbers, then a base number only one filter has
     } catch {}
     await window.__fvHost.reload();
     await new Promise(r => setTimeout(r, 30));
     const P = part.trim().toUpperCase();
-    const d = libDocs.find(x => x.id === pnId(P)) || libDocs.find(x => String(x.data().part || '').toUpperCase() === P);
-    const byCust = !d && libDocs.find(x => custsOf(x.data()).some(c => c.toUpperCase() === P));
-    if (d) loadPart(d);
+    const byServer = found && libDocs.find(x => x.id === found);
+    const byCust = libDocs.find(x => custsOf(x.data()).some(c => c.toUpperCase() === P));
+    const d = !byServer && !byCust && !same.length && (libDocs.find(x => x.id === pnId(P)) || libDocs.find(x => String(x.data().part || '').toUpperCase() === P));
+    if (same.length){ note(`<b>${esc(part)}</b> is the base number of ${same.length} filters: ${same.map(f => esc(f.label) + (f.media ? ' (' + esc(f.media) + ')' : '')).join(', ')}. The MO's part number says which one.${extra ? '<br>' + extra : ''}`, true); window.__fvView(); return; }
+    if (byServer) loadPart(byServer, custsOf(byServer.data()).find(c => c.toUpperCase() === P));
+    else if (d) loadPart(d);
     else if (byCust) loadPart(byCust, custsOf(byCust.data()).find(c => c.toUpperCase() === P));
     else { note(`<b>${esc(part)}</b> isn't in the 3D part library yet.${H.view ? ' Quality adds filters in Quality › 3D viewer.' : ''}${extra ? '<br>' + extra : ''}`, true); window.__fvView(); return; }
     note(`<b>${esc(part)}</b>${extra ? ' · ' + extra : ''}${msg && !/no 3D/.test(msg) ? '<br><span class="note">' + esc(msg) + '</span>' : ''}`);

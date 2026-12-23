@@ -10,7 +10,8 @@ from django.utils import timezone
 from hmi import engine, setupchecks as sc
 from hmi.models import LineState, MachineError, ShiftRun
 from plant.demo import seed_demo
-from plant.models import MO, Machine, PartSpec, PlantSettings, Person
+from plant import specs
+from plant.models import MO, Machine, PlantSettings, Person
 
 
 class SetupCheckTests(TestCase):
@@ -20,7 +21,7 @@ class SetupCheckTests(TestCase):
         self.ctx = engine.Ctx(user=Person.objects.get(pin="9999"))
         self.m = Machine.objects.get(name="Barbara")
         self.sh = ShiftRun.objects.get(line="Barbara", active=True)
-        PartSpec.objects.update_or_create(key=self.sh.mo.part, defaults={"pleats": 30})
+        specs.put(self.sh.mo.part, **{"pleats": 30})
         self.t = timezone.now()
 
     def add(self, **kw):
@@ -72,7 +73,7 @@ class SetupCheckTests(TestCase):
 
     def test_during_a_changeover_the_next_mo_is_checked(self):
         nxt = MO.objects.filter(status="OPEN").exclude(pk=self.sh.mo_id).exclude(part=self.sh.mo.part).first()
-        PartSpec.objects.update_or_create(key=nxt.part, defaults={"pleats": 44})
+        specs.put(nxt.part, **{"pleats": 44})
         ShiftRun.objects.filter(pk=self.sh.pk).update(state="changeover", co={"step": 2, "newMo": nxt.pk})
         self.add()
         r = self.check(pleats=44)[0]

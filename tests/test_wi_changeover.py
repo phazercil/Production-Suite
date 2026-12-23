@@ -10,14 +10,15 @@ from hmi.models import ChangeoverCache, ShiftRun
 from instructions import formula
 from instructions.models import Ack, Instruction
 from plant.demo import seed_demo
-from plant.models import MO, FilterModel3D, Machine, PartSpec, Person
+from plant import specs
+from plant.models import MO, FilterModel3D, Machine, Person
 
 from .test_suite import no_planned_time
 
 
 class Formulas(TestCase):
     def setUp(self):
-        PartSpec.objects.create(key="MG9001", ph=1.25, len=9.5, pleats=40)
+        specs.put("MG9001", ph=1.25, len=9.5, pleats=40)
         FilterModel3D.objects.create(pid="MG9001", part="MG9001", flat={"pleat_height_mm": 30.5, "pleat_count": 40, "media_type": "synthetic"})
 
     def test_values_and_math(self):
@@ -99,7 +100,7 @@ class ChangeoverFromInstructions(TestCase):
     def test_the_closest_instruction_gives_steps_and_worked_out_settings(self):
         from plant.models import part_key
         key = part_key(self.nmo.part)
-        PartSpec.objects.update_or_create(key=key, defaults={"ph": 1.2, "sb": None})
+        specs.put(key, **{"ph": 1.2, "sb": None})
         FilterModel3D.objects.update_or_create(pid=key, defaults={"part": key, "flat": {"pleat_height_mm": 30.5}})
         self.wi(parts="", steps=("Generic step",))                                       # every machine, every part
         x = self.wi(parts=self.nmo.part[:3] + "*", machines=[self.bar], steps=("Lock out", "Set the screws"),
@@ -573,7 +574,7 @@ class OneSaveAndCatalog(TestCase):
         self.assertContains(r, "Hot melt")
         self.assertContains(r, 'href="/quality/viewer/?new=1"')
         self.assertContains(r, "quality/catalog.js")                 # the list and each filter's Open are built there
-        self.assertContains(r, "What QC checks use")
+        self.assertContains(r, "Parts with no 3D design yet")
         r = self.cl.get("/quality/?tab=viewer&new=1")
         self.assertContains(r, "/quality/viewer/app/?&amp;new=1")
         self.assertContains(self.cl.get("/quality/viewer/app/?new=1"), '"newModel": true')

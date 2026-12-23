@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 from django.utils import timezone
 
-from .models import CostItem, PartSpec, Shift, part_key
+from .models import CostItem, Shift, part_key
 
 MIN = 60_000
 HOUR = 3_600_000
@@ -173,18 +173,16 @@ def library_items():
 
     from .models import FilterModel3D
     agg = FilterModel3D.objects.aggregate(n=Count("id"), t=Max("updated"))
-    if not agg["n"]:
-        return None
+    if not agg["n"] or not FilterModel3D.designs.exists():
+        return None   # (parts on file with no 3D design aren't a catalog: the cost sheet still applies)
     sig = (agg["n"], agg["t"], cache.get(LIB_GEN))
     if _LIB["sig"] == sig:
         return _LIB["items"]
-    from hmi.commands.parts import filter_numbers
     from quality.viewer import dims
-    plans = {k: ex["plan"] for k, ex in PartSpec.objects.values_list("key", "extra") if (ex or {}).get("plan")}
     items = []
-    for x in FilterModel3D.objects.order_by("part"):
+    for x in FilterModel3D.designs.order_by("part"):
         info = (x.data or {}).get("info") or {}
-        plan = next((plans[k] for k in filter_numbers(x) if k in plans), {})
+        plan = (x.spec or {}).get("plan") or {}
         custs = [c.strip() for c in re.split(r"[,;\n]+", str(info.get("cust") or "")) if c.strip()] or [""]
         pleats = dims(x)["pleats"]
         for c in custs:
@@ -232,11 +230,12 @@ def default_ops(item):
 
 
 def part_spec(item, specs=None, catalog=None):
-    """Drawing spec for a part: the Parts & specs table, else only the cost sheet's pleat count (no dimensions: they
-    are never guessed). "estimated" marks a part that isn't in Parts & specs."""
+    """Drawing spec for a part: its filter in the Filter catalog / 3D library (plant/specs.py), else only the cost
+    sheet's pleat count (no dimensions: they are never guessed). "estimated" marks a part that isn't on file."""
     k = part_key(item)
     if specs is None:
-        specs = {p.key: p.as_dict() for p in PartSpec.objects.all()}
+        from . import specs as on_file
+        specs = on_file.dicts()
     if k in specs:
         return dict(specs[k], key=k)
     cat = catalog or Catalog()

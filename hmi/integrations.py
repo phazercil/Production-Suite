@@ -179,13 +179,13 @@ def _viewer_conn():
     import sqlite3
     from django.db.models import Count, Max
     from plant.models import FilterModel3D
-    a = FilterModel3D.objects.aggregate(n=Count("id"), t=Max("updated"))
+    a = FilterModel3D.designs.aggregate(n=Count("id"), t=Max("updated"))
     k = (a["n"], a["t"])
     if _vcache["k"] != k:
         cols = viewer_columns()
         conn = sqlite3.connect(":memory:", check_same_thread=False)
         conn.execute(f"CREATE TABLE {VIEWER_TABLE} (" + ", ".join(f'"{c}"' for c in cols) + ")")
-        rows = [[x.part] + [x.flat.get(c) for c in cols[1:]] for x in FilterModel3D.objects.all().only("part", "flat")]
+        rows = [[x.part] + [x.flat.get(c) for c in cols[1:]] for x in FilterModel3D.designs.all().only("part", "flat")]
         conn.executemany(f"INSERT INTO {VIEWER_TABLE} VALUES (" + ",".join("?" * len(cols)) + ")", rows)
         conn.execute("PRAGMA query_only = ON")
         old, _vcache["conn"], _vcache["k"] = _vcache["conn"], conn, k

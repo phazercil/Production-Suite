@@ -17,7 +17,7 @@
     <button class="btn go" type="submit">Show</button></form>
   {% if one %}<div class="card"><h2>{{ mlabel }} · {{ f.part }} on {{ f.line }}</h2>
     {% if not one.pts %}<p class="muted">No measurements of {{ mlabel|lower }} for this part on {{ f.line }} in these dates.</p>
-    {% else %}{% if not one.lim %}<p class="muted">This part's drawing has no {{ mlabel|lower }} (Quality › Parts &amp; specs), so there are no spec limits or Cpk; the control limits still show how steady it is.</p>{% endif %}
+    {% else %}{% if not one.lim %}<p class="muted">This part's drawing has no {{ mlabel|lower }} (Quality › Filter catalog), so there are no spec limits or Cpk; the control limits still show how steady it is.</p>{% endif %}
     {{ one.svg }}
     <div class="sv-kpis">{% with s=one.st %}<div class="kpi"><span>Measurements</span><b>{{ s.n }}</b></div>
       {% if s.mean is not None %}<div class="kpi"><span>Average</span><b>{{ s.mean|floatformat:4 }}</b></div><div class="kpi"><span>Spread (std dev)</span><b>{{ s.sd|floatformat:4 }}</b></div>{% endif %}
@@ -168,44 +168,53 @@
   {{ catLines|json_script:"fc-lines" }}
   <script src="{% static 'quality/catalog.js' %}" defer></script>
   <link rel="stylesheet" href="{% static 'quality/catalog.css' %}">
-  <details class="card" style="margin-top:14px" {% if qcOpen %}open{% endif %}><summary><b>What QC checks use</b> <span class="muted">· Parts &amp; specs in inches, read from the filters above: tolerance, rev and drawing link for each part</span></summary>
-  {% if unwired %}<div class="flash" role="status" style="border-color:var(--warn,#F2B66D)"><b>Not connected to the asset database yet:</b> {% for x in unwired %}{{ x.label }}{% if not forloop.last %}, {% endif %}{% endfor %}. {% if assetsReady %}Build the connection in <a href="/admin/?tab=connector&amp;focus=part_spec">Admin › Connector builder › Part specs</a> (each has its own role there), then press Refresh on Parts &amp; specs to read every filter's value.{% else %}Set up the asset database first (<a href="/admin/?tab=connections">Admin › Connections</a>), then wire {% if unwired|length > 1 %}them{% else %}it{% endif %} in Admin › Connector builder › Part specs.{% endif %} Until then, type the values in Parts &amp; specs.</div>{% endif %}
-  <div class="sv-grid">
+  {# Everything about a filter is on the filter above. Below: only what is left over from the old Parts & specs table. #}
+  {% if parts or q or not fromLib %}<div class="card" style="margin-top:14px" id="nodesign">
+    <div class="sv-head" style="margin:0 0 8px"><h2 style="margin:0">Parts with no 3D design yet <span class="muted">· {{ nParts }} part{{ nParts|pluralize }}</span></h2>
+      <form method="get" class="sv-filter" style="margin:0"><input type="hidden" name="tab" value="parts"><label>Find<input type="search" name="q" value="{{ q }}" placeholder="Part number"></label><button class="btn">Find</button></form>
+      {% if canTol %}<form method="post" class="sv-filter" style="margin:0">{% csrf_token %}<input type="hidden" name="action" value="partAdd"><label>New part<input type="text" name="k" placeholder="e.g. MG4120" maxlength="40"></label><button class="btn">Add part</button></form>{% endif %}</div>
+    <p class="muted">These part numbers are on file but have no filter in the catalog above. QC checks, drawings and unit counts use the values typed here (inches; 1MG/2MG share the MG part) until the filter is added: press <b>+ Add new model</b> and give it the same part number (or list this number as its customer / OE number). Its values here move onto the filter, and it leaves this list. A blank (—) is not known: it's never guessed, and that measurement isn't judged until it's filled in.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="partsSave">
+    <div class="tblwrap"><table class="st"><thead><tr><th>Part</th>{% for f, lbl, st in fields %}<th>{{ lbl }}</th>{% endfor %}<th>Rev</th><th>Media</th><th>Drawing</th></tr></thead><tbody>
+    {% for x in parts %}<tr><td class="nw"><b>{{ x.p.key }}</b><input type="hidden" name="k" value="{{ x.p.key }}"></td>
+      {% for f, lbl, st, v in x.vals %}<td><div class="fld"><input type="number" step="any" min="0" name="{{ f }}" value="{{ v|default_if_none:'' }}" style="width:92px" placeholder="—" aria-label="{{ lbl }} for {{ x.p.key }}" {% if not canTol %}disabled{% endif %}></div></td>{% endfor %}
+      <td><div class="fld"><input type="text" name="rev" value="{{ x.p.rev }}" maxlength="20" style="width:64px" aria-label="Rev for {{ x.p.key }}" {% if not canTol %}disabled{% endif %}></div></td>
+      <td><div class="fld"><input type="text" name="media" value="{{ x.p.media }}" maxlength="80" style="width:180px" aria-label="Media for {{ x.p.key }}" {% if not canTol %}disabled{% endif %}></div></td>
+      <td class="nw">{% if x.p.drawing_url %}<a href="{{ x.p.drawing_url }}" target="_blank" rel="noopener noreferrer">Open</a>{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="12" class="empty">No parts without a 3D design{% if q %} matching {{ q }}{% endif %}.</td></tr>{% endfor %}</tbody></table></div>
+    {% if canTol and parts %}<div class="row" style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="btn go" type="submit">Save changes</button></div>{% endif %}
+    </form>
+    {% if canTol and parts %}<form method="post" class="sv-filter" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="action" value="partDel"><label>Remove part<select name="k">{% for x in parts %}<option>{{ x.p.key }}</option>{% endfor %}</select></label><button class="btn bad" type="submit">Remove</button></form>{% endif %}
+  </div>{% endif %}
+  {% if oldTol %}<div class="card" style="margin-top:14px" id="oldtol">
+    <h2 style="margin:0 0 8px">Filters still using an old Tol ± <span class="muted">· {{ oldTol|length }}</span></h2>
+    <p class="muted">These filters had a single Tol ± in the old Parts &amp; specs table. QC still uses it for a measurement that has no tolerance on the filter's information sheet and none in Quality › Tolerances. Fill in the tolerance rows on the filter's information sheet (3D viewer), then clear it here.</p>
+    <div class="tblwrap"><table class="st"><thead><tr><th>Filter</th><th class="num">Tol ± (in)</th><th>Tolerances on its information sheet</th><th></th></tr></thead><tbody>
+    {% for o in oldTol %}<tr><td class="nw"><b>{{ o.s.x.part }}</b></td><td class="num">{{ o.s.tol }}</td>
+      <td class="muted">{% for lbl in o.have %}{{ lbl }}{% if not forloop.last %}, {% endif %}{% empty %}no tolerances yet{% endfor %}</td>
+      <td>{% if canTol %}<form method="post" style="margin:0">{% csrf_token %}<input type="hidden" name="action" value="partSet"><input type="hidden" name="k" value="{{ o.s.key }}"><input type="hidden" name="f" value="tol"><input type="hidden" name="v" value=""><button class="btn sm" type="submit" aria-label="Clear the old Tol ± for {{ o.s.x.part }}">Clear</button></form>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div></div>{% endif %}
+  {% if not fromLib or canImport %}<details class="card" style="margin-top:14px" {% if not fromLib %}open{% endif %}><summary><b>Asset database</b> <span class="muted">· {% if fromLib %}drawing file links and revs{% else %}filter dimensions are read from it (Admin › Part data to change){% endif %}</span></summary>
+  {% if unwired %}<div class="flash" role="status" style="border-color:var(--warn,#F2B66D)"><b>Not connected to the asset database yet:</b> {% for x in unwired %}{{ x.label }}{% if not forloop.last %}, {% endif %}{% endfor %}. Build the connection in <a href="/admin/?tab=connector&amp;focus=part_spec">Admin › Connector builder › Part specs</a>, then press Refresh.</div>{% endif %}
+  {% if canTol and canImport %}<form method="post" style="margin:8px 0">{% csrf_token %}<input type="hidden" name="action" value="partsRefresh"><button class="btn" type="submit" title="Re-read every part on file (and every part an open MO runs)">Refresh from the asset database</button></form>{% endif %}
+  {% if not fromLib %}<div class="sv-grid">
     <form class="card sv-form" method="post">{% csrf_token %}<input type="hidden" name="action" value="partsImport">
-      <h2>Import from {% if fromLib %}the 3D filter library{% else %}the asset database{% endif %}</h2>
-      <p class="muted">Paste part numbers (one per line, or separated by commas or spaces). {% if fromLib %}Each one's pleats, overall length, width, pleat height and side band height are read from its filter in the 3D viewer's library (converted to inches) and added here, or updated if already listed. Values the library doesn't have, or still flags for review, stay as typed here.{% else %}Each one's dimensions, rev and drawing link are read through Part specs and Drawing file (Admin › Connector builder) and added here, or updated if already listed.{% endif %}</p>
+      <h2>Import from the asset database</h2>
+      <p class="muted">Paste part numbers (one per line, or separated by commas or spaces). Each one's dimensions, rev and drawing link are read from the asset database onto its filter in the catalog. A part with no filter there is added to <b>Parts with no 3D design yet</b>.</p>
       <label class="fld" style="grid-column:1/-1"><span>Part numbers</span><textarea name="parts" rows="6" placeholder="MG4062HP&#10;MG3045&#10;AQ1182" {% if not canTol or not canImport %}disabled{% endif %}>{{ pasted }}</textarea></label>
       {% if not canImport %}<p class="muted">Set up the asset database (Admin › Connections) and wire Part specs in Admin › Connector builder to import.</p>{% endif %}
       {% if canTol and canImport %}<div class="row"><button class="btn go" type="submit">Import</button></div>{% endif %}
     </form>
-    {% if not fromLib %}<form class="card sv-form" method="post">{% csrf_token %}<input type="hidden" name="action" value="assetUnitsSet">
+    <form class="card sv-form" method="post">{% csrf_token %}<input type="hidden" name="action" value="assetUnitsSet">
       <h2>Units in the asset database</h2>
       <p class="muted">The suite works in inches. {% if uomWired %}Part specs reads each dimension's unit from its <b>unit of measure</b> column (mm, cm, in); these are used only for rows with no unit.{% else %}Wire a <b>unit of measure</b> column to Part specs (Connector builder) and each value's own unit is used; until then, pick which values are kept in millimetres.{% endif %} Millimetres are converted as parts are read.</p>
       {% for k, lbl in unitSpecs %}<label class="fld"><span>{{ lbl }}</span><select name="{{ k }}" {% if not canTol %}disabled{% endif %}><option value="in">inches</option><option value="mm" {% if units|get:k == "mm" %}selected{% endif %}>millimetres</option></select></label>{% endfor %}
       {% if canTol %}<div class="row"><button class="btn" type="submit">Save units</button></div>{% endif %}
-    </form>{% endif %}
-  </div>
-  <div class="card" style="margin-top:14px">
-    <div class="sv-head" style="margin:0 0 8px"><h2 style="margin:0">Parts &amp; QC specs <span class="muted">· {{ nParts }} part{{ nParts|pluralize }}</span></h2>{% if canTol and canImport %}<form method="post" style="margin:0 0 0 12px">{% csrf_token %}<input type="hidden" name="action" value="partsRefresh"><button class="btn" type="submit" title="Re-read every part listed here (and every part an open MO runs)">Refresh from {% if fromLib %}the 3D filter library{% else %}the asset database{% endif %}</button></form>{% endif %}<span class="grow"></span>
-      <form method="get" class="sv-filter" style="margin:0"><input type="hidden" name="tab" value="parts"><label>Find<input type="search" name="q" value="{{ q }}" placeholder="Part number"></label><button class="btn">Find</button></form>
-      {% if canTol %}<form method="post" class="sv-filter" style="margin:0">{% csrf_token %}<input type="hidden" name="action" value="partAdd"><label>New part<input type="text" name="k" placeholder="e.g. MG4120" maxlength="40"></label><button class="btn">Add part</button></form>{% endif %}</div>
-    <p class="muted">QC checks, drawings and unit counts use these values. Prefixes like 1MG/2MG share the MG spec. Inches. {% if fromLib %}Read from the 3D filter library (Admin › Part data to change). {% endif %}A blank (—) is a value {% if fromLib %}the library{% else %}the asset database{% endif %} doesn't have: it's never guessed, and that measurement isn't judged until it's filled in. Values typed here are kept when the database doesn't have them.{% if nParts > 500 %} Showing the first 500: use Find.{% endif %}</p>
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="partsSave">
-    <div class="tblwrap"><table class="st"><thead><tr><th>Part</th>{% for f, lbl, st in fields %}<th>{{ lbl }}</th>{% if f == "speed" %}{% for n, u in speedLines %}<th title="This filter's own speed on {{ n }}, in {{ u }}. Set in Quality › Filter catalog.">Speed on {{ n }} <span class="muted">{{ u }}</span></th>{% endfor %}{% endif %}{% endfor %}<th title="From the filter's information sheet in the 3D viewer: used before the Tolerances tab">Sheet tolerances</th><th>Rev</th><th>Media</th><th>Drawing</th></tr></thead><tbody>
-    {% for x in parts %}<tr><td class="nw"><b>{{ x.p.key }}</b><input type="hidden" name="k" value="{{ x.p.key }}"></td>
-      {% for f, lbl, st, v in x.vals %}{% if f == "speed" %}<td class="muted" title="Set in Quality › Filter catalog: pick the filter, then Speed goal">{{ v|default_if_none:"machine's" }}</td>{% for n, v in x.lineSpeeds %}<td class="muted" title="Set in Quality › Filter catalog">{{ v|default_if_none:"—" }}</td>{% endfor %}{% else %}<td><div class="fld"><input type="number" step="any" min="0" name="{{ f }}" value="{{ v|default_if_none:'' }}" placeholder="{% if f == "speed" %}machine's{% else %}—{% endif %}" title="{% if f == "speed" %}This filter's own speed, in the machine's speed unit: overrides the machine's rated speed for run times, Speed and Throughput. Blank: the machine's rated speed.{% elif v is None %}Not known: the asset database doesn't have it. Type it in, or leave it blank.{% endif %}" style="width:92px" aria-label="{{ lbl }} for {{ x.p.key }}" {% if not canTol %}disabled{% endif %}></div></td>{% endif %}{% endfor %}
-      <td class="nw muted">{% for k, t in x.sheet %}{{ k }} {{ t }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td>
-      <td><div class="fld"><input type="text" name="rev" value="{{ x.p.rev }}" maxlength="20" style="width:64px" aria-label="Rev for {{ x.p.key }}" {% if not canTol %}disabled{% endif %}></div></td>
-      <td><div class="fld"><input type="text" name="media" value="{{ x.p.media }}" maxlength="80" style="width:180px" aria-label="Media for {{ x.p.key }}" {% if not canTol %}disabled{% endif %}></div></td>
-      <td class="nw">{% if x.p.drawing_url %}<a href="{{ x.p.drawing_url }}" target="_blank" rel="noopener noreferrer">Open</a>{% else %}<span class="muted">—</span>{% endif %}</td></tr>
-    {% empty %}<tr><td colspan="11" class="empty">No parts{% if q %} matching {{ q }}{% endif %}. Import them from the asset database above, or add one.</td></tr>{% endfor %}</tbody></table></div>
-    {% if canTol and parts %}<div class="row" style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="btn go" type="submit">Save changes</button></div>{% endif %}
     </form>
-    {% if canTol and parts %}<form method="post" class="sv-filter" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="action" value="partDel"><label>Remove part<select name="k">{% for x in parts %}<option>{{ x.p.key }}</option>{% endfor %}</select></label><button class="btn bad" type="submit">Remove</button></form>{% endif %}
-  </div>
-  </details>
+  </div>{% endif %}
+  </details>{% endif %}
 {% elif f.tab == "tol" %}
-  {% if unwired %}<div class="flash" role="status" style="border-color:var(--warn,#F2B66D)"><b>Not connected to the asset database yet:</b> {% for x in unwired %}{{ x.label }}{% if not forloop.last %}, {% endif %}{% endfor %}. {% if assetsReady %}Build the connection in <a href="/admin/?tab=connector&amp;focus=part_spec">Admin › Connector builder › Part specs</a> (each has its own role there), then press Refresh on Parts &amp; specs to read every filter's value.{% else %}Set up the asset database first (<a href="/admin/?tab=connections">Admin › Connections</a>), then wire {% if unwired|length > 1 %}them{% else %}it{% endif %} in Admin › Connector builder › Part specs.{% endif %} Until then, type the values in Parts &amp; specs.</div>{% endif %}
+  {% if unwired %}<div class="flash" role="status" style="border-color:var(--warn,#F2B66D)"><b>Not connected to the asset database yet:</b> {% for x in unwired %}{{ x.label }}{% if not forloop.last %}, {% endif %}{% endfor %}. {% if assetsReady %}Build the connection in <a href="/admin/?tab=connector&amp;focus=part_spec">Admin › Connector builder › Part specs</a> (each has its own role there), then press Refresh from the asset database in Quality › Filter catalog to read every filter's value.{% else %}Set up the asset database first (<a href="/admin/?tab=connections">Admin › Connections</a>), then wire {% if unwired|length > 1 %}them{% else %}it{% endif %} in Admin › Connector builder › Part specs.{% endif %} Until then, type the values in Parts &amp; specs.</div>{% endif %}
   <form class="card sv-form sv-narrow" method="post">{% csrf_token %}<input type="hidden" name="action" value="qcTolSet">
     <h2>Tolerances for every filter</h2>
     <p class="muted">A QC check fails when a measurement is further under or over the drawing than this. A filter whose information sheet in the 3D viewer gives a tolerance (Tolerance – length, width, pleat height) uses its own; these apply to every other filter. Leave a row blank to use each part's own Tol ± (Quality › Parts &amp; specs). Fill in one box for the same tolerance both ways. Inches. Past checks keep the result they had.</p>
@@ -221,7 +230,7 @@
   {% if canTol %}{% for t in tols %}{% if t.added %}<form id="del-{{ t.k }}" method="post" hidden>{% csrf_token %}<input type="hidden" name="action" value="specFeatureDel"><input type="hidden" name="key" value="{{ t.k }}"></form>{% endif %}{% endfor %}
   <form class="card sv-form sv-narrow" method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="action" value="specFeatureAdd">
     <h2>Add a measurement</h2>
-    <p class="muted">Another dimension every filter has (frame thickness, gasket width…). It gets a column in Parts &amp; specs for each filter, a tolerance here, a role in Admin › Connector builder › Part specs to read it from the asset database, and it can be added to a stage's QC check (QC checks tab).</p>
+    <p class="muted">Another dimension every filter has (frame thickness, gasket width…). Each filter gets a value for it (kept on the filter in the Filter catalog), a tolerance here, a role in Admin › Connector builder › Part specs to read it from the asset database, and it can be added to a stage's QC check (QC checks tab).</p>
     <label class="fld"><span>Name</span><input type="text" name="label" maxlength="40" placeholder="e.g. Frame thickness"></label>
     <label class="fld"><span>Under by up to (−)</span><input type="number" step="any" min="0" max="10" name="minus" placeholder="part's own"></label>
     <label class="fld"><span>Over by up to (+)</span><input type="number" step="any" min="0" max="10" name="plus" placeholder="part's own"></label>

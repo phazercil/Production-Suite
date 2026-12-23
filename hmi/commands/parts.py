@@ -6,7 +6,8 @@ from hmi import engine
 from hmi.commands import machines
 from hmi.engine import Ctx, active_run, audit, cmd, config, event, fmt_t, line_of, log, need, settings_obj, shift_of, spec_for, to_number
 from hmi.models import SavedQuery
-from plant.models import MO, PartSpec, part_key
+from plant import specs as on_file
+from plant.models import MO, part_key
 
 
 def _spec_number(v):
@@ -38,54 +39,49 @@ SPEC_NUMS = ("pleats", "len", "wid", "ph", "sb", "tol")
 
 def specs_from_library():
     """Filter dimensions come from the 3D filter library (in the suite), not the asset database (Admin › Part data)."""
-    return (settings_obj().settings.get("specsFrom") or "3d") == "3d"
+    return on_file.from_library()
+
+
+def _drawing_file(key, ctx):
+    """(link, rev) of the drawing file from the asset database when Drawing file is wired there, else ("", "")."""
+    if not engine.integrations.query_ready("part_drawing"):
+        return "", ""
+    try:
+        dr = _first_row("part_drawing", key, ctx) or {}
+    except Exception as e:  # noqa: BLE001 - the dimensions still load
+        log.warning("drawing file lookup for %s failed: %s", key, e)
+        return "", ""
+    return _drawing_link(dr.get("url")) or "", str(dr.get("rev") or "").strip()[:20]
 
 
 def pull_specs_3d(key, ctx=None):
-    """Parts & specs from the 3D filter library (Quality › 3D viewer): pleats, overall length, width, pleat height and
-    side band height, in inches, worked out as the viewer does. A value the library doesn't have (or still flags as
-    needing review) stays as typed in Parts & specs, else blank: never a guess. Tolerance, drawing rev, media and the
-    measurements added in Quality › Tolerances stay as they are on file; the drawing file's link and rev still come
-    from the asset database when Drawing file is wired there. Returns what happened in a sentence."""
+    """A filter's dimensions are its 3D design's (Quality › Filter catalog), worked out as the viewer does, so there
+    is nothing to copy: this checks the filter is there, says which sizes its design doesn't have yet (they stay as
+    typed for it, else blank: never a guess), and reads the drawing file's link and rev from the asset database when
+    Drawing file is wired there. Returns what happened in a sentence."""
     from quality import viewer
     ctx = ctx or Ctx()
     x = viewer.find(key)
     if not x:
         return f"{key} isn't in the 3D filter library. Showing the dimensions on file."
+    url, rev = _drawing_file(key, ctx)
+    sp = x.spec or {}
+    if (url and url != sp.get("url")) or (rev and rev != sp.get("rev")):
+        on_file.save(x, **({"url": url} if url else {}), **({"rev": rev} if rev else {}))
     d = viewer.dims(x)
+    s = on_file.get(key)
     lib = {"pleats": d["pleats"], "len": d["olen"], "wid": d["wid"], "ph": d["ph"], "sb": d["sb"]}
-    vals = {f: (round(v, 0) if f == "pleats" else round(v / 25.4, 4)) for f, v in lib.items() if v is not None}
-    ps = PartSpec.objects.filter(key=key).first()
-    hand = set(ps.hand or []) if ps else set()
-    keep = {f: (vals[f] if f in vals else getattr(ps, f) if ps and f in hand else None) for f in lib}
-    keep["tol"] = ps.tol if ps else None
-    defaults = {**keep, "rev": ps.rev if ps else "", "sheet_tol": viewer.sheet_tols(x)}
-    if not (ps and "media" in hand):
-        mtype = str(((x.data or {}).get("info") or {}).get("mtype") or "").strip()[:80]
-        if mtype:
-            defaults["media"] = mtype
-    if engine.integrations.query_ready("part_drawing"):   # the drawing file itself (a link to the PDF) when wired
-        try:
-            dr = _first_row("part_drawing", key, ctx) or {}
-        except Exception as e:  # noqa: BLE001 - the dimensions still load
-            log.warning("drawing file lookup for %s failed: %s", key, e)
-            dr = {}
-        url = _drawing_link(dr.get("url"))
-        if url:
-            defaults["drawing_url"] = url
-        if str(dr.get("rev") or "").strip():
-            defaults["rev"] = str(dr["rev"]).strip()[:20]
-    PartSpec.objects.update_or_create(key=key, defaults=defaults)
-    missing = [SPEC_LABEL[f] for f in lib if keep[f] is None and not (f == "sb" and not d["side_on"])]
+    missing = [SPEC_LABEL[f] for f in lib if (getattr(s, f) if s else lib[f]) is None and not (f == "sb" and not d["side_on"])]
     return f"{key}: dimensions loaded from the 3D filter library ({fmt_t(ctx.now)})." + (
         f" Not in the library (left blank): {', '.join(missing)}." if missing else "")
 
 
 def pull_drawing(key, ctx=None):
-    """The part's drawing into Parts & specs: from the 3D filter library (specs_from_library), else from the asset
-    database: Part specs (dimensions, rev) and Drawing file (rev, link). The drawing file's rev wins: it comes with
-    the file operators open. Returns what happened in a sentence, or None when no drawing queries are set up. Raises
-    when the database can't be read."""
+    """The part's drawing onto its filter: from its 3D design (specs_from_library), else from the asset database:
+    Part specs (dimensions, rev) and Drawing file (rev, link), kept as the asset database's copy on the filter
+    (plant/specs.py `db`). The drawing file's rev wins: it comes with the file operators open. A part with no filter
+    in the catalog gets an entry with no 3D design yet. Returns what happened in a sentence, or None when no drawing
+    queries are set up. Raises when the database can't be read."""
     if specs_from_library():
         return pull_specs_3d(key, ctx)
     if not engine.integrations.query_ready("part_spec", "part_drawing"):
@@ -95,33 +91,39 @@ def pull_drawing(key, ctx=None):
     if not (o or d):
         return f"The asset database has nothing for {key}."
     o, d = o or {}, d or {}
-    ps = PartSpec.objects.filter(key=key).first()
-    hand = set(ps.hand or []) if ps else set()
+    had = on_file.get(key)
     vals = {f: n for f in SPEC_NUMS if (n := _spec_number(o.get(f))) is not None}
     vals = {f: to_inches(v, o.get(f + "_uom") or o.get("uom"), f) for f, v in vals.items()}
-    rev = str(d.get("rev") or o.get("rev") or (ps.rev if ps and "rev" in hand else "")).strip()[:20]
-    url = _drawing_link(d.get("url")) or (ps.drawing_url if ps else "") or ""
-    if not (vals or ps):   # a drawing file but no dimensions: nothing to check against
-        return (f"Drawing rev {rev} found, but the asset database has no dimensions for {key}. Add them in Quality › Parts & specs "
+    rev = str(d.get("rev") or o.get("rev") or "").strip()[:20]
+    url = _drawing_link(d.get("url")) or ""
+    if not (vals or had):   # a drawing file but no dimensions: nothing to check against
+        return (f"Drawing rev {rev} found, but the asset database has no dimensions for {key}. Add the filter in Quality › Filter catalog "
                 f"(or wire Part specs in the Connector builder) to keep the drawing.")
     # What the asset database has, as it has it. What it doesn't have stays blank (never a guess), unless someone
-    # typed it in Parts & specs.
-    keep = {f: (vals[f] if f in vals else getattr(ps, f) if ps and f in hand else None) for f in SPEC_NUMS}
-    media = str(o.get("media") or "").strip()[:80] or (ps.media if ps and "media" in hand else "")
+    # typed it for the filter.
     from hmi import qc
-    extra = {}
+    db = {f: v for f, v in vals.items() if f != "tol"}
+    media = str(o.get("media") or "").strip()[:80]
+    if media:
+        db["media"] = media
     for f in qc.features():   # measurements added in Quality › Tolerances
-        k = f["key"]
-        n = _spec_number(o.get(k))
+        n = _spec_number(o.get(f["key"]))
         if n is not None:
-            extra[k] = to_inches(n, o.get(k + "_uom") or o.get("uom"), k)
-        elif ps and k in hand and (ps.extra or {}).get(k) is not None:
-            extra[k] = ps.extra[k]
-    if ps and (ps.extra or {}).get("speedBy"):   # its own speed on each line is typed in the Filter catalog: kept
-        extra["speedBy"] = ps.extra["speedBy"]
-    PartSpec.objects.update_or_create(key=key, defaults={**keep, "rev": rev, "media": media, "drawing_url": url, "extra": extra})
-    missing = [SPEC_LABEL[f] for f in SPEC_NUMS if keep[f] is None]
-    return f"Drawing rev {rev or '—'} loaded from the asset database ({fmt_t(ctx.now)})." + (
+            db[f["key"]] = to_inches(n, o.get(f["key"] + "_uom") or o.get("uom"), f["key"])
+    x = on_file.ensure(key, ctx.by)
+    sp = dict(x.spec or {})
+    sp["db"] = db
+    if "tol" in vals:
+        sp["tol"] = vals["tol"]
+    if rev:
+        sp["rev"] = rev
+    if url:
+        sp["url"] = url
+    x.spec = {k: v for k, v in sp.items() if v not in (None, "", {})}
+    x.save(update_fields=["spec", "updated"])
+    s = on_file.get(key)
+    missing = [SPEC_LABEL[f] for f in SPEC_NUMS if getattr(s, f) is None]
+    return f"Drawing rev {s.rev or '—'} loaded from the asset database ({fmt_t(ctx.now)})." + (
         f" Not in the asset database (left blank): {', '.join(missing)}." if missing else "")
 
 
@@ -132,7 +134,7 @@ UNIT_IN = {"mm": 1 / 25.4, "millimeter": 1 / 25.4, "millimeters": 1 / 25.4, "mil
 
 def to_inches(v, unit, spec=""):
     """A dimension from the asset database in inches: by its unit of measure column when wired (mm, cm, in…),
-    else by Quality › Parts & specs › units (which values the asset database keeps in mm). Pleats aren't lengths."""
+    else by Quality › Filter catalog › Asset database › units (which values the asset database keeps in mm). Pleats aren't lengths."""
     if spec == "pleats":
         return v
     u = str(unit or "").strip().lower().rstrip(".")
@@ -143,7 +145,7 @@ def to_inches(v, unit, spec=""):
 
 
 def refresh_part(item, force=False):
-    """Make sure Parts & specs has the asset database's latest for this part before it's used (a QC check judged, a
+    """Make sure the part's filter has the asset database's latest before it's used (a QC check judged, a
     drawing or Part Info shown). At most every "assetsEvery" minutes per part (Admin › Connections › Pulls every; also
     when the database can't be reached), unless force. Never raises: the dimensions on file are used when the database can't be read."""
     from django.core.cache import cache
@@ -207,20 +209,35 @@ def override_clear(p, ctx):
 
 @cmd("partAdd", "quality.tolerances")
 def part_add(p, ctx):
+    """A part that has no filter in the catalog yet (Quality › Filter catalog › No 3D design yet)."""
     k = part_key(p.get("k"))
     need(k, "Type a part number.")
-    need(not PartSpec.objects.filter(key=k).exists(), f"{k} is already listed.")
+    need(not on_file.exists(k), f"{k} is already on file.")
+    same = on_file.shared(k)
+    need(not same, f"{k} is the base number of {len(same)} filters in the catalog ({', '.join(on_file.label(x) for x in same)}). "
+                   "MOs run under their customer numbers, which are already on file.")
     g = spec_for(k)
-    PartSpec.objects.create(key=k, pleats=g["pleats"], hand=["pleats"] if g["pleats"] else [])   # the cost sheet's pleat count
+    on_file.put(k, ctx.by, **({"pleats": g["pleats"]} if g["pleats"] else {}))   # the cost sheet's pleat count
     audit(ctx, f"Added part {k}")
     refresh_part(k, force=True)   # the asset database's drawing, when it has one
-    return {"msg": f"{k} added. Its specs come from the asset database when it has the part; type in what it doesn't have."}
+    return {"msg": f"{k} added with no 3D design yet. Type the sizes QC should check until its design is in the Filter catalog."}
+
+
+SPEC_LABEL = dict(zip(SPEC_NUMS, ("pleats", "length", "width", "pleat height", "side band", "tolerance")))
+
+
+def _typed(s, f, v, ctx):
+    """One value typed for a filter: a size (kept as typed: used where its design has none), Tol ±, rev or media."""
+    if f in on_file.SIZES:   # (typed over the asset database's copy: it shows until the database is read again)
+        on_file.save(s.x, typed={f: v}, db={f: None})
+    else:
+        on_file.save(s.x, **{f: v})
 
 
 @cmd("partSet", "quality.tolerances")
 def part_set(p, ctx):
-    ps = PartSpec.objects.filter(key=p.get("k")).first()
-    need(ps, "Part not found.")
+    s = on_file.get(p.get("k"))
+    need(s, "Part not found.")
     f, v = p.get("f"), p.get("v")
     need(f != "speed", "A filter's speed is set in Quality › Filter catalog: pick the filter, then Speed goal.")
     need(f in ("pleats", "len", "wid", "ph", "sb", "tol", "rev", "media"), "Unknown field.")
@@ -234,53 +251,35 @@ def part_set(p, ctx):
         except (TypeError, ValueError):
             v = 0
         need(v > 0, "Enter a number above 0, or leave it blank.")
-    setattr(ps, f, v)
-    ps.hand = sorted(set(ps.hand or []) | {f} if v not in (None, "") else set(ps.hand or []) - {f})
-    ps.save()
-    audit(ctx, f"{ps.key} {f} set to {v}")
-
-
-SPEC_LABEL = dict(zip(SPEC_NUMS, ("pleats", "length", "width", "pleat height", "side band", "tolerance")))
+    _typed(s, f, v, ctx)
+    audit(ctx, f"{s.key} {f} set to {v}")
 
 
 @cmd("partsSave", "quality.tolerances")
 def parts_save(p, ctx):
-    """Quality › Parts & specs: the whole table at once. rows: [{k, pleats, len, wid, ph, sb, tol, rev, media}]; only
-    the parts that changed are saved."""
+    """Quality › Filter catalog › No 3D design yet: the whole list at once. rows: [{k, pleats, len, wid, ph, sb, tol,
+    rev, media, x…}]; only the parts that changed are saved. Values are kept as typed for the part."""
+    from hmi import qc
     rows = p.get("rows") if isinstance(p.get("rows"), list) else []
     changed = []
     for r in rows[:2000]:
-        ps = PartSpec.objects.filter(key=str(r.get("k") or "")).first()
-        if not ps:
+        s = on_file.get(str(r.get("k") or ""))
+        if not s:
             continue
         new = {}
         for f in SPEC_NUMS:
+            if f not in r:
+                continue
             if str(r.get(f) if r.get(f) is not None else "").strip() == "":
                 new[f] = None   # not known: blank
                 continue
             v = to_number(r.get(f))
-            need(v is not None and v > 0, f"{ps.key}: enter a number above 0 for {SPEC_LABEL[f]}, or leave it blank.")
+            need(v is not None and v > 0, f"{s.key}: enter a number above 0 for {SPEC_LABEL[f]}, or leave it blank.")
             new[f] = v
-        if "speed" in r:   # the filter's own speed (overrides the machine's rated speed); not from the asset database
-            if str(r.get("speed") if r.get("speed") is not None else "").strip() == "":
-                new["speed"] = None
-            else:
-                v = to_number(r.get("speed"))
-                need(v is not None and 0 < v < 100000, f"{ps.key}: enter its own speed as a number above 0, or leave it blank to use the machine's.")
-                new["speed"] = v
-        by = dict((ps.extra or {}).get("speedBy") or {})   # its own speed on each line (Filter catalog)
-        for k in [k for k in r if str(k).startswith("speed@")]:
-            line, raw = k[6:], str(r.get(k) if r.get(k) is not None else "").strip()
-            if raw == "":
-                by.pop(line, None)
-                continue
-            v = to_number(raw)
-            need(v is not None and 0 < v < 100000, f"{ps.key}: enter its speed on {line} as a number above 0, or leave it blank.")
-            by[line] = v
-        new["rev"] = str(r.get("rev") or "").strip()[:20] or ps.rev
-        new["media"] = str(r.get("media") or "").strip()[:80]
-        from hmi import qc
-        ext = dict(ps.extra or {})
+        if "rev" in r:
+            new["rev"] = str(r.get("rev") or "").strip()[:20]
+        if "media" in r:
+            new["media"] = str(r.get("media") or "").strip()[:80]
         for x in qc.features():   # measurements added in Quality › Tolerances
             k = x["key"]
             if k not in r:
@@ -289,37 +288,25 @@ def parts_save(p, ctx):
                 new[k] = None
             else:
                 v = to_number(r.get(k))
-                need(v is not None and v > 0, f"{ps.key}: enter a number above 0 for {x['label'].lower()}, or leave it blank.")
+                need(v is not None and v > 0, f"{s.key}: enter a number above 0 for {x['label'].lower()}, or leave it blank.")
                 new[k] = v
-        diff = [f for f, v in new.items() if (ext.get(f) if f.startswith("x") else getattr(ps, f)) != v]
-        if by != ((ps.extra or {}).get("speedBy") or {}):
-            ext["speedBy"] = by
-            if not by:
-                ext.pop("speedBy")
-            diff.append("speedBy")
+        now = {**{f: getattr(s, f) for f in SPEC_NUMS}, "rev": s.rev, "media": s.media, **s.extra}
+        diff = [f for f, v in new.items() if (now.get(f) or None) != (v or None)]
         if diff:
-            for f, v in new.items():
-                if f.startswith("x"):
-                    if v is None:
-                        ext.pop(f, None)
-                    else:
-                        ext[f] = v
-                else:
-                    setattr(ps, f, v)
-            ps.extra = ext
-            # typed by hand: kept when the asset database doesn't have it (blanked: not known any more)
-            ps.hand = sorted((set(ps.hand or []) | {f for f in diff if f in new and new[f] not in (None, "")}) - {f for f in diff if f in new and new[f] in (None, "")})
-            ps.save()
-            changed.append(f"{ps.key} ({', '.join(diff)})")
+            # typed over the asset database's copy of a value: it shows until the database is read again
+            on_file.save(s.x, typed={f: new[f] for f in diff if f in on_file.SIZES}, extra={f: new[f] for f in diff if f.startswith("x")},
+                         db={f: None for f in diff if f in on_file.SIZES or f.startswith("x") or f == "media"},
+                         **{f: new[f] for f in diff if f in ("tol", "rev", "media")})
+            changed.append(f"{s.key} ({', '.join(diff)})")
     if changed:
-        audit(ctx, "Parts & specs changed: " + "; ".join(changed)[:900])
+        audit(ctx, "Filter values typed: " + "; ".join(changed)[:900])
     return {"msg": f"Saved {len(changed)} part{'s' if len(changed) != 1 else ''}." if changed else "Nothing changed."}
 
 
 @cmd("partsImport", "quality.tolerances")
 def parts_import(p, ctx):
-    """Quality › Parts & specs: part numbers pasted in (one per line, or separated by commas, spaces or tabs), each
-    read from the asset database (Part specs and Drawing file in the Connector builder) into Parts & specs."""
+    """Part numbers (one per line, or separated by commas, spaces or tabs), each read again: the drawing file's link
+    and rev, and with dimensions from the asset database (Admin › Part data) its Part specs, onto the part's filter."""
     raw = p.get("parts")
     words = re.split(r"[\s,;]+", " ".join(raw) if isinstance(raw, list) else str(raw or ""))
     keys = list(dict.fromkeys(k for k in (part_key(w) for w in words) if k))
@@ -351,8 +338,8 @@ def parts_import(p, ctx):
 
 @cmd("partsRefresh", "quality.tolerances")
 def parts_refresh(p, ctx):
-    """Quality › Parts & specs › Refresh: connect to the asset database again and re-read every part listed (and every
-    part an open MO runs), so the dimensions, rev and drawing link are the database's latest."""
+    """Quality › Filter catalog › Refresh: connect to the asset database again and re-read every part on file (and
+    every part an open MO runs), so the rev and drawing link (and asset-database dimensions) are the latest."""
     lib = specs_from_library()
     need(lib or engine.integrations.assets_ready() or engine.integrations.query_ready("part_spec", "part_drawing"), "The asset database isn't set up yet (Admin › Connections).")
     from django.core.cache import cache
@@ -363,7 +350,7 @@ def parts_refresh(p, ctx):
                 connections[alias].close()
             except Exception:  # noqa: BLE001
                 pass
-    keys = list(PartSpec.objects.values_list("key", flat=True))
+    keys = list(on_file.all())
     keys += [part_key(x) for x in MO.objects.filter(status="OPEN").values_list("part", flat=True)]
     keys = list(dict.fromkeys(k for k in keys if k))[:2000]
     r = parts_import({"parts": keys}, ctx) if keys else {"msg": "No parts to refresh.", "data": {}}
@@ -388,23 +375,18 @@ def asset_units_set(p, ctx):
 
 @cmd("partDel", "quality.tolerances")
 def part_del(p, ctx):
-    ps = PartSpec.objects.filter(key=p.get("k")).first()
-    need(ps, "Part not found.")
-    ps.delete()
-    audit(ctx, f"Removed part {p['k']}")
-    return {"msg": f"{p['k']} removed. Open MOs for it use the cost sheet pleat count and estimated specs until it is added back."}
+    s = on_file.get(p.get("k"))
+    need(s, "Part not found.")
+    need(s.no_design, f"{s.key} is a filter in the catalog: delete it in the 3D viewer (Quality › 3D viewer) instead.")
+    on_file.remove(s.key)
+    audit(ctx, f"Removed part {s.key}")
+    return {"msg": f"{s.key} removed. Open MOs for it use the cost sheet pleat count and no sizes until it is in the Filter catalog."}
 
 
 def filter_numbers(x):
-    """The part numbers a 3D library filter goes by, as Parts & specs keys: its customer / OE numbers (what MOs run)
-    first, then its own."""
-    custs = re.split(r"[,;\n]+", str(((x.data or {}).get("info") or {}).get("cust") or ""))
-    out = []
-    for k in [*custs, x.part]:
-        k = part_key(k)
-        if k and k not in out:
-            out.append(k)
-    return out
+    """The part numbers a 3D library filter goes by, as spec keys: its customer / OE numbers (what MOs run) first,
+    then its own (plant/specs.numbers)."""
+    return on_file.numbers(x)
 
 
 PLAN_FIELDS = [("pieces", "pieces"), ("s2", "Stage 2 per hour"), ("mask", "mask quantity"), ("s3", "Stage 3 per hour")]
@@ -413,8 +395,8 @@ PLAN_FIELDS = [("pieces", "pieces"), ("s2", "Stage 2 per hour"), ("mask", "mask 
 @cmd("partSpeeds", "quality.tolerances")
 def part_speeds(p, ctx):
     """Quality › Filter catalog › a filter's Speed goal: its own speed for every line and on each line, in each
-    machine's speed unit (blank: the machine's rated speed). Saved in Parts & specs under each number the filter goes
-    by, so an MO on any of them uses it. p: {id (the filter), speed, by: {line: speed}}."""
+    machine's speed unit (blank: the machine's rated speed). Saved on the filter, so an MO on any number it goes by
+    uses it. p: {id (the filter), speed, by: {line: speed}}."""
     from plant.models import FilterModel3D
     x = FilterModel3D.objects.filter(pid=str(p.get("id") or "")).first()
     need(x, "That filter is no longer in the library.")
@@ -437,39 +419,13 @@ def part_speeds(p, ctx):
         v = val((p.get("plan") or {}).get(f) if isinstance(p.get("plan"), dict) else None, f"({words})")
         if v is not None:
             plan[f] = v
-    saved, skipped = [], []
-    for k in filter_numbers(x):
-        ps = PartSpec.objects.filter(key=k).first()
-        if not ps:
-            try:
-                pull_drawing(k, ctx)   # puts it in Parts & specs with its dimensions, where it can
-            except Exception as e:  # noqa: BLE001 - the speed is still saved on the numbers already listed
-                log.warning("adding %s to Parts & specs failed: %s", k, e)
-            ps = PartSpec.objects.filter(key=k).first()
-        if not ps:
-            skipped.append(k)
-            continue
-        ext = dict(ps.extra or {})
-        if ps.speed == speed and (ext.get("speedBy") or {}) == by and (ext.get("plan") or {}) == plan:
-            saved.append(k)
-            continue
-        ps.speed = speed
-        for name, v in (("speedBy", by), ("plan", plan)):
-            if v:
-                ext[name] = v
-            else:
-                ext.pop(name, None)
-        ps.extra = ext
-        ps.hand = sorted(set(ps.hand or []) | {"speed"}) if speed is not None else sorted(set(ps.hand or []) - {"speed"})
-        ps.save()
-        saved.append(k)
-    need(saved, f"{x.part} isn't in Parts & specs and couldn't be added (" + ", ".join(skipped) + "). Add it under What QC checks use › "
-                "Parts & QC specs first.")
+    on_file.save(x, speed=speed, speedBy=by, plan=plan)   # on the filter: every number it goes by uses it
+    saved = filter_numbers(x)
     from django.core.cache import cache
 
     from plant.util import LIB_GEN
     cache.set(LIB_GEN, ctx.now.timestamp(), None)   # the scheduler's parts list reads it again
     words = ", ".join(f"{ln} {v:g}" for ln, v in [*by.items(), *plan.items()])
     audit(ctx, f"Speed goal for {x.part} ({', '.join(saved)}): every line {speed if speed is not None else 'rated'}" + (f"; {words}" if words else ""))
-    return {"msg": f"Speed goal saved for {', '.join(saved)}." + (f" Not in Parts & specs, so not saved: {', '.join(skipped)}." if skipped else ""),
+    return {"msg": f"Speed goal saved for {', '.join(saved)}.",
             "speeds": {"all": speed, "by": by, "plan": plan}}

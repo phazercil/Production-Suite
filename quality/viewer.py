@@ -57,7 +57,7 @@ def parts(request):
     if request.GET.get("v") == v:
         return JsonResponse({"ok": True, "v": v, "same": True})
     return JsonResponse({"ok": True, "v": v, "docs": [{"id": x.pid, "data": x.data, "flat": bool(x.flat), "meta": meta(x)}
-                                                      for x in FilterModel3D.objects.all()]})
+                                                      for x in FilterModel3D.designs.all()]})
 
 
 def meta(x):
@@ -150,6 +150,8 @@ def part_set(request):
     if "flat" in p:
         d["flat"] = clean_flat(p.get("flat"))
     x, created = FilterModel3D.objects.update_or_create(pid=pid, defaults=d)
+    from plant import specs as on_file
+    on_file.adopt(x)   # values typed for its part numbers while they had no 3D design move onto it
     rev = None
     if created:
         rev = FilterRevision.objects.create(model=x, rev=0, t=timezone.now(), by=me.name[:80], changes=["Added to the part library"])
@@ -528,20 +530,11 @@ def sheet_tols(x):
 
 
 def find(part):
-    """The stored filter for a part number: its own, or the one listing it as a customer / OE number."""
-    from plant.models import part_key
-    p = str(part or "").strip().upper()
-    if not p:
-        return None
-    pid = __import__("re").sub(r"[^A-Z0-9_\-.~:@+]+", "-", p)[:120]
-    x = FilterModel3D.objects.filter(pid=pid).first() or FilterModel3D.objects.filter(pid=part_key(p)).first()
-    if x:
-        return x
-    for y in FilterModel3D.objects.all().only("pid", "part", "data"):
-        custs = [c.strip().upper() for c in __import__("re").split(r"[,;\n]+", str(((y.data or {}).get("info") or {}).get("cust") or "")) if c.strip()]
-        if p in custs or part_key(p) in {part_key(c) for c in custs}:   # 2MG7002 listed: MG7002 is the same spec
-            return y
-    return None
+    """The stored filter (with a 3D design) a part number means: by its customer / OE numbers, then its base number
+    when only one filter has it, then its part name (plant/specs.py has the rule). None when there is none, or the
+    number is a base number several filters share."""
+    from plant import specs as on_file
+    return on_file.find(part) if str(part or "").strip() else None
 
 
 @json_api
@@ -550,14 +543,18 @@ def refresh(request):
     """Before a filter opens: bring it up to date from the asset database (when that's set up)."""
     from hmi import engine
     p = _body(request)
+    from plant import specs as on_file
     x = find(p.get("part"))
-    if not x:
-        return JsonResponse({"ok": True, "msg": ""})
+    if not x:   # (a base number several filters share: say which, so nobody guesses)
+        same = [{"id": y.pid, "label": on_file.label(y), "media": str(((y.data or {}).get("info") or {}).get("mtype") or "")}
+                for y in on_file.shared(p.get("part"))]
+        return JsonResponse({"ok": True, "msg": "", "shared": same})
+    who = {"id": x.pid, "label": on_file.label(x)}   # the viewer opens this filter, whatever number it was asked by
     try:
         msg = refresh_from_db(x, engine.Ctx(line=str(p.get("line") or "")), force=bool(p.get("force")))
     except Exception as e:  # noqa: BLE001 - the stored filter still opens
-        return JsonResponse({"ok": True, "msg": f"The asset database couldn't be read ({e}); showing the stored filter."})
-    return JsonResponse({"ok": True, "msg": msg or "", "v": _version()})
+        return JsonResponse({"ok": True, "msg": f"The asset database couldn't be read ({e}); showing the stored filter.", **who})
+    return JsonResponse({"ok": True, "msg": msg or "", "v": _version(), **who})
 
 
 @require_POST
@@ -576,7 +573,7 @@ def refresh_all(request):
                "Until then each filter is kept as saved here.")
     else:
         n = bad = 0
-        for x in FilterModel3D.objects.all():
+        for x in FilterModel3D.designs.all():
             try:
                 if refresh_from_db(x, engine.Ctx(user=me), force=True):
                     n += 1

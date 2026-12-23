@@ -13,23 +13,30 @@ def build():
     from hmi.commands.parts import filter_numbers
     from quality.viewer import dims
 
-    from .models import MO, CostItem, FilterModel3D, Machine, PartSpec, part_key
+    from . import specs as on_file
+    from .models import MO, CostItem, FilterModel3D, Machine, part_key
     from .util import part_spec
-    lib = list(FilterModel3D.objects.order_by("part"))
-    specs = {p.key: p for p in PartSpec.objects.all()}
+    every = list(FilterModel3D.objects.order_by("part"))
+    lib = [x for x in every if not (x.spec or {}).get("noDesign")]
+    specs = on_file.all()
     machines = set(Machine.objects.values_list("name", flat=True))
     nums = {x.pid: filter_numbers(x) for x in lib}
     out = []
 
-    rows = []   # 1. the catalog's pleat count against Parts & specs, for each number the filter goes by
-    for x in lib:
-        pl = dims(x)["pleats"]
-        for k in nums[x.pid]:
-            ps = specs.get(k)
-            if pl and ps and ps.pleats and float(ps.pleats) != float(pl):
-                rows.append({"what": f"{x.part} · {k}", "detail": f"{pl:g} pleats in the Filter catalog, {ps.pleats:g} in Parts & specs"})
-    out.append(_sec("pleats", "Pleat counts that disagree", "Check the filter in Quality › Filter catalog, then Refresh it in Parts & specs "
-                    "(What QC checks use) so Parts & specs takes the catalog's count.", rows))
+    rows = []   # 1. parts on file with no 3D design yet (they came from the old Parts & specs table, or were typed in)
+    for x in every:
+        if (x.spec or {}).get("noDesign"):
+            rows.append({"what": x.part, "detail": "QC still uses the sizes typed for it; it has no 3D design"})
+    out.append(_sec("nodesign", "Parts with no 3D design yet", "Add the filter in Quality › Filter catalog (Add new model) under the same "
+                    "part number: its typed values stay until the design has its own.", rows))
+
+    rows = []   # 1b. values the move from Parts & specs couldn't place: two rows of one filter disagreed
+    for x in every:
+        for c in (x.spec or {}).get("conflicts") or []:
+            rows.append({"what": f"{x.part} · {c.get('key')}", "detail": f"{c.get('what')} was {c.get('value')} under {c.get('key')}; "
+                                                                           "the filter kept its first number's value"})
+    out.append(_sec("conflicts", "Values that differed between a filter's part numbers", "Check the filter in Quality › Filter catalog "
+                    "and set the value it should have.", rows))
 
     rows, owners = [], defaultdict(list)   # 2. one number on more than one catalog filter
     for x in lib:
@@ -41,28 +48,18 @@ def build():
     out.append(_sec("alias", "Part numbers on more than one filter", "A customer number should be on one filter: remove it from the others "
                     "in the 3D viewer's information sheet.", rows))
 
-    rows = []   # 3. a filter's numbers with different speeds or scheduling values
-    for x in lib:
-        have = [specs[k] for k in nums[x.pid] if k in specs]
-        vals = {(p.speed, tuple(sorted(((p.extra or {}).get("speedBy") or {}).items())), tuple(sorted(((p.extra or {}).get("plan") or {}).items())))
-                for p in have}
-        if len(vals) > 1:
-            rows.append({"what": x.part, "detail": "speed or scheduling differs between " + ", ".join(p.key for p in have)})
-    out.append(_sec("speeds", "Filters whose numbers have different speeds", "Open the filter in Quality › Filter catalog and save its Speed "
-                    "goal and Scheduling once: every number gets the same values.", rows))
-
     rows = []   # 4. speeds kept for a machine that isn't there (a machine renamed before speeds moved with it, or removed)
-    for p in specs.values():
-        gone = sorted(set(((p.extra or {}).get("speedBy") or {})) - machines)
+    for x in every:
+        gone = sorted(set((x.spec or {}).get("speedBy") or {}) - machines)
         if gone:
-            rows.append({"what": p.key, "detail": "a speed for " + ", ".join(gone) + ", which isn't a machine"})
+            rows.append({"what": x.part, "detail": "a speed for " + ", ".join(gone) + ", which isn't a machine"})
     out.append(_sec("machines", "Speeds for machines that don't exist", "Open the filter in Quality › Filter catalog and save its Speed goal: "
                     "only the machines there now are kept.", rows))
 
     rows = []   # 5. open MOs the suite can't plan or set a goal for
     known = {k for v in nums.values() for k in v}
     for mo in MO.objects.filter(status="OPEN").order_by("due", "number")[:2000]:
-        sp = part_spec(mo.part, specs={k: p.as_dict() for k, p in specs.items()})
+        sp = part_spec(mo.part, specs=on_file.dicts())
         missing = []
         if lib and part_key(mo.part) not in known:
             missing.append("not in the Filter catalog")

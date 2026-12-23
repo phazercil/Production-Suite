@@ -156,7 +156,7 @@
     P.innerHTML = h;
     if (st.tab === "rev") revisions(r);
   }
-  // Speed goal: the filter's own speed for every line and on each line (Parts & specs; hmi/commands/parts.py partSpeeds)
+  // Speed goal: the filter's own speed for every line and on each line (kept on the filter; hmi/commands/parts.py partSpeeds)
   function speedBox(r) {
     var sp = r.speeds || { all: null, by: {} }, v = function (x) { return x == null ? "" : esc(x); };
     var box = function (name, label, val, ph) {
