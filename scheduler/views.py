@@ -121,8 +121,13 @@ def _conflicts(world, sch, per):
 
 
 def _shift_on():
+    """The lines whose stage is locked: someone is logged in on the shift there, or an MO is running. The log that
+    always runs while a machine sends data (nobody logged in, no MO) doesn't lock it: nothing is counted to a stage."""
+    from django.db.models import Q
+
     from hmi.models import ShiftRun
-    return sorted(set(ShiftRun.objects.filter(active=True, machine__isnull=False).values_list("machine_id", flat=True)))
+    return sorted(set(ShiftRun.objects.filter(active=True, machine__isnull=False)
+                      .filter(Q(person__isnull=False) | ~Q(user_name="") | Q(mo__isnull=False)).values_list("machine_id", flat=True)))
 
 
 def _tooling(world):
@@ -164,7 +169,7 @@ def state(request):
               cfg=world["cfg"], cfgSig=config_sig(world["cfg"]), modes=SPEED_MODES, mos=[mo_json(m, cat) for m in world["mos"].values()],
               jobs=world["jobs"], res={k: result_json(r, lead, per.get(k, [])) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
               conflicts=_conflicts(world, sch, per), bv=changes.version(), tooling=_tooling(world),
-              shiftOn=_shift_on(),   # lines with a shift running: their stage can't change until it ends (save_config)
+              shiftOn=_shift_on(),   # lines whose stage is locked: someone logged in or an MO running there (save_config)
               labor=labor_json(world, lead, *( (a, b) if work else (None, None))),
               catalog={"count": len(cat.items), **(st.catalog_source or {})}, v=st.version, now=ms(now()),
               pending=_pending_matches() if edit else [], onHold=on_hold(world, sch))
@@ -625,8 +630,9 @@ def save_config(request):
         if not obj:
             raise BadRequest("Lines are added and removed in Maintenance › Machines. Reload the page.")
         stage = m.get("stage") if m.get("stage") in STAGE_ORDER else obj.stage
-        if obj.stage != stage and ShiftRun.objects.filter(machine=obj, active=True).exists():
-            raise BadRequest(f"{obj.name} has a shift running, so its stage can't change. End the shift on the Operator Kiosk first.")
+        if obj.stage != stage and obj.pk in _shift_on():
+            raise BadRequest(f"Someone is logged in on {obj.name} or an MO is running there, so its stage can't change. "
+                             "End the shift (and the MO) on the Operator Kiosk first.")
         modes = [x for x, _ in SPEED_MODES[stage]]
         runs = [x for x in m.get("shifts") or [] if x in shift_ids]
         # a pleater moved to a later stage keeps its Operator Kiosk (its screen, shifts and machine data): it becomes a

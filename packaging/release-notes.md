@@ -6,9 +6,14 @@
 - **The check:** a set is in use from the start of a run's changeover to its end. When more Stage 1 runs need a set at the same time than there are, those runs turn red on the board and show as errors in the conflict list, naming the set, the count, the time and the runs. Preview shows the clash before you drop the run. Nothing is blocked.
 - A run whose filter names no set says *Tooling not on file* in its details, and is counted as needing none. A bar's tooltip shows the sets its filter needs.
 
+- **Tooling on a run comes from the Filter catalog.** The run dialog on the board, the kiosk's Tooling panel and the line display show the filter's Screw # and Helix # from its information sheet. The asset database is still used for what the sheet doesn't name (media, side bands).
+
+**Labor Budget: a line keeps the rate you planned.** The suite used to replace each line's Hourly Production Rate with the machine's speed, so an imported plan showed a different Labor $ / unit. A line's rate is now the plan's own; the machine's speed in the suite is shown under it when it differs. A line's name, stage and color still follow the suite. Import your plan again after updating to get its rates back.
+
 **Fixes.**
-- **Changing a line's stage.** A pleater moved to a later stage in Lines & Shifts now stays on the Operator Kiosk as a machine with operators, instead of becoming a station. While a shift is running on a line, its Stage box is locked and says to end the shift first; before, the change was refused with a short message and the box jumped back.
-- **Removing a line that is a station.** Maintenance › Machines › Lines after the pleater now has a **Remove** button for station lines. Its runs come off the Scheduler board, on record in Scheduler › Changes. A line that came from the Labor Budget stays in the budget as "no longer in the suite" until you move its crew and delete it there.
+- **Changing a line's stage.** The Stage box in Lines & Shifts used to jump back for any machine that sends data, because the run the suite keeps recording with nobody logged in counted as a shift. The stage is now locked only while someone is logged in on the line or an MO is running there, and the box says so. A pleater moved to a later stage stays on the Operator Kiosk as a machine with operators, instead of becoming a station.
+- **Machines and stations.** Maintenance › Machines lists every machine with operators in the Machines table, whatever its stage, with a new Stage column. The section below is now **Stations**: lines with no Operator Kiosk. Tick *Machine with operators* on one to move it into Machines.
+- **Removing a station.** Stations now have a **Remove** button. Its runs come off the Scheduler board, on record in Scheduler › Changes. A line that came from the Labor Budget stays in the budget as "no longer in the suite" until you move its crew and delete it there.
 - **Practice plant after being signed out.** Shift leads and admins are signed out after the idle time in Rules, while a page left open still shows the name. Opening or resetting the practice plant from such a page now returns to the page with the sign-in open and says why, instead of a bare refusal.
 - No database change in this update.
 

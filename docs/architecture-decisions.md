@@ -171,5 +171,8 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
   (the clash a drop would cause shows before the drop) and the kiosk all see it. Nothing is refused.
 - **Missing data.** A filter that names no set, or a part with no filter in the library, is counted as needing none
   and says "Tooling not on file" (information), never a guessed set.
-- **Not done.** No serial numbers, locations or check-out. The kiosk's Tooling panel still reads the asset database.
+- **One source for a run's tooling.** `hmi.runinfo.tooling()` puts the sheet's screw and helix first on every screen
+  that shows a run's tooling (board dialog, kiosk, line display); the asset database's lookup fills in only what the
+  sheet doesn't name.
+- **Not done.** No serial numbers, locations or check-out.
 

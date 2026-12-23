@@ -8,7 +8,7 @@ from django.test import Client, TestCase
 from hmi import engine
 from hmi.models import ShiftRun
 from plant.demo import seed_demo
-from plant.models import Machine, Person
+from plant.models import MO, Machine, Person
 from scheduler.models import Job, ScheduleChange
 
 from .test_scheduler_split import post
@@ -30,14 +30,29 @@ class LineStage(TestCase):
                 m.update(stage=stage, mode="fixed", rate=300)
         return self.c.post("/api/scheduler/config", json.dumps({**cfg, "cfgSig": st["cfgSig"]}), content_type="application/json").json()
 
-    def test_a_line_with_a_shift_running_is_named_and_refused(self):
-        if not ShiftRun.objects.filter(machine=self.m, active=True).exists():
-            ShiftRun.objects.filter(pk=ShiftRun.objects.filter(machine=self.m).order_by("-start").first().pk).update(active=True)
-        self.assertIn(self.m.pk, self.c.get("/api/scheduler/state").json()["shiftOn"])   # the page locks its Stage box and says why
+    def shift(self, **kw):
+        sh = ShiftRun.objects.filter(machine=self.m).order_by("-start").first()
+        ShiftRun.objects.filter(pk=sh.pk).update(active=True, **kw)
+        ShiftRun.objects.filter(machine=self.m).exclude(pk=sh.pk).update(active=False)
+        return sh
+
+    def test_a_line_with_someone_logged_in_or_an_mo_running_is_named_and_refused(self):
+        for kw in ({"person": Person.objects.get(pin="1111"), "mo": None}, {"person": None, "user_name": "", "mo": MO.objects.filter(status="OPEN").first()}):
+            self.shift(**kw)
+            self.assertIn(self.m.pk, self.c.get("/api/scheduler/state").json()["shiftOn"])   # the page locks its Stage box and says why
+            r = self.save_stage("eb")
+            self.assertFalse(r["ok"])
+            self.assertIn(f"Someone is logged in on {self.m.name} or an MO is running there, so its stage can't change", r["error"])
+            self.assertEqual(Machine.objects.get(pk=self.m.pk).stage, "s1")
+
+    def test_the_log_that_always_runs_does_not_lock_the_stage(self):
+        """A machine that sends data has a run being recorded all shift, with nobody logged in and no MO: that isn't
+        a shift anyone can end, and it doesn't stop the stage from being set."""
+        self.shift(person=None, user_name="", mo=None)
+        self.assertNotIn(self.m.pk, self.c.get("/api/scheduler/state").json()["shiftOn"])
         r = self.save_stage("eb")
-        self.assertFalse(r["ok"])
-        self.assertIn(f"{self.m.name} has a shift running, so its stage can't change", r["error"])
-        self.assertEqual(Machine.objects.get(pk=self.m.pk).stage, "s1")
+        self.assertTrue(r["ok"], r)
+        self.assertEqual((Machine.objects.get(pk=self.m.pk).stage, Machine.objects.get(pk=self.m.pk).operated), ("eb", True))
 
     def test_a_pleater_moved_to_a_later_stage_keeps_its_operator_kiosk(self):
         ShiftRun.objects.filter(machine=self.m).update(active=False)

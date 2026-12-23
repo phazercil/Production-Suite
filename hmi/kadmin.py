@@ -186,8 +186,9 @@ def tab_data(s, tab, request):
         base = request.build_absolute_uri("/station/")
         unit_opts = [(k, v[0]) for k, v in units.UNITS.items()]
         rows = []
+        from plant.models import STAGES as STAGE_NAMES
         for m in s.lines:
-            rows.append({"m": m, "queued": MO.objects.filter(line=m, status="OPEN").count(), "trained": m.trained_people.count(),
+            rows.append({"m": m, "stage": dict(STAGE_NAMES).get(m.stage, m.stage), "queued": MO.objects.filter(line=m, status="OPEN").count(), "trained": m.trained_people.count(),
                          "url": base + quote(m.name) + "/", "units": unit_opts})
         from .engine import tag_param, tag_systems
         systems = [{"name": x, "param": tag_param(x)} for x in tag_systems()]

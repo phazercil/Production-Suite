@@ -109,3 +109,26 @@ class ToolingSets(TestCase):
         self.assertFalse(r["ok"])
         self.assertIn("Screw set 8.1", r["error"])
         self.assertEqual(PlantSettings.load().planner["toolSets"]["screw"], {"8.1": 2})
+
+    def test_a_runs_tooling_names_the_filters_own_screw_and_helix(self):
+        """The run dialog, the kiosk and the line display: screw and helix from the Filter catalog, with nothing set
+        up in the asset database."""
+        from hmi import runinfo
+        t = runinfo.tooling("TS1", self.lines[0].name)
+        self.assertEqual((t["src"], [(g["label"], [i["name"] for i in g["items"]], g["items"][0]["detail"]) for g in t["groups"]]),
+                         ("catalog", [("Screws", ["8.1"], "Filter catalog"), ("Helix", ["3"], "Filter catalog")]))
+        self.assertEqual((runinfo.tooling("TS3", self.lines[0].name)["groups"], runinfo.tooling("NOPE", self.lines[0].name)["groups"]), ([], []))
+        mo = self.mo("880009", "TS1")
+        pv = post(self.c, "/api/scheduler/preview", {"moId": mo.pk, "op": "s1", "machineId": self.lines[0].pk, "reqStart": self.t0})
+        self.assertEqual([(g["label"], g["items"][0]["name"]) for g in pv["pull"]["tooling"]], [("Screws", "8.1"), ("Helix", "3")])
+
+    def test_the_asset_database_still_gives_what_the_sheet_does_not_name(self):
+        from unittest import mock
+
+        from hmi import runinfo
+        db = {"src": "db", "groups": [{"key": "screws", "label": "Screws", "items": [{"name": "OLD", "detail": ""}]},
+                                      {"key": "media", "label": "Media", "items": [{"name": "M-12", "detail": ""}]}]}
+        with mock.patch.object(runinfo, "_db_tooling", return_value=db):
+            t = runinfo.tooling("TS1", self.lines[0].name)                           # the sheet names the screw: the database's isn't shown
+            self.assertEqual((t["src"], [(g["label"], g["items"][0]["name"]) for g in t["groups"]]), ("db", [("Screws", "8.1"), ("Helix", "3"), ("Media", "M-12")]))
+            self.assertEqual(runinfo.tooling("TS3", self.lines[0].name), db)          # the sheet names none: as the database has it
