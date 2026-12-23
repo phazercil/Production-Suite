@@ -67,9 +67,11 @@ class StageTags(TestCase):
         """A plant has hundreds of open orders, and the board asks for these on every refresh."""
         from scheduler.engine import compute, load_world
         from scheduler.stagetags import tags
+        from plant import specs
         for i in range(30):
             MO.objects.create(number=f"85{i:04d}", part=("1TG1", "TG2", "1ZZNOPE")[i % 3], qty=100, status="OPEN")
         world = load_world()
         sch = compute(world)
-        with self.assertNumQueries(3):
+        specs.all()   # the filter library, read once per change to it
+        with self.assertNumQueries(2):   # only "has the library changed?"
             tags(world, sch)
