@@ -188,3 +188,8 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 - **Effect on the past.** Throughput in Reports is worked out when asked, so an mm/s line's past throughput now shows by
   this rule. Recorded counts, speeds and goals aren't changed.
 - **Schema.** plant 0031: column `plant_machine.travel_side` (approved by the owner).
+
+## AD-16 · A machine's MO is linked from the schedule only on a matching recipe (2026-12)
+**Decision.** `hmi/autolink.py`, once a minute from `engine.tick`. `recipes.runs_on()` is the one test that a recipe is a filter's. Nobody logged in: the log moves on when the recipe changes; two MOs on one recipe are told apart by the inkjet's job name, else by the ordered quantity (the owner's choice, logged as assumed). Somebody logged in: only a machine with no MO is linked.
+**Why.** Machines ran for hours with "No MO" while the order was on the board, and the count had to be moved by hand. A link on anything but the recipe would put filters on the wrong order.
+**Limits.** The quantity rule is a guess at when the line really changed over: it can only be as right as the ordered quantity. No reported recipe, no link.

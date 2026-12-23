@@ -719,6 +719,15 @@ def tick(machine, sample, t):
             sh.mo_count += units
         elif sh.co and sh.co.get("step", 0) >= 2:
             co_units(sh, units, recipe, t)   # during a changeover: every filter counted goes to an MO
+    if running:
+        from . import autolink
+        was = sh.mo, sh.mo_start, sh.mo_count, sh.rx
+        try:   # the scheduled MO this machine turns out to be running (never stops the minute)
+            with transaction.atomic():
+                autolink.link(sh, recipe, t, units)
+        except Exception:  # noqa: BLE001
+            log.exception("linking the scheduled MO")
+            sh.mo, sh.mo_start, sh.mo_count, sh.rx = was
     if not running:
         if co and sh.co and (sh.co.get("runSince") or not sh.co.get("stopped")):
             sh.co = {**sh.co, "stopped": True}   # stopped to change over: from now on, running again means it's done
@@ -881,6 +890,15 @@ def recipe_cut(sh):
     if rx.get("off") and rx.get("mo") == sh.mo_id and rx.get("changed"):
         return from_ms(rx["changed"]), int(rx.get("held") or 0)
     return None, 0
+
+
+def next_mo(sh, mo, at, made):
+    """The log goes from its MO to `mo` at `at`: the old one's run is recorded with its count, and the `made` filters
+    that are the new one's (given to no MO yet) go to it. The caller saves the log."""
+    MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, start_time=sh.mo_start or sh.start, end_time=at)
+    if made:
+        stagework.add_made(sh.machine, mo.pk, made)
+    sh.mo, sh.mo_start, sh.mo_count, sh.rx = mo, at, made, None
 
 
 def recipe_before(sh, t):
