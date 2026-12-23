@@ -73,7 +73,7 @@ async function load(force){
   const j=await api(`/api/scheduler/state?from=${a}&to=${b}`);
   if(!j.ok)return;
   S.me=j.me;S.editLocked=j.editLocked;renderWho();
-  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.bv=j.bv||null;S.conflicts=j.conflicts||{items:[],counts:{}};S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
+  S.cfg=j.cfg;S.cfgSig=j.cfgSig;S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.bv=j.bv||null;S.conflicts=j.conflicts||{items:[],counts:{}};S.tooling=j.tooling||{sets:{},needs:{},kinds:[]};S.shiftOn=j.shiftOn||[];S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
   LAST={res:S.res,byM:S.byM};
   requestRender(force);showPending();
 }
@@ -177,6 +177,18 @@ function render(){
   $$("nav.tabs a").forEach(a=>a.setAttribute("aria-current",a.dataset.r===r?"page":"false"));
   if(!S.loaded){$("#main").innerHTML=`<div class="empty"><b>Loading the plan…</b></div>`;return}
   ({schedule:renderSchedule,lines:renderLines,orders:renderOrders,parts:renderParts,changes:renderChanges})[r]();
+}
+/* the screw and helix sets an order's filter names (the server reads them from the 3D library: scheduler/tooling.py) */
+const toolLine=mo=>{const n=((S.tooling||{}).needs||{})[mo.id];if(!n)return "";
+  const t=(S.tooling.kinds||[]).filter(k=>n[k.key]).map(k=>`${k.name} ${n[k.key]}`).join(" · ");return t?"\nTooling: "+t:""};
+/* Lines & Shifts › Tooling sets: how many of each set there are (blank = not limited) */
+function toolingSection(c){
+  const T=S.tooling||{sets:{},kinds:[]},have=c.toolSets||{};
+  const rows=(T.kinds||[]).flatMap(k=>((T.sets||{})[k.key]||[]).map(x=>`<tr><td>${esc(k.name)} set</td><td class="mono">${esc(x.name)}</td><td class="n">${x.filters}</td>
+    <td class="n"><input type="number" min="0" max="99" step="1" data-tool="${esc(k.key)}" data-set="${esc(x.name)}" value="${esc((have[k.key]||{})[x.name]??"")}" placeholder="not limited" style="width:140px" aria-label="How many ${esc(k.name)} sets ${esc(x.name)} there are" ${S.editLocked?"disabled":""}></td></tr>`)).join("");
+  return `<div class="page-head"><div><h3>Tooling sets</h3><p class="sub">How many of each screw set and helix set the plant has. When more Stage 1 runs need a set at the same time than there are, those runs turn red on the board and show in the conflict list. Nothing is blocked. Leave a count blank for a set that isn't limited. Which set a filter needs is the Screw # and Helix # on its information sheet (Quality › Filter catalog).</p></div></div>
+  ${rows?`<div class="tablewrap" style="margin-bottom:22px"><table><thead><tr><th>Kind</th><th>Set</th><th class="n">Filters that use it</th><th class="n">Sets on hand</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    :`<p class="small muted" style="margin:0 0 22px">No filter in the 3D library has a Screw # or Helix # on its information sheet yet, so there is nothing to count.</p>`}`;
 }
 /* a run's issues, each with the level the server gave it (scheduler/conflicts.py) */
 const issueLines=r=>(r.issues||[]).map(x=>`\n${x.level==="info"?"ⓘ":"⚠"} ${x.levelName}: ${x.text}`).join("");
@@ -370,7 +382,7 @@ function renderSchedule(){
         const l=X(r.start,a,px),w=r.rest?Math.max(96,X(r.end,a,px)-l):Math.max(4,X(r.end,a,px)-l),cw=r.coMin?Math.min(w,X(r.runStart,a,px)-l):0;
         const pl=r.parts>1?` · ${r.part}/${r.parts}`:"",sp=r.parts>1&&r.part===1?r.split:null;
         const spTxt=sp?(sp.mode==="qty"?`Part 1 stops after ${fmtN(sp.qty)}`:sp.mode==="time"?`Part 1 stops at ${fmtDT(sp.at)}`:"Part 1 runs until the operator ends the MO"):"";
-        const tip=`${mo.mo}${pl} · ${mo.part} · ${r.rest?"the rest once the operator ends part 1":fmtN(r.qty)+" pcs"}${r.running?" · RUNNING at the kiosk now":""}${paceLines(r.pace)}${spTxt?"\n"+spTxt:""}\n${fmtDT(r.start)} → ${fmtDT(r.end)}${r.coMin?`\n${r.inkjet?"Inkjet-only changeover":"Changeover"} ${fmtDur(r.coMin)}: ${fmtDT(r.start)} → ${fmtDT(r.runStart)}`:r.inkjet?"\nInkjet-only changeover (same base part): no changeover time":""}\nRunning ${fmtDT(r.runStart)} → ${fmtDT(r.end)}\n${r.basis}${r.laborCost!=null?`\nCrew wages ${fmtMoney(r.laborCost)}${r.qty?` (${fmtMoney(r.laborCost/r.qty,3)} / pc)`:""}`:""}${issueLines(r)}`;
+        const tip=`${mo.mo}${pl} · ${mo.part} · ${r.rest?"the rest once the operator ends part 1":fmtN(r.qty)+" pcs"}${r.running?" · RUNNING at the kiosk now":""}${paceLines(r.pace)}${spTxt?"\n"+spTxt:""}\n${fmtDT(r.start)} → ${fmtDT(r.end)}${r.coMin?`\n${r.inkjet?"Inkjet-only changeover":"Changeover"} ${fmtDur(r.coMin)}: ${fmtDT(r.start)} → ${fmtDT(r.runStart)}`:r.inkjet?"\nInkjet-only changeover (same base part): no changeover time":""}\nRunning ${fmtDT(r.runStart)} → ${fmtDT(r.end)}\n${r.basis}${r.laborCost!=null?`\nCrew wages ${fmtMoney(r.laborCost)}${r.qty?` (${fmtMoney(r.laborCost/r.qty,3)} / pc)`:""}`:""}${r.op==="s1"?toolLine(mo):""}${issueLines(r)}`;
         const canSplit=!S.editLocked&&!r.unplanned&&(r.parts<2||r.part===1);
         const dim=pick&&!pick(mo);
         return `<div class="bar ${r.op} ${r.late?"late":""} ${r.level==="error"?"err":""} ${r.waiting?"waiting":""} ${r.running?"running":""} ${r.rest?"rest":""} ${r.parts>1?"split":""} ${dim?"dim":""} ${w<44?"narrow":""} ${HL&&String(mo.mo)===HL?"hl":""}" draggable="${S.editLocked?"false":"true"}" data-job="${esc(r.id)}" style="left:${l}px;width:${w}px" data-tip="${esc(tip)}">${cw>0?`<div class="co" style="width:${cw}px">${cw>=34?`<span><i>CO ${Math.round(r.coMin)}m</i></span>`:""}</div>`:""}<div class="run"><b>${esc(mo.mo)}${pl}</b><span>${r.rest?"rest · when part 1 ends":`${esc(mo.part)} · ${fmtK(r.qty)}`}</span></div>${r.pace&&w>=170?paceBadge(r.pace.savedMin):""}${(r.waiting||r.level)?`<span class="flag lv-${r.level||"warning"}">${r.level==="info"?"i":"!"}</span>`:""}${canSplit&&w>=40?`<button type="button" class="splitbtn" data-split="${esc(jobKey(r.moId,r.op))}" title="${r.parts>1?"Change or undo the split":"Split this run: stop at a time, when the operator ends it, or after a quantity"}" aria-label="Split ${esc(mo.mo)}">${r.parts>1?"⇄":"✂"}</button>`:""}</div>`}).join("");
@@ -808,7 +820,7 @@ function renderLines(){
     const wk=weeklyMinutes(m),diff=(S.labor&&S.labor.diff||{})[m.id]||[];
     return `<tr data-i="${i}">
       <td><b>${esc(m.name)}</b>${diff.length?`<div class="budget-diff" title="The Labor Budget plans this line differently. This page is what the suite runs; change the budget to match if it should.">⚠ ${diff.map(esc).join("<br>")}</div>`:""}</td>
-      <td><select data-f="stage" id="ms-${m.id}" aria-label="Stage">${STAGE_ORDER.map(s=>`<option value="${s}" ${m.stage===s?"selected":""}>${STAGES[s].name}</option>`).join("")}</select></td>
+      <td><select data-f="stage" id="ms-${m.id}" aria-label="Stage" ${(S.shiftOn||[]).includes(m.id)?"disabled":""}>${STAGE_ORDER.map(s=>`<option value="${s}" ${m.stage===s?"selected":""}>${STAGES[s].name}</option>`).join("")}</select>${(S.shiftOn||[]).includes(m.id)?`<div class="small muted" style="margin-top:3px;max-width:190px">Someone is logged in on ${esc(m.name)} or an MO is running there. End the shift on the Operator Kiosk to change the stage.</div>`:""}</td>
       <td><select data-f="mode" id="mm-${m.id}" aria-label="Speed basis">${(S.modes[m.stage]||[]).map(([v,l])=>`<option value="${v}" ${m.mode===v?"selected":""}>${l}</option>`).join("")}</select></td>
       <td class="n">${m.stage==="s1"?`<span class="num">${m.ppm}</span> <span class="muted small">${({ppm:"PPM",mms:"mm/s",pcs:"parts/min"})[m.unit]||"PPM"}</span>`:`<input type="number" min="1" step="1" data-f="rate" id="mr-${m.id}" value="${m.rate}" aria-label="Filters per hour"> <span class="muted small">/hr</span>`}</td>
       <td class="n"><input type="number" min="0" max="90" step="0.1" data-f="scrap" id="msc-${m.id}" value="${m.scrap}" aria-label="Scrap percent"></td>
@@ -834,6 +846,7 @@ function renderLines(){
   <div class="stack" style="gap:6px;margin-bottom:22px"><label class="check"><input type="checkbox" id="cofirst" ${c.coFirst!==false?"checked":""}> Include a changeover before the first run on each line</label><label class="check"><input type="checkbox" id="cosame" ${c.coSamePart?"checked":""}> Apply changeover time even when the next run is the same part</label><label class="check" title="For each line and part-to-part change with 3 or more finished changeovers in the last 180 days, plan the median of how long they really took (Supervisor › Changeovers › Report)"><input type="checkbox" id="cohist" ${c.coHistory?"checked":""}> Use how long changeovers really took (each line's part-to-part history, when there is enough)</label><label class="check" title="A part with 3 or more runs in the last 180 days, on any line, is planned at the rate those runs really made (their OEE: downtime, speed and scrap carried in). Each run's details show the runs, OEE and speed it's based on."><input type="checkbox" id="runhist" ${c.runHistory!==false?"checked":""}> Use how long each part really ran (its past runs' OEE and speed, on any line, when there are 3 or more)</label>
     <div class="row small" style="gap:8px;align-items:center;flex-wrap:wrap"><span>Inkjet-only changeover between filters with the same base part, for part numbers starting</span><input type="text" id="inkbases" value="${esc((c.inkjetBases||[]).join(", "))}" style="width:120px" aria-label="Base part prefixes" placeholder="AQ"><span>(e.g. AQ1278 → AQ1278C):</span><input type="number" id="inkmin" min="0" max="240" value="${c.inkjetMin||0}" style="width:70px" aria-label="Inkjet changeover minutes"><span>min</span></div></div>
   ${SHOW_LABOR?laborSection(c):""}
+  ${toolingSection(c)}
   <div class="page-head"><div><h3>Shift schedule</h3><p class="sub">Edited on the <a href="/schedule/">Plant Calendar</a> and shared with the Operator Kiosk. End Band, Arts &amp; Crafts and Glue Bead runs start as soon as Stage 1 is producing and their changeover is done. When a later stage runs faster than Stage 1, its start is held back just enough that it never runs out of parts. Breaks and lunches are removed from available run time; a run pauses through them and resumes after, except lunch on a shift a line runs <b>through lunch</b>.</p></div><a class="btn" href="/schedule/">Edit shifts</a></div>
   <div class="shift-grid">${shifts}</div>`;
   if(S.labor&&S.labor.on)$("#main").querySelector(".page-head").insertAdjacentHTML("afterend",`<div class="card" style="border-left:4px solid var(--accent);margin-bottom:14px"><b>These are the lines the suite runs.</b> A line added in the <a href="/labor/">Labor Budget</a> starts here with the budget's shifts and lunch; after that this page is its own, and <span class="budget-diff" style="display:inline">⚠</span> marks where the budget plans a line differently.</div>`);
@@ -846,6 +859,8 @@ function renderLines(){
     if(e.target.dataset.lunch&&e.type==="change"){const id=isNaN(+e.target.dataset.lunch)?e.target.dataset.lunch:+e.target.dataset.lunch;m.lunchShifts=(m.lunchShifts||[]).filter(x=>x!==id);if(e.target.checked)m.lunchShifts.push(id);saveCfg();renderLines()}
     if(e.target.dataset.shift&&e.type==="change"){const id=isNaN(+e.target.dataset.shift)?e.target.dataset.shift:+e.target.dataset.shift;m.shifts=m.shifts||[];if(e.target.checked){if(!m.shifts.includes(id))m.shifts.push(id)}else{m.shifts=m.shifts.filter(x=>x!==id);m.lunchShifts=(m.lunchShifts||[]).filter(x=>x!==id)}saveCfg();renderLines()}};
   if($("#uselabor"))$("#uselabor").onchange=e=>{S.cfg.useLabor=e.target.checked;saveCfg()};
+  $$("[data-tool]").forEach(el=>el.onchange=()=>{const t=S.cfg.toolSets=Object.assign({},S.cfg.toolSets);t[el.dataset.tool]=Object.assign({},t[el.dataset.tool]);
+    if(el.value==="")delete t[el.dataset.tool][el.dataset.set];else t[el.dataset.tool][el.dataset.set]=el.value;saveCfg()});
   $("#cosame").onchange=e=>{S.cfg.coSamePart=e.target.checked;saveCfg()};
   $("#cohist").onchange=e=>{S.cfg.coHistory=e.target.checked;saveCfg()};
   $("#runhist").onchange=e=>{S.cfg.runHistory=e.target.checked;saveCfg()};

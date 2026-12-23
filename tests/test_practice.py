@@ -87,6 +87,15 @@ class PracticePlant(TestCase):
         c.cookies[practice.COOKIE] = "1"
         self.assertEqual(c.post("/api/updates/upload").status_code, 403)
 
+    def test_a_screen_signed_out_meanwhile_is_sent_back_to_sign_in(self):
+        """A lead or admin is signed out after the idle time while a page left open still shows the name: the switch
+        goes back to that page, which opens the sign-in and says why, not a bare refusal."""
+        c = Client()
+        for path in ("/practice/on", "/practice/reset"):
+            r = c.post(path, {"next": "/maintenance/?tab=windows"})
+            self.assertEqual((r.status_code, r["Location"]), (302, "/maintenance/?tab=windows#practice-signin"))
+            self.assertNotIn(practice.COOKIE, r.cookies)
+
     def test_only_leads_and_admins_open_practice_and_anyone_leaves(self):
         c = Client()
         c.post("/api/hmi/login", json.dumps({"pin": "1111"}), content_type="application/json")

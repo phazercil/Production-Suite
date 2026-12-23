@@ -53,8 +53,11 @@ class LaborSyncTests(TestCase):
         self.assertEqual((bar["id"], bar["machineId"], bar["stage"], bar["color"]), ("LB", machines[0].id, "Stage 1", "#c46c3c"))
         self.assertEqual(bar["shiftPositions"]["1"], [{"title": "Operator", "reqCount": 2}])  # the crew stays
         self.assertEqual(bar["shiftSettings"]["1"]["downtimePct"], 13)
-        self.assertGreater(bar["hourlyRate"], 5)                                    # the suite's speed
+        self.assertEqual(bar["hourlyRate"], 5)                                      # the plan's own rate stays
+        self.assertGreater(bar["suiteRate"], 5)                                     # the suite's speed, kept beside it
         self.assertIn("PPM", bar["rateBasis"])
+        new = next(ln for ln in data["lines"] if ln["id"].startswith("LM"))         # a machine new to the plan starts from the suite's
+        self.assertEqual(new["hourlyRate"], new["suiteRate"])
         stages = {ln["name"]: ln["stage"] for ln in data["lines"]}
         self.assertEqual(stages["William"], "Stage 2")
         self.assertEqual(stages["Arts & Crafts"], "Stage 3")
@@ -91,7 +94,7 @@ class LaborSyncTests(TestCase):
         c = lead()
         data, _ = self.merged()
         bar_id = data["lines"][0]["machineId"]
-        data["lines"][0]["hourlyRate"] = 1                                          # a machine setting: stays the suite's
+        data["lines"][0]["hourlyRate"] = 1                                          # the plan's rate: kept as planned
         data["lines"][0]["name"] = "Barbara II"                                     # renamed in the budget: the machine doesn't follow
         sal = next(ln for ln in data["lines"] if ln["name"] == "Salvatore")
         sal["activeShifts"]["2"] = False                                            # the budget runs it on 1st shift only
@@ -105,7 +108,8 @@ class LaborSyncTests(TestCase):
         self.assertTrue(r["ok"], r)
         self.assertEqual(Machine.objects.get(pk=bar_id).name, "Barbara")
         stored = LaborPlan.objects.get(pk=1).data
-        self.assertGreater(next(ln for ln in stored["lines"] if ln["machineId"] == bar_id)["hourlyRate"], 1)
+        kept = next(ln for ln in stored["lines"] if ln["machineId"] == bar_id)
+        self.assertEqual(kept["hourlyRate"], 1)
         salv = Machine.objects.get(name="Salvatore")
         self.assertEqual(sorted(s.name for s in salv.shifts.all()), ["1st shift", "2nd shift"])   # unchanged
         self.assertEqual(budget_diff()[salv.id], ["Labor Budget: 1st shift only"])

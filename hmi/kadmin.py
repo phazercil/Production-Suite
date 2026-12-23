@@ -186,8 +186,9 @@ def tab_data(s, tab, request):
         base = request.build_absolute_uri("/station/")
         unit_opts = [(k, v[0]) for k, v in units.UNITS.items()]
         rows = []
+        from plant.models import STAGES as STAGE_NAMES
         for m in s.lines:
-            rows.append({"m": m, "queued": MO.objects.filter(line=m, status="OPEN").count(), "trained": m.trained_people.count(),
+            rows.append({"m": m, "stage": dict(STAGE_NAMES).get(m.stage, m.stage), "queued": MO.objects.filter(line=m, status="OPEN").count(), "trained": m.trained_people.count(),
                          "url": base + quote(m.name) + "/", "units": unit_opts})
         from .engine import tag_param, tag_systems
         systems = [{"name": x, "param": tag_param(x)} for x in tag_systems()]
@@ -1455,7 +1456,7 @@ def a_config_import(request, s, p):
 
 CONFIRM = {
     "permReset": ("Reset permissions to the defaults?", "Every role gets its standard permissions back, and every allow or deny set for a person is removed.", "", "Reset permissions"),
-    "lineDel": ("Remove {id}?", "{queued}Training and feed rates for this machine are deleted. Past downtime, QC and reports keep the name.",
+    "lineDel": ("Remove {id}?", "{queued}Its runs on the Scheduler come off the board. Training and feed rates for this machine are deleted. Past downtime, QC and reports keep the name.",
                 "To stop it temporarily, untick In service instead.", "Remove machine"),
     "shiftDel": ("Remove {name}?", "{name} and its breaks come off the schedule timeline. Past reports keep the name.", "", "Remove shift"),
     "configReset": ("Restore default settings?", "Reasons, checklists, shifts, parts and rules go back to the defaults. Machines, people, MOs and records are not changed.", "", "Restore defaults"),

@@ -61,6 +61,23 @@ def norm_tooling(rows):
 
 
 def tooling(part, machine, line_code="", t=None, use_db=True):
+    """Tooling for a part on a machine. The screw and helix sets are the filter's own: Screw # and Helix # on its
+    information sheet in the Filter catalog, which owns them (scheduler.tooling.needs). Everything else (media, side
+    bands), and a screw or helix the filter's sheet doesn't name, comes from the asset database's "Tooling for the
+    part" lookup (_db_tooling), as before. src: "catalog" when only the Filter catalog had anything, else the asset
+    database's (db | cache | stale | off | noquery | none | error)."""
+    out = _db_tooling(part, machine, line_code, t, use_db)
+    from scheduler.tooling import needs
+    own = needs(part) or {}
+    cat = [{"key": key, "label": label, "items": [{"name": own[kind], "detail": "Filter catalog"}]}
+           for key, label, kind in (("screws", "Screws", "screw"), ("helix", "Helix", "helix")) if own.get(kind)]
+    if not cat:
+        return out
+    rest = [g for g in out.get("groups") or [] if g.get("key") not in {c["key"] for c in cat}]
+    return {**out, "groups": cat + rest, "src": out["src"] if any(g.get("items") for g in rest) else "catalog"}
+
+
+def _db_tooling(part, machine, line_code="", t=None, use_db=True):
     """line_code: the S2K process code, or a dict of the machine's codes (engine.machine_params)."""
     """Tooling for a part on a machine from the asset database. Uses a saved copy when the database was asked
     in the last 15 minutes or can't be reached. src: db | cache | stale | off | noquery | none."""

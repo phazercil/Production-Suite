@@ -9,9 +9,10 @@ not the master.
   stays in service; it shows as not in the Labor Budget. Labor-only lines (Packaging Only, Non Production,
   Backup) aren't machines.
 - The shifts (times, days, lunch and authorized downtimes) belong to Planning › Machine schedule.
-- `merge()` puts the suite into the plan whenever it is read or saved: each line's name, stage, color and speed,
-  and machines added in the suite (with their shifts and lunch to start with). The plan's own shifts and lunch
-  per line stay the plan's. Crew names are offered from the Team list; wages stay in the plan (shift leads only).
+- `merge()` puts the suite into the plan whenever it is read or saved: each line's name, stage and color, and
+  machines added in the suite (with their speed, shifts and lunch to start with). A line's hourly production rate,
+  shifts and lunch stay the plan's: the rate is what the budget plans to make, not the machine's rated speed. The
+  suite's speed for the line is kept beside it (`suiteRate`, `rateBasis`) so the page can show where they differ. Crew names are offered from the Team list; wages stay in the plan (shift leads only).
 """
 from statistics import median
 
@@ -100,7 +101,9 @@ def merge(data, view=None):
             notes.append(f"Added line {m['name']} from the suite.")
         used.add(id(ln))
         ln.update({"machineId": m["id"], "name": m["name"], "stage": m["stage"], "color": m["color"] if m["color"].startswith("#") else PALETTE[i % 6],
-                   "hourlyRate": m["rate"], "rateBasis": m["rateBasis"], "inService": m["active"]})
+                   "suiteRate": m["rate"], "rateBasis": m["rateBasis"], "inService": m["active"]})
+        if fresh or ln.get("hourlyRate") in (None, ""):   # a line new to the plan starts from the suite's speed; after that the rate is the plan's own
+            ln["hourlyRate"] = m["rate"]
         ln.pop("suiteMissing", None)
         # which shifts it runs and running through lunch are the plan's own; a line new to the plan starts from the suite
         act = ln.get("activeShifts") if isinstance(ln.get("activeShifts"), dict) else {}

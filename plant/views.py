@@ -20,6 +20,10 @@ def _allowed(request):
 
 def _refused(request):
     from django.http import HttpResponseForbidden
+    if request.method == "POST" and _me(request) is None:
+        # Nobody is signed in on this screen any more (a shift lead or admin is signed out after the idle time in
+        # Rules, while a page left open still shows the name): back to the page, which opens the sign-in and says why.
+        return HttpResponseRedirect(_back(request).split("#")[0] + "#practice-signin")
     return HttpResponseForbidden("Only shift leads and admins can open or reset the practice plant (Admin › Permissions: "
                                  "Open Supervisor). Sign in as one of them on the live plant first.")
 

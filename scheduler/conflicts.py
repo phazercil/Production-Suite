@@ -9,7 +9,8 @@ change: an error is shown in red and stays until it is fixed (the owner's rule, 
 - info: why the run sits where it does (the line was busy, held back behind Stage 1, a maintenance window in it).
 
 The engine raises most of them while it places each run (`issues` on its result: scheduler/engine.py). Added here:
-maintenance windows (Maintenance › Windows) that fall inside a run."""
+maintenance windows (Maintenance › Windows) that fall inside a run, and screw and helix sets needed by more runs at
+once than there are (scheduler/tooling.py)."""
 from .engine import fmt_dt, issue
 
 LEVELS = ("error", "warning", "info")
@@ -25,20 +26,28 @@ def _maintenance(world, r):
     return out
 
 
-def issues_of(world, r):
-    """Every issue of one run, worst first."""
-    got = list(r.get("issues") or []) + ([] if r.get("unplanned") else _maintenance(world, r))
-    return sorted(got, key=lambda x: LEVELS.index(x["level"]))
+def by_run(world, sch):
+    """{job key: its issues, worst first} for every run on the board. Worked out for the whole board at once: a
+    tooling conflict is between runs on different machines."""
+    from . import tooling
+    tools = tooling.conflicts(world, sch)
+    out = {}
+    for key, r in sch["res"].items():
+        got = list(r.get("issues") or []) + ([] if r.get("unplanned") else _maintenance(world, r)) + tools.get(key, [])
+        out[key] = sorted(got, key=lambda x: LEVELS.index(x["level"]))
+    return out
 
 
-def conflicts(world, sch):
+def conflicts(world, sch, per=None):
     """[{level, levelName, code, text, key, moId, machineId, mo, part, line, start}] for the whole board: errors first,
-    then warnings, then information; within a level, the earliest run first."""
+    then warnings, then information; within a level, the earliest run first. `per`: by_run(world, sch), when the
+    caller already has it."""
     names = {m["id"]: m["name"] for m in world["cfg"]["machines"]}
+    per = by_run(world, sch) if per is None else per
     out = []
     for key, r in sch["res"].items():
         mo = world["mos"].get(r["moId"]) or {}
-        for x in issues_of(world, r):
+        for x in per.get(key, []):
             out.append({**x, "levelName": LEVEL_NAME[x["level"]], "key": key, "moId": r["moId"], "machineId": r["machineId"],
                         "mo": mo.get("mo", ""), "part": mo.get("part", ""), "line": names.get(r["machineId"], ""), "start": r["start"]})
     out.sort(key=lambda x: (LEVELS.index(x["level"]), x["start"], x["key"]))

@@ -37,6 +37,11 @@ def recording(by="", via="", why=""):
     yield
     after = snapshot()
     t = now()
+    from plant.models import Machine
+    there = set(Machine.objects.values_list("pk", flat=True))   # a line removed in the change: its record can't point at it
+
+    def line(v):
+        return v["m"] if v and v["m"] in there else None
     rows = []
     for k in sorted(set(before) | set(after)):
         a, b = before.get(k), after.get(k)
@@ -46,8 +51,8 @@ def recording(by="", via="", why=""):
         action = "placed" if not a else "removed" if not b else "moved" if (a["m"], a["start"]) != (b["m"], b["start"]) else "split"
         rows.append(ScheduleChange(
             t=t, by=str(by or "")[:120], via=str(via or "")[:40], action=action, mo_id=x["mo"] if b else None, mo_number=str(x["no"])[:40],
-            item=str(x["item"] or "")[:40], op=x["op"], part=x["part"], machine_from_id=a["m"] if a else None,
-            machine_to_id=b["m"] if b else None, start_from=from_ms(a["start"]) if a else None, start_to=from_ms(b["start"]) if b else None,
+            item=str(x["item"] or "")[:40], op=x["op"], part=x["part"], machine_from_id=line(a),
+            machine_to_id=line(b), start_from=from_ms(a["start"]) if a else None, start_to=from_ms(b["start"]) if b else None,
             split_from=(a or {}).get("split") or {}, split_to=(b or {}).get("split") or {}, why=str(why or "")[:300]))
     if rows:
         ScheduleChange.objects.bulk_create(rows)

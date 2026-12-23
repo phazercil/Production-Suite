@@ -307,11 +307,18 @@ def line_set(p, ctx):
 
 @cmd("lineDel", "machines.edit")
 def line_del(p, ctx):
-    m = line_of(p.get("id"))
+    """Remove a machine or a line after the pleater (a station too: Maintenance › Machines lists both). Its runs on
+    the Scheduler come off the board with it, recorded in Scheduler › Changes."""
+    m = Machine.objects.filter(name=p.get("id") or "").first()
     need(m, "Machine not found.")
     need(not active_run(m), f"A shift is running on {m.name}. End it first.")
+    from scheduler import changes
+    from scheduler.models import Job
+    need(not Job.objects.filter(machine=m, wip_started__isnull=False, wip_done__isnull=True).exists(),
+         f"An MO is started on {m.name} at Stations. Complete it there first (or log what's done), then remove the line.")
     name = m.name
-    m.delete()
+    with changes.recording(by=ctx.user.name if ctx.user else "", via="lineDel", why=f"{name} was removed"):
+        m.delete()
     audit(ctx, f"Removed machine {name}")
     refresh_schedule("removing a machine")
 

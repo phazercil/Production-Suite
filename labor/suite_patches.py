@@ -45,7 +45,7 @@ PATCHES = [
     ("the line badges",
      "                ${thresholdLineBadge(line.id)}\n                ${collapsed ? ",
      "                ${thresholdLineBadge(line.id)}\n"
-     "                ${line.machineId ? `<span style=\"" + BADGE + "background:#e0f2fe;color:#075985\" title=\"A machine in the Scheduler and the Operator Kiosk. Its name, stage, color and speed are the suite's; the shifts and lunch here are this plan's (the Scheduler's Lines & Shifts shows where they differ).\">Machine${line.inService === false ? ' · out of service' : ''}</span>`\n"
+     "                ${line.machineId ? `<span style=\"" + BADGE + "background:#e0f2fe;color:#075985\" title=\"A machine in the Scheduler and the Operator Kiosk. Its name, stage and color are the suite's; the hourly rate, shifts and lunch here are this plan's (the Scheduler's Lines & Shifts shows where they differ).\">Machine${line.inService === false ? ' · out of service' : ''}</span>`\n"
      "                  : line.suiteMissing ? `<span style=\"" + BADGE + "background:#fee2e2;color:#991b1b\" title=\"Save the plan to add this line to the Scheduler and Admin, with this plan's shifts and lunch to start.\">New machine</span>` : ''}\n"
      "                ${collapsed ? "),
     ("Delete Line",
@@ -53,12 +53,12 @@ PATCHES = [
      """<button onclick="removeLine(${lIdx})" ${line.machineId ? 'title="Removes it from this plan only: the machine stays in the suite (take it out of service in Maintenance › Machines)"' : ''} class="text-xs text-red-600"""),
     ("the line speed",
      """<input type="number" min="0" step="1" value="${line.hourlyRate}" onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">""",
-     """<input type="number" min="0" step="1" value="${line.hourlyRate}" ${line.machineId ? 'readonly ' + LOCK_ATTR : ''} onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">
-                ${line.machineId && line.rateBasis ? `<div style="font-size:11px;color:#64748b;margin-top:3px">${esc(line.rateBasis)}</div>` : ''}"""),
+     """<input type="number" min="0" step="1" value="${line.hourlyRate}" onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">
+                ${line.machineId && line.rateBasis ? `<div style="font-size:11px;color:#64748b;margin-top:3px">${Number(line.suiteRate) === Number(line.hourlyRate) ? 'Same as the speed of this machine in the suite: ' : 'The plan keeps this rate. In the suite this machine works out to ' + esc(String(line.suiteRate)) + ' / hr: '}${esc(line.rateBasis)}</div>` : ''}"""),
     ("Copy Line",
      "          clone.id = 'L' + Date.now();\n          clone.name = newName.trim();",
      "          clone.id = 'L' + Date.now();\n          clone.name = newName.trim();\n"
-     "          delete clone.machineId; delete clone.rateBasis;   // a copy is the plan's own line, not the suite's machine"),
+     "          delete clone.machineId; delete clone.rateBasis; delete clone.suiteRate;   // a copy is the plan's own line, not the suite's machine"),
     # a new line starts labor-only; picking a production stage (Stage 1, 2, 3, Glue Bead) makes it a machine when saved
     ("addLine()",
      "        name: `Line ${state.lines.length + 1} - New Line (Stage 1)`,\n        stage: 'Stage 1',",
