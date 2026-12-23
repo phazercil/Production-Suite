@@ -54,7 +54,7 @@ PATCHES = [
     ("the line speed",
      """<input type="number" min="0" step="1" value="${line.hourlyRate}" onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">""",
      """<input type="number" min="0" step="1" value="${line.hourlyRate}" onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">
-                ${line.machineId && line.rateBasis ? `<div style="font-size:11px;color:#64748b;margin-top:3px">${Number(line.suiteRate) === Number(line.hourlyRate) ? 'Same as this machine\'s speed in the suite: ' : 'This is the plan\'s rate. The machine\'s speed in the suite works out to ' + esc(String(line.suiteRate)) + ' / hr: '}${esc(line.rateBasis)}</div>` : ''}"""),
+                ${line.machineId && line.rateBasis ? `<div style="font-size:11px;color:#64748b;margin-top:3px">${Number(line.suiteRate) === Number(line.hourlyRate) ? 'Same as the speed of this machine in the suite: ' : 'The plan keeps this rate. In the suite this machine works out to ' + esc(String(line.suiteRate)) + ' / hr: '}${esc(line.rateBasis)}</div>` : ''}"""),
     ("Copy Line",
      "          clone.id = 'L' + Date.now();\n          clone.name = newName.trim();",
      "          clone.id = 'L' + Date.now();\n          clone.name = newName.trim();\n"

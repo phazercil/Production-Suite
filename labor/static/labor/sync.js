@@ -94,7 +94,7 @@
         status('saved', 'Saved ' + fmt(r.updatedAt));
         if (S.migrate && which === 'A') { try { S.migrate.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} S.migrate = null; }
         if (r.suiteChanged && !b.pending && which === active()) {   // the server put the suite's lines / shifts back in: show them
-          toast('Lines, speeds and shifts come from the suite (Scheduler › Lines & Shifts). Showing the current ones.', 'info');
+          toast('Line names, stages and shifts come from the suite (Scheduler › Lines & Shifts). Showing the current ones. Each line keeps the hourly rate of this plan.', 'info');
           window.onbeforeunload = null; setTimeout(function () { location.reload(); }, 1500);
         }
         return b.pending ? send(which) : true;
