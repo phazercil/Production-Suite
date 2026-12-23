@@ -219,6 +219,8 @@ def wi_tr(tr):
     Nothing when the step has none in the current second language."""
     from django.utils.html import format_html, linebreaks, mark_safe
     from instructions.translate import second, shown
+    if not tr:   # no translation: the settings aren't read (the pattern library renders with no database)
+        return ""
     lang = second()
     t = shown(tr, lang)
     if not t:
