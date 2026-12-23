@@ -197,7 +197,7 @@ def _carried(old, at):
     if not old:
         return {}
     out = {"qc_after_co": old.qc_after_co, "qc_due_at": old.qc_due_at, "override": old.override}
-    if (old.rx or {}).get("off"):   # changed recipe: the hold (and when it began) goes on into the next log
+    if (old.rx or {}).get("off") or (old.rx or {}).get("auto"):   # changed recipe: the hold (and when it began) goes on into the next log
         out["rx"] = dict(old.rx)
     if getattr(old, "_stopped_at", None):   # stopped at the change: the stop goes on in the new log
         out.update(stop_start=at, stop_what=old._stopped_what or "")
@@ -304,7 +304,7 @@ def co_piece(sh, end, ended, note=""):
 
 def close_log(sh, end, why="window", note=""):
     """Close a log at `end`: its MO run, its stop, its changeover piece and its stats."""
-    if sh.mo and sh.person_id:
+    if sh.mo and (sh.person_id or (sh.rx or {}).get("auto")):   # (an MO linked by itself: hmi/autolink.py)
         cut, _ = recipe_cut(sh)
         MoRun.objects.create(shift=sh, line=sh.line, mo=sh.mo.number, item=sh.mo.part, qty=sh.mo_count, start_time=sh.mo_start or sh.start,
                              end_time=min(end, cut) if cut else end)
@@ -707,7 +707,8 @@ def tick(machine, sample, t):
         per = reading.pleats if reading.pleats and units_of(machine) == "ppm" else pleats_for(sh)   # the machine's own pleat count first
         units = int(sh.acc // per) if per > 0 else 0
         sh.acc = sh.acc - units * per if per > 0 else 0.0
-    held = recipe_watch(sh, recipe, t, units)
+    from . import autolink
+    held = autolink.ink_watch(sh, recipe, t, units) or recipe_watch(sh, recipe, t, units)
     if units > 0:
         reading.units = units
         reading.save(update_fields=["units"])
@@ -720,7 +721,6 @@ def tick(machine, sample, t):
         elif sh.co and sh.co.get("step", 0) >= 2:
             co_units(sh, units, recipe, t)   # during a changeover: every filter counted goes to an MO
     if running:
-        from . import autolink
         was = sh.mo, sh.mo_start, sh.mo_count, sh.rx
         try:   # the scheduled MO this machine turns out to be running (never stops the minute)
             with transaction.atomic():
@@ -859,7 +859,7 @@ def recipe_watch(sh, recipe, t, units):
             if held:
                 stagework.add_made(sh.machine, sh.mo_id, held)
                 sh.mo_count += held
-        sh.rx = {"mo": sh.mo_id, "recipe": recipe}
+        sh.rx = {"mo": sh.mo_id, "recipe": recipe, **({"auto": True} if rx.get("auto") else {})}
         return False
     if rx.get("to") != recipe:   # another recipe: start counting the minutes on it (once off, the change time stays)
         rx.update(to=recipe, n=0, **({} if rx.get("off") else {"changed": ms(t - timedelta(minutes=1))}))

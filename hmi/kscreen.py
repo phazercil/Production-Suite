@@ -506,7 +506,7 @@ class Screen:
                                   f"({int(sh.rx.get('held') or 0):,} held so far)."})
         elif sh and (sh.rx or {}).get("off") and sh.mo_id and not sh.co:
             cut = from_ms(sh.rx["changed"])
-            parts.append({"modal": "changeover", "pre": "Recipe changed · ",
+            parts.append({"modal": "changeover", "pre": "Inkjet changed · " if sh.rx.get("ink") else "Recipe changed · ",
                           "text": f"{sh.rx.get('to')} since {local(cut).strftime('%H:%M')}",
                           "post": f": MO {sh.mo.number} ended then. End order and pick the next MO ({int(sh.rx.get('held') or 0):,} made for it so far)."})
         state = ("Changeover in progress" if sh.state == "changeover" else "Line stopped" if sh.state == "stopped" else "Running") if sh else "No shift running"

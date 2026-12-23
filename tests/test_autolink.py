@@ -5,10 +5,13 @@ from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase
+from django.utils.timezone import localtime
 
-from hmi import recipes
+from hmi import autolink, engine, recipes
+from hmi.commands import changeover
 from hmi.models import AuditLog, MoRun, ShiftRun
 from plant.models import MO, FilterModel3D, Person
+from plant.util import ms
 
 from .test_audit_fixes import RecipeChange
 
@@ -121,25 +124,98 @@ class AutoLink(TestCase):
         self.minutes(["AQ1293"] * 2)
         self.assertEqual((self.made(aq), self.run_().mo), (2013, aq))
 
-    def test_the_inkjet_job_decides_when_it_is_read(self):
-        aq, mg = self.order("M1", "AQ1293-Particulate", 2000), self.order("M2", "MG4127", 8000)
+    def test_how_the_print_names_an_mo(self):
+        mg = self.order("M1", "MG4127", 10)
+        self.assertEqual([autolink.printed_for(mg, x) for x in ("MG4127 | 122326", "JOB 5 | MG4127 LOT 3", "MG4127HP", "MG4127-HP", "XMG4127", "")],
+                         [2, 2, 0, 0, 0, 0])
+
+    def test_the_count_is_divided_when_the_inkjet_changed(self):
+        aq, mg = self.order("M1", "AQ1293", 2000), self.order("M2", "MG4127", 8000)
         self.nobody(aq)
-        jobs = {aq.pk: "aq job", mg.pk: "mg job"}
-        with mock.patch("hmi.autolink._job", side_effect=lambda mo: jobs.get(mo.pk, "")), mock.patch("hmi.autolink._printing") as p:
-            p.return_value = "aq job"
+        with mock.patch("hmi.autolink._reading") as r:
+            r.return_value = "AQ1293"
             self.minutes(["AQ1293"] * 2)
-            p.return_value = "mg job"
+            r.return_value = "MG4127"
             self.minutes(["AQ1293"] * 3, start=2)
         sh = self.run_()
-        self.assertEqual((sh.mo, self.made(aq), self.made(mg)), (mg, 14, 21))
+        self.assertEqual((sh.mo, self.made(aq), self.made(mg), sh.mo_start), (mg, 14, 21, self.t + timedelta(minutes=1)))
+
+    def test_with_an_operator_it_is_held_for_the_next_mo(self):
+        aq, mg = self.order("M1", "AQ1293", 2000), self.order("M2", "MG4127", 8000)
+        self.nobody(aq)
+        ShiftRun.objects.filter(pk=self.sh.pk).update(person=Person.objects.get(pin="1111"))
+        with mock.patch("hmi.autolink._reading") as r:
+            r.return_value = "AQ1293"
+            self.minutes(["AQ1293"] * 2)
+            r.return_value = "MG4127"
+            self.minutes(["AQ1293"] * 4, start=2)
+        sh = self.run_()
+        self.assertEqual((sh.mo, sh.mo_count, sh.rx["held"], self.made(aq), self.made(mg)), (aq, 14, 28, 14, 0))
+        self.assertEqual(engine.recipe_cut(sh), (self.t + timedelta(minutes=1), 28))
+
+    def test_one_minute_on_the_other_print_does_not_count(self):
+        aq, mg = self.order("M1", "AQ1293", 2000), self.order("M2", "MG4127", 8000)
+        self.nobody(aq)
+        for i, x in enumerate(("AQ1293", "MG4127", "AQ1293", "AQ1293")):
+            with mock.patch("hmi.autolink._reading", return_value=x):
+                self.minutes(["AQ1293"], start=i)
+        self.assertEqual((self.run_().mo, self.made(aq), self.made(mg)), (aq, 28, 0))
+
+    def test_the_inkjet_changed_after_the_tap_divides_at_finish(self):
+        """Tap at minute 0, the inkjet changes after 3 more minutes: those are still the old MO's."""
+        aq, mg = self.order("M1", "AQ1293", 2000), self.order("M2", "MG4127", 8000)
+        self.nobody(None)
+        sh = self.run_()
+        MO.objects.filter(pk=aq.pk).update(produced=100)
+        MoRun.objects.create(shift=sh, line=sh.line, mo="M1", item="AQ1293", qty=100, machine_qty=100, start_time=self.t - timedelta(minutes=20), end_time=self.t)
+        sh.co = {"step": 3, "oldMo": aq.pk, "newMo": mg.pk, "inkjet": True, "oldRecipe": "AQ1293", "endAt": ms(self.t - timedelta(minutes=1)),
+                 "start": ms(self.t), "ended": {"qty": 100}}
+        sh.state = "changeover"
+        sh.save()
+        with mock.patch("hmi.autolink._reading") as r:
+            r.return_value = "AQ1293"
+            self.minutes(["AQ1293"] * 3)
+            r.return_value = "MG4127"
+            self.minutes(["AQ1293"] * 3, start=3)
+        sh = self.run_()
+        self.assertEqual(self.made(mg), 42)   # until Finish all of it sits on the new one
+        co = sh.co
+        changeover.settle_count(sh, co, mg, self.t + timedelta(minutes=6))
+        self.assertEqual((self.made(aq), self.made(mg), co["made"]), (121, 21, 21))
+        self.assertEqual(MoRun.objects.get(shift=sh, mo="M1").qty, 121)
 
     def test_the_inkjet_still_on_the_first_job_keeps_it_past_its_quantity(self):
-        aq, mg = self.order("M1", "AQ1293-Particulate", 10), self.order("M2", "MG4127", 8000)
+        aq, mg = self.order("M1", "AQ1293", 10), self.order("M2", "MG4127", 8000)
         self.nobody(aq)
-        jobs = {aq.pk: "aq job", mg.pk: "mg job"}
-        with mock.patch("hmi.autolink._job", side_effect=lambda mo: jobs.get(mo.pk, "")), mock.patch("hmi.autolink._printing", return_value="aq job"):
+        with mock.patch("hmi.autolink._reading", return_value="AQ1293"):
             self.minutes(["AQ1293"] * 3)
         self.assertEqual((self.run_().mo, self.made(mg)), (aq, 0))
+
+    # ---- corrected afterwards
+    def test_a_linked_log_leaves_a_run_that_can_be_moved(self):
+        """Nobody logged in: the log's run is on file when it closes, and part of it moves to the other MO by quantity."""
+        aq, mg = self.order("M1", "AQ1293", 2000), self.order("M2", "MG4127", 8000)
+        self.nobody()
+        self.minutes(["AQ1293"] * 10)
+        sh = self.run_()
+        engine.close_log(sh, self.t + timedelta(minutes=9))
+        run = MoRun.objects.get(shift=sh, mo="M1")
+        self.assertEqual(run.qty, 70)
+        lead = engine.Ctx(user=Person.objects.get(pin="9999"))
+        self.client.post("/api/hmi/login", {"pin": "9999"}, content_type="application/json")
+        self.assertContains(self.client.get(f"/supervisor/edit/morun/{run.pk}/"), "Move part of this run to another MO")
+        r = engine.execute("runMove", {"id": run.pk, "mo": "M2", "qty": "28", "why": "changed over"}, lead)
+        self.assertTrue(r["ok"], r)
+        run.refresh_from_db()
+        new = MoRun.objects.get(shift=sh, mo="M2")
+        self.assertEqual((run.qty, new.qty, self.made(aq), self.made(mg)), (42, 28, 42, 28))
+        self.assertEqual((run.end_time, new.start_time), (self.t + timedelta(minutes=5), self.t + timedelta(minutes=5)))
+        at = localtime(self.t + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M")   # and by time: 3 more minutes
+        r = engine.execute("runMove", {"id": run.pk, "mo": "M2", "at": at}, lead)
+        self.assertTrue(r["ok"], r)
+        self.assertEqual((self.made(aq), self.made(mg)), (21, 49))
+        self.assertFalse(engine.execute("runMove", {"id": run.pk, "mo": "M2", "qty": "21"}, lead)["ok"])   # all of it
+        self.assertFalse(engine.execute("runMove", {"id": run.pk, "mo": "nope", "qty": "1"}, lead)["ok"])
 
     def test_an_error_never_stops_the_minute(self):
         self.order("M1", "MG4127", 1000)

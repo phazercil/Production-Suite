@@ -49,7 +49,7 @@
         {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why"></label>
         <div class="row"><button class="btn go" name="action" value="save">Save</button><span class="grow"></span>
           <label class="chk"><input type="checkbox" name="sure" value="1"> Yes, delete it</label><button class="btn bad" name="action" value="delete">Delete</button></div>{% endif %}
-        <p class="note"><a href="/supervisor/edit/{{ r.kind }}/{{ r.x.pk }}/?back={{ here|urlencode }}">{% if r.split %}Split this stop, or see {% else %}See {% endif %}every change to it</a></p>
+        <p class="note"><a href="/supervisor/edit/{{ r.kind }}/{{ r.x.pk }}/?back={{ here|urlencode }}">{% if r.split %}Split this stop, or see {% elif r.move %}Move part of this run to another MO, or see {% else %}See {% endif %}every change to it</a></p>
       </form></details>
     {% empty %}<p class="muted sv-none">None on this log.{% if sec.kind == "morun" and not sh.active %} Enter them in the <a href="#paper">Machine operator log</a> above.{% endif %}</p>{% endfor %}
     {% if can and sec.kind in newForms %}<details class="sv-rec sv-new"><summary><em>+ Add {% if sec.kind == "downtime" %}a stop{% elif sec.kind == "morun" %}an MO run{% elif sec.kind == "qc" %}a QC check{% else %}a roll tag{% endif %}</em></summary>

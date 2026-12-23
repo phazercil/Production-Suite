@@ -4,8 +4,17 @@
 - **What was already made counts:** everything this shift made on that recipe with no MO goes to it, back to when the recipe was loaded.
 - **Only on a matching recipe.** A machine that reports no recipe, or one that belongs to nothing scheduled on it, stays as it is. A Recipe set for the filter in the 3D viewer decides over the part number; otherwise it goes by the filter's own numbers, its base number, or the recipe its last run on the line used.
 - **When the recipe changes and nobody is logged in,** the line moves on to the scheduled MO for the new recipe at the minute it changed. With an operator logged in, the changeover stays theirs, as before.
-- **Two MOs on the same recipe with nobody logged in** (an AQ and an MG number of one filter): the inkjet's job name decides when it is read for the line and differs between the two. Otherwise the first MO on the board fills up to its quantity and the rest goes to the next one. That is logged as "assumed", so correct it if the line changed over at another count.
+- **Two MOs on the same recipe with nobody logged in** (an AQ and an MG number of one filter): what the inkjet prints decides, when it is read for the line and names one of the orders. Otherwise the first MO on the board fills up to its quantity and the rest goes to the next one. That is logged as "assumed", so correct it if the line changed over at another count.
 - Every link is in the audit log and told to the line, with what it was decided from.
+
+**The count is divided when the inkjet changes, not when changeover is tapped.** On a line whose inkjet is read (Maintenance › Machines › Inkjet, Job name or Printed message), the suite sees the minute it starts printing the next order's part number.
+- **Changed before the tap:** the first MO ends at that minute and what's made after it is held for the next one. The operator is told, and End order shows the right count.
+- **Changed after the tap:** what was made until the inkjet changed goes back to the first MO at Finish.
+- **Nobody logged in:** the line moves to the next MO at that minute.
+- The print has to name the order's own part number, or the job name set for its filter in the 3D viewer, two minutes in a row. If it doesn't, the tap on changeover decides, as before. Filters still on the way to the inkjet at that minute aren't allowed for.
+
+**Move part of an MO run to another MO.** Supervisor › History › MO runs, open a run's changes page: enter the other MO and how many of the last filters belong to it, or the time it changed over. The run is cut there and both MOs' counts follow. A shift that linked its MO by itself leaves a run to correct even if nobody logged in.
+
 - No database change in this update.
 
 ## What's new in 1.9.78

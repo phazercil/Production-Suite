@@ -1,14 +1,14 @@
 """Changeover and order commands: End order, picking the next MO or part, the changeover steps, closing and reopening orders."""
 import re
 import uuid
-from django.db.models import F
+from django.db.models import F, Sum
 from django.db.models.functions import Greatest
 
 from hmi import engine
 from hmi.commands import parts
 from hmi import stagework
 from hmi.engine import audit, claim, cmd, co_counts, co_piece, co_shown, co_steps, event, inkjet_change, log, machine_list, need, no_floor_mo, notify, open_mo, pick_order, queued_elsewhere, recipe_cut, refresh_schedule, running_elsewhere, shift_of, take_rolls, to_number
-from hmi.models import ChangeoverPiece, Downtime, MoRun, QCCheck, RollTag, ShiftRun
+from hmi.models import ChangeoverPiece, Downtime, MoRun, PpmReading, QCCheck, RollTag, ShiftRun
 from plant import perms
 from plant import specs as on_file
 from plant.models import MO, part_key
@@ -68,7 +68,7 @@ def co_end(p, ctx):
                              start_time=sh.mo_start or sh.start, end_time=cut or ctx.now)
         if cut:   # the machine changed recipe before End order: what it made since is the next MO's
             co["pending"] = int(co.get("pending") or 0) + held
-            co["recipeAt"] = ms(cut)
+            co["inkAt" if sh.rx.get("ink") else "recipeAt"] = ms(cut)
         # the operator's count is the old MO's. What the machine counted beyond it (made while they read the
         # counter and typed) is the new MO's on an inkjet changeover, settled at Finish once that's known
         co["surplus"] = max(0, sh.mo_count - q - held)
@@ -555,6 +555,16 @@ def settle_count(sh, co, new, t):
         moved = same + surplus
         if moved:
             co["pending"] = int(co.get("pending") or 0) + moved
+        if co.get("inkAt") and co.get("endAt") and co["inkAt"] > co["endAt"] and co.get("oldMo"):
+            # the inkjet changed to the new part number after the tap: what was made until then is the old MO's
+            made = PpmReading.objects.filter(line=sh.line, t__gt=from_ms(co["endAt"]), t__lte=from_ms(co["inkAt"])).aggregate(n=Sum("units"))["n"] or 0
+            back = min(int(made) + surplus, int(co.get("pending") or 0) + int(co.get("made") or 0))
+            held = min(back, int(co.get("pending") or 0))
+            co["pending"] = int(co.get("pending") or 0) - held
+            if back > held:
+                stagework.add_made(sh.machine, new.pk, held - back)
+                co["made"] = int(co.get("made") or 0) - (back - held)
+            co_to_old(sh, co, back, from_ms(co["inkAt"]))
     elif same:
         co_to_old(sh, co, same, t)
     old = MO.objects.filter(pk=co.get("oldMo")).first() if co.get("oldMo") else None
@@ -562,6 +572,7 @@ def settle_count(sh, co, new, t):
     rx_to = current_recipe(sh)
     check = {"tap": fmt_t(from_ms(co["endAt"])) if co.get("endAt") else "", "recipeAt": fmt_t(from_ms(co["recipeAt"])) if co.get("recipeAt") else "",
              "recipeFrom": co.get("oldRecipe") or "", "recipeTo": rx_to, "inkjet": bool(co.get("inkjet")), "rxSame": co.get("rxSame") or "",
+             "inkAt": fmt_t(from_ms(co["inkAt"])) if co.get("inkAt") else "",
              "oldMo": old.number if old else "", "oldCount": int(ended.get("qty") or 0) + int(co.get("oldMade") or 0),
              "newMo": new.number, "newBefore": int(co.get("made") or 0) + int(co.get("pending") or 0)}
     from hmi.recipes import recipe_for
@@ -588,7 +599,10 @@ def count_view(sh, co, new):
          "aside": same + surplus, "rxFrom": from_rx, "rxNow": now_rx, "expected": exp,
          "expectedHow": "3D filter builder" if how == "set" else "its last run" if how == "learned" else "",
          "wrong": bool(exp and now_rx and now_rx != exp)}
-    if co.get("inkjet") or co.get("rxSame"):
+    if (co.get("inkjet") or co.get("rxSame")) and co.get("inkAt"):
+        v["how"] = (f"The inkjet changed to the new part number at {fmt_t(from_ms(co['inkAt']))}: filters until then go to "
+                    + (f"MO {v['oldMo']}" if v["oldMo"] else "the old MO") + f", filters from then on to MO {v['newMo']}. The counts are divided at Finish.")
+    elif co.get("inkjet") or co.get("rxSame"):
         v["how"] = (("Inkjet changeover" if co.get("inkjet") else f"Same recipe ({co['rxSame']})") + ": the count switched when you tapped changeover"
                     + (f" at {fmt_t(from_ms(co['endAt']))}" if co.get("endAt") else "") + ". "
                     + (f"MO {v['oldMo']} keeps your count; " if v["oldMo"] else "")
@@ -610,7 +624,8 @@ def current_recipe(sh):
 
 def count_note(c):
     """The count check in words, for the changeover's record and the kiosk."""
-    how = ("by the tap on changeover (inkjet changeover: the recipe stays)" if c["inkjet"] else
+    how = (f"when the inkjet changed to the new part number at {c['inkAt']}" if c.get("inkAt") and (c["inkjet"] or c.get("rxSame")) else
+           "by the tap on changeover (inkjet changeover: the recipe stays)" if c["inkjet"] else
            f"by the tap on changeover (same recipe {c['rxSame']}: the recipe stays)" if c.get("rxSame") else
            f"by the machine's recipe change {c['recipeFrom'] or '?'} → {c['recipeTo'] or '?'} at {c['recipeAt']}" if c["recipeAt"] else
            f"by the tap on End order at {c['tap']} (the machine didn't report a recipe change)")
@@ -648,7 +663,8 @@ def co_finish(p, ctx):
     made = int(co.get("made") or 0) + pending   # filters already given to this MO during the changeover
     # the new MO's time starts at the tap on changeover for an inkjet changeover (the line never stopped), else when
     # the machine changed to its recipe, if it reported that before Finish
-    began = (from_ms(co["endAt"]) if (co.get("inkjet") or co.get("rxSame")) and co.get("endAt") else
+    began = (from_ms(co["inkAt"]) if (co.get("inkjet") or co.get("rxSame")) and co.get("inkAt") else
+             from_ms(co["endAt"]) if (co.get("inkjet") or co.get("rxSame")) and co.get("endAt") else
              from_ms(co["recipeAt"]) if co.get("recipeAt") else ctx.now)
     sh.mo, sh.mo_start, sh.mo_count, sh.state, sh.co, sh.rx = m, began, made, "running", None, None
     sh.qc_after_co, sh.qc_due_at = True, None   # a QC check is due as soon as the machine runs on the new MO
@@ -687,6 +703,7 @@ def co_force_end(p, ctx):
     if run:   # the counts kept aside are settled as Finish settles them, so the new MO gets what it made
         claim(new, sh.machine, ctx.by, ctx.now)
         settle_count(sh, co, new, ctx.now)
+        made = int(co.get("made") or 0)
         pending = int(co.get("pending") or 0)
         if pending:
             stagework.add_made(sh.machine, new.pk, pending)

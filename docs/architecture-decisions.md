@@ -191,5 +191,6 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 
 ## AD-16 · A machine's MO is linked from the schedule only on a matching recipe (2026-12)
 **Decision.** `hmi/autolink.py`, once a minute from `engine.tick`. `recipes.runs_on()` is the one test that a recipe is a filter's. Nobody logged in: the log moves on when the recipe changes; two MOs on one recipe are told apart by the inkjet's job name, else by the ordered quantity (the owner's choice, logged as assumed). Somebody logged in: only a machine with no MO is linked.
+**Inkjet.** `autolink.ink_watch()` takes the minute the inkjet starts printing the next order's part number as the changeover, with or without an operator: held like a recipe change, or kept on the changeover (`inkAt`) and divided at Finish. `printed_for()` is the one test that a print is an MO's.
 **Why.** Machines ran for hours with "No MO" while the order was on the board, and the count had to be moved by hand. A link on anything but the recipe would put filters on the wrong order.
 **Limits.** The quantity rule is a guess at when the line really changed over: it can only be as right as the ordered quantity. No reported recipe, no link.
