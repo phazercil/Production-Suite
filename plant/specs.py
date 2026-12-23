@@ -73,6 +73,17 @@ def label(x):
     return (c[0] if c else str(info.get("base") or "").strip() or x.part or "").upper()
 
 
+def _design_sizes(x):
+    """(the finished filter's dims, its stage names, viewer.stage_sizes) for a filter with a 3D design, worked out once
+    per filter object: a filter is known by several numbers and each gets its own Spec."""
+    from quality import viewer
+    got = getattr(x, "_design_sizes", None)
+    if got is None:
+        got = x._design_sizes = (viewer.dims(x), list(viewer.stages(viewer.resolved(x).get("config") or {})["names"]),
+                                 viewer.stage_sizes(x))
+    return got
+
+
 class Spec:
     """One filter's specs, with the names the old Parts & specs row had."""
 
@@ -84,7 +95,7 @@ class Spec:
         if sp.get("noDesign") and lib:
             have = {}
         elif lib:
-            d = viewer.dims(x)
+            d = _design_sizes(x)[0]
             got = {"pleats": d["pleats"], "len": d["olen"], "wid": d["wid"], "ph": d["ph"], "sb": d["sb"]}
             have = {f: (round(v, 0) if f == "pleats" else round(v / 25.4, 4)) for f, v in got.items() if v is not None}
         else:   # dimensions read from the asset database: its copy on the filter
@@ -105,11 +116,26 @@ class Spec:
         self.plan = dict(sp.get("plan") or {})
         self.sheet_tol = {} if sp.get("noDesign") else viewer.sheet_tols(x)
         self.no_design = bool(sp.get("noDesign"))
+        # the sizes as the filter leaves each production stage before its last (3D viewer › Production stages), where
+        # they differ from the finished filter's: only worked out from a 3D design. A size the design can't work out
+        # at a stage is the finished filter's when the same bands and foam make it there, else not on file (None): a
+        # size typed by hand is the finished filter's and is never used for an earlier stage that isn't built the same.
+        self.stage_names, self.by_stage = [], {}
+        if not sp.get("noDesign"):
+            self.stage_names = list(_design_sizes(x)[1])
+        if lib and not sp.get("noDesign"):
+            for n, name, d, same in _design_sizes(x)[2]:
+                at = {}
+                for f, k in (("len", "olen"), ("wid", "wid"), ("sb", "sb")):
+                    at[f] = round(d[k] / 25.4, 4) if d[k] is not None else (getattr(self, f) if k in same else None)
+                at["mm"] = {k: d[k] for k in ("olen", "len", "wid", "hgt") if d[k] is not None}
+                self.by_stage[str(n)] = {"name": name, **at}
 
     def as_dict(self):
         return {**self.extra, "key": self.key, "pleats": self.pleats, "speed": self.speed, "len": self.len, "wid": self.wid,
                 "ph": self.ph, "sb": self.sb, "tol": self.tol, "rev": self.rev, "media": self.media, "url": self.drawing_url,
-                "sheetTol": self.sheet_tol, "speedBy": dict(self.speed_by)}
+                "sheetTol": self.sheet_tol, "speedBy": dict(self.speed_by), "stages": list(self.stage_names),
+                "byStage": {n: dict(v) for n, v in self.by_stage.items()}}
 
 
 def _sig():

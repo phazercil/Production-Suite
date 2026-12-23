@@ -1,3 +1,14 @@
+## What's new in 1.9.74
+
+**Filters by production stage.** In the 3D viewer, each part of a filter is now tied to the stage where it is added. A new **Production stages** section names the filter's stages and sets the stage for side bands, score flaps, end bands, fold-overs, pull tab, glue beads and inkjet; each foam strip has its own **Added at stage**. **View production stage** at the top shows the filter as it leaves any stage.
+- **Operators see their own stage.** On a machine's kiosk (Part Info, Submit quality issue) and on its line display, the 3D model shows only what has been added by that machine's stage. A **Current stage / Final product** switch on the model shows the finished filter and back.
+- **QC measures the filter at the machine's stage.** On a Stage 1 pleater, the length is the pleat pack without the end bands when the end bands are added at Stage 2. The QC check, Part Info, the line display's dimensions and the SPC limits all use the stage's sizes. The QC check, Part Info and the line display say so in a line above the sizes.
+- **Which stage a machine shows** goes by order: Stage 1 · Pleating shows the filter's stage 1, Stage 2 · End Bands its stage 2, Arts & Crafts 3, Glue Bead 4. Packaging, and any machine at or past the filter's last stage, shows the finished filter.
+- **Check your filters after updating.** A filter saved before this update takes the default: side bands, their score flaps and the inkjet at Stage 1; end bands, fold-overs, pull tab and glue beads at Stage 2. If a filter's end bands go on at the pleater, open it in the 3D viewer and set **End bands** to Stage 1, or its Stage 1 length check will be the pack length.
+- A size that the 3D design can't work out at a stage shows as not on file there. A size typed by hand is the finished filter's, and is not used for an earlier stage that is built differently.
+- Past QC checks are not changed. Each new check keeps the stage it was judged at, and a change of stages is written to the filter's revision history.
+- Not changed: machine vision checks, setup checks and work instruction values still use the finished filter. Filter sizes read from the asset database have one size per part, so they are the same at every stage.
+
 ## What's new in 1.9.73
 
 **Everything about a filter is on the filter.** The separate *Parts & QC specs* table under Quality › Filter catalog is gone. QC checks, the kiosk, Reports and the Scheduler now read a filter's pleats and sizes straight from its design in the Filter catalog / 3D viewer, so a design change shows everywhere at once, with no Refresh and no second copy to disagree.

@@ -38,6 +38,7 @@ def app(request):
     resp = render(request, "quality/fv_app.html", {
         "canEdit": (not view) and perms.can(me, EDIT_PERM), "view": view,
         "part": str(request.GET.get("part") or "")[:60], "line": str(request.GET.get("line") or "")[:60],
+        "at": str(request.GET.get("at") or "")[:60],   # the machine whose screen this is: its stage of the filter is shown
         "newModel": request.GET.get("new") == "1", "embed": view and request.GET.get("embed") == "1",
         "pick": view and request.GET.get("pick") == "1",
         "who": me.name if me else ""})
@@ -87,6 +88,25 @@ def design_changes(old, new):
             out.append(f"{c['h']} cleared (was {a})")
         else:
             out.append(f"{c['h']} {a} → {b}")
+    return out
+
+
+def stage_changes(old, new):
+    """What changed in a filter's production stages between two saved designs, in words (they aren't in the flat row).
+    A design saved before stages and one saved with the default stages are the same."""
+    co, cn = (old or {}).get("config") or {}, (new or {}).get("config") or {}
+    a, b = stages(co), stages(cn)
+    out = []
+    if a["names"] != b["names"]:
+        out.append(f"Production stages {', '.join(a['names'])} → {', '.join(b['names'])}")
+    for k, label in STAGE_ELEMENTS:
+        if a["a"][k] != b["a"][k]:
+            out.append(f"{label} added at stage {a['a'][k]} → {b['a'][k]}")
+    fo, fn = [[f for f in (c.get("foams") or []) if isinstance(f, dict)] for c in (co, cn)]
+    for i, (x, y) in enumerate(zip(fo, fn)):
+        was, now = _stage_no(x.get("stage"), len(a["names"])), _stage_no(y.get("stage"), len(b["names"]))
+        if was != now:
+            out.append(f"Foam {i + 1} added at stage {was} → {now}")
     return out
 
 
@@ -156,7 +176,7 @@ def part_set(request):
     if created:
         rev = FilterRevision.objects.create(model=x, rev=0, t=timezone.now(), by=me.name[:80], changes=["Added to the part library"])
     elif "flat" in p and old and old.flat:
-        ch = design_changes(old.flat, d["flat"])
+        ch = design_changes(old.flat, d["flat"]) + stage_changes(old.data, data)
         if ch:
             rev = record_revision(x, ch, me.name)
     elif old and _design(old.data) != _design(data):   # no flat row to compare: compare the settings themselves
@@ -430,28 +450,76 @@ def resolved(x):
     return d
 
 
-def dims(x):
+# The parts of a filter that are added at a production stage, as the viewer's "Production stages" section lists them
+# (STAGE_ELEMENTS in fv_app.html), and the stage each is added at when a filter doesn't say.
+STAGE_ELEMENTS = [("side", "Side bands"), ("sflap", "Side band score flaps"), ("end", "End bands"),
+                  ("efold", "End band fold-overs"), ("eflap", "End band score flaps"), ("tab", "Pull tab"),
+                  ("glue", "Glue beads"), ("ink", "Inkjet")]
+STAGE_DEFAULT = {"names": ["Stage 1", "Stage 2"],
+                 "a": {"side": 1, "sflap": 1, "end": 2, "efold": 2, "eflap": 2, "tab": 2, "glue": 2, "ink": 1}}
+
+
+def _stage_no(v, count):
+    """A stage number as saved, kept inside 1..count (anything unreadable is stage 1), as the viewer keeps it."""
+    n = _n(v)
+    return min(count, max(1, int(n + 0.5))) if n else 1
+
+
+def stages(cfg):
+    """A filter's production stages, {"names": [...], "a": {element: stage number}}, from its saved design
+    (config.stages), read the way the viewer reads them (normStages in fv_app.html): a filter saved with no stages,
+    or with the old single "Stage 1" that had everything at stage 1, has the default (side bands and inkjet at
+    Stage 1; end bands, pull tab and glue beads at Stage 2); names left blank are dropped; a stage number outside
+    the list is brought inside it."""
+    st = (cfg or {}).get("stages")
+    st = st if isinstance(st, dict) else {}
+    raw = [str(n) for n in (st.get("names") or []) if isinstance(n, (str, int, float))]
+    a = st.get("a") if isinstance(st.get("a"), dict) else {}
+    named = [n for n in raw if n.strip()]
+    old_single = (not named or (len(raw) == 1 and raw[0].strip() == "Stage 1")) and all(not v or _n(v) == 1 for v in a.values())
+    if not st or old_single:
+        return {"names": list(STAGE_DEFAULT["names"]), "a": dict(STAGE_DEFAULT["a"])}
+    names = named or list(STAGE_DEFAULT["names"])
+    return {"names": names, "a": {k: _stage_no(a.get(k, STAGE_DEFAULT["a"][k]), len(names)) for k, _ in STAGE_ELEMENTS}}
+
+
+def _built(cfg, stage):
+    """What gives the filter its size at a stage (None: the finished filter): (side bands on, end bands on, the foam
+    strips on as [(its place in the filter's list, the strip)]). A part is on from the stage it is added at; a foam
+    strip with no stage is added at stage 1."""
+    ui = cfg.get("ui") or {}
+    foams = [(i, f) for i, f in enumerate(cfg.get("foams") or []) if isinstance(f, dict)]
+    side_on, end_on = ui.get("side_c_on") is not False, bool(ui.get("end_c_on"))
+    if stage is None:
+        return side_on, end_on, foams
+    st = stages(cfg)
+    count = len(st["names"])
+    return (side_on and st["a"]["side"] <= stage, end_on and st["a"]["end"] <= stage,
+            [(i, f) for i, f in foams if _stage_no(f.get("stage"), count) <= stage])
+
+
+def dims(x, stage=None):
     """A library filter's size in mm, worked out as the viewer works it out (dimsOf in fv_app.html): pack length
     (pleats × pitch), overall length (plus end bands and foam), width (media width plus side bands and foam),
     height, pleat height, pleats and side band height. A value is None when anything it's built from wasn't
     entered: missing from the filter, or still flagged in the viewer's "needs review" list (a default, not a
-    real value). The asset database's row, when the filter has one, is laid over it as the viewer does (resolved)."""
+    real value). The asset database's row, when the filter has one, is laid over it as the viewer does (resolved).
+    `stage`: one of the filter's production stages (1, 2, …: stages()) gives the size as the filter leaves that
+    stage, with only the bands and foam added by then; None is the finished filter."""
     data = resolved(x)   # with the asset database's row laid over it, as the viewer shows it
     cfg = data.get("config") or {}
     P = cfg.get("P") or {}
-    ui = cfg.get("ui") or {}
     needs = set(data.get("needs") or [])
-    side_on, end_on = ui.get("side_c_on") is not False, bool(ui.get("end_c_on"))
+    side_on, end_on, foams = _built(cfg, stage)
 
     def bands(g):
         bb = list(((cfg.get("groups") or {}).get(g) or {}).get("bands") or [])[:2]
         return bb + [{}] * (2 - len(bb))
     SB, EB = bands("side"), bands("end")
-    foams = [f for f in (cfg.get("foams") or []) if isinstance(f, dict)]
-    foam_ok = not any(k.startswith("foam.") and k.endswith(".t") for k in needs)
+    foam_ok = not any(f"foam.{i}.t" in needs for i, _ in foams)
 
     def fT(w):
-        ts = [(_n(f.get("t")) or 0) for f in foams if f.get("where") in ("all", w)]
+        ts = [(_n(f.get("t")) or 0) for _, f in foams if f.get("where") in ("all", w)]
         return max([0] + ts)
 
     def ok(*keys):
@@ -478,6 +546,35 @@ def dims(x):
         offs = [(val(b, "ot", f"band.{g}.{i}.ot"), val(b, "ob", f"band.{g}.{i}.ob")) for g, i, b in act]
         if all(o is not None for pair in offs for o in pair):
             out["hgt"] = max([ph] + [ph + ot for ot, _ in offs]) - min([0] + [-ob for _, ob in offs])
+    return out
+
+
+
+def stage_sizes(x):
+    """The filter's size as it leaves each stage before its last, for the stages where that differs from the finished
+    filter: [(stage number, stage name, dims(x, stage), same)]. `same`: the sizes ("olen", "wid", "sb", "hgt") built
+    from exactly the same bands and foam as on the finished filter, so the finished filter's value is this stage's
+    too. The last stage is the finished filter and isn't listed."""
+    cfg = resolved(x).get("config") or {}
+    st = stages(cfg)
+    side_f, end_f, foams_f = _built(cfg, None)
+
+    def on(foams, faces):
+        return sorted(i for i, f in foams if f.get("where") in faces)
+    out = []
+    for n in range(1, len(st["names"])):
+        side, end, foams = _built(cfg, n)
+        same = set()
+        if end == end_f and on(foams, ("all", "end0", "end1")) == on(foams_f, ("all", "end0", "end1")):
+            same.add("olen")
+        if side == side_f and on(foams, ("all", "side0", "side1")) == on(foams_f, ("all", "side0", "side1")):
+            same.add("wid")
+        if side == side_f:
+            same.add("sb")
+        if side == side_f and end == end_f:
+            same.add("hgt")
+        if len(same) < 4:
+            out.append((n, st["names"][n - 1], dims(x, n), same))
     return out
 
 
@@ -540,7 +637,9 @@ def find(part):
 @json_api
 @require_POST
 def refresh(request):
-    """Before a filter opens: bring it up to date from the asset database (when that's set up)."""
+    """Before a filter opens: bring it up to date from the asset database (when that's set up), and say which filter
+    the number means and, for a machine's screen (`at`, or the `line` being followed), which of the filter's
+    production stages that machine works on (`stage`: None is the finished filter)."""
     from hmi import engine
     p = _body(request)
     from plant import specs as on_file
@@ -550,6 +649,9 @@ def refresh(request):
                 for y in on_file.shared(p.get("part"))]
         return JsonResponse({"ok": True, "msg": "", "shared": same})
     who = {"id": x.pid, "label": on_file.label(x)}   # the viewer opens this filter, whatever number it was asked by
+    from plant.util import viewer_stage
+    m = engine.line_of(str(p.get("at") or p.get("line") or ""))   # on a machine's screen: the filter as it leaves that stage
+    who["stage"] = viewer_stage(m.stage if m else None, len(stages(resolved(x).get("config") or {})["names"]))
     try:
         msg = refresh_from_db(x, engine.Ctx(line=str(p.get("line") or "")), force=bool(p.get("force")))
     except Exception as e:  # noqa: BLE001 - the stored filter still opens

@@ -59,11 +59,14 @@ def series(line, part, key, a, b, limit=500):
     return out[-limit:]
 
 
-def limits(part, key):
-    """(target, LSL, USL) from the part's drawing and the tolerances, or None when the drawing has no value."""
+def limits(part, key, line=""):
+    """(target, LSL, USL) from the part's drawing and the tolerances, or None when the drawing has no value. For a
+    line: the filter's sizes as it leaves that line's stage (part_spec), which is what its checks are judged against."""
+    from hmi.engine import line_of
     from plant.util import part_spec
     spec = _spec_of(key)
-    p = part_spec(part)
+    m = line_of(line)
+    p = part_spec(part, stage=m.stage if m else None)
     t = p.get(spec) if spec in p else (p.get("extra") or {}).get(spec)
     if t is None:
         return None
@@ -138,7 +141,7 @@ def check_new(line, part, keys, now=None):
     told = []
     try:
         for key in keys:
-            lim = limits(part, key)
+            lim = limits(part, key, line)
             if not lim:
                 continue
             vals = [v for _, v, _ in series(line, part, key, now - timedelta(days=14), now + timedelta(minutes=1), 60)]
@@ -167,7 +170,7 @@ def capability(a, b, key, line=""):
         pairs |= {(ln, part_key(it)) for ln, it in qs.values_list("line", "item").distinct()[:400] if it}
     rows = []
     for ln, part in sorted(pairs):
-        lim = limits(part, key)
+        lim = limits(part, key, ln)
         vals = [v for _, v, _ in series(ln, part, key, a, b, 1000)]
         if len(vals) < 5:
             continue

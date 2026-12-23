@@ -229,20 +229,46 @@ def default_ops(item):
     return {"s1": True, "eb": bool(item and (item.get("s2") or item.get("mask"))), "ac": bool(item and item.get("s3")), "gb": False}
 
 
-def part_spec(item, specs=None, catalog=None):
+def viewer_stage(stage, count):
+    """Which of a filter's production stages (3D viewer › Production stages, numbered from 1) a machine of this
+    stage works on, by order: Stage 1 · Pleating is the filter's stage 1, Stage 2 · End Bands its stage 2, Arts &
+    Crafts 3, Glue Bead 4. None means the finished filter: Packaging, no stage given, and any machine at or past the
+    filter's last stage (`count` stages)."""
+    from .models import STAGE_ORDER
+    n = STAGE_ORDER.index(stage) + 1 if stage in STAGE_ORDER[:-1] else 0
+    return n if 0 < n < count else None
+
+
+def part_spec(item, specs=None, catalog=None, stage=None):
     """Drawing spec for a part: its filter in the Filter catalog / 3D library (plant/specs.py), else only the cost
-    sheet's pleat count (no dimensions: they are never guessed). "estimated" marks a part that isn't on file."""
+    sheet's pleat count (no dimensions: they are never guessed). "estimated" marks a part that isn't on file.
+    `stage`: a machine's stage ("s1", "eb", …) gives the filter as it leaves that stage (viewer_stage: before its end
+    bands on a pleater, say): "stage" is the filter's stage number there and "stageName" its name, for the 3D model;
+    and where the 3D design's sizes there differ from the finished filter's, the length, width and side band height
+    are that stage's, with "stageMm" (the design's sizes there, in mm) saying so. A size the design can't work out at
+    that stage is None there, never the finished filter's. With no stage, or at or past the filter's last stage,
+    "stage" is None and the sizes are the finished filter's. Sizes that don't come from a 3D design (typed by hand
+    for a part with no design, or read from the asset database, which has one size per part) are the finished
+    filter's at every stage."""
     k = part_key(item)
     if specs is None:
         from . import specs as on_file
         specs = on_file.dicts()
     if k in specs:
-        return dict(specs[k], key=k)
+        out = dict(specs[k], key=k, stage=None)
+        names = out.get("stages") or []
+        n = viewer_stage(stage, len(names))
+        if n:
+            out.update(stage=n, stageName=names[n - 1])
+            at = (out.get("byStage") or {}).get(str(n))
+            if at:
+                out.update(len=at["len"], wid=at["wid"], sb=at["sb"], stageMm=dict(at["mm"]))
+        return out
     cat = catalog or Catalog()
     m = cat.matches(k) or cat.matches(item)
     pleats = m[0]["pleats"] if m else None
     return {"key": k, "pleats": pleats, "len": None, "wid": None, "ph": None, "sb": None, "tol": None, "rev": "",
-            "media": "", "url": "", "estimated": True}
+            "media": "", "url": "", "estimated": True, "stage": None}
 
 
 def own_speed(spec, line=""):

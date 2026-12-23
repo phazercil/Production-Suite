@@ -399,8 +399,9 @@ def no_floor_mo(machine):
                                           "from its list. Running by filter number is for the pleaters.")
 
 
-def spec_for(item):
-    return part_spec(item)
+def spec_for(item, stage=None):
+    """The part's drawing spec (part_spec); with a machine's stage, its sizes as the filter leaves that stage."""
+    return part_spec(item, stage=stage)
 
 
 def has_counter(machine, sample=None):

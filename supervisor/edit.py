@@ -263,12 +263,14 @@ def edit_qc(x, p, ch):
     from hmi import qc
     from hmi.commands.floor import scrap_by
     from plant.models import part_key
-    items = qc.items_for(x.shift.machine.stage if x.shift and x.shift.machine else "s1")
+    stage = x.shift.machine.stage if x.shift and x.shift.machine else ""
+    items = qc.items_for(stage or "s1")
     try:
         vals = qc.parse(items, p)
     except ValueError as e:
         raise Need(str(e))
     scrap_by(p, items, vals)   # scrap by reason, when the plant sorts scrap by reason
+    vals["sizesAt"] = stage    # judged again now, against the sizes at its machine's stage (qc.check_spec)
     if "t" in p:
         setf(x, ch, "t", "Time", keep(p.get("t"), x.t, "check"))
     if "mo" in p:
@@ -277,7 +279,7 @@ def edit_qc(x, p, ch):
     need(item, "Enter the part (filter number) the check was for: it's judged against that part's drawing.")
     setf(x, ch, "item", "Part", item)
     engine.refresh_part(item, force=True)   # the drawing as it is now
-    ok, fails = qc.judge(items, vals, {**engine.spec_for(part_key(item)), "item": item})
+    ok, fails = qc.judge(items, vals, {**engine.spec_for(part_key(item), stage), "item": item})
     old_vals = dict(x.values or {}) or {k: getattr(x, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut", "scrap")}
     for it in items:
         k = it["key"]

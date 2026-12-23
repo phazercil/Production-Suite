@@ -179,6 +179,10 @@ def fv_value(var, part):
     item = (part or {}).get("item") or (part or {}).get("key") or ""
     if not item:
         return None
+    if (part or {}).get("stageMm"):   # judged at a machine's stage: the filter's size there (part_spec's stageMm)
+        size = {formula._norm(n): k for k, n in formula.SIZE_VARS}.get(formula._norm(var))
+        if size:
+            return part["stageMm"].get(size)
     v = formula.values_for(item).get(formula._norm(var))
     try:
         return float(v) if v is not None and not isinstance(v, bool) else None
@@ -197,6 +201,13 @@ def fmt_fv_tol(item):
     f = lambda x: f"{x:.2f}".rstrip("0").rstrip(".") if x else "0"   # noqa: E731
     lo, hi = item.get("minus") or 0, item.get("plus") or 0
     return (f"±{f(hi)}" if abs(lo - hi) < EPS else f"+{f(hi)} / −{f(lo)}") + " mm"
+
+
+def check_spec(q, specs=None, catalog=None):
+    """The spec a saved check was judged against: the part's, at the machine stage the check recorded ("sizesAt" in
+    its values). A check saved before sizes went by stage has none and was judged against the finished filter."""
+    from plant.util import part_spec
+    return part_spec(q.item, specs, catalog, stage=(q.values or {}).get("sizesAt") or None)
 
 
 def target(item, part):

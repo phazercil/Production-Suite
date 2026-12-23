@@ -98,3 +98,24 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 - **Alternatives.** Keep the table hidden as a read copy (no schema change, but still two stores to keep in step).
 - **Consequences.** A design change shows in QC at once, without Refresh. The old Tol ± has no editor: it stays the
   last fallback until cleared. Caches keyed on the library (`specs.all`, scheduler parts) follow `updated`.
+
+## AD-11 · A filter's size depends on the stage it is at (2026-12)
+
+- **Problem.** A filter isn't finished when it leaves the pleater: end bands, pull tab and glue beads are added at
+  later stages. QC on a pleater measured against the finished length, and the kiosk's 3D model showed parts the
+  operator's machine doesn't make.
+- **Decision.** The 3D design says at which production stage each part is added (`config.stages`: stage names and a
+  stage number per part; each foam strip its own `stage`; the viewer's rules are mirrored in `quality.viewer.stages`).
+  `viewer.dims(x, stage)` works the size out with only what has been added by then. `part_spec(item, stage=<machine
+  stage>)` is still the one lookup: a machine's stage maps to the filter's stage by order (`viewer_stage`: Pleating 1,
+  End Bands 2, Arts & Crafts 3, Glue Bead 4; Packaging, and any machine at or past the filter's last stage, is the
+  finished filter). Kiosk QC, supervisor edits, SPC limits and the kiosk's Part Info use it; the embedded 3D model is
+  told the same stage by the server and has a Current stage / Final product switch.
+- **No silent fallbacks.** A size the design can't work out at a stage is "not on file" there; a size typed by hand is
+  the finished filter's and is used at an earlier stage only when the same bands and foam make it. Sizes read from the
+  asset database have no stages (one size per part).
+- **History.** A check keeps the machine stage it was judged at (`sizesAt` in its values); checks saved before this
+  have none and are shown against the finished filter, as they were judged. A change of stages is written to the
+  design's revision history (`viewer.stage_changes`).
+- **Not changed.** Machine vision checks, setup checks and work-instruction variables still use the finished filter.
+  Batch-sheet columns for stages aren't in the suite's viewer yet.
