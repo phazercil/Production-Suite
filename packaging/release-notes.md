@@ -6,6 +6,12 @@
 - **When there isn't room** in front of a run, it goes in between and the runs after it move later. The block says so before you drop it.
 - **Smoother.** The block follows the pointer without lag on a board with hundreds of orders, and the board no longer redraws under a run you're dragging.
 
+**Typing in several boxes quickly:** on Admin, Connections and the machine cards, when one box finished saving the
+page moved the cursor to another box or put the old value back, so what you typed next was lost or went into the wrong
+box. The cursor now stays where you are, and a refresh never replaces what you're typing. If you filled in Connections
+or a machine card quickly on an older version, look over those values once. The Labor Budget also waits until you've
+finished typing before it reloads after the suite corrects a line.
+
 **Lines & Shifts:** the Tooling sets table is narrow now, so each count sits next to its set.
 
 - No database change in this update.

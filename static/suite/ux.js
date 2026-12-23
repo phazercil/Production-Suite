@@ -236,8 +236,10 @@ document.addEventListener("htmx:afterSettle", function () {
       problem: function (a, b) { return (a.dataset.state - b.dataset.state) || (a.dataset.i - b.dataset.i); },
       kind: function (a, b) { return a.dataset.kind.localeCompare(b.dataset.kind) || (a.dataset.i - b.dataset.i); }
     }[sort] || function (a, b) { return a.dataset.i - b.dataset.i; };
-    rows.sort(by).forEach(function (r) {
-      body.appendChild(r);
+    // rows already in this order are left where they are: moving a row takes the cursor out of a box being typed in
+    var was = rows.slice(), moved = rows.sort(by).some(function (r, i) { return r !== was[i]; });
+    rows.forEach(function (r) {
+      if (moved) body.appendChild(r);
       r.hidden = (kind && r.dataset.kind !== kind) || (q && r.textContent.toLowerCase().indexOf(q) < 0);
     });
   }
