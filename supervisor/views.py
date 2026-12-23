@@ -660,7 +660,7 @@ def edit(request, kind, pk):
             if a == "delete" and request.POST.get("sure") != "1":
                 r = {"ok": False, "error": "Tick “Yes, delete it” to delete."}
             else:
-                r = engine.execute({"save": "histEdit", "delete": "histDelete", "split": "downSplit"}.get(a, "histEdit"), p, engine.Ctx(user=me))
+                r = engine.execute({"save": "histEdit", "delete": "histDelete", "split": "downSplit", "move": "runMove"}.get(a, "histEdit"), p, engine.Ctx(user=me))
             if back.startswith("/supervisor/build/"):   # edited on the log's page in the History builder: back to it
                 return _to_builder(back, r)
             if r.get("ok"):
@@ -675,7 +675,7 @@ def edit(request, kind, pk):
     return render(request, "supervisor/edit.html", {
         "mode": "supervisor", "me": me, "kind": kind, "label": E.LABEL[kind], "x": x, "summary": E.summary(kind, x), "fields": _fields(kind, x),
         "can": can, "err": err, "msg": request.GET.get("msg", "")[:200], "back": back, "sh": sh,
-        "canDelete": not (kind == "log" and x.active), "split": kind == "downtime",
+        "canDelete": not (kind == "log" and x.active), "split": kind == "downtime", "move": kind == "morun",
         "edits": HistoryEdit.objects.filter(kind=kind, obj_id=x.pk)[:50]})
 
 
@@ -946,7 +946,7 @@ def build_fill(request, pk):
             "co": ChangeoverPiece.objects.filter(shift=sh).order_by("start")}
     sections = []
     for kind, title in (("morun", "MO runs and counts"), ("downtime", "Downtime"), ("qc", "QC checks and scrap"), ("roll", "Roll tags"), ("co", "Changeovers")):
-        items = [{"x": x, "kind": kind, "cols": _cols(kind, x), "fields": _fields(kind, x), "split": kind == "downtime"} for x in recs[kind]]
+        items = [{"x": x, "kind": kind, "cols": _cols(kind, x), "fields": _fields(kind, x), "split": kind == "downtime", "move": kind == "morun"} for x in recs[kind]]
         sections.append({"kind": kind, "title": title, "items": items, "label": LABEL[kind].lower()})
     ids = {k: [x.pk for x in v] for k, v in recs.items()}
     q = Q(kind="log", obj_id=sh.pk)

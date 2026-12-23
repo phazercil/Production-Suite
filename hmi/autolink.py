@@ -1,0 +1,228 @@
+"""The MO a machine runs, found from the schedule when nobody has picked one (called once a minute by engine.tick).
+
+An MO is only taken when the recipe the machine reports is that MO's filter's (recipes.runs_on). A machine that reports
+no recipe, or one that belongs to nothing scheduled on it, is left as it is. Three cases, never during a changeover:
+
+1. No MO on the machine: the first scheduled MO on that recipe is linked. What this shift made on the recipe with no MO
+   goes to it, back to when the recipe was loaded.
+2. Nobody logged in and the machine changed to another recipe: the first scheduled MO on the new recipe takes over at
+   the change, with what was held since.
+3. Nobody logged in and the next MO runs on the same recipe (an AQ and an MG number of one filter), so the recipe can't
+   tell them apart. In this order: what the inkjet prints, when it is read for the line and names one of them (ink_watch);
+   otherwise the quantity: once the MO running has all it was ordered for, the next one gets what is made after that.
+
+With someone logged in, going from one MO to the next stays the operator's changeover. "First" is the order on the
+Scheduler board; an MO that already has its full quantity is passed over. Every link is written to the audit log and
+told to the line, with what it was decided from. A log linked by itself is marked ("auto" in rx), so it gets an MO run
+when it closes, even with nobody logged in: that is what Supervisor corrects."""
+import re
+from datetime import timedelta
+
+from django.core.cache import cache
+from django.db.models import Sum
+
+from plant.models import MO
+
+from . import engine, inkjet, recipes, stagework
+from .models import MoRun, PpmReading
+
+
+def scheduled(machine, recipe, exclude=None):
+    """The MOs on the board for this machine that run on this recipe and still need filters, in the board's order."""
+    known, out = {}, []
+    for mo in stagework.queue(machine, exclude):
+        if mo.part not in known:
+            known[mo.part] = recipes.runs_on(mo.part, machine.name, recipe)
+        if known[mo.part] and not _full(machine, mo) and not engine.running_elsewhere(mo, machine):
+            out.append(mo)
+    return out
+
+
+def _full(machine, mo):
+    total = stagework.total(machine, mo)
+    return total > 0 and stagework.made(machine, mo) >= total
+
+
+def _reading(line):
+    """What the line's inkjet prints now, its job name and printed message as one text ("" when it isn't read)."""
+    cfg = engine.config()
+    if not inkjet.configured(cfg, line):
+        return ""
+    r = inkjet.read(line, cfg)
+    v = (r.get("v") or {}) if r.get("ok") else {}
+    return " | ".join(str(v.get(k) or "").strip().upper() for k in ("job", "message") if v.get(k))
+
+
+def printed_for(mo, text):
+    """How surely the inkjet's text names this MO: 2 its own part number is in it, 1 the job name set for its filter in
+    the 3D viewer (an AQ and an MG number of one filter share that one), 0 it doesn't."""
+    from plant.models import part_key
+    key = part_key(mo.part)
+    if not text or not key:
+        return 0
+    if re.search(rf"(?<![A-Z0-9]){re.escape(key)}(?![A-Z0-9]|-[A-Z0-9])", text):
+        return 2
+    job = ((inkjet.expected(mo) or {}).get("job") or "").upper()
+    return 1 if job and job == text.split(" | ")[0] else 0
+
+
+def _first(mos, text):
+    """The one the inkjet names best, else the first on the board: (mo, how it was told)."""
+    by = max(mos, key=lambda m: printed_for(m, text)) if text else None
+    return (by, "what the inkjet prints") if by and printed_for(by, text) else (mos[0], "the recipe loaded and the schedule")
+
+
+def ink_watch(sh, recipe, t, units):
+    """The inkjet changed to the next MO's part number: that is when the MO running ended, whoever is logged in. Two
+    minutes in a row (a glance doesn't count); what was made from the first of them on is held for the next MO, as
+    after a recipe change (engine.recipe_watch). During a changeover the time is kept with it ("inkAt") and Finish
+    divides the count there. Returns True when this minute's units are held."""
+    co = sh.co if sh.co and sh.co.get("step", 0) >= 2 else None
+    rx = dict(sh.rx or {})
+    held = bool(not co and rx.get("ink") and rx.get("off") and rx.get("mo") == sh.mo_id)
+    if co and (co.get("inkAt") or not co.get("oldMo")) or not co and (not sh.mo_id or rx.get("off") and not held):
+        return False
+    text = _reading(sh.line)
+    old = MO.objects.filter(pk=co["oldMo"]).first() if co else sh.mo
+    key = f"inkjetmo:{sh.machine_id}"
+    new, theirs, mine = None, 0, printed_for(old, text) if old else 2
+    if text and mine < 2:
+        picked = MO.objects.filter(pk=co["newMo"]) if co and co.get("newMo") else ()   # (its changeover's next MO, on the board or not)
+        for mo in [*picked, *stagework.queue(sh.machine, old.pk)]:
+            n = printed_for(mo, text)
+            if n > max(theirs, mine) and not engine.running_elsewhere(mo, sh.machine) and (not recipe or recipes.runs_on(mo.part, sh.line, recipe)):
+                new, theirs = mo, n
+    if held:
+        if mine > theirs:   # back on this MO's: what was held is its own after all
+            n = int(rx.get("held") or 0)
+            stagework.add_made(sh.machine, sh.mo_id, n)
+            sh.mo_count += n
+            sh.rx = {"mo": sh.mo_id, "recipe": rx.get("recipe") or ""}
+            return False
+        sh.rx = {**rx, "held": int(rx.get("held") or 0) + units}
+        return True
+    if not new:
+        cache.delete(key)
+        return False
+    seen = cache.get(key)
+    if not seen or seen["mo"] != new.pk or seen["old"] != old.pk:
+        cache.set(key, {"mo": new.pk, "old": old.pk, "at": t - timedelta(minutes=1)}, 600)
+        return False
+    cache.delete(key)
+    at = seen["at"]
+    if co:
+        sh.co = {**co, "inkAt": engine.ms(at)}
+        return False
+    back = PpmReading.objects.filter(shift=sh, t__gt=at, t__lt=t).aggregate(n=Sum("units"))["n"] or 0
+    back = max(0, min(int(back), sh.mo_count))
+    if back:
+        stagework.add_made(sh.machine, sh.mo_id, -back)
+        sh.mo_count -= back
+    sh.rx = {"mo": sh.mo_id, "recipe": rx.get("recipe") or recipe or "", "to": new.part, "ink": True, "inkMo": new.pk, "off": True,
+             "changed": engine.ms(at), "held": back + units}
+    if sh.person_id:
+        engine.notify(f"{sh.line}'s inkjet changed to {new.part} (MO {new.number}) at {engine.fmt_t(at)}: MO {old.number} ends there. "
+                      "End order and pick the next MO on the kiosk; what's made from then on goes to it.", "co", lines=[sh.line])
+    return True
+
+
+def link(sh, recipe, t, units):
+    """One minute of a log: link or move on to the scheduled MO when the machine's recipe says so. True when it did."""
+    if sh.co or not sh.machine_id:
+        return False
+    if not sh.mo_id:
+        return bool(recipe) and _new(sh, recipe, t)
+    if sh.person_id:
+        return False
+    cut, held = engine.recipe_cut(sh)
+    if cut and sh.rx.get("ink"):
+        mo = MO.objects.filter(pk=sh.rx.get("inkMo"), status="OPEN").first()
+        return bool(mo) and not engine.running_elsewhere(mo, sh.machine) and _move(sh, mo, cut, held, "when the inkjet changed to its part number")
+    if not recipe:
+        return False
+    if cut:
+        mos = scheduled(sh.machine, recipe, sh.mo_id)
+        if not mos:
+            return False
+        mo, how = _first(mos, _reading(sh.line))
+        return _move(sh, mo, cut, held, f"when the machine changed to recipe {recipe}, from {how}")
+    if units <= 0:
+        return False
+    return _same_recipe(sh, recipe, t, units)
+
+
+def _new(sh, recipe, t):
+    """No MO on the machine: the recipe has to be on for RECIPE_CONFIRM minutes in a row."""
+    log = PpmReading.objects.filter(shift=sh)
+    last = list(log.order_by("-t").values_list("recipe", flat=True)[:engine.RECIPE_CONFIRM])
+    if len(last) < engine.RECIPE_CONFIRM or any(x != recipe for x in last):
+        return False
+    mos = scheduled(sh.machine, recipe)
+    if not mos:
+        return False
+    mo, how = _first(mos, _reading(sh.line))
+    ended = MoRun.objects.filter(shift=sh).order_by("-end_time").values_list("end_time", flat=True).first()
+    if ended:   # filters made before then belong to the MO that ended
+        log = log.filter(t__gt=ended)
+    other = log.exclude(recipe__in=("", recipe)).order_by("-t").values_list("t", flat=True).first()
+    if other:
+        log = log.filter(t__gt=other)
+    first = log.filter(recipe=recipe).order_by("t").values_list("t", flat=True).first()
+    if not first:
+        return False
+    made = int(log.filter(t__gte=first).aggregate(n=Sum("units"))["n"] or 0)
+    start = max(first - timedelta(minutes=1), sh.start)
+    engine.claim(mo, sh.machine, "the schedule", t)
+    if made:
+        stagework.add_made(sh.machine, mo.pk, made)
+    sh.mo, sh.mo_start, sh.mo_count, sh.rx = mo, start, made, {"mo": mo.pk, "recipe": recipe, "auto": True}
+    sh.save(update_fields=["mo", "mo_start", "mo_count", "rx"])
+    _tell(sh, f"{sh.line}: MO {mo.number} ({mo.part}) linked by itself, from {how}. Recipe {recipe} since {engine.fmt_t(start)}, "
+              f"{made:,} made since then count to it.")
+    engine.event("mo_start", {"line": sh.line, "mo": mo.number, "item": mo.part, "steps_from": "schedule"})
+    return True
+
+
+def _same_recipe(sh, recipe, t, units):
+    """The MO running and the next one share the recipe, and the inkjet hasn't told them apart (ink_watch): once the MO
+    has its ordered quantity the rest is the next one's, unless the inkjet still prints this MO's."""
+    sh.mo.refresh_from_db(fields=["produced"])   # this minute's filters were just added in the database
+    total = stagework.total(sh.machine, sh.mo)
+    over = stagework.made(sh.machine, sh.mo) - total
+    if total <= 0 or over <= 0:
+        return False
+    mos = scheduled(sh.machine, recipe, sh.mo_id)
+    text = _reading(sh.line)
+    if not mos or printed_for(sh.mo, text) > printed_for(mos[0], text):
+        return False
+    return _give(sh, mos[0], t, min(over, units), f"assumed: MO {sh.mo.number} has its {total:,} and both run on recipe {recipe}. "
+                                                  "Correct it in Supervisor if it changed over at another count")
+
+
+def _give(sh, mo, at, n, why):
+    """Move the last n counted from the MO running to the next one, which starts at `at`."""
+    n = max(0, min(n, sh.mo_count))
+    if n:
+        stagework.add_made(sh.machine, sh.mo_id, -n)
+        sh.mo_count -= n
+    return _move(sh, mo, at, n, why)
+
+
+def _move(sh, mo, at, made, why):
+    old = sh.mo
+    before = sh.mo_count
+    engine.claim(mo, sh.machine, "the schedule", at)
+    recipe = (sh.rx or {}).get("to") if not (sh.rx or {}).get("ink") else sh.rx.get("recipe")
+    recipe = recipe or (sh.rx or {}).get("recipe") or ""
+    engine.next_mo(sh, mo, at, made)
+    sh.rx = {"mo": mo.pk, "recipe": recipe, "auto": True} if recipe else None
+    sh.save(update_fields=["mo", "mo_start", "mo_count", "rx"])
+    _tell(sh, f"{sh.line}: MO {old.number} → {mo.number} ({mo.part}) at {engine.fmt_t(at)} with nobody logged in, {why} "
+              f"({before:,} before, {made:,} after).")
+    engine.event("mo_start", {"line": sh.line, "mo": mo.number, "item": mo.part, "steps_from": "schedule"})
+    return True
+
+
+def _tell(sh, text):
+    engine.audit(engine.Ctx(), text)
+    engine.notify(text, "co", lines=[sh.line])

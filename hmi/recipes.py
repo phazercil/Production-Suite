@@ -53,6 +53,23 @@ def recipe_wrong(part, line, loaded):
     return bool(want) and how == "set"
 
 
+def runs_on(part, line, recipe):
+    """Is this known to be the recipe the filter runs on? In this order: a Recipe set for the filter decides (yes only
+    when it's this one); the recipe is the filter's own number, or the base number it is made from (MG4127 on AQ1293);
+    the recipe learned from its last run on the line. Anything else, no: an MO is never linked on a guess."""
+    from plant import specs as on_file
+    rx = part_key(recipe)
+    if not rx or not part:
+        return False
+    want, how = recipe_for(part, line)
+    if how == "set":
+        return recipe_ok(part, line, recipe) is True
+    x = on_file.find(part)
+    if rx == part_key(part) or (x and rx in {on_file.base(x), *on_file.numbers(x)}):
+        return True
+    return bool(want) and part_key(want) == rx
+
+
 def same_recipe(a, b, line):
     """The recipe two parts share on a line ("" when either isn't known or they differ): the next MO needs only a
     short changeover."""

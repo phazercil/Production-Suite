@@ -83,11 +83,7 @@ def start_shift(p, ctx):
         elif cut and mo and not co_going:
             # the machine reported the change of recipe: the old MO ended then, and the new one began then
             old = sh.mo
-            MoRun.objects.create(shift=sh, line=sh.line, mo=old.number, item=old.part, qty=sh.mo_count, start_time=sh.mo_start or sh.start,
-                                 end_time=cut)
-            if held:
-                stagework.add_made(sh.machine, mo.pk, held)
-            sh.mo, sh.mo_start, sh.mo_count, sh.rx = mo, cut, held, None
+            engine.next_mo(sh, mo, cut, held)
             audit(ctx, f"{m.name}: MO {old.number} → {mo.number} at {fmt_t(cut)}, when the machine changed recipe "
                        f"({sh.count - held:,} before, {held:,} after)")
         elif mo and sh.mo_id != mo.pk and picked:

@@ -19,6 +19,13 @@
     <p class="muted">Cut it in two at a time, e.g. where a shift ended. Each part keeps this reason and can be changed on its own.</p>
     <label class="fld"><span>Split at</span><input type="datetime-local" name="at" required></label><label class="fld"><span>Why</span><input type="text" name="why"></label>
     <div class="row"><button class="btn" name="action" value="split">Split</button></div></form>{% endif %}
+  {% if can and move %}<form method="post" class="card sv-form">{% csrf_token %}<input type="hidden" name="back" value="{{ back }}"><h2>Move part of this run to another MO</h2>
+    <p class="muted">For two orders made one after the other with no changeover pressed. Enter how many of the last filters belong to the other MO, or the time it changed over. Both MOs' counts follow. Scrap, QC checks, stops and roll tags stay as they are.</p>
+    <label class="fld"><span>To MO</span><input type="text" name="mo" required maxlength="40"></label>
+    <label class="fld"><span>How many</span><input type="number" name="qty" min="1" step="1"></label>
+    <label class="fld"><span>or from (time)</span><input type="datetime-local" name="at"></label>
+    <label class="fld"><span>Why</span><input type="text" name="why" placeholder="e.g. Changed over to MG4127 at 10:20"></label>
+    <div class="row"><button class="btn" name="action" value="move">Move</button></div></form>{% endif %}
   {% if can and canDelete %}<form method="post" class="card sv-form danger">{% csrf_token %}<input type="hidden" name="back" value="{{ back }}"><h2>Delete</h2>
     <p class="muted">Removes this {{ label|lower }} from every report. What it was is kept in the change list.</p>
     <label class="fld"><span>Why</span><input type="text" name="why"></label>

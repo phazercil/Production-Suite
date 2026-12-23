@@ -96,12 +96,8 @@ def follow(kind, old, new):
             mos = MO.objects.filter(number=s["mo"])
             mos.update(scrap=Greatest(F("scrap") + sign * s["scrap"], 0))
             machine = Machine.objects.filter(name=s["line"]).first()
-            if stagework.is_stage(machine):
-                # a later-stage machine's runs count toward its stage's progress (the job), not the pleated count
-                for pk in mos.values_list("pk", flat=True):
-                    stagework.add_made(machine, pk, sign * s["qty"])
-            else:
-                mos.update(produced=Greatest(F("produced") + sign * s["qty"], 0))
+            for pk in mos.values_list("pk", flat=True):   # (a later-stage machine's go to its stage's progress, not the pleated count)
+                stagework.add_made(machine, pk, sign * s["qty"])
         if old and new and new["qty"] != old["qty"] and new["shift"]:
             qs = PpmReading.objects.filter(shift_id=new["shift"], t__gt=new["a"], t__lte=new["b"])
             have = qs.aggregate(n=Sum("units"))["n"] or 0
@@ -442,6 +438,57 @@ def hist_delete(p, ctx):
         restat(sh)
     return {"msg": f"{LABEL[kind]} deleted." + (f" {cleared} stop{'s' if cleared != 1 else ''} in its time had Changeover as the reason: "
                                                  "cleared, so the right reason can be given (Downtime › Not entered)." if cleared else "")}
+
+
+@cmd("runMove", PERM)
+def run_move(p, ctx):
+    """Move part of an MO run to another MO (two orders on one recipe, or a changeover nobody pressed): the filters made
+    last, by how many, or from a time on. The run is cut there: this MO keeps what was made before, a new run for the
+    other MO starts at the cut, and both MOs' made counts follow. The machine's minute readings don't change. Scrap, QC
+    checks, stops and roll tags stay as they are."""
+    from hmi import stagework
+    from hmi.models import PpmReading
+    from plant.models import MO, Machine
+    x = MoRun.objects.select_for_update().filter(pk=p.get("id")).first()
+    need(x, "That record is no longer on file.")
+    m = MO.objects.filter(number=str(p.get("mo") or "").strip()).first()
+    need(m, f"MO {p.get('mo') or ''} isn't on file. Check the number.")
+    need(m.number != x.mo, "That's the MO this run is already on.")
+    n = whole(p.get("qty"), "how many to move", blank=True)
+    at = parse_dt(p.get("at"), "changed over") if str(p.get("at") or "").strip() else None
+    need(n or at, "Enter how many to move, or the time it changed over.")
+    need(not at or x.start_time < at < x.end_time, f"Pick a time inside this run: {fmt_t(x.start_time)} – {fmt_t(x.end_time)}.")
+    rows = list(PpmReading.objects.filter(line=x.line, t__gt=x.start_time, t__lte=x.end_time).order_by("t").values_list("t", "units"))
+    if not n:
+        n = sum(u or 0 for t, u in rows if t > at)
+        need(n, f"The machine counted nothing after {fmt_t(at)}. Enter how many to move.")
+    need(n < x.qty, f"This run has {x.qty:,}, so {n:,} would be all of it. To move the whole run, change its MO instead.")
+    if not at:   # the minute the machine's count reached what stays
+        left, got = sum(u or 0 for _, u in rows) - n, 0
+        for t, u in rows:
+            got += u or 0
+            if got >= left > 0:
+                at = t
+                break
+        need(at and at < x.end_time, "The machine's count for this run can't tell when that was. Enter the time it changed over too.")
+    paper, old_end, old_qty = snap("morun", x)["paper"], x.end_time, x.qty
+    y = MoRun.objects.create(shift=x.shift, line=x.line, mo=m.number, item=m.part, qty=n, start_time=at, end_time=old_end)
+    x.qty, x.end_time = old_qty - n, at
+    x.save(update_fields=["qty", "end_time"])
+    why = str(p.get("why") or "").strip()
+    if paper:   # a run from the paper log never added to its MO's count, so neither does the part moved
+        HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="morun", obj_id=y.pk, line=y.line, field="Added from paper log", old="", new="", why=why)
+    else:
+        machine = Machine.objects.filter(name=x.line).first()
+        old = MO.objects.filter(number=x.mo).first()
+        if old:
+            stagework.add_made(machine, old.pk, -n)
+        stagework.add_made(machine, m.pk, n)
+    note(ctx, "morun", x, [("Qty", old_qty, x.qty), ("End", old_end, at), ("Moved to MO " + m.number, None, n)], why)
+    HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="morun", obj_id=y.pk, line=y.line, field=f"Moved from MO {x.mo}"[:60], old="",
+                               new=summary("morun", y), why=why)
+    engine.refresh_schedule("filters moved to another MO")
+    return {"msg": f"Moved {n:,} from MO {x.mo} to MO {m.number}, from {fmt_t(at)} on.", "data": {"id": y.pk}}
 
 
 @cmd("downSplit", PERM)

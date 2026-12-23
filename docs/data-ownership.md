@@ -18,7 +18,7 @@ changes it only through its owner's own path (see `docs/engineering-checklist.md
 | Speed goal per filter, every line and per machine | Quality › Filter catalog (only editor after open PR "one speed editor") | `PartSpec.speed`, `PartSpec.extra["speedBy"]` (machine **name** keys), written under every number of the filter | `plant.util.own_speed()`; scheduler `own_speed()` (30 s cache) | Kiosk goal, Reports, scheduler |
 | Scheduling values: pieces, Stage 2/3 rates, mask (open PR) | Quality › Filter catalog › Scheduling | `PartSpec.extra["plan"]` | `plant.util.library_items()` | Scheduler |
 | Cost sheet (legacy parts list) | Planning › Scheduler › Parts import | `CostItem` | `plant.util.Catalog` (only when the library is empty, after open PR) | Scheduler, Labor Budget line rates |
-| Recipe ↔ filter | Machine data (the PLC) and Admin recipe table | `hmi.recipes` (settings) | `hmi.recipes.part_for_recipe()`, `recipe_for()` | Kiosk, History builder, changeover |
+| Recipe ↔ filter | Machine data (the PLC) and Admin recipe table | `hmi.recipes` (settings) | `hmi.recipes.part_for_recipe()`, `recipe_for()`, `runs_on()` | Kiosk, History builder, changeover |
 
 ## Machines and time
 
