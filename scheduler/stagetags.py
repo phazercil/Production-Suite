@@ -16,11 +16,13 @@ from plant.models import STAGE_ORDER, STAGES
 from .engine import _stage_total, fmt_dt
 
 
-def needs_end_bands(part, item):
-    """True / False, or None when neither the Filter catalog nor the cost sheet has the part."""
+def needs_end_bands(part, item, library=None):
+    """True / False, or None when neither the Filter catalog nor the cost sheet has the part. `library`: specs.all(),
+    read once by a caller with many orders (each read checks the database for changes)."""
     from plant import specs
+    from plant.util import part_key
     from quality import viewer
-    s = specs.get(part or "")
+    s = (specs.all() if library is None else library).get(part_key(part or ""))
     if s and not s.no_design:
         got = getattr(s.x, "_needs_eb", None)
         if got is None:   # kept with the library's copy of the filter, which is replaced when any filter changes
@@ -32,7 +34,8 @@ def needs_end_bands(part, item):
 
 def tags(world, sch, held=()):
     """{MO id: [{"st", "state", "text"}]} in stage order. `held`: {(MO id, stage)} whose split rest is parked."""
-    names = dict(STAGES)
+    from plant import specs
+    names, library = dict(STAGES), specs.all()
     lines = {m["id"]: m["name"] for m in world["cfg"]["machines"]}
     jobs, out = {}, {}
     for j in world["jobs"].values():
@@ -41,7 +44,7 @@ def tags(world, sch, held=()):
         ops = mo.get("ops") or {}
         has = [st for st in STAGE_ORDER if ops.get(st)]
         first = STAGE_ORDER.index(has[0]) if has else len(STAGE_ORDER)
-        need = {"pk"} | ({"eb"} if needs_end_bands(mo["part"], world["catalog"].item_for(mo)) else set())
+        need = {"pk"} | ({"eb"} if needs_end_bands(mo["part"], world["catalog"].item_for(mo), library) else set())
         row = []
         for i, st in enumerate(STAGE_ORDER):
             js, no = jobs.get((mo["id"], st)) or [], ((mo.get("stageMos") or {}).get(st) or {})
