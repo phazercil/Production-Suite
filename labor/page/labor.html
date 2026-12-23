@@ -1544,9 +1544,9 @@ __SUITEBAR__
     // every labor total, but they make no units (so no rate/downtime/scrap).
     // Labor-only stages (no units). All three are handled identically: own wages, counted once, never spread.
     const STAGES = ['Stage 1', 'Stage 2', 'Stage 3', 'Glue Bead', 'Packaging Only', 'Non Production', 'Backup'];
-    const FROM_SUITE_TEXT = "A machine setting: set in Admin \u203a Machines or the Scheduler (Lines & Shifts).";
+    const FROM_SUITE_TEXT = "A machine setting: set in Maintenance \u203a Machines or the Scheduler (Lines & Shifts).";
     const LOCK_ATTR = 'style="opacity:.6;cursor:not-allowed" title="' + FROM_SUITE_TEXT.replace(/&/g, '&amp;') + '"';
-    const LOCK_NAME = 'style="opacity:.6;cursor:not-allowed" title="' + "This line is a machine in the suite: rename it or change its stage in Admin \u203a Machines or the Scheduler (Lines & Shifts).".replace(/&/g, '&amp;') + '"';
+    const LOCK_NAME = 'style="opacity:.6;cursor:not-allowed" title="' + "This line is a machine in the suite: rename it or change its stage in Maintenance \u203a Machines or the Scheduler (Lines & Shifts).".replace(/&/g, '&amp;') + '"';
     const isLaborOnly = (stage) => stage === 'Packaging Only' || stage === 'Non Production' || stage === 'Backup' || stage === 'Stage 3' || stage === 'Glue Bead';
     const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -4216,7 +4216,7 @@ __SUITEBAR__
                   Total Active Employees: ${totalActiveSlots}
                 </span>
                 ${thresholdLineBadge(line.id)}
-                ${line.machineId ? `<span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;background:#e0f2fe;color:#075985" title="A machine in the Scheduler and the Operator Kiosk. Its name, stage, color and speed are the suite's; the shifts and lunch here are this plan's (the Scheduler's Lines & Shifts shows where they differ).">Machine${line.inService === false ? ' · out of service' : ''}</span>`
+                ${line.machineId ? `<span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;background:#e0f2fe;color:#075985" title="A machine in the Scheduler and the Operator Kiosk. Its name, stage and color are the suite's; the hourly rate, shifts and lunch here are this plan's (the Scheduler's Lines & Shifts shows where they differ).">Machine${line.inService === false ? ' · out of service' : ''}</span>`
                   : line.suiteMissing ? `<span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;background:#fee2e2;color:#991b1b" title="Save the plan to add this line to the Scheduler and Admin, with this plan's shifts and lunch to start.">New machine</span>` : ''}
                 ${collapsed ? `<span class="text-xs font-semibold text-emerald-700">Running: ${[1,2,3,4,5,6].filter(n => n <= maxShiftCount && line.activeShifts && line.activeShifts[n]).map(n => 'S' + n).join(', ') || 'none'}</span>` : ''}
               </div>
@@ -4232,8 +4232,8 @@ __SUITEBAR__
                 ? `<div class="text-xs text-slate-600 bg-violet-50 border border-violet-200 rounded-lg px-3 py-2"><b>Backup</b> holds extra personnel. It is a labor-only stage, like Packaging Only and Non Production: it produces no units, but its employees' wages (and overtime) are included in all labor totals.</div>`
                 : `<div class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><b>${esc(line.stage)}</b> is a labor-only stage: it produces no units, but its employees' wages (and overtime) are included in all labor totals.</div>`) : `<div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Hourly Production Rate (Units / Hr)</label>
-                <input type="number" min="0" step="1" value="${line.hourlyRate}" ${line.machineId ? 'readonly ' + LOCK_ATTR : ''} onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">
-                ${line.machineId && line.rateBasis ? `<div style="font-size:11px;color:#64748b;margin-top:3px">${esc(line.rateBasis)}</div>` : ''}
+                <input type="number" min="0" step="1" value="${line.hourlyRate}" onchange="updateLine(${lIdx}, 'hourlyRate', Number(this.value))" class="w-full bg-white">
+                ${line.machineId && line.rateBasis ? `<div style="font-size:11px;color:#64748b;margin-top:3px">${Number(line.suiteRate) === Number(line.hourlyRate) ? 'Same as this machine's speed in the suite: ' : 'This is the plan's rate. The machine's speed in the suite works out to ' + esc(String(line.suiteRate)) + ' / hr: '}${esc(line.rateBasis)}</div>` : ''}
               </div>`}
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Active Running Shifts</label>
@@ -4309,7 +4309,7 @@ __SUITEBAR__
           const clone = JSON.parse(JSON.stringify(lineToCopy));
           clone.id = 'L' + Date.now();
           clone.name = newName.trim();
-          delete clone.machineId; delete clone.rateBasis;   // a copy is the plan's own line, not the suite's machine
+          delete clone.machineId; delete clone.rateBasis; delete clone.suiteRate;   // a copy is the plan's own line, not the suite's machine
           state.lines.push(clone);
           saveState();
           renderMachines();
