@@ -1,3 +1,21 @@
+## What's new in 1.9.78
+
+**Scheduler: dragging a run onto a line.**
+- **Its real size shows as you drag.** The block has the length the run takes on that line, changeover, shifts and breaks included, with its start and finish written on it.
+- **It snaps to the runs already there.** Bring it close to a run, or onto it, and it turns green and butts up against it: on the left half it goes right before, on the right half right after, with no gap and no overlap. The final time is worked out again when you drop it.
+- **When there isn't room** in front of a run, it goes in between and the runs after it move later. The block says so before you drop it.
+- **Smoother.** The block follows the pointer without lag on a board with hundreds of orders, and the board no longer redraws under a run you're dragging.
+
+**Typing in several boxes quickly:** on Admin, Connections and the machine cards, when one box finished saving the
+page moved the cursor to another box or put the old value back, so what you typed next was lost or went into the wrong
+box. The cursor now stays where you are, and a refresh never replaces what you're typing. If you filled in Connections
+or a machine card quickly on an older version, look over those values once. The Labor Budget also waits until you've
+finished typing before it reloads after the suite corrects a line.
+
+**Lines & Shifts:** the Tooling sets table is narrow now, so each count sits next to its set.
+
+- No database change in this update.
+
 ## What's new in 1.9.77
 
 **Lines measured in mm per second (John Sr) are timed by the filter on the belt.** One filter now takes its **width plus the gap** instead of the media folded inside it, so runs on John Sr are no longer planned several times too long. MG4107HP at 260 mm wide with a 20 mm gap takes 280 mm of belt, not 1,176 mm.

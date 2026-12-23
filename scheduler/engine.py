@@ -723,6 +723,36 @@ def start_for_end(world, jobs, key, end):
     return start, f"Starts {fmt_dt(r['start'])} to finish by {fmt_dt(end)}."
 
 
+def snap_to(world, jobs, key, near, before):
+    """Where a run dropped against another one (`near`, on the same line) starts, with no gap and no overlap: right
+    after it, or (`before`) worked back so it ends where `near` starts. When there isn't room in front of `near` it
+    starts where the run before that ends (or now), and `near` moves later.
+    Returns (start in ms, {job key: start} for runs to hold back, words) or (None, {}, why). A run held back is one
+    whose requested start is earlier than this start though it was already waiting to run after it: left alone it
+    would jump in front."""
+    others = {k: v for k, v in jobs.items() if k != key}
+    sch = compute(world, others)
+    r, mid = sch["res"].get(near), jobs[key]["machineId"]
+    if not r or r["machineId"] != mid:
+        return None, {}, "The run it was dropped against has moved. Check the board and drop it again."
+    line = [sch["res"][k] for k in sch["byM"].get(mid, [])]
+    if not before or r.get("running"):   # (the running MO stays at now: nothing goes in front of it)
+        start, words = r["end"], ""
+    else:
+        start, words = start_for_end(world, jobs, key, r["start"])
+        if start is None:
+            return None, {}, words
+        words = ""
+        prev = max([x["end"] for x in line if x["end"] <= r["start"] and x["id"] != near], default=0)
+        floor = max(prev, world.get("now") or ms(now()))
+        if start <= floor:
+            start = floor
+            words = "There isn't room for all of it, so the runs after it move later."
+    hold = {x["id"]: x["start"] + (MIN if x["start"] == start else 0) for x in line
+            if not x.get("running") and x["start"] >= start and x["reqStart"] <= start}
+    return start, hold, words
+
+
 def history(world, cal, a, b):
     """What ran on each line between a and b (ms): every MO run the kiosks recorded, and the run going on now up to
     now, with its gross, scrap and net, and against the plan's speed how much time it saved or lost. Newest last."""

@@ -82,12 +82,12 @@
   // ------------------------------------------------------------ the person's own actions come first
   // While a button or form of this screen is waiting for the server, automatic refreshes wait too: a refresh
   // replacing the dialog would make the browser drop the answer to the button that was pressed.
-  let busy = 0;
+  let busy = 0, saves = 0;   // saves: how many this screen has sent (a refresh asked for before the last one is out of date)
   const auto = e => { const t = e.detail && e.detail.requestConfig && e.detail.requestConfig.triggeringEvent; return !!(t && t.type && t.type.startsWith("suite:")); };
   body.addEventListener("htmx:beforeRequest", e => {
-    if (auto(e)) { if (busy) { e.preventDefault(); held.add("busy"); } return; }
+    if (auto(e)) { if (busy) { e.preventDefault(); held.add("busy"); } else e.detail.xhr._saves = saves; return; }
     if ((e.detail.requestConfig.verb || "get") === "get") return;
-    busy++;
+    busy++; saves++;
     // counted on the request itself: the button that sent it may be gone from the page by the time it finishes
     e.detail.xhr.addEventListener("loadend", () => {
       busy = Math.max(0, busy - 1);
@@ -100,6 +100,21 @@
   body.addEventListener("htmx:beforeSwap", e => {
     const t = e.detail.target, a = document.activeElement;
     if (auto(e) && (busy || (t && typing(a) && t.contains(a)) || (t && (t.matches("form[data-dirty],[data-hold]") || t.querySelector("form[data-dirty],[data-hold]"))))) {
+      e.detail.shouldSwap = false;
+      held.add(t.id || t);
+      return;
+    }
+    // asked for before a save this screen has made since: it may show the old value, so ask again instead of showing it
+    if (auto(e) && e.detail.xhr._saves !== saves) {
+      e.detail.shouldSwap = false;
+      setTimeout(() => htmx.trigger(body, "suite:changed"), 0);
+      return;
+    }
+    // the answer to a field saved a moment ago, while someone is already typing in another field of the part it would
+    // replace: leave their typing alone; the part is refreshed once they leave the field
+    const by = e.detail.requestConfig && e.detail.requestConfig.elt;
+    if (!auto(e) && by && by !== a && by.matches && by.matches("input,select,textarea") && t && t.contains(a) && typing(a)
+        && !t.closest("#modal") && !t.matches("[data-hold]") && !t.querySelector("form[data-dirty],[data-hold]")) {
       e.detail.shouldSwap = false;
       held.add(t.id || t);
     }
@@ -203,7 +218,7 @@
   };
   body.addEventListener("htmx:beforeSwap", e => {
     const t = e.detail.target;
-    if (!t || t.id === "modal" || t.id === "main" || t === document.body) { keep = null; return; }
+    if (!e.detail.shouldSwap || !t || t.id === "modal" || t.id === "main" || t === document.body) { keep = null; return; }
     const sc = scroller(t);
     keep = { sc, top: sc.scrollTop, el: document.activeElement && t.contains(document.activeElement) ? document.activeElement : e.detail.requestConfig && e.detail.requestConfig.elt };
   });
@@ -211,7 +226,11 @@
     if (!keep) return;
     const k = keep; keep = null;
     k.sc.scrollTop = k.top;
-    const again = sameIn(document, k.el);
+    // someone is already in another field (they went on while the last one was saving): the cursor stays there, or
+    // what they type next would land in a different box
+    const a = document.activeElement;
+    if (a !== k.el && typing(a)) return;
+    const again = k.el && k.el.isConnected ? k.el : sameIn(document, k.el);
     if (again && again.focus) again.focus({ preventScroll: true });
   });
   // keep a scrolled strip (e.g. the schedule timeline) where it was when the server sends it again
