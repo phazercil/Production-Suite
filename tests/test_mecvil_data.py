@@ -161,9 +161,8 @@ class BeltTests(ReportTable):
         MachineError.objects.create(machine=self.m, line="Barbara", start=sh.start, code="5.49", source="rate")
         PpmReading.objects.bulk_create([PpmReading(machine=self.m, line="Barbara", shift=sh, t=now - timedelta(minutes=i), ppm=30, units=5, run=True)
                                         for i in range(1, 11)])
-        Machine.objects.filter(pk=self.m.pk).update(stage="eb")
+        Machine.objects.filter(pk=self.m.pk).update(stage="eb", operated=True)
         c = Client(HTTP_HX_REQUEST="true")
-        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
         c.post("/kiosk/do/station", {"line": "Barbara"})
         for mo in (sh.mo_id, None):
             ShiftRun.objects.filter(pk=sh.pk).update(mo=mo)
