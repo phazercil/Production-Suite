@@ -19,9 +19,9 @@
     <div class="row"><button class="btn go">Correct the name</button></div></form>
   {% else %}<div class="flash">You can look but not change it: that needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
   <form class="sv-filter" method="get"><label>Line<select name="line"><option value="">All lines</option>{% for l in lines %}<option {% if l == line %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label><button class="btn">Show</button></form>
-  <div class="tblwrap"><table class="sv-rows"><thead><tr><th>Line</th><th>Recipe</th><th class="n">Minutes</th><th class="n">Filters made</th><th>First seen</th><th>Last seen</th></tr></thead><tbody>
+  <div class="tblwrap"><table class="st"><thead><tr><th>Line</th><th>Recipe</th><th class="n">Minutes</th><th class="n">Filters made</th><th>First seen</th><th>Last seen</th></tr></thead><tbody>
   {% for r in rows %}<tr><td>{{ r.line }}</td><td><b>{{ r.recipe }}</b></td><td class="n">{{ r.n|num }}</td><td class="n">{{ r.made|num }}</td><td>{{ r.a|day }} {{ r.a|clock }}</td><td>{{ r.b|day }} {{ r.b|clock }}</td></tr>
   {% empty %}<tr><td colspan="6" class="muted">No machine has reported a recipe{% if line %} on {{ line }}{% endif %} yet.</td></tr>{% endfor %}</tbody></table></div>
-  {% if edits %}<h2>Names corrected</h2><div class="tblwrap"><table class="sv-rows"><thead><tr><th>When</th><th>By</th><th>Line</th><th>Was</th><th>Now</th><th>Why</th></tr></thead><tbody>
+  {% if edits %}<h2>Names corrected</h2><div class="tblwrap"><table class="st"><thead><tr><th>When</th><th>By</th><th>Line</th><th>Was</th><th>Now</th><th>Why</th></tr></thead><tbody>
   {% for e in edits %}<tr><td>{{ e.t|day }} {{ e.t|clock }}</td><td>{{ e.by }}</td><td>{{ e.line }}</td><td>{{ e.old }}</td><td>{{ e.new }}</td><td>{{ e.why }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
 </div>{% endblock %}
