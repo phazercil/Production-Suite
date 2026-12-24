@@ -265,9 +265,9 @@ class InkjetTagTests(Report):
         c = Client()
         c.post("/api/hmi/login", '{"pin": "9999"}', content_type="application/json")
         with mock.patch("hmi.machinedata.tables", return_value=[]):
-            self.assertNotIn("from report</button>", c.get("/admin/?tab=machines", follow=True).content.decode())
+            self.assertNotIn("from report</button>", c.get("/kiosk/v/setup?tab=machines", HTTP_HX_REQUEST="true").content.decode())
         with mock.patch("hmi.machinedata.tables", return_value=[{"name": "report", "columns": []}]):
-            self.assertIn("Read BARB_inkjet_… from report</button>", c.get("/admin/?tab=machines", follow=True).content.decode())
+            self.assertIn("Read BARB_inkjet_… from report</button>", c.get("/kiosk/v/setup?tab=machines", HTTP_HX_REQUEST="true").content.decode())
 
     def test_set_up_rules(self):
         r = engine.execute("inkjetSet", {"m": "Barbara", "table": "report", "order": "id", "tags": "X_"}, self.ctx)

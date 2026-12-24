@@ -66,6 +66,8 @@ def _set_source(m, f, v):
         if key == "table" and cur.get("table") != v:
             cur.update(**clear)
     cur[key] = v
+    if not cur.get("timeCol") and attr == "feed_src":
+        cur.pop("timeCol", None)   # blank: the newest-row column is the time too
     setattr(m, attr, cur)
 
 
