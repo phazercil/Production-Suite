@@ -342,6 +342,8 @@ class MO(models.Model):
     """A manufacturing order. The Scheduler sets `line`, `seq` and the plan times for the Stage 1 queue."""
     number = models.CharField(max_length=40, unique=True)
     part = models.CharField(max_length=40)
+    ordered_part = models.CharField(max_length=40, blank=True, default="", help_text="The number S2K has (AQ1251), when several filters share it and a planner picked "
+                                    "one: `part` is then that filter's name in the library (AQ1251-Particulate). Blank: `part` is as ordered")
     qty = models.IntegerField(default=0)
     due = models.DateField(null=True, blank=True)
     pleats = models.FloatField(null=True, blank=True, help_text="Only when the part is not on the cost sheet")
@@ -383,6 +385,11 @@ class MO(models.Model):
 
     def __str__(self):
         return f"MO {self.number} · {self.part}"
+
+    @property
+    def asked(self):
+        """The part number as S2K has it: what's printed on filters and pallet tags and posted."""
+        return self.ordered_part or self.part
 
     @property
     def s2k_number(self):

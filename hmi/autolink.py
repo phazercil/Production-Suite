@@ -57,7 +57,7 @@ def printed_for(mo, text):
     """How surely the inkjet's text names this MO: 2 its own part number is in it, 1 the job name set for its filter in
     the 3D viewer (an AQ and an MG number of one filter share that one), 0 it doesn't."""
     from plant.models import part_key
-    key = part_key(mo.part)
+    key = part_key(mo.asked)   # what's printed is the number ordered
     if not text or not key:
         return 0
     if re.search(rf"(?<![A-Z0-9]){re.escape(key)}(?![A-Z0-9]|-[A-Z0-9])", text):

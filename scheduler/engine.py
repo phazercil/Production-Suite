@@ -16,7 +16,7 @@ import math
 
 from django.db import transaction
 
-from plant.models import MO, STAGE_ORDER, Machine, PlantSettings, Shift, inkjet_only
+from plant.models import MO, STAGE_ORDER, Machine, PlantSettings, Shift, inkjet_only, part_key
 from plant.schedule import book
 from plant.util import DAY, HOUR, MIN, Catalog, add_days_ms, at_local_minutes, from_ms, hm, is_lunch, local, ms, now, sod_ms
 
@@ -53,18 +53,22 @@ def load_world(jobs_override=None):
     # Open orders take time on the board. A closed MO has finished Stage 1 at the pleater: it no longer holds a
     # Stage 1 slot, but any End Band / Arts & Crafts / Glue Bead work already on the board stays scheduled.
     from django.db.models import Q
+    from plant import specs as on_file
+    several = on_file.shared_all()   # a number more than one filter has: the planner says which (plant.mofamily.pick_filter)
     mos = {}
     later = Job.objects.filter(Q(op__in=["eb", "ac", "gb", "pk"]) | Q(part__gt=1)).values("mo_id")   # (or the rest of a split Stage 1)
     # An S2K order's stage MOs (1MG…, 2MG…) are shown as stages of their order MO, not as orders of their own.
     for mo in MO.objects.filter(Q(status="OPEN") | Q(status="CLOSE", pk__in=later), parent__isnull=True).prefetch_related("stage_mos"):
         kids = {c.stage: c for c in mo.stage_mos.all() if c.stage}
-        mos[mo.id] = {"id": mo.id, "mo": mo.s2k_number, "part": mo.part, "qty": mo.qty, "due": ms_from_date(mo.due), "pleats": mo.pleats,
+        mos[mo.id] = {"id": mo.id, "mo": mo.s2k_number, "part": mo.part, "ordered": mo.ordered_part,
+                      "filters": [{"pid": x.pid, "name": x.part, "cust": ", ".join(on_file.customers(x)), "on": bool(mo.ordered_part) and part_key(x.part) == part_key(mo.part)}
+                                  for x in several.get(part_key(mo.asked), [])], "qty": mo.qty, "due": ms_from_date(mo.due), "pleats": mo.pleats,
                       "ops": mo.ops or {"s1": True}, "pending": mo.source == "pending", "itemUid": mo.item_uid, "status": mo.status, "produced": mo.produced,
                       "rollsPlan": mo.rolls_plan, "rollsUsed": mo.rolls_used,
                       "scrapped": mo.scrap, "net": max(0, mo.produced - mo.scrap),
                       "example": mo.example, "stageQty": dict(mo.stage_qty or {}),
                       "stageMos": {**{st: {"mo": c.s2k_number, "part": c.part, "left": c.remaining, "closed": c.status != "OPEN"} for st, c in kids.items()},
-                                   **({mo.stage: {"mo": mo.s2k_number, "part": mo.part, "left": mo.remaining}} if mo.stage else {})}}
+                                   **({mo.stage: {"mo": mo.s2k_number, "part": mo.asked, "left": mo.remaining}} if mo.stage else {})}}
     if jobs_override is not None:
         jobs = jobs_override
     else:
@@ -173,7 +177,6 @@ def run_history(cfg, mo, st, rest=False):
     """This part's past runs (scheduler/runhist.py), for a Stage 1 run; None when it has too few or it's off."""
     if st != "s1" or rest or not cfg.get("runHist"):
         return None
-    from plant.models import part_key
     return cfg["runHist"].get(part_key(mo.get("part") or ""))
 
 

@@ -182,6 +182,11 @@ def shared(item):
     return list(_build().get("shared", {}).get(part_key(item), []))
 
 
+def shared_all():
+    """{base number: [filters]} for every base number several filters share."""
+    return _build()["shared"]
+
+
 def find(item):
     """The filter with a 3D design that a part number means (None: none, or a base number several share)."""
     s = get(item)

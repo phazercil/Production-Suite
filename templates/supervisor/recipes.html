@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load static suite %}
+{% block title %}Recipe names · Supervisor{% endblock %}
+{% block body_class %}scroll{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
+{% block content %}<div class="sv">
+  <div class="sv-head"><h1>Recipe names</h1><span class="muted">Every recipe the machines have recorded, and where a wrong name is corrected</span><span class="grow"></span><span class="who">{{ me.name }}</span></div>
+  {% include "suite/_tabgroups.html" with aria="What to look at" %}
+  {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
+  {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
+  {% if can %}<form method="post" class="card sv-form">{% csrf_token %}<h2>Correct a recipe name in the logs</h2>
+    <p class="muted">For a recipe that ran under a wrong name. Fix the name on the machine first: this changes what's already recorded, not the machine. Counts, times and MOs stay as they are, and the old name is kept below.</p>
+    <label class="fld"><span>Line</span><select name="line" required><option value="">Pick a line</option>{% for l in lines %}<option {% if l == p.line or not p.line and l == line %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="fld"><span>Wrong name</span><input name="old" list="rxs" value="{{ p.old }}" required maxlength="80" autocomplete="off"></label>
+    <label class="fld"><span>Right name</span><input name="new" list="rxs" value="{{ p.new }}" required maxlength="80" autocomplete="off"></label>
+    <label class="fld"><span>From (blank: all)</span><input type="datetime-local" name="from" value="{{ p.from }}"></label>
+    <label class="fld"><span>To (blank: all)</span><input type="datetime-local" name="to" value="{{ p.to }}"></label>
+    <label class="fld"><span>Why</span><input name="why" value="{{ p.why }}" placeholder="e.g. Typed AQ1239 on the machine instead of AQ1293"></label>
+    <datalist id="rxs">{% for r in rows %}<option value="{{ r.recipe }}">{{ r.line }}</option>{% endfor %}</datalist>
+    <div class="row"><button class="btn go">Correct the name</button></div></form>
+  {% else %}<div class="flash">You can look but not change it: that needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
+  <form class="sv-filter" method="get"><label>Line<select name="line"><option value="">All lines</option>{% for l in lines %}<option {% if l == line %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label><button class="btn">Show</button></form>
+  <div class="tblwrap"><table class="st"><thead><tr><th>Line</th><th>Recipe</th><th class="n">Minutes</th><th class="n">Filters made</th><th>First seen</th><th>Last seen</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.line }}</td><td><b>{{ r.recipe }}</b></td><td class="n">{{ r.n|num }}</td><td class="n">{{ r.made|num }}</td><td>{{ r.a|day }} {{ r.a|clock }}</td><td>{{ r.b|day }} {{ r.b|clock }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="muted">No machine has reported a recipe{% if line %} on {{ line }}{% endif %} yet.</td></tr>{% endfor %}</tbody></table></div>
+  {% if edits %}<h2>Names corrected</h2><div class="tblwrap"><table class="st"><thead><tr><th>When</th><th>By</th><th>Line</th><th>Was</th><th>Now</th><th>Why</th></tr></thead><tbody>
+  {% for e in edits %}<tr><td>{{ e.t|day }} {{ e.t|clock }}</td><td>{{ e.by }}</td><td>{{ e.line }}</td><td>{{ e.old }}</td><td>{{ e.new }}</td><td>{{ e.why }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+</div>{% endblock %}

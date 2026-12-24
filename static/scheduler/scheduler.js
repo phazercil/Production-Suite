@@ -753,6 +753,9 @@ async function openCloseDialog(id){
     if(j.ok){closeDialog();toast(j.msg||"Closed.");await load(true)}else if($("#cgo"))$("#cgo").disabled=false}}
 async function reopenMO(id){const j=await guard(api("/api/scheduler/mo/close",{id,reopen:1}));
   if(j.ok){toast(j.msg||"Reopened.");await load(true)}else if(j.perm==="orders.close"||j.admin)openLogin(j.error,"orders.close")}
+/* a number several filters share (AQ1251): which one this order is for */
+const filterPick=(mo,id)=>(mo.filters||[]).length?`<select data-filterpid ${id?`id="${id}"`:""} aria-label="Which ${esc(mo.ordered||mo.part)} filter">
+  <option value="">Which ${esc(mo.ordered||mo.part)}?</option>${mo.filters.map(f=>`<option value="${esc(f.pid)}" ${f.on?"selected":""}>${esc(f.name)}${f.cust?` · ${esc(f.cust)}`:""}</option>`).join("")}</select>`:"";
 function openJobDialog(moId,op,pre){
   const mo=S.mos[moId];if(!mo)return;const k=jobKey(moId,op);const existing=S.jobs[k];
   const lines=S.cfg.machines.filter(m=>m.stage===op);
@@ -769,6 +772,7 @@ function openJobDialog(moId,op,pre){
       <label>Requested start<input type="datetime-local" id="ds" value="${toLocalInput(st.reqStart)}"></label>
       <label title="Pick when it should be finished: the start is worked back from it">Requested end<input type="datetime-local" id="de" value="${st.reqEnd?toLocalInput(st.reqEnd):""}"></label>
     </div>
+    ${(mo.filters||[]).length&&!S.editLocked?`<div class="fieldrow"><label>${esc(mo.ordered||mo.part)} is more than one filter. This order is for${filterPick(mo,"dfp")}</label></div>`:""}
     <div id="dest"><div class="muted small">Working out the run…</div></div>
     <div class="foot">${existing&&!S.editLocked?`<button class="btn danger" id="dun">Unschedule</button>`:""}${S.editLocked?"":`<button class="btn" id="dsplit" title="${existing?"Split this run in two":"Make only part of it now"}">✂ Split${existing?"":" first"}</button>`}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="dok">${S.editLocked?"Log in to ":""}${existing?(S.editLocked?"change":"Save"):(S.editLocked?"schedule":"Schedule")}</button></div>
   </div></div>`;
@@ -794,6 +798,7 @@ function openJobDialog(moId,op,pre){
       ${j.endNote?`<div class="note ${r.end>st.reqEnd+MIN?"lv-warning":""}">${esc(j.endNote)}</div>`:""}${r.overlap?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Runs alongside Stage 1${r.paced?", paced so it never runs out of Stage 1 parts":""}. Stage 1 finishes ${fmtDT(j.s1End||r.start)}.</div>`:""}${issueNotes(r)}${deps?`<div class="note">Downstream stages for this order will move to follow the new Stage 1 end time.</div>`:""}${m.stage==="s1"?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Saving updates the ${esc(m.name)} queue on the Operator Kiosk.</div>`:""}`;
   },150)};
   est();
+  if($("#dfp"))$("#dfp").onchange=async()=>{const keep={machineId:st.machineId,reqStart:st.reqStart};await putMO({id:moId,filterPid:$("#dfp").value});openJobDialog(moId,op,keep)};
   $("#dm").onchange=est;$("#ds").oninput=()=>{st.reqEnd=null;$("#de").value="";est()};   /* a start or an end, not both */
   $("#de").oninput=()=>{st.reqEnd=$("#de").value?fromInput($("#de").value):null;est()};
   if($("#dsplit"))$("#dsplit").onclick=()=>existing?openSplitDialog(moId,op):openPreSplit(moId,op);
@@ -938,7 +943,7 @@ const OF={q:"",stage:"",plan:"",due:"",sheet:""};
 function orderRows(){
   const words=OF.q.trim().toUpperCase().split(/\s+/).filter(Boolean),today=Date.now(),all=$$("#motb tr[data-id]");let n=0;
   for(const tr of all){const mo=S.mos[tr.dataset.id];if(!mo)continue;const ops=STAGE_ORDER.filter(o=>mo.ops&&mo.ops[o]);
-    const item=mo.item||{},text=[mo.mo,mo.part,item.aq,item.cust,item.cat,...STAGE_ORDER.map(o=>stageMo(mo,o)).filter(Boolean).flatMap(x=>[x.mo,x.part])].filter(Boolean).join(" ").toUpperCase();
+    const item=mo.item||{},text=[mo.mo,mo.part,mo.ordered,item.aq,item.cust,item.cat,...STAGE_ORDER.map(o=>stageMo(mo,o)).filter(Boolean).flatMap(x=>[x.mo,x.part])].filter(Boolean).join(" ").toUpperCase();
     const on=ops.filter(o=>S.res[jobKey(mo.id,o)]).length;
     const show=words.every(w=>text.includes(w))&&(!OF.stage||ops.includes(OF.stage))
       &&(!OF.plan||(OF.plan==="none"?!on:OF.plan==="some"?on>0&&on<ops.length:on===ops.length&&on>0))
@@ -957,7 +962,7 @@ function renderOrders(){
   const rows=mos.map(mo=>{const item=mo.item;const ms=mo.matches||[];
     const st=STAGE_ORDER.filter(o=>mo.ops&&mo.ops[o]).map(o=>{const r=S.res[jobKey(mo.id,o)];return r?`<span class="pill ${r.late?"bad":o}" title="${esc(machineById(r.machineId)?.name)}">${STAGES[o].tag} ${fmtDT(r.end).slice(4)}</span>`:`<span class="pill">${STAGES[o].tag} —</span>`}).join(" ");
     const kids=STAGE_ORDER.filter(o=>stageMo(mo,o)&&stageMo(mo,o).mo!==mo.mo).map(o=>`<div class="small muted" title="${esc(STAGES[o].name)}">${STAGES[o].tag} ${esc(stageMo(mo,o).mo)} · ${esc(stageMo(mo,o).part)} · ${fmtN(stageQty(mo,o))}</div>`).join("");
-    return `<tr data-id="${esc(mo.id)}"><td class="mono">${esc(mo.mo)}${mo.pending?` <span class="pill warn" title="A placeholder until S2K sends the real MO">Pending</span>`:""}${kids}</td><td>${esc(mo.part)}${ms.length>1?`<br><select data-pick id="pk-${esc(mo.id)}" aria-label="Cost sheet match">${ms.map(it=>`<option value="${esc(it.uid)}" ${item&&item.uid===it.uid?"selected":""}>${esc(it.aq)} / ${esc(it.cust||"—")} · ${esc(it.cat)} · ${it.pleats} pl</option>`).join("")}</select>`:""}</td>
+    return `<tr data-id="${esc(mo.id)}"><td class="mono">${esc(mo.mo)}${mo.pending?` <span class="pill warn" title="A placeholder until S2K sends the real MO">Pending</span>`:""}${kids}</td><td>${esc(mo.part)}${mo.ordered?`<div class="small muted">ordered as ${esc(mo.ordered)}</div>`:""}${(mo.filters||[]).length?`<br>${filterPick(mo)}`:""}${ms.length>1?`<br><select data-pick id="pk-${esc(mo.id)}" aria-label="Cost sheet match">${ms.map(it=>`<option value="${esc(it.uid)}" ${item&&item.uid===it.uid?"selected":""}>${esc(it.aq)} / ${esc(it.cust||"—")} · ${esc(it.cat)} · ${it.pleats} pl</option>`).join("")}</select>`:""}</td>
       <td>${item?`${esc(item.cat)} · ${item.pleats} pl`:`<span class="pill bad">Not on cost sheet</span> <input type="number" min="1" data-pleats id="pl-${esc(mo.id)}" value="${mo.pleats||""}" placeholder="pleats" style="width:72px" aria-label="Pleats">`}</td>
       <td class="n"><input type="number" min="1" data-qty id="qt-${esc(mo.id)}" value="${mo.qty}" aria-label="Quantity"></td>
       <td class="n"><input type="number" min="0" step="1" data-rolls id="ro-${esc(mo.id)}" value="${mo.rollsPlan??""}" placeholder="—" style="width:72px" aria-label="Rolls planned">${rollsUsed(mo)}</td>
@@ -1021,6 +1026,7 @@ function renderOrders(){
     if(t.hasAttribute("data-pleats"))p.pleats=Number(t.value)||null;
     if(t.hasAttribute("data-rolls"))p.rollsPlan=t.value===""?null:Number(t.value);
     if(t.hasAttribute("data-pick"))p.itemUid=t.value;
+    if(t.hasAttribute("data-filterpid"))p.filterPid=t.value;
     putMO(p)};
   tb.onclick=async e=>{const tr=e.target.closest("tr[data-id]");if(!tr)return;const id=+tr.dataset.id;
     const ob=e.target.closest("[data-op]");if(ob){const ops=Object.assign({s1:true},S.mos[id].ops);ops[ob.dataset.op]=!ops[ob.dataset.op];await putMO({id,ops});return}

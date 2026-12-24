@@ -134,7 +134,7 @@ def rows(a, b, line="", only_open=False):
             key = f"?{typed}:{stage}"
         if key not in by:
             st = target.stage if target and target.stage else stage
-            x = {"mo": target.s2k_number if target else typed, "part": target.part if target else part, "m": target, "stage": st,
+            x = {"mo": target.s2k_number if target else typed, "part": target.asked if target else part, "m": target, "stage": st,
                  "stageLabel": STAGE_LABEL.get(st, ""), "entries": [], "blocked": ""}
             if not target:
                 o = _order(order)

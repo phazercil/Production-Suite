@@ -32,7 +32,7 @@ def matches():
     orders = [m for m in MO.objects.filter(status="OPEN", parent__isnull=True).exclude(source__in=("pending", "floor", "demo", "manual"))]
     out = []
     for p in pend:
-        mos = [m for m in orders if part_key(m.part) == part_key(p.part) and m.added >= p.added and m.pk not in skip.get(str(p.pk), [])]
+        mos = [m for m in orders if part_key(m.asked) == part_key(p.asked) and m.added >= p.added and m.pk not in skip.get(str(p.pk), [])]
         if mos:
             out.append({"pending": p, "mos": sorted(mos, key=lambda m: m.number)})
     return out
@@ -77,7 +77,10 @@ def pending_merge(p, ctx):
     need(f, "That Pending MO isn't on file any more. Reload the page.")
     m = MO.objects.select_for_update().filter(pk=to_number(p.get("mo")) or 0, status="OPEN").exclude(source="pending").first()
     need(m, "That S2K MO isn't open any more. Reload the page.")
-    need(part_key(m.part) == part_key(f.part), f"MO {m.floor_number} is for {m.part}, not {f.part}.")
+    need(part_key(m.asked) == part_key(f.asked), f"MO {m.floor_number} is for {m.asked}, not {f.asked}.")
+    if f.ordered_part and not m.ordered_part:   # the filter picked for the Pending MO goes with it
+        m.ordered_part, m.part = m.asked, (m.part[0] if part_key(m.part) != m.part.strip().upper() else "") + part_key(f.part)
+        m.save(update_fields=["part", "ordered_part"])
     need(not ShiftRun.objects.filter(active=True, mo=m).exclude(mo=f).exists(),
          f"MO {m.floor_number} is already running on a line. Merge once that run ends.")
     made = f.produced

@@ -350,7 +350,7 @@ def floor_assign(p, ctx):
     need(m.pk != f.pk and m.source != "floor", "Pick the real MO (not another run without an MO).")
     m = MO.objects.select_for_update().get(pk=m.pk)
     why = str(p.get("why") or "").strip()[:200]
-    need(part_key(m.part) == part_key(f.part) or why, f"MO {m.number} is for {m.part}, but {f.part} was run. Say why it's still this MO.")
+    need(part_key(f.part) in (part_key(m.part), part_key(m.asked)) or why, f"MO {m.number} is for {m.part}, but {f.part} was run. Say why it's still this MO.")
     need(not ShiftRun.objects.filter(active=True, mo=m, machine__stage="s1").exclude(mo=f).exists(),
          f"MO {m.number} is running on another line right now. Assign it once that run ends.")
     n = f.produced

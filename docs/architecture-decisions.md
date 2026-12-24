@@ -194,3 +194,11 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 **Inkjet.** `autolink.ink_watch()` takes the minute the inkjet starts printing the next order's part number as the changeover, with or without an operator: held like a recipe change, or kept on the changeover (`inkAt`) and divided at Finish. `printed_for()` is the one test that a print is an MO's.
 **Why.** Machines ran for hours with "No MO" while the order was on the board, and the count had to be moved by hand. A link on anything but the recipe would put filters on the wrong order.
 **Limits.** The quantity rule is a guess at when the line really changed over: it can only be as right as the ordered quantity. No reported recipe, no link.
+
+## AD-17 · An order's filter is picked by a planner when its number is shared (2026-12)
+**Decision.** `plant.mofamily.pick_filter()` sets `MO.part` to the picked filter's own library name, so the one lookup by part number (`plant.specs`) and every record of the run mean that filter. `MO.ordered_part` keeps S2K's number; `MO.asked` is the number to print, tag and post. Only offered for a base number `specs.shared()` lists; never picked by the suite.
+**Why.** Specs, QC, history and Reports all look a filter up by part number. A separate "which filter" field would have needed every one of them to follow it, and a record that didn't would have been ambiguous.
+**Schema.** plant 0032: column `plant_mo.ordered_part` (approved by the owner).
+
+## AD-18 · A recipe name can be corrected in the minute log (2026-12)
+**Decision.** `recipeRename` rewrites `PpmReading.recipe` for one line, one name and a time range, and writes the old name, minutes and dates to `HistoryEdit`. Counts, times and MOs aren't touched.
