@@ -152,6 +152,29 @@ class BeltTests(ReportTable):
         self.assertIsNone(filtergoal.filter_goal(sh, a + timedelta(minutes=11)))
         self.assertIn("hasn't sent its set speed and filter size", filtergoal.why_no_goal(sh))
 
+    def test_a_belt_line_at_stage_2_shows_its_goal_with_or_without_an_mo(self):
+        """John Sr set to End Bands: the goal is belt speed over filter size, so the stage doesn't take the chart away."""
+        from datakiosk.screen import line_card
+        sh = ShiftRun.objects.get(line="Barbara", active=True)
+        PpmReading.objects.filter(shift=sh).delete()
+        now = timezone.now()
+        MachineError.objects.create(machine=self.m, line="Barbara", start=sh.start, code="5.49", source="rate")
+        PpmReading.objects.bulk_create([PpmReading(machine=self.m, line="Barbara", shift=sh, t=now - timedelta(minutes=i), ppm=30, units=5, run=True)
+                                        for i in range(1, 11)])
+        Machine.objects.filter(pk=self.m.pk).update(stage="eb", operated=True)
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/kiosk/do/station", {"line": "Barbara"})
+        for mo in (sh.mo_id, None):
+            ShiftRun.objects.filter(pk=sh.pk).update(mo=mo)
+            r = c.get("/kiosk/v/controls").content.decode()
+            self.assertIn("Filters made · this shift", r)
+            self.assertIn("Shift goal", r)
+        self.assertTrue(line_card("Barbara")["goal"])   # and on the wall screen
+        self.m.refresh_from_db()
+        self.assertTrue(filtergoal.has_goal(self.m))
+        self.m.feed_src = {}   # a later-stage machine that isn't a belt line still shows its share of the order
+        self.assertFalse(filtergoal.has_goal(self.m))
+
     def test_freshness_from_the_counter_on_a_belt_line(self):
         self.row("ppm", 30)                             # the speed is sent only when it changes
         self.row("count", 100)

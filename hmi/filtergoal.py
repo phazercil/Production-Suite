@@ -33,6 +33,15 @@ def lost_words(out):
     return out
 
 
+def has_goal(machine):
+    """Whether filters made are shown against a goal on this machine: every Stage 1 line, and a belt line at any stage
+    (John Sr as End Bands: its goal is belt speed over filter size, whatever is done to the filter). Other later-stage
+    machines show their share of the order instead."""
+    from .machinedata import is_belt
+    from .stagework import is_stage
+    return bool(machine) and (not is_stage(machine) or is_belt(machine))
+
+
 def filter_goal(sh, now):
     """{"made", "goal", "behind", "moMade", "moGoal", "moBehind", "perMin", "series"} for a running shift log (None when there's
     no rated speed or nothing to measure yet: see why_no_goal). perMin is the current MO's goal in filters per minute.

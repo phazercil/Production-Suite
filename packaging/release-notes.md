@@ -1,3 +1,9 @@
+## What's new in 1.9.82
+
+**The filters made chart and shift goal show again on a belt line at Stage 2.** When JSR (John Sr) was set to Stage 2, its kiosk and the wall screen stopped showing filters made against the goal. A belt line's goal is its set speed ÷ (filter size + maximum gap), so it now shows at any stage, with or without an MO. Nothing was lost: the counts and goal rate were recorded all along, so the chart covers the whole shift.
+
+- No database change in this update.
+
 ## What's new in 1.9.81
 
 **Take a backup before installing: this update adds one column to the orders table.**
