@@ -38,7 +38,7 @@ def _qc_values(sh, p):
     parts.refresh_part(item, force=True)   # judged against the drawing as it is now
     stage = sh.machine.stage if sh.machine else ""
     P = {**spec_for(item, stage), "item": item}   # the filter's sizes as it leaves this machine's stage; item: its 3D library values
-    items = qc.items_for(stage or "s1")
+    items = qc.items_for_part(stage or "s1", item)   # what this filter has, only
     try:
         vals = qc.parse(items, p)
     except ValueError as e:
@@ -90,7 +90,7 @@ def qc_edit(p, ctx):
     need(q and q.shift, "That QC check is no longer on file.")
     from hmi import qc
     stage = q.shift.machine.stage if q.shift.machine else ""
-    items = qc.items_for(stage or "s1")
+    items = qc.items_for_part(stage or "s1", q.item, vals=q.recorded())
     try:
         vals = qc.parse(items, p)
     except ValueError as e:
@@ -515,6 +515,8 @@ def _qc_list(st, stage):
             cur.append({k: i[k] for k in ("key", "label", "type", "var", "minus", "plus")})
         else:
             cur.append({k: i[k] for k in ("key", "label", "type", "min", "max")})
+        if i.get("only"):
+            cur[-1]["only"] = i["only"]
     return cur
 
 
@@ -565,7 +567,9 @@ def qc_item_add(p, ctx):
 
 @cmd("qcItemName", "quality.tolerances")
 def qc_item_name(p, ctx):
-    """The name operators see for an item on the QC form; blank puts a standard item back to its own name."""
+    """The name operators see for an item on the QC form (blank puts a standard item back to its own name), and which
+    filters it's asked on: every one, or only those with a feature."""
+    from quality.viewer import FEATURES
     st = settings_obj()
     stage = p.get("stage")
     items = _qc_list(st, stage)
@@ -581,7 +585,15 @@ def qc_item_name(p, ctx):
     else:
         need(name, "Give the check a name.")
         it["label"] = name
-    _qc_store(st, stage, items, ctx, f"renamed {it['key']} to {name or 'its standard name'}")
+    what = f"renamed {it['key']} to {name or 'its standard name'}"
+    if "only" in p:
+        only = str(p.get("only") or "")
+        need(not only or only in dict(FEATURES), "Pick which filters the check is for from the list.")
+        if only != (it.pop("only", "") or ""):
+            what = f"{name or it['key']} is asked on " + (f"filters with {dict(FEATURES)[only].lower()} only" if only else "every filter")
+        if only:
+            it["only"] = only
+    _qc_store(st, stage, items, ctx, what)
 
 
 def qc_builtin_keys(st):

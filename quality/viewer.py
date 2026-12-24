@@ -450,6 +450,79 @@ def resolved(x):
     return d
 
 
+# What a filter can have switched on or off in its design, for screens and QC checks to leave out what it hasn't got.
+FEATURES = [("side", "Side bands"), ("end", "End bands"), ("tab", "Pull tab"), ("glue", "Glue beads"), ("ink", "Inkjet"), ("foam", "Foam"),
+            ("score", "Scoring"), ("fold", "Fold-over")]
+_SWITCHES = {"ui.side_c_on": "side", "ui.end_c_on": "end", "ui.c_tab": "tab", "ui.c_glue": "glue", "ui.c_ink": "ink"}
+_GROUP_OF = {"Pull tab": "tab", "Glue beads": "glue", "Inkjet": "ink"}
+_INFO_OF = {"info.sband": "side", "info.eband": "end", "info.foam": "foam"}
+
+
+def feature_label(key):
+    """The feature a design setting belongs to, as people name it ("band.end.0.sb" → "End bands"); "" when it belongs
+    to none, so every filter has it."""
+    from hmi.snapshot import fv_columns
+    bits = str(key or "").split(".")
+    if bits[0] == "band":
+        f = "score" if bits[3] in ("fx", "fa", "ends") else "fold" if bits[3] in ("ol", "oa", "fends") else bits[1]
+    elif bits[0] == "foam":
+        f = "foam"
+    else:
+        f = key if key == "side" else _GROUP_OF.get(next((c["group"] for c in fv_columns() if c.get("key") == key), ""))
+    return dict(FEATURES).get(f, "")
+
+
+def feature_state(x):
+    """({feature: True on / False off / None not known}, {settings that belong to something switched off}) for a library
+    filter; the settings are batch-sheet keys (band.end.0.sb, P.tf…), the switches that are off included. A switch is
+    read from the asset database's row, else the saved design, else its flat row (the order the viewer lays them). One
+    never saved, or still flagged "needs review", is not known: nothing is left out because of it."""
+    from hmi.snapshot import fv_columns
+    from instructions.formula import _at
+    data = resolved(x)
+    row, flat, needs = (data.get("db") or {}).get("row") or {}, x.flat or {}, set(data.get("needs") or [])
+    cols = {c["key"]: c for c in fv_columns() if c.get("key")}
+
+    def raw(key):
+        got = (row.get(cols[key]["db"]), _at(data, key), flat.get(cols[key]["db"]))
+        return next((v for v in got if v is not None and str(v).strip() != ""), None)
+
+    def on(key):
+        v = None if key in needs else raw(key)
+        if v is None or isinstance(v, (bool, int, float)):
+            return None if v is None else bool(v)
+        return True if str(v).strip().lower() in _YES else False if str(v).strip().lower() in _NO else None
+
+    def any_of(vals):
+        return True if True in vals else None if None in vals else False
+    st = {f: on(key) for key, f in _SWITCHES.items()}
+    sub = {}   # each band's own switches: a band that isn't there has neither
+    for g in ("side", "end"):
+        for i in (0, 1):
+            for k in ("scored", "fold") if g == "end" else ("scored",):
+                key = f"band.{g}.{i}.{k}"
+                sub[key] = False if st[g] is False else on(key)
+    placed = {}   # a foam strip is there when it says where it goes
+    for n in range(4):
+        key = f"foam.{n}.where"
+        placed[n] = None if key in needs or "foams" not in (data.get("config") or {}) else raw(key) is not None
+    st["score"] = any_of([v for k, v in sub.items() if k.endswith("scored")])
+    st["fold"] = any_of([v for k, v in sub.items() if k.endswith("fold")])
+    st["foam"] = any_of(list(placed.values()))
+
+    def is_off(key, c):
+        bits = key.split(".")
+        if key in _SWITCHES or key in _INFO_OF:
+            return st[_SWITCHES.get(key) or _INFO_OF[key]] is False
+        if bits[0] == "foam":
+            return placed.get(int(bits[1])) is False
+        if bits[0] == "band":
+            sw = "scored" if bits[3] in ("scored", "fx", "fa", "ends") else "fold" if bits[3] in ("fold", "ol", "oa", "fends") else ""
+            return st[bits[1]] is False or bool(sw) and sub.get(f"band.{bits[1]}.{bits[2]}.{sw}") is False
+        return st.get(_GROUP_OF.get(c.get("group"))) is False
+    return st, {key for key, c in cols.items() if is_off(key, c)}
+
+
 # The parts of a filter that are added at a production stage, as the viewer's "Production stages" section lists them
 # (STAGE_ELEMENTS in fv_app.html), and the stage each is added at when a filter doesn't say.
 STAGE_ELEMENTS = [("side", "Side bands"), ("sflap", "Side band score flaps"), ("end", "End bands"),

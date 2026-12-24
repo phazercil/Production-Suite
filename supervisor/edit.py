@@ -260,7 +260,7 @@ def edit_qc(x, p, ch):
     from hmi.commands.floor import scrap_by
     from plant.models import part_key
     stage = x.shift.machine.stage if x.shift and x.shift.machine else ""
-    items = qc.items_for(stage or "s1")
+    items = qc.items_for_part(stage or "s1", x.item, vals=x.recorded())   # (as the form listed them)
     try:
         vals = qc.parse(items, p)
     except ValueError as e:

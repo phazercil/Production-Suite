@@ -4,6 +4,12 @@
 - **Dividing the count:** the minute the inkjet changes to the next order's number is now recognized. Before, it looked for the number with its letters in front, so on these labels it never matched and the tap on changeover decided.
 - **The kiosk's inkjet check:** a job name that is a part number but not this order's (1247 while running AQ1247C) is now flagged, even when the filter has no Print job name set in the 3D viewer. A Print job name set with its letters (AQ1247C) accepts 1247C.
 - A number followed by one or two loose letters (1247 C) isn't taken as a match for 1247, because the letters could be its ending.
+**Operators only see what the filter has.** When a feature is switched off in a filter's 3D design (side bands, end bands, pull tab, glue beads, inkjet, foam, scoring, fold-over), its values no longer show on Part Info and aren't used anywhere for that filter. They stay in the design, so switching the feature back on brings them back.
+
+**QC checks follow the filter too.** Measurements of a feature the filter doesn't have aren't asked: no side band heights on a filter with no side bands, for example. For your own checks, and Glue and Cut, pick which filters they're for in Quality › QC check setup (Every filter, With pull tab…). A filter with no 3D design, or whose switch still needs review, is asked everything. Checks already saved keep what they recorded.
+
+**The wall screen's graphs share one time window:** the whole current shift, for every line, with a line at the time now. Before, each graph started when that line's log started. With no line in a shift they show the last 8 hours.
+
 - No database change in this update.
 
 ## What's new in 1.9.83

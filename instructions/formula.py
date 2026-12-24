@@ -158,10 +158,15 @@ def _filter_values(part):
     data = x.data or {}
     needs = set(data.get("needs") or [])
     flat = x.flat or {}
+    off = viewer.feature_state(x)[1]   # what belongs to a feature that's switched off isn't on file for this filter
     for v in variables():
         name, key = _norm(v["name"]), v["key"]
         if key.startswith("3d."):
             if v.get("path") in needs:
+                continue
+            if v.get("path") in off:
+                if v["type"] == "yes/no":
+                    vals[name] = 0.0   # (the switch itself is known: no)
                 continue
             col = key[3:]
             got = _value(flat.get(col))

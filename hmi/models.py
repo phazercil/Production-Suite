@@ -199,6 +199,10 @@ class QCCheck(models.Model):
     edited_by = models.CharField(max_length=120, blank=True)
     edited_at = models.DateTimeField(null=True, blank=True)
 
+    def recorded(self):
+        """What the check recorded: {item key: value} (older checks: from their own columns)."""
+        return dict(self.values or {}) or {k: getattr(self, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut", "scrap")}
+
     def recheck_status(self):
         """The re-check after this check was disapproved: {"state": "due" | "passed" | "failed", "t"}; None if none was needed."""
         if not self.recheck_due:

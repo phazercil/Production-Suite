@@ -6,7 +6,7 @@
 <polyline points="360,170 375,110 390,170 405,110 420,170 435,110 450,170 465,110 480,170" fill="none" stroke="#1c2b3a" stroke-width="2"/>
 <rect x="352" y="104" width="8" height="70" fill="#c9d5e1" stroke="#1c2b3a"/><rect x="480" y="104" width="8" height="70" fill="#c9d5e1" stroke="#1c2b3a"/>
 <line x1="510" y1="110" x2="510" y2="170" stroke="#1c2b3a"/><path d="M506 110h8M506 170h8" stroke="#1c2b3a"/><text x="520" y="144">PH {{ p.ph|dim }}</text>
-<line x1="340" y1="104" x2="340" y2="174" stroke="#1c2b3a"/><path d="M336 104h8M336 174h8" stroke="#1c2b3a"/><text x="332" y="198" text-anchor="end">SB {{ p.sb|dim }}</text>
+{% if p.sb is not None %}<line x1="340" y1="104" x2="340" y2="174" stroke="#1c2b3a"/><path d="M336 104h8M336 174h8" stroke="#1c2b3a"/><text x="332" y="198" text-anchor="end">SB {{ p.sb|dim }}</text>{% endif %}
 <rect x="340" y="230" width="270" height="90" fill="#fff" stroke="#1c2b3a"/><line x1="340" y1="255" x2="610" y2="255" stroke="#1c2b3a"/>
 <text x="350" y="248" font-weight="600">{{ p.key }}</text><text x="560" y="248">REV {{ p.rev|default:"—" }}</text>
 <text x="350" y="274">{{ p.pleats|default_if_none:"—" }} PLEATS · {{ p.media }}</text><text x="350" y="294">{% dim_unit as u %}{{ u|upper }} · TOL {{ tolTxt.other }} UNLESS NOTED</text><text x="350" y="312">CHECK GLUE BEAD CONTINUOUS ALL SIDES</text>
