@@ -5,7 +5,7 @@ from urllib.parse import urlencode, quote
 from django.db.models import Count, Sum
 from django.utils import timezone
 
-from hmi.engine import shift_stats
+from hmi.engine import shift_stats, uptime_down
 from reports.engine import oee_level
 from hmi.kscreen import goal_bar, unit_words
 from hmi.recipes import recipe_marks
@@ -146,16 +146,16 @@ def line_card(name):
     from hmi.filtergoal import filter_goal, has_goal
     if on and has_goal(m):
         goal = goal_bar(filter_goal(sh, timezone.now()))
+    up, down = uptime_down(st) if st else (None, None)   # nothing measured yet: —, not 100%
     return {
-        "goal": goal,
+        "goal": goal, "manual": bool(on and not no_data and feed.get("manual")),
         "name": m.name, "color": m.color, "rated": int(m.ppm), "on": on, "pill": pill, "unitName": unit_words(m)["unit_name"].lower(),
         "speed": pts[-1][1] if on and pts else 0,
         "mo": {"number": mo.number, "item": mo.part, "good": good, "qty": mo.qty, "pct": min(100, good / mo.qty * 100) if mo.qty else 0} if mo else None,
         "changeover": on and sh.state == "changeover",
         "next": {"number": nxt.number, "item": nxt.part} if nxt else None,
         "count": sh.count if on else None,
-        "uptime": st["uptime"] if st else None, "down": st["down"] if st else None,
-        "uptimeBad": bool(st and st["uptime"] < 80), "downBad": bool(st and st["down"] > 30),
+        "uptime": up, "down": down, "uptimeBad": up is not None and up < 80, "downBad": down is not None and down > 30,
         "who": sh.user_name if on else "", "since": timezone.localtime(sh.start) if on else None,
         "lockout": f"Maintenance request #{lock.pk}: {lock.type} · {lock.lockout_by}" if lock else "",
         "recipe": feed.get("recipe") or "", "alarm": _alarm_words(feed.get("alarm") or {}),

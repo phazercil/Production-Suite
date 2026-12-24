@@ -10,6 +10,25 @@
 
 **The wall screen's graphs share one time window:** the whole current shift, for every line, with a line at the time now. Before, each graph started when that line's log started. With no line in a shift they show the last 8 hours.
 
+**The inkjet data in the report table can be read.** That table has one row per value (TONE_inkjet_label, TONE_inkjet_count…), and the inkjet set-up only knew tables with everything in one row. In Maintenance › Machines › Inkjet, fill in the table (report), Newest row by (id), Printer column (source), Value column (reportedvalue) and what the tags start with (TONE_inkjet_).
+- Ink and makeup are read on their 0 to 8 scale. Status 200 shows as "On, not printing", not as a fault; 1xx shows as a warning.
+- When the inkjet is offline, or sends nothing for 3 minutes, it says so on the kiosk. Nothing is checked against what it last printed, no misprint alert is given, and the line itself isn't affected.
+- For a printer mounted upside down, swap the two values: right side up when it reads 1, upside down when it reads 0.
+
+**A minute with no machine data is recorded as missing.** Before, the last value was used again for up to 3 minutes, so a 2 minute stop could be saved as 5. Minutes the server missed are no longer given the reading of now.
+
+**After a network outage** the filters made meanwhile still count. On the kiosk and wall screen they no longer show as speed gained against the goal.
+
+**Alarms**
+- The Error log keeps each line's codes apart: the same code can mean something else on another line. A reply shows on the line it was written for; replies for no one line show on every line. The Alarms report does the same.
+- Every code shows the newest description.
+- Time in alarm stops when the data stops, and alarms shorter than a minute now have their time.
+
+**Machine data page:** a line that finds its newest row by time gets a button to use the table's id instead, for every line on that table. Rows arriving in the same second can't be missed or mixed up then. **Press it once after installing.**
+- New inputs in the Connector builder: Auto mode (the kiosk and wall screen say "In manual") and Cycles per minute (shown on the kiosk).
+- The Data stream reads each input's own rows, so it stays quick on a very large table.
+- The wall screen shows a dash for uptime when nothing has been measured yet, not 100%.
+
 - No database change in this update.
 
 ## What's new in 1.9.83

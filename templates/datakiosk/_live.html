@@ -10,10 +10,10 @@
   {% if c.goal %}{% include "hmi/k/_goalbar.html" with g=c.goal %}{% endif %}
   <div class="stats">
     <div><span>Shift count</span><b>{% if c.on %}{{ c.count|num }}{% else %}—{% endif %}</b></div>
-    <div class="{% if c.uptimeBad %}bad{% endif %}"><span>Uptime</span><b>{% if c.on %}{{ c.uptime }}%{% else %}—{% endif %}</b></div>
-    <div class="{% if c.downBad %}bad{% endif %}"><span>Down</span><b>{% if c.on %}{{ c.down }} min{% else %}—{% endif %}</b></div>
+    <div class="{% if c.uptimeBad %}bad{% endif %}"><span>Uptime</span><b>{% if c.uptime is not None %}{{ c.uptime }}%{% else %}—{% endif %}</b></div>
+    <div class="{% if c.downBad %}bad{% endif %}"><span>Down</span><b>{% if c.down is not None %}{{ c.down }} min{% else %}—{% endif %}</b></div>
     <div class="{% if c.oeeBad %}bad{% endif %}" title="Uptime × {% if c.tput is not None %}throughput {{ c.tput }}% (filters made against what the rated speed makes of this filter; speed {{ c.perf }}%){% else %}speed against rated ({% if c.perf is not None %}{{ c.perf }}%{% else %}—{% endif %}){% endif %} × good filters of the running MO"><span>OEE</span><b>{% if c.oee is not None %}{{ c.oee }}%{% else %}—{% endif %}</b></div>
   </div>
-  <div class="who">{% if c.lockout %}<span style="color:var(--bad)">{{ c.lockout }}</span>{% elif c.on %}{{ c.who }} · since {{ c.since|clock }}{% if c.noData %} · <span style="color:var(--bad)">No machine data</span>{% endif %}{% else %}No shift running{% endif %}</div>
+  <div class="who">{% if c.lockout %}<span style="color:var(--bad)">{{ c.lockout }}</span>{% elif c.on %}{{ c.who }} · since {{ c.since|clock }}{% if c.noData %} · <span style="color:var(--bad)">No machine data</span>{% elif c.manual %} · <span style="color:var(--warn)">In manual</span>{% endif %}{% else %}No shift running{% endif %}</div>
   {% if c.alarm or c.recipe or c.gap %}<div class="who">{% if c.alarm %}<span style="color:var(--bad);font-weight:700">{{ c.alarm }}</span>{% endif %}{% if c.recipe %}{% if c.alarm %} · {% endif %}Recipe {{ c.recipe }}{% endif %}{% if c.gap %}{% if c.alarm or c.recipe %} · {% endif %}<span {% if c.gap.bad %}style="color:var(--bad)"{% endif %}>{{ c.gap.text }}</span>{% endif %}</div>{% endif %}
 </div>

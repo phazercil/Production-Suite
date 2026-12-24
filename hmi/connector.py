@@ -32,7 +32,9 @@ MACHINE_SLOTS = [("orderCol", "Newest row (time stamp or ID)", True, "Which row 
                  ("filterMm", "Belt: filter size along the belt (mm)", False, "Belt lines: the goal is set speed ÷ (filter + maximum gap)"),
                  ("gap", "Belt: gap between filters (mm, measured)", False, "Belt lines: warned when 5 or more in a row are out of range"),
                  ("made", "Belt: filters made in each report", False, "Belt lines: counts gaps, and checks the filter size"),
-                 ("runSec", "Belt: seconds in cycle in each report", False, "Belt lines: checks the filter size")]
+                 ("runSec", "Belt: seconds in cycle in each report", False, "Belt lines: checks the filter size"),
+                 ("auto", "Auto mode (1 = auto, 0 = manual)", False, "The kiosk and the wall screen say when the line is in manual"),
+                 ("cpm", "Cycles per minute (measured)", False, "Shown on the kiosk; nothing is counted from it")]
 
 
 def _q(name):
@@ -195,7 +197,7 @@ def groups():
 
 
 SLOT_FILTERABLE = {"ppm", "count", "recipe", "pleats", "run", "run2", "errCode", "errText",
-                   "alarm", "alarmOn", "alarmText", "setSpeed", "filterMm", "gap", "made", "runSec"}   # (not "Newest row")
+                   "alarm", "alarmOn", "alarmText", "setSpeed", "filterMm", "gap", "made", "runSec", "auto", "cpm"}   # (not "Newest row")
 
 
 def query_filterable(name):

@@ -692,6 +692,7 @@ class Screen:
         out = {"machineParams": for_screen(self.station, mp_part, (self.feed or {}).get("mp")) if self.machine else [], "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
+               "manual": bool(self.feed.get("ok") and self.feed.get("manual")), "cpm": self.feed.get("cpm") if self.feed.get("ok") else None,
                "belt": self.feed.get("belt") or None, "setup": self.setup_problems(), "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),

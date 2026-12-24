@@ -709,10 +709,10 @@ def alarm_intel(sc, a, b):
                 continue
             x["events"] += 1
             k = e.code or e.text[:60] or "(no code)"
-            t = top.setdefault(k, {"code": k, "text": e.text, "n": 0, "lines": set()})
+            t = top.setdefault((e.line, k), {"code": k, "text": e.text, "n": 0, "lines": set()})   # (the same code can mean something else on another line)
             t["n"] += 1
             t["lines"].add(e.line)
-            t["text"] = t["text"] or e.text
+            t["text"] = e.text or t["text"]   # as last described
             continue
         mins = max(0.0, (min(e.end or b, b) - max(e.start, a)).total_seconds() / 60)
         x["inAlarm" if e.source == "alarm" else "gapMin"] += mins

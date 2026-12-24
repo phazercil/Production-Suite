@@ -11,7 +11,7 @@
 </tbody></table></div>{% empty %}<div class="card"><p class="empty">No codes reported yet{% if fmachine %} on {{ fmachine }}{% endif %}.</p></div>{% endfor %}
 {% elif view == "order" %}selected{% endif %}>In time order</option><option value="master" {% if view == "master" %}selected{% endif %}>Every code, by machine (switch codes on or off)</option></select></label>
   <button class="btn go" type="submit">Show</button></form>
-<p class="note">Every error code the machines reported. Open one to see each time it showed, and reply with what you found and how you fixed it: the latest reply shows as the suggestion whenever that code comes up again, on any line.</p>
+<p class="note">Every error code the machines reported. Open one to see each time it showed, and reply with what you found and how you fixed it: the latest reply shows as the suggestion whenever that code comes up again on that line. The same code can mean something else on another line, so each line has its own row.</p>
 {% if view == "order" %}<div class="card"><table class="st"><thead><tr><th>Time</th><th>Line</th><th>Code</th><th>Description</th><th class="num">How long</th></tr></thead><tbody>
   {% for x in log %}<tr><td>{{ x.e.start|date:"n/j g:i:s a" }}</td><td>{{ x.e.line }}</td><td><a href="{{ x.href }}" class="mono">{{ x.key }}</a>{% if not x.e.end %} <span class="pill bad">NOW</span>{% endif %}</td>
     <td>{{ x.text|default:"—" }}</td><td class="num">{% if x.mins is not None %}{{ x.mins }} min{% else %}—{% endif %}</td></tr>
@@ -19,7 +19,7 @@
 </tbody></table><p class="note">Alarm codes are the PLC's alarm word × 100 + bit; 0 is a real alarm. <b>In alarm</b> is how long the line sat in alarm; the codes inside that time say why.</p></div>{% else %}
 <div class="el-grid">
   <div class="card el-list"><table class="st"><thead><tr><th>Code</th><th class="num">Times</th><th>Lines</th><th>Last seen</th><th class="num">Time showing</th><th class="num">Replies</th></tr></thead><tbody>
-    {% for r in codes %}<tr class="go{% if r.code == code %} sel{% endif %}" data-href="{{ r.href }}">
+    {% for r in codes %}<tr class="go{% if r.code == code and r.line == E.line %} sel{% endif %}" data-href="{{ r.href }}">
       <td><a href="{{ r.href }}"><b class="mono">{{ r.code }}</b></a>{% if r.now %} <span class="pill bad" title="Showing now">NOW · {{ r.now|join:", " }}</span>{% endif %}{% if r.text and r.text != r.code %}<br><small class="muted">{{ r.text|truncatechars:70 }}</small>{% endif %}</td>
       <td class="num">{{ r.n }}</td><td>{{ r.lines|join:", " }}</td><td>{{ r.last|date:"n/j g:i a" }}</td><td class="num">{{ r.mins }} min</td>
       <td class="num">{% if r.fixes %}<span class="pill ok">{{ r.fixes }}</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>
@@ -50,13 +50,14 @@
       <input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="code" value="{{ E.code }}">
       <h3>Reply: what you found and how you fixed it</h3>
       <label>Which time<select name="error"><option value="">Not one in particular</option>{% for x in E.seen %}<option value="{{ x.e.pk }}" {% if pickError == x.e.pk|stringformat:"s" %}selected{% endif %}>{{ x.e.line }} · {{ x.e.start|date:"n/j g:i a" }} ({{ x.mins }} min)</option>{% endfor %}</select></label>
-      <label>Line<select name="line"><option value="">Not one line</option>{% for m in machines %}<option {% if m == fmachine %}selected{% endif %}>{{ m }}</option>{% endfor %}</select><small class="muted">if no time is picked</small></label>
+      <label>Line<select name="line"><option value="">Not one line</option>{% for m in machines %}<option {% if m == E.line %}selected{% endif %}>{{ m }}</option>{% endfor %}</select><small class="muted">if no time is picked</small></label>
       <label class="wide">What you found<textarea name="found" rows="2" maxlength="4000" placeholder="e.g. Glue pump pressure switch reading low: hose kinked behind the guard"></textarea></label>
       <label class="wide">How you fixed it<textarea name="fix" rows="2" maxlength="4000" placeholder="e.g. Re-routed the hose and added a clip; pressure back to 40 psi"></textarea></label>
       <button class="btn go">Save reply</button></form>{% endif %}
     {% if E.fixes %}<div class="card"><h3>Replies ({{ E.fixes|length }})</h3>{% for f in E.fixes %}<div class="el-fix"><p class="note"><b>{{ f.by }}</b> · {{ f.t|date:"n/j/Y g:i a" }}{% if f.line %} · {{ f.line }}{% endif %}{% if f.error %} · about {{ f.error.start|date:"n/j g:i a" }}{% endif %}
       {% if canReply %}<form method="post" action="/maintenance/do/errorFixDelete" class="inline" data-confirm="Remove this reply from the Error log?">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="id" value="{{ f.pk }}"><button class="btn ghost sm">Remove</button></form>{% endif %}</p>
       {% if f.found %}<p><b>Found:</b> {{ f.found|linebreaksbr }}</p>{% endif %}{% if f.fix %}<p><b>Fixed by:</b> {{ f.fix|linebreaksbr }}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
+    {% if E.other %}<div class="card"><h3>The same code on other lines <small class="muted">· it can mean something else there</small></h3>{% for f in E.other %}<div class="el-fix"><p class="note"><b>{{ f.line }}</b> · {{ f.by }} · {{ f.t|date:"n/j/Y" }}</p>{% if f.found %}<p><b>Found:</b> {{ f.found|linebreaksbr }}</p>{% endif %}{% if f.fix %}<p><b>Fixed by:</b> {{ f.fix|linebreaksbr }}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
     <div class="card"><h3>Each time it showed</h3><table class="st"><thead><tr><th>Line</th><th>Started</th><th class="num">How long</th><th></th></tr></thead><tbody>
       {% for x in E.seen %}<tr><td>{{ x.e.line }}</td><td>{{ x.e.start|date:"n/j/Y g:i a" }}{% if not x.e.end %} <span class="pill bad">showing now</span>{% endif %}</td><td class="num">{{ x.mins }} min</td>
         <td>{% if x.fixes %}<span class="pill ok">replied</span>{% elif canReply %}<a href="{{ x.replyHref }}">Reply about this one</a>{% endif %}</td></tr>{% endfor %}

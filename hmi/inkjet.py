@@ -10,6 +10,12 @@ from django.core.cache import cache
 FIELDS = [("message", "Printed message"), ("job", "Job name"), ("orient", "Print orientation"), ("count", "Print count"),
           ("ink", "Ink level"), ("makeup", "Makeup level"), ("status", "Status"), ("fault", "Fault")]
 ORIENT = {"up": "Right side up", "down": "Upside down"}
+# The Mec-Vil loggers' report table keeps one value per row (source = TONE_inkjet_label): the tag's ending says which
+# field it is. label is what's printed for the part number, as text ("3047", "3752HP").
+TAGS = {"job": "label", "message": "prints_as", "orient": "upside_down", "count": "count", "ink": "ink", "makeup": "makeup",
+        "status": "status", "code": "status_code", "online": "online"}
+QUIET_MIN = 3     # minutes with no new row before the inkjet counts as offline (its count is sent every 10 seconds)
+IDLE = 200        # status code: on, but not printing ("print inhibited: printer ready"); 0 is ready, neither is a fault
 READ_EVERY = 30   # seconds a reading is kept before the database is asked again
 
 
@@ -18,6 +24,11 @@ def setting(cfg, line):
     s.setdefault("db", "machines")
     s.setdefault("cols", {})
     s.setdefault("low", 15)
+    if s.get("tags"):   # one value per row: every field is in the value column, in its own rows
+        s["cols"] = {k: s.get("value") or "" for k, _ in FIELDS if k in TAGS}
+        if not s.get("up") and not s.get("down"):
+            s["up"], s["down"] = "0", "1"   # upside_down
+        s["full"] = _num(s.get("full")) or 8   # its ink and makeup levels go from 0 to 8
     return s
 
 
@@ -56,6 +67,10 @@ def read(line, cfg, fresh=False):
     s = setting(cfg, line)
     if not configured(cfg, line):
         return {"ok": False, "off": True}
+    if s.get("tags"):
+        got = _read_tags(line, s)
+        cache.set(key, got, READ_EVERY)
+        return got
     from . import machinedata
     cols = {k: c for k, c in s["cols"].items() if c and k in dict(FIELDS)}
     try:
@@ -70,6 +85,51 @@ def read(line, cfg, fresh=False):
         got = {"ok": False, "err": str(e)[:200]}
     cache.set(key, got, READ_EVERY)
     return got
+
+
+def _read_tags(line, s):
+    """The reading from a table with one value per row: each field's own newest row. A field never sent is left out.
+    Offline (its own online value is 0, or no row at all for QUIET_MIN minutes): not ok, so nothing is checked, counted or
+    matched against what it last sent; the machine's own state never depends on it."""
+    import time
+
+    from . import machinedata
+    v, newest = {}, []
+    try:
+        for k, end in TAGS.items():
+            try:
+                row, at = machinedata.latest_row(s["db"], s["table"], [s["value"]], s["order"], s["key"], s["tags"] + end)
+            except machinedata.ConnError as e:
+                if str(e).startswith("No rows"):
+                    continue
+                raise
+            v[k] = machinedata.text(row[s["value"]], 200)   # always text: 3047 is a label, not a quantity
+            newest.append(at)
+    except Exception as e:  # noqa: BLE001 - the inkjet never stops the kiosk
+        return {"ok": False, "err": str(e)[:200]}
+    if not v:
+        return {"ok": False, "err": f"No rows whose {s['key']} starts with {s['tags']} yet."}
+    mark, now = machinedata.text(max(newest), 60), time.time()
+    seen = cache.get(f"inkjetseen:{line}") or {}
+    if seen.get("mark") != mark:
+        seen = {"mark": mark, "at": now}
+        cache.set(f"inkjetseen:{line}", seen, 60 * 60 * 24 * 30)
+    code = _num(v.pop("code", None))
+    online = machinedata.signal(v.pop("online", None))
+    out = {"v": v, "newest": mark, "lowInk": False, "lowMakeup": False, "fault": "", "warning": "", "orient": ""}
+    if online is False or now - seen["at"] > QUIET_MIN * 60:
+        return {**out, "ok": False, "offline": True, "err": "The inkjet is offline." if online is False else
+                f"The inkjet has sent nothing for {round((now - seen['at']) / 60)} minutes."}
+    pct = lambda x: None if _num(x) is None else _num(x) / s["full"] * 100   # noqa: E731
+    low = _num(s.get("low")) or 0
+    ink, makeup = pct(v.get("ink")), pct(v.get("makeup"))
+    words = v.get("status") or (f"Status {code:g}" if code is not None else "")
+    if code == IDLE:
+        v["status"] = "On, not printing"
+    elif code:   # 1xx a warning, 2xx printing is inhibited; any other isn't known, so it's shown as a fault
+        out["warning" if 100 <= code < 200 else "fault"] = words[:120]
+    return {**out, "ok": True, "orient": orient_of(v.get("orient"), s), "lowInk": ink is not None and ink <= low,
+            "lowMakeup": makeup is not None and makeup <= low}
 
 
 def label_number(part):
@@ -151,6 +211,9 @@ def watch(sh, cfg, t):
     if s.get("transit") is None or not configured(cfg, sh.line) or "count" not in s["cols"]:
         return None
     r = read(sh.line, cfg)
+    if r.get("offline"):   # it can't say what it printed: compare from where it is when it's back
+        cache.delete(f"inkjetgap:{sh.pk}")
+        return None
     printed = _num((r.get("v") or {}).get("count")) if r.get("ok") else None
     if printed is None:
         return None

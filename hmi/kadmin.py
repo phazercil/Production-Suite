@@ -118,7 +118,7 @@ TABLE_DBS = [("machines", "Machine data database"), ("assets", "Asset database")
 S2K_ROLES = [("mo", "MO number", True), ("item", "Item / part number", True), ("qty", "Quantity open", True), ("due", "Due date", False)]
 # (which line runs an MO is set in the Scheduler, not taken from S2K)
 # Commands a field or button can run as they are (the engine checks the person and every value)
-PASSTHROUGH = {"inkjetSet", "listAdd", "listDel", "listMove", "listSet", "lineAdd", "lineSet", "lineDel", "shiftAdd", "shiftSet", "shiftDel", "breakAdd",
+PASSTHROUGH = {"inkjetSet", "feedById", "listAdd", "listDel", "listMove", "listSet", "lineAdd", "lineSet", "lineDel", "shiftAdd", "shiftSet", "shiftDel", "breakAdd",
                "breakSet", "breakDel", "listReset", "tagSysAdd", "tagSysDel", "varAdd", "varSet", "varBreak", "varDel", "partAdd", "partSet", "partDel", "ruleSet", "targetSet", "settingSet", "configReset", "dataReset", "testAll",
                "s2kPull", "peoplePull", "paycomImport", "networkFirewallSync", "srcDelete", "alertContactDelete", "updCancel", "updGoBack",
                "updFolder", "updWhen", "permRole", "permPerson", "permReset", "qcItemAdd", "qcItemDel", "qcItemMove", "errorsClear"}
@@ -419,6 +419,7 @@ def machine_card(s, m, test=None):
     own = {k: " and ".join(f"{w['col']} = {w.get('val', '')}" for w in (v or []) if w.get("col"))
            for k, v in ((src.get("slotWhere") or {}) if m.feed_type == "db" else {}).items()}   # each input's own filter (Connector builder)
     return {"m": m, "src": src, "up": up, "es": es, "db": m.feed_type == "db", "T": T, "cols": cols, "mixed": machinedata.mixed_inputs(m),
+            "byId": machinedata.by_id(m),
             "own": {k: v for k, v in own.items() if v}, "pleatsField": src.get("pleatsField", "") if m.feed_type == "db" else "",
             "extra": [{"k": k, "label": machinedata.LABELS[k], "col": col, "own": own.get(k, "")}
                       for k, col in (src.get("fields") or {}).items() if m.feed_type == "db" and k in machinedata.LABELS],
@@ -1695,6 +1696,7 @@ def inkjet_rows(s, lines):
     """Maintenance › Machines › Inkjet: each line's set-up, the tables of its database and the columns of its table (to pick
     from), and what it reads now."""
     from . import inkjet, machinedata
+    codes = dict(Machine.objects.values_list("name", "code"))
     tables, out = {}, []
     for line in lines:
         st = inkjet.setting(s.cfg, line)
@@ -1709,7 +1711,7 @@ def inkjet_rows(s, lines):
         except Exception:  # noqa: BLE001
             cols = []
         on = inkjet.configured(s.cfg, line)
-        out.append({"line": line, "s": st, "on": on, "tables": tables[db], "cols": cols, "read": inkjet.read(line, s.cfg) if on else None,
+        out.append({"line": line, "code": codes.get(line, ""), "s": st, "on": on, "tables": tables[db], "cols": cols, "read": inkjet.read(line, s.cfg) if on else None,
                     "fields": [(k, label, st["cols"].get(k, "")) for k, label in inkjet.FIELDS]})
     return out
 

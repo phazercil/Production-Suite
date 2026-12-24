@@ -367,7 +367,7 @@ def error_code_on_off(p, ctx):
 @cmd("errorFix", "tickets.work")
 def error_fix(p, ctx):
     """Maintenance › Error log: reply to an error code with what was found and how it was fixed. Shown with the code
-    whenever it comes up again."""
+    whenever it comes up again on that line (on any line when none is picked)."""
     from hmi.models import ErrorFix, MachineError
     code = str(p.get("code") or "").strip()[:80]
     need(code, "That error code is missing. Reload the page.")
@@ -378,7 +378,7 @@ def error_fix(p, ctx):
     need(not line or line in machines(), "Pick the line from the list.")
     x = ErrorFix.objects.create(code=code, line=line, error=err, found=found, fix=fix, by=ctx.by, t=ctx.now)
     audit(ctx, f"Error log: reply to {code}" + (f" on {line}" if line else ""))
-    return {"msg": f"Reply saved. It shows with {code} whenever it comes up again.", "data": {"id": x.pk}}
+    return {"msg": f"Reply saved. It shows with {code} whenever it comes up again" + (f" on {line}." if line else "."), "data": {"id": x.pk}}
 
 
 @cmd("errorFixDelete", "tickets.work")

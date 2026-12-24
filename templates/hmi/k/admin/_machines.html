@@ -38,8 +38,11 @@
       <datalist id="ink-c-{{ forloop.counter }}">{% for c in r.cols %}<option value="{{ c }}">{% endfor %}</datalist>
       <label>Newest row by<input name="order" list="ink-c-{{ forloop.counter }}" value="{{ r.s.order|default:'' }}" placeholder="time or id column"></label>
       <label>Printer column <small>(if several share the table)</small><input name="key" list="ink-c-{{ forloop.counter }}" value="{{ r.s.key|default:'' }}"></label>
+      <label>One value per row: tags start with<input name="tags" value="{{ r.s.tags|default:'' }}" placeholder="e.g. {{ r.code|default:'TONE' }}_inkjet_"><small class="note">For the report table, where each value has a row of its own (source = {{ r.code|default:'TONE' }}_inkjet_label…). Fill in this, the printer column (source) and the value column; leave the other columns blank.</small></label>
+      <label>Value column<input name="value" list="ink-c-{{ forloop.counter }}" value="{{ r.s.value|default:'' }}" placeholder="e.g. reportedvalue"></label>
+      <label>A full ink or makeup level reads<input name="full" inputmode="decimal" value="{% if r.s.tags %}{{ r.s.full|floatformat:'-2' }}{% endif %}" placeholder="8"></label>
       <label>This printer's value<input name="keyVal" value="{{ r.s.keyVal|default:'' }}"></label>
-      {% for k, label, v in r.fields %}<label>{{ label }} column<input name="col_{{ k }}" list="ink-c-{{ forloop.parentloop.counter }}" value="{{ v }}"></label>{% endfor %}
+      {% for k, label, v in r.fields %}<label>{{ label }} column<input name="col_{{ k }}" list="ink-c-{{ forloop.parentloop.counter }}" value="{% if not r.s.tags %}{{ v }}{% endif %}"></label>{% endfor %}
       <label>Right side up when it reads<input name="up" value="{{ r.s.up|default:'' }}" placeholder="e.g. 0, Normal"></label>
       <label>Upside down when it reads<input name="down" value="{{ r.s.down|default:'' }}" placeholder="e.g. 1, Inverted"></label>
       <label>Low ink / makeup warning at (%)<input name="low" type="number" min="0" max="100" value="{{ r.s.low }}"></label>
