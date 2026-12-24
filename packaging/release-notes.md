@@ -1,3 +1,11 @@
+## What's new in 1.9.84
+
+**The inkjet is matched to the order the way your labels are printed:** the number without the letters in front, and the letters at the end exactly. 3047 is MG3047, 1247C is AQ1247C, 4062HP is MG4062HP. 1247 is never taken for AQ1247C, nor 1247C for AQ1247. The full number (MG4062HP) still matches too.
+- **Dividing the count:** the minute the inkjet changes to the next order's number is now recognized. Before, it looked for the number with its letters in front, so on these labels it never matched and the tap on changeover decided.
+- **The kiosk's inkjet check:** a job name that is a part number but not this order's (1247 while running AQ1247C) is now flagged, even when the filter has no Print job name set in the 3D viewer. A Print job name set with its letters (AQ1247C) accepts 1247C.
+- A number followed by one or two loose letters (1247 C) isn't taken as a match for 1247, because the letters could be its ending.
+- No database change in this update.
+
 ## What's new in 1.9.83
 
 **Take a backup before installing: this update adds one column to the schedule table.**

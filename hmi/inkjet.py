@@ -3,6 +3,8 @@ into (Maintenance › Machines › Inkjet, per line), shown on the line's kiosk.
 print orientation with the running MO's filter in the 3D viewer (Inkjet: Print job name, Orientation): when they
 don't match, the kiosk asks the operator to check, and Verified (logged, with who) clears it until something changes.
 The set-up is kept in the plant settings (config "inkjet"), nothing on the machine."""
+import re
+
 from django.core.cache import cache
 
 FIELDS = [("message", "Printed message"), ("job", "Job name"), ("orient", "Print orientation"), ("count", "Print count"),
@@ -70,6 +72,25 @@ def read(line, cfg, fresh=False):
     return got
 
 
+def label_number(part):
+    """What the plant prints for a part number: the number and the letters after it, without the letters in front
+    (MG3047 → 3047, AQ1247C → 1247C, MG4062HP → 4062HP)."""
+    from plant.models import part_key
+    return re.sub(r"^[A-Z]+(?=\d)", "", part_key(part or ""))
+
+
+def prints(text, part):
+    """Whether what the inkjet prints is this part number: its label number as a word of its own, with or without its
+    own letters in front. The letters at the end have to match exactly: 1247 is never AQ1247C, nor 1247C AQ1247. One or
+    two letters standing right after the number (1247 C) could be its ending, so that isn't taken as 1247 either."""
+    from plant.models import part_key
+    key, number = part_key(part or ""), label_number(part)
+    if not text or not number:
+        return False
+    front = re.escape(key[:len(key) - len(number)])
+    return bool(re.search(rf"(?<![A-Z0-9])(?:{front})?{re.escape(number)}(?![A-Z0-9])(?!-[A-Z0-9])(?![\s_-]+[A-Z]{{1,2}}(?![A-Z0-9]))", str(text).upper()))
+
+
 def expected(mo):
     """What the running MO's filter says the inkjet should be on (3D viewer › Inkjet), or None if it isn't inkjetted."""
     if not mo:
@@ -84,15 +105,18 @@ def expected(mo):
 
 def check(line, cfg, mo):
     """The automatic check: what doesn't match between the inkjet and the MO's filter. [] when it all matches or
-    can't be checked (no reading, no filter, nothing set for it). Each: {what, printed, wanted}."""
+    can't be checked (no reading, no filter, nothing set for it). Each: {what, printed, wanted}.
+    The job name is right when it is the order's number as printed (prints), or the Print job name set for the filter.
+    With no Print job name set, only a job name that is itself a part number (1247) can be wrong."""
     want = expected(mo)
     r = read(line, cfg)
     if not want or not r.get("ok"):
         return []
     out = []
     job = str(r["v"].get("job") or "").strip()
-    if want["job"] and "job" in setting(cfg, line)["cols"] and job.lower() != want["job"].lower():
-        out.append({"what": "Print job", "printed": job or "(none)", "wanted": want["job"]})
+    if "job" in setting(cfg, line)["cols"] and not prints(job, mo.asked):
+        if job.lower() != want["job"].lower() if want["job"] else re.fullmatch(r"[A-Z]{0,3}\d{3,5}[A-Z]{0,3}", job.upper()):
+            out.append({"what": "Print job", "printed": job or "(none)", "wanted": want["job"] or label_number(mo.asked)})
     if want["orient"] in ORIENT and r.get("orient") and r["orient"] != want["orient"]:
         out.append({"what": "Print orientation", "printed": ORIENT[r["orient"]], "wanted": ORIENT[want["orient"]]})
     return out

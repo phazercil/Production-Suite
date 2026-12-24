@@ -7,7 +7,7 @@ from django.core.cache import cache
 from django.test import TestCase
 from django.utils.timezone import localtime
 
-from hmi import autolink, engine, recipes
+from hmi import autolink, engine, inkjet, recipes
 from hmi.commands import changeover
 from hmi.models import AuditLog, MoRun, ShiftRun
 from plant.models import MO, FilterModel3D, Person
@@ -128,6 +128,25 @@ class AutoLink(TestCase):
         mg = self.order("M1", "MG4127", 10)
         self.assertEqual([autolink.printed_for(mg, x) for x in ("MG4127 | 122326", "JOB 5 | MG4127 LOT 3", "MG4127HP", "MG4127-HP", "XMG4127", "")],
                          [2, 2, 0, 0, 0, 0])
+
+    def test_the_label_has_no_letters_in_front_and_the_end_is_exact(self):
+        def ok(text, part):
+            return inkjet.prints(text, part)
+        for text, part in (("3047", "MG3047"), ("1247C", "AQ1247C"), ("4062HP", "MG4062HP"), ("MG4062HP", "MG4062HP"), ("1247", "1AQ1247"),
+                           ("JOB 3047 12/24", "MG3047"), ("1247c", "AQ1247C")):
+            self.assertTrue(ok(text, part), (text, part))
+        for text, part in (("1247", "AQ1247C"), ("1247C", "AQ1247"), ("4062", "MG4062HP"), ("4062HP", "MG4062"), ("1247 C", "AQ1247"), ("1247-C", "AQ1247"),
+                           ("13047", "MG3047"), ("30471", "MG3047"), ("AQ4062", "MG4062"), ("", "MG3047"), ("3047", "")):
+            self.assertFalse(ok(text, part), (text, part))
+
+    def test_the_count_moves_to_the_order_with_the_same_ending(self):
+        a, plain, c = self.order("M1", "AQ1293", 2000), self.order("M2", "AQ1247", 500), self.order("M3", "AQ1247C", 500)
+        self.nobody(a)
+        ShiftRun.objects.filter(pk=self.sh.pk).update(person=Person.objects.get(pin="1111"))
+        with mock.patch("hmi.autolink._reading", return_value="1247C"):
+            self.minutes([""] * 3)
+        self.assertEqual(self.run_().rx["inkMo"], c.pk)
+        self.assertNotEqual(self.run_().rx["inkMo"], plain.pk)
 
     def test_the_count_is_divided_when_the_inkjet_changed(self):
         aq, mg = self.order("M1", "AQ1293", 2000), self.order("M2", "MG4127", 8000)
