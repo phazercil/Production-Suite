@@ -341,3 +341,14 @@ td input[type=text]{width:140px}
 /* hundreds of order cards: the browser skips the ones scrolled out of sight */
 .rail .mo{content-visibility:auto;contain-intrinsic-size:auto 118px}
 .note.lv-info{background:var(--accent-soft);color:var(--accent)}
+
+/* a run's MO and part stay in view while its start is scrolled off to the left (clip, not hidden: hidden would make the
+   bar its own scroller and the text would scroll away with it) */
+.gwrap .bar,.gwrap .bar .run{overflow:clip}
+.gwrap .bar .run>b,.gwrap .bar .run>span{position:sticky;left:calc(var(--labw) + 8px);align-self:flex-start;max-width:100%}
+.ofilter{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:0 0 10px}
+.ofilter label{display:grid;gap:3px}.ofilter label.grow{flex:1 1 240px;max-width:420px}.ofilter .btn,.ofilter #ofn{align-self:flex-end}.ofilter #ofn{padding:8px 0}
+#salsorow[hidden]{display:none}
+.sr-page td.lost{color:var(--bad);font-weight:600}.sr-page td.saved{color:var(--ok);font-weight:600}
+.sr-page h2{margin:22px 0 6px;font-size:18px}.sr-page .st.narrow{width:auto;min-width:min(760px,100%)}
+.railseg{display:flex;width:100%}.railseg button{flex:1;padding:6px 4px;font-size:13px;letter-spacing:.02em;white-space:nowrap}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% load static suite %}
+{% block title %}Schedule report · Scheduler{% endblock %}
+{% block body_class %}scroll{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'scheduler/scheduler.css' %}"><link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
+{% block content %}<div class="planner">
+<header class="top"><div class="wrap top-in">{% include "scheduler/_nav.html" with schreport=True %}</div></header>
+<main class="wrap sr-page">
+  <h1 style="margin:14px 0 4px">Schedule report</h1>
+  <p class="small muted" style="margin:0 0 10px">Time each finished MO run saved or lost against the plan. The plan is the filters it made at the planned speed (Filter catalog, cost sheet or the line's rated speed, as set today) less the line's downtime %. <b>From speed</b> is running faster or slower than that speed; <b>from stops</b> is being stopped less or more than the downtime % allows. Changeovers and the runs going on now aren't in it.</p>
+  <form class="sv-filter" method="get" action="/scheduler/report/">
+    <label>Line<select name="line"><option value="">All lines</option>{% for l in lines %}<option {% if l == f.line %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>From<input type="date" name="from" value="{{ f.from|date:'Y-m-d' }}"></label>
+    <label>To<input type="date" name="to" value="{{ f.to|date:'Y-m-d' }}"></label>
+    <button class="btn go" type="submit">Show</button>
+    <a class="btn ghost" href="?{{ csv }}">Download CSV</a>
+  </form>
+  {% if left %}<p class="flash warn">Only the latest {{ rows|length|num }} runs are in this report; {{ left|num }} earlier ones were left out. Pick fewer days or one line to see them.</p>{% endif %}
+  {% if total %}<div class="sv-kpis"><div class="kpi"><span>{% if total.saved < 0 %}Time lost{% else %}Time saved{% endif %}</span><b class="sm">{{ total.saved|saved }}</b></div>
+    <div class="kpi"><span>From speed</span><b class="sm">{% if total.split %}{{ total.speed|saved }}{% else %}—{% endif %}</b></div><div class="kpi"><span>From stops</span><b class="sm">{% if total.split %}{{ total.stops|saved }}{% else %}—{% endif %}</b></div>
+    <div class="kpi"><span>Runs</span><b>{{ total.runs|num }}</b></div><div class="kpi"><span>Filters made</span><b>{{ total.made|num }}</b></div></div>
+  {% if total.noread %}<p class="small muted">{{ total.noread }} run{{ total.noread|pluralize }} ha{{ total.noread|pluralize:"s,ve" }} no machine readings, so From speed and From stops don't add up to the total.</p>{% endif %}
+  <h2>By line</h2>{% include "scheduler/_sr_group.html" with groups=byLine head="Line" %}
+  <h2>By part</h2>{% include "scheduler/_sr_group.html" with groups=byPart head="Part" %}
+  <h2>Every run</h2>
+  <table class="st"><thead><tr><th>Line</th><th>MO</th><th>Part</th><th>Started</th><th>Ended</th><th class="n">Made</th><th class="n">Planned</th><th class="n">Took</th><th class="n">Saved / lost</th><th class="n">From speed</th><th class="n">From stops</th><th>Planned speed</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.line }}</td><td class="nw">{{ r.mo }}</td><td>{{ r.part }}</td><td class="nw">{{ r.startAt|day }} {{ r.startAt|clock }}</td><td class="nw">{{ r.endAt|day }} {{ r.endAt|clock }}</td><td class="n">{{ r.gross|num }}</td>
+    <td class="n">{% if r.planMin is not None %}{{ r.planMin|dur }}{% else %}—{% endif %}</td><td class="n">{{ r.workMin|dur }}</td>
+    {% if r.savedMin is None %}<td class="n" colspan="3"><span class="small muted">can't be compared</span></td>{% else %}<td class="n {{ r.savedMin|saved_cls }}">{{ r.savedMin|saved }}</td>{% if r.speed is not None %}<td class="n {{ r.speed|saved_cls }}">{{ r.speed|saved }}</td><td class="n {{ r.stops|saved_cls }}">{{ r.stops|saved }}</td>{% else %}<td class="n" colspan="2"><span class="small muted">no machine readings</span></td>{% endif %}{% endif %}
+    <td class="small muted">{{ r.basis }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="empty">No MO run ended in these dates{% if f.line %} on {{ f.line }}{% endif %}.</p>{% endif %}
+</main></div>{% endblock %}

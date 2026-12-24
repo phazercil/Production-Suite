@@ -1,3 +1,24 @@
+## What's new in 1.9.80
+
+**Schedule report** (Scheduler › Report): the time each finished MO run saved or lost against the plan, for any dates and line, with totals by line and by part and a CSV.
+- The plan is the filters the run made at the planned speed, less the line's downtime %.
+- The difference is split in two: **from speed** (running faster or slower than planned) and **from stops** (stopped less or more than the downtime % allows).
+- It uses the speeds set today. Changeovers and the runs going on now aren't in it.
+
+**Splitting Stage 1 asks about the later stages.** In the Split window, "Split the later stages too" is ticked when the order has later stages on the board. Each one makes what part 1 leaves ready, filters already made included, and its rest goes where this rest goes: on hold with Split and park the rest, or right after part 1. A split by time uses the quantity planned until then.
+
+**Scheduler board.** A run's MO and part stay in view when its start is scrolled off the left side.
+
+**The order list beside the board** has a switch: All, Not on board, or On the board. On the board lists every scheduled MO by stage, in the order they run.
+
+**Orders.** Open orders can be searched by MO, part, customer number or media, and filtered by stage, scheduled or not, due date and not on cost sheet.
+
+**A number that means more than one filter says so.** An order for AQ1251, when several filters have AQ1251 as their base number, showed "No pleat count for this filter". It now names the filters that share the number.
+
+**Run history is shared by every number of one design.** Runs of AQ1293 now count toward how MG4127 is timed.
+
+- No database change in this update.
+
 ## What's new in 1.9.79
 
 **Machines find their scheduled MO by themselves.** A machine running with "No MO" is linked to the MO scheduled on it once the recipe it reports is that filter's, two minutes in a row. MG4127 is made on AQ1293, so Barbara running AQ1293 takes the MG4127 order.
