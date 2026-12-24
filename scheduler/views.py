@@ -18,7 +18,7 @@ from plant.api import BadRequest, json_api, to_int
 
 from . import imports
 from . import changes
-from .engine import compute, config_sig, fmt_dt, load_world, rate_for, refresh_floor_queue, snap_to, start_for_end
+from .engine import compute, config_sig, fmt_dt, load_world, rate_for, refresh_floor_queue, settle_starts, snap_to, start_for_end, unfollow_after
 from .models import Job, job_key
 
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
@@ -74,7 +74,7 @@ def result_json(r, lead=False, issues=None):
     """One run as the board gets it. `issues`: its issues from conflicts.by_run (the whole board's, so tooling
     conflicts with other lines are in); without them, only what the engine raised while placing it."""
     out = {k: r[k] for k in ("id", "moId", "op", "machineId", "rate", "basis", "eff", "gross", "qty", "scrap", "dt", "coMin", "runMin", "start",
-                             "runStart", "end", "warn", "waiting", "paced", "overlap", "pushed", "late", "reqStart")}
+                             "runStart", "end", "warn", "waiting", "paced", "overlap", "pushed", "late", "reqStart", "follow")}
     out["pace"] = r.get("pace")
     out["inkjet"] = r.get("inkjet", False)
     from . import conflicts
@@ -197,10 +197,14 @@ def mutate(fn):
             # unseen. (A caller that sends no version isn't checked: imports, and anything that isn't the board.)
             if p.get("bv") and p["bv"] != changes.version():
                 return JsonResponse({"ok": False, "stale": True, "error": "The board changed; reloaded. Check it and make your change again."}, status=409)
+            settle_starts()
+            before = changes.snapshot()
             with changes.recording(by=me.name if me else "", via=request.path.rstrip("/").split("/api/scheduler/")[-1], why=p.get("why") or ""):
                 r = fn(request, *a, **kw)
             if getattr(r, "status_code", 200) >= 400:
                 transaction.set_rollback(True)
+            else:
+                unfollow_after(before, changes.snapshot())
         if getattr(r, "status_code", 200) < 400:
             refresh_floor_queue(by="the Scheduler")
         return r
@@ -233,14 +237,14 @@ def put_job(request):
     if p.get("reqEnd") and not split:   # a requested end: the start is worked back from it, as Preview showed it
         world, key = load_world(), job_key(mo.pk, op, part)
         at, why = start_for_end(world, {**world["jobs"], key: {**world["jobs"].get(key, {}), "id": key, "moId": mo.pk, "op": op, "part": part,
-                                                              "machineId": m.pk, "reqStart": ms(req)}}, key, to_int(p["reqEnd"], "end time"))
+                                                              "machineId": m.pk, "reqStart": ms(req), "follow": False}}, key, to_int(p["reqEnd"], "end time"))
         if at is None:
             return fail(why)
         req = from_ms(at)
     snapped = ""
     if p.get("near"):   # dropped against another run on the board: right after it, or ending where it starts
         world, key = load_world(), job_key(mo.pk, op, part)
-        mine = {**world["jobs"].get(key, {}), "id": key, "moId": mo.pk, "op": op, "part": part, "machineId": m.pk, "reqStart": ms(req)}
+        mine = {**world["jobs"].get(key, {}), "id": key, "moId": mo.pk, "op": op, "part": part, "machineId": m.pk, "reqStart": ms(req), "follow": False}
         if split:   # (not on the board yet: sized as the part being made now)
             mine["split"] = {"mode": "qty", "qty": to_int(p.get("splitQty"), "quantity"), "at": None, "base": _made(mo, op)}
         at, hold, snapped = snap_to(world, {**world["jobs"], key: mine}, key, str(p["near"]), p.get("side") == "before")
@@ -250,7 +254,8 @@ def put_job(request):
         for k, t in hold.items():
             o = world["jobs"][k]
             Job.objects.filter(mo_id=o["moId"], op=o["op"], part=o["part"]).update(req_start=from_ms(t))
-    j, _ = Job.objects.update_or_create(mo=mo, op=op, part=part, defaults={"machine": m, "req_start": req})
+    j, _ = Job.objects.update_or_create(mo=mo, op=op, part=part, defaults={
+        "machine": m, "req_start": req, "follow": None if p.get("hold") is None else not p["hold"]})   # (None: engine.decide_follow says)
     if split:
         return _presplit(j, mo, op, p)
     return ok(note=snapped)
@@ -453,7 +458,7 @@ def preview(request):
     if p.get("op") not in STAGE_ORDER:
         raise BadRequest("Unknown stage.")
     jobs[key] = {**jobs.get(key, {}), "id": key, "moId": to_int(p.get("moId"), "order"), "op": p.get("op"), "machineId": to_int(p.get("machineId"), "line"),
-                 "reqStart": to_int(p.get("reqStart"), "start time")}
+                 "reqStart": to_int(p.get("reqStart"), "start time"), "follow": p.get("hold") is False}
     end_note = ""
     if p.get("reqEnd"):
         at, end_note = start_for_end(world, jobs, key, to_int(p["reqEnd"], "end time"))
@@ -533,7 +538,7 @@ def suggest_apply(request):
         return fail("The board changed since the suggestion was made. Press Suggest order again.")
     for i, key in enumerate(s["keys"]):
         mo_id, op, part = _key({"key": key})
-        Job.objects.filter(mo_id=mo_id, op=op, part=part, machine_id=mid).update(req_start=from_ms(s["base"] + i))
+        Job.objects.filter(mo_id=mo_id, op=op, part=part, machine_id=mid).update(req_start=from_ms(s["base"] + i), follow=None)
     return ok(msg=f"Run order changed: {s['saved']} min less changeover.")
 
 

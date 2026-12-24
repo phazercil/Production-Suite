@@ -73,14 +73,15 @@ def load_world(jobs_override=None):
         jobs = jobs_override
     else:
         jobs = {j.key: {"id": j.key, "moId": j.mo_id, "op": j.op, "machineId": j.machine_id, "reqStart": ms(j.req_start),
-                        "part": j.part, "split": {"mode": j.split_mode, "at": ms(j.split_at) if j.split_at else None, "qty": j.split_qty, "base": j.split_base}
+                        "part": j.part, "follow": j.follow, "split": {"mode": j.split_mode, "at": ms(j.split_at) if j.split_at else None, "qty": j.split_qty, "base": j.split_base}
                         if j.split_mode else None,
                         "wip": {"started": ms(j.wip_started) if j.wip_started else None, "qty": j.wip_qty,
-                                "done": ms(j.wip_done) if j.wip_done else None, "by": j.wip_by} if j.wip_started else None}
+                                "done": ms(j.wip_done) if j.wip_done else None, "by": j.wip_by,
+                                "now": bool(j.wip_lane)} if j.wip_started else None}
                 for j in Job.objects.all()}
     from hmi.models import ShiftRun  # local import: hmi depends on scheduler
     live = list(ShiftRun.objects.filter(active=True, mo__isnull=False, machine__isnull=False).select_related("machine", "mo"))
-    running = {r.mo_id: r.machine_id for r in live}
+    running = {r.mo_id: r.machine_id for r in live if r.machine.stage == "s1"}   # {MO: the pleater it is on}
     cfg = {"shifts": shifts, "machines": machines, "coSamePart": st.planner.get("coSamePart", False),
            "coFirst": st.planner.get("coFirst", True), "useLabor": st.planner.get("useLabor", True) is not False,
            "inkjetBases": list(st.planner.get("inkjetBases") or []), "inkjetMin": float(st.planner.get("inkjetMin") or 0),
@@ -115,7 +116,7 @@ def load_world(jobs_override=None):
 
 def actual_runs(live, t):
     """How each MO running now has really gone on its line: the filters counted and the stretches of time it ran
-    (every earlier shift's run of it on that line, and this shift's so far). {mo_id: {"made", "spans": [(ms, ms)]}}"""
+    (every earlier shift's run of it on that line, and this shift's so far). {(mo_id, machine_id): {"made", "spans": [(ms, ms)]}}"""
     from hmi.models import MoRun
     out = {}
     for sh in live:
@@ -125,7 +126,7 @@ def actual_runs(live, t):
                 continue   # the run going on now: already in mo_count (an earlier run of it this shift, switched away from and back, isn't)
             a["made"] += int(r.qty or 0)
             a["spans"].append((ms(r.start_time), ms(r.end_time)))
-        out[sh.mo_id] = a
+        out[(sh.mo_id, sh.machine_id)] = a
     return out
 
 
@@ -513,6 +514,14 @@ def _compute(world, jobs, cuts):
     mos, cat = world["mos"], world["catalog"]
     cal = Calendar(cfg, world.get("labor"), world.get("laborLines"), world.get("extraBreaks"))
     running = world.get("running", {})
+
+    def on_now(j, m):
+        """Running on this line now: the MO on a pleater, or the order holding a later stage's machine or station
+        (hmi/stagework.start_job, scheduler/stations.py). One that was started and put aside isn't."""
+        if m["stage"] == "s1":
+            return running.get(j["moId"]) == m["id"]
+        wip = j.get("wip") or {}
+        return bool(wip.get("now")) and not wip.get("done")
     t_now = world.get("now") or ms(now())
     res, by_m, s1_res, s1_done, new_cuts = {}, {}, {}, set(), {}
     mid_res = {}   # each order's later-stage output (end bands…), which packaging follows
@@ -523,9 +532,9 @@ def _compute(world, jobs, cuts):
         v.sort(key=lambda x: int(x.get("part") or 1))
     for st in STAGE_ORDER:
         for m in [x for x in cfg["machines"] if x["stage"] == st]:
-            # The MO running on a Stage 1 machine right now goes first, from now, with what is left to make.
+            # The MO running on a line right now goes first, from now, with what is left to make.
             lst = sorted((j for j in jobs.values() if j["machineId"] == m["id"] and j["moId"] in mos),
-                         key=lambda j: (0 if st == "s1" and running.get(j["moId"]) == m["id"] else 1, j["reqStart"], str(j["id"])))
+                         key=lambda j: (0 if on_now(j, m) else 1, j["reqStart"], str(j["id"])))
             by_m[m["id"]] = []
             prev_end, prev_part, prev_no = -math.inf, None, None
             for j in lst:
@@ -546,11 +555,13 @@ def _compute(world, jobs, cuts):
                     qty = max(0.0, qty - float(wip.get("qty") or 0))
                 ps = parts.get((mo["id"], st)) or [j]
                 # the part on the machine running the MO now is the one running (the first with something to make)
-                is_running = st == "s1" and running.get(mo["id"]) == m["id"] and qty > 0 and \
+                is_running = st == "s1" and on_now(j, m) and qty > 0 and \
                     next((x for x in ps if _part_qty(x, mo, st, parts, cuts)[0] > 0), None) is j
-                if wip and wip.get("started"):
-                    is_running = True   # under way at its station: what's left, from now
-                earliest = max(t_now, prev_end) if is_running else max(j["reqStart"], prev_end)
+                if st != "s1" and on_now(j, m):
+                    is_running = True   # under way on its machine or at its station: what's left, from now
+                # One that follows the run before it starts as soon as the line is free; a held one not before its start.
+                asked = min(j["reqStart"], t_now) if j.get("follow") else j["reqStart"]
+                earliest = max(t_now if is_running else asked, prev_end)
                 waiting, up = False, None
                 ps0 = parts.get((mo["id"], st)) or [j]
                 cut_first = len(ps0) > 1 and j is ps0[0] and (j.get("split") or {}).get("mode") == "time" and qty <= 0 and not rest
@@ -599,7 +610,7 @@ def _compute(world, jobs, cuts):
                     else:
                         flag("error", "no-speed", "No run speed for this part on this line")
                 run_min = gross / eff * 60 if eff > 0 else 0
-                pace = actual_pace(cal, m, (world.get("actual") or {}).get(mo["id"]), eff) if is_running and st == "s1" else None
+                pace = actual_pace(cal, m, (world.get("actual") or {}).get((mo["id"], m["id"])), eff) if is_running else None
                 if pace:   # running faster or slower than planned: what's left is planned at the real pace
                     plan_min = run_min
                     run_min = gross / pace["eff"] * 60
@@ -631,7 +642,7 @@ def _compute(world, jobs, cuts):
                                     "start": j["reqStart"], "runStart": j["reqStart"], "end": j["reqStart"], "segs": [], "coSegs": [], "runSegs": [],
                                     "warn": warn, "issues": issues, "waiting": waiting,
                                     "paced": False, "overlap": False, "pushed": False, "late": False, "reqStart": j["reqStart"], "running": is_running,
-                                    "unplanned": True}
+                                    "unplanned": True, "follow": bool(j.get("follow"))}
                     by_m[m["id"]].append(j["id"])
                     continue
                 paced = False
@@ -669,7 +680,7 @@ def _compute(world, jobs, cuts):
                        "overlap": bool(up and run_start < up["end"]), "pushed": segs[0][0] - j["reqStart"] > MIN, "late": False,
                        "reqStart": j["reqStart"], "running": is_running, "part": int(j.get("part") or 1),
                        "parts": len(parts.get((mo["id"], st)) or [j]), "rest": rest, "split": (parts.get((mo["id"], st)) or [j])[0].get("split"),
-                       "pace": pace, "inkjet": inkjet and not is_running}
+                       "pace": pace, "inkjet": inkjet and not is_running, "follow": bool(j.get("follow"))}
                 if rest:
                     out["pushed"] = False
                 if is_running:
@@ -736,6 +747,63 @@ def start_for_end(world, jobs, key, end):
     if r["end"] > end + MIN:
         return start, f"It can't finish by {fmt_dt(end)} on this line: it would finish {fmt_dt(r['end'])}."
     return start, f"Starts {fmt_dt(r['start'])} to finish by {fmt_dt(end)}."
+
+
+def _job_row(j):
+    return Job.objects.filter(mo_id=j["moId"], op=j["op"], part=j["part"])
+
+
+def settle_starts():
+    """Before a change to the board: a run that moved up with its line gets the start it has now as its requested start,
+    so runs keep their order when another is dropped between them. Nothing on the board moves."""
+    if not Job.objects.filter(follow=True).exists():
+        return
+    world = load_world()
+    for r in compute(world)["res"].values():
+        if r["follow"] and not r["running"] and r["start"] < r["reqStart"]:
+            _job_row(world["jobs"][r["id"]]).update(req_start=from_ms(r["start"]))
+
+
+def unfollow_after(before, after):
+    """A run somebody took away from in front of another (moved or unscheduled) leaves its time free, as the board shows
+    it: the run after it isn't pulled up. Only a line that gets ahead moves runs up. `before`, `after`: changes.snapshot()."""
+    lines = {}
+    for k, v in before.items():
+        lines.setdefault(v["m"], []).append((v["start"], k))
+    for mid, runs in lines.items():
+        runs.sort()
+        for i, (_, k) in enumerate(runs):
+            now_at = after.get(k)
+            if now_at and (now_at["m"], now_at["start"]) == (mid, before[k]["start"]):
+                continue
+            nxt = next((n for _, n in runs[i + 1:] if after.get(n) and (after[n]["m"], after[n]["start"]) == (mid, before[n]["start"])), None)
+            if nxt:
+                x = after[nxt]
+                Job.objects.filter(mo_id=x["mo"], op=x["op"], part=x["part"], follow=True).update(follow=None)
+
+
+def decide_follow():
+    """For each run not decided yet (just put somewhere, or on the board from before this was kept): it follows the run
+    before it when its requested start leaves no shift time between them; with a gap in front of it, it was put at a
+    time of its own and holds it."""
+    if not Job.objects.filter(follow__isnull=True).exists():
+        return
+    world = load_world()
+    sch = compute(world)
+    lines = {m["id"]: m for m in world["cfg"]["machines"]}
+    seen = set()
+    for mid, keys in sch["byM"].items():
+        end = None
+        for k in keys:
+            j, r = world["jobs"][k], sch["res"][k]
+            if j["follow"] is None:
+                seen.add(k)
+                gap = sum(b - a for a, b in sch["cal"].between(lines[mid], end, j["reqStart"])) if end is not None and j["reqStart"] > end else 0
+                _job_row(j).update(follow=end is not None and gap < MIN)
+            end = r["end"]
+    for k, j in world["jobs"].items():
+        if j["follow"] is None and k not in seen:   # (not drawn: its stage is done)
+            _job_row(j).update(follow=False)
 
 
 def snap_to(world, jobs, key, near, before):
@@ -829,8 +897,8 @@ def place_on_line(mo, machine, t, by=""):
     with changes.recording(by=by or "the kiosk", via="kiosk", why=f"Run on {machine.name} at the kiosk"):
         if jobs:
             j = jobs[0]
-            j.machine, j.req_start = machine, t
-            j.save(update_fields=["machine", "req_start"])
+            j.machine, j.req_start, j.follow = machine, t, None
+            j.save(update_fields=["machine", "req_start", "follow"])
         else:
             Job.objects.create(mo=mo, op="s1", machine=machine, req_start=t)
     if not (mo.ops or {}).get("s1"):
@@ -862,6 +930,7 @@ def refresh_plan_times(tolerance_min=2):
     Returns how many MOs changed. No notices: nobody's queue order changed."""
     changed = 0
     with transaction.atomic():
+        decide_follow()
         world = load_world()
         planned = _s1_planned(world, compute(world))
         tol = tolerance_min * 60_000
@@ -891,6 +960,7 @@ def refresh_floor_queue(by="Scheduler"):
         if mid:
             per_line.setdefault(mid, []).append(what)
     with transaction.atomic():
+        decide_follow()
         world = load_world()
         mname = {m["id"]: m["name"] for m in world["cfg"]["machines"]}
         sch = compute(world)
