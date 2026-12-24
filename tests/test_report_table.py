@@ -260,6 +260,15 @@ class InkjetTagTests(Report):
         with mock.patch("time.time", return_value=time.time() + 400):
             self.assertIn("sent nothing for", self.read()["err"])
 
+    def test_the_button_fills_it_in_from_the_process_code(self):
+        engine.execute("inkjetSet", {"m": "Barbara", "off": "1"}, self.ctx)
+        c = Client()
+        c.post("/api/hmi/login", '{"pin": "9999"}', content_type="application/json")
+        with mock.patch("hmi.machinedata.tables", return_value=[]):
+            self.assertNotIn("from report</button>", c.get("/admin/?tab=machines", follow=True).content.decode())
+        with mock.patch("hmi.machinedata.tables", return_value=[{"name": "report", "columns": []}]):
+            self.assertIn("Read BARB_inkjet_… from report</button>", c.get("/admin/?tab=machines", follow=True).content.decode())
+
     def test_set_up_rules(self):
         r = engine.execute("inkjetSet", {"m": "Barbara", "table": "report", "order": "id", "tags": "X_"}, self.ctx)
         self.assertIn("error", r)

@@ -1703,7 +1703,7 @@ def inkjet_rows(s, lines):
         db = st["db"]
         if db not in tables:
             try:
-                tables[db] = machinedata.tables(db)
+                tables[db] = [t["name"] for t in machinedata.tables(db)]   # (names only: the page lists them)
             except Exception:  # noqa: BLE001 - a database that can't be reached just gives no list to pick from
                 tables[db] = []
         try:
@@ -1711,7 +1711,7 @@ def inkjet_rows(s, lines):
         except Exception:  # noqa: BLE001
             cols = []
         on = inkjet.configured(s.cfg, line)
-        out.append({"line": line, "code": codes.get(line, ""), "s": st, "on": on, "tables": tables[db], "cols": cols, "read": inkjet.read(line, s.cfg) if on else None,
+        out.append({"line": line, "report": bool(codes.get(line)) and "report" in tables[db], "code": codes.get(line, ""), "s": st, "on": on, "tables": tables[db], "cols": cols, "read": inkjet.read(line, s.cfg) if on else None,
                     "fields": [(k, label, st["cols"].get(k, "")) for k, label in inkjet.FIELDS]})
     return out
 

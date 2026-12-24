@@ -10,7 +10,7 @@
 
 **The wall screen's graphs share one time window:** the whole current shift, for every line, with a line at the time now. Before, each graph started when that line's log started. With no line in a shift they show the last 8 hours.
 
-**The inkjet data in the report table can be read.** That table has one row per value (TONE_inkjet_label, TONE_inkjet_count…), and the inkjet set-up only knew tables with everything in one row. In Maintenance › Machines › Inkjet, fill in the table (report), Newest row by (id), Printer column (source), Value column (reportedvalue) and what the tags start with (TONE_inkjet_).
+**The inkjet data in the report table can be read.** That table has one row per value (TONE_inkjet_label, TONE_inkjet_count…), and the inkjet set-up only knew tables with everything in one row. In Maintenance › Machines › Inkjet, open the line and press **Read TONE_inkjet_… from report** (it uses the machine's process code), or fill in the boxes yourself.
 - Ink and makeup are read on their 0 to 8 scale. Status 200 shows as "On, not printing", not as a fault; 1xx shows as a warning.
 - When the inkjet is offline, or sends nothing for 3 minutes, it says so on the kiosk. Nothing is checked against what it last printed, no misprint alert is given, and the line itself isn't affected.
 - For a printer mounted upside down, swap the two values: right side up when it reads 1, upside down when it reads 0.
