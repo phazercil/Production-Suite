@@ -8,7 +8,6 @@ from django.utils import timezone
 from hmi.engine import shift_stats
 from reports.engine import oee_level
 from hmi.kscreen import goal_bar, unit_words
-from hmi.stagework import is_stage
 from hmi.recipes import recipe_marks
 from hmi.models import LineState, PpmReading, ShiftRun
 from plant.models import MO, Machine, PlantSettings
@@ -126,8 +125,8 @@ def line_card(name):
             if st and qual is not None:
                 oee = st["uptime"] * p * qual / 10000
     goal = None
-    if on and not is_stage(m):
-        from hmi.filtergoal import filter_goal
+    from hmi.filtergoal import filter_goal, has_goal
+    if on and has_goal(m):
         goal = goal_bar(filter_goal(sh, timezone.now()))
     return {
         "goal": goal,

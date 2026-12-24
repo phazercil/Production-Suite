@@ -588,18 +588,16 @@ class Screen:
     def fgoal(self):
         """Filters made against the goal on the running log (hmi/filtergoal.py), worked out once per screen."""
         if not hasattr(self, "_fgoal"):
-            from .filtergoal import filter_goal
-            from .stagework import is_stage
+            from .filtergoal import filter_goal, has_goal
             sh = self.shift if self.shift_on else None
-            self._fgoal = filter_goal(sh, self.t) if sh and not is_stage(sh.machine) else None
+            self._fgoal = filter_goal(sh, self.t) if sh and has_goal(sh.machine) else None
         return self._fgoal
 
     def count_why(self):
         """Why the Filters made chart has nothing to show yet (shown in its place)."""
-        from .filtergoal import why_no_goal
-        from .stagework import is_stage
+        from .filtergoal import has_goal, why_no_goal
         sh = self.shift
-        return "" if self.fgoal() or not sh or is_stage(sh.machine) else why_no_goal(sh)
+        return "" if self.fgoal() or not sh or not has_goal(sh.machine) else why_no_goal(sh)
 
     def count_chart(self):
         """The shift's filters made against the goal, minute by minute, under the speed chart on the same time axis."""
