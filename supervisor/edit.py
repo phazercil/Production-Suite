@@ -440,6 +440,56 @@ def hist_delete(p, ctx):
                                                  "cleared, so the right reason can be given (Downtime › Not entered)." if cleared else "")}
 
 
+@cmd("recipeRename", PERM)
+def recipe_rename(p, ctx):
+    """Correct a recipe name in the logs: the machine reported it under a wrong name for a while. Every minute one line
+    recorded under the old name (between two times, when given) takes the right one; counts, times and MOs stay as they
+    are. The old name, the minutes and the dates are kept in HistoryEdit. The machine itself isn't touched: while it
+    still reports the old name, new minutes still get it. A shift running now that took the fix for a change of recipe
+    gets the filters held since back on its MO."""
+    from django.db.models import Count, Max, Min
+
+    from hmi import stagework
+    from hmi.models import PpmReading
+    from plant.models import Machine
+    line, old, new = (str(p.get(k) or "").strip() for k in ("line", "old", "new"))
+    m = Machine.objects.filter(name=line).first()
+    need(m, "Pick the line.")
+    need(old, "Pick the recipe name that's wrong.")
+    need(new, "Enter the right recipe name.")
+    need(len(new) <= 80, "A recipe name can be up to 80 characters.")
+    need(new != old, "That's the name it already has.")
+    qs = PpmReading.objects.filter(line=line, recipe=old)
+    if str(p.get("from") or "").strip():
+        qs = qs.filter(t__gte=parse_dt(p["from"], "from"))
+    if str(p.get("to") or "").strip():
+        qs = qs.filter(t__lte=parse_dt(p["to"], "to"))
+    was = qs.aggregate(n=Count("id"), a=Min("t"), b=Max("t"))
+    need(was["n"], f"{line} has nothing recorded under {old} in that time.")
+    qs.update(recipe=new)
+    back = 0
+    sh = ShiftRun.objects.select_for_update().filter(active=True, line=line).first()
+    rx = dict((sh.rx if sh else None) or {})
+    if rx.get("recipe") == old:
+        rx["recipe"] = new
+        if rx.get("off") and rx.get("to") == new and not rx.get("ink") and sh.mo_id:
+            back = int(rx.get("held") or 0)
+            stagework.add_made(sh.machine, sh.mo_id, back)
+            sh.mo_count += back
+            rx = {"mo": sh.mo_id, "recipe": new}
+        sh.rx = rx
+        sh.save(update_fields=["rx", "mo_count"])
+    span = " – ".join(f"{local(t):%m/%d/%Y} {fmt_t(t)}" for t in (was["a"], was["b"]))
+    HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="recipe", obj_id=m.pk, line=line, field="Recipe name", old=old,
+                               new=f"{new} ({was['n']:,} minutes, {span})", why=str(p.get("why") or "").strip())
+    audit(ctx, f"{line}: recipe {old} renamed to {new} in the logs, {was['n']:,} minutes, {span}")
+    now_on = PpmReading.objects.filter(line=line).exclude(recipe="").order_by("-t").values_list("recipe", "t").first()
+    still = not qs.exists() and now_on and now_on[0] == new and was["b"] > ctx.now - timedelta(minutes=5)
+    return {"msg": f"{was['n']:,} minutes on {line} now say {new} instead of {old}."
+                   + (f" {back:,} filters held as a recipe change went back to the MO." if back else "")
+                   + (f" {line} was still running it a moment ago: fix the name on the machine too, or new minutes get {old} again." if still else "")}
+
+
 @cmd("runMove", PERM)
 def run_move(p, ctx):
     """Move part of an MO run to another MO (two orders on one recipe, or a changeover nobody pressed): the filters made

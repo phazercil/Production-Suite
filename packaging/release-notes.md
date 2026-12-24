@@ -1,3 +1,18 @@
+## What's new in 1.9.81
+
+**Take a backup before installing: this update adds one column to the orders table.**
+
+**Pick which filter an order is for.** When an order's number is the base number of several filters (AQ1251 is a Particulate and a HEPA filter), the run window and Scheduler › Orders have a list to pick the one it's for. The order then uses that filter's pleats, sizes, tooling, speed and recipe everywhere.
+- Screens show the order as AQ1251-PARTICULATE, so the floor can see which one it is.
+- Pallet tags, S2K posting and the inkjet check keep using the number S2K has, AQ1251.
+- The pick is kept for that order, stays through S2K updates, and can be changed or taken back. Runs already finished aren't changed.
+
+**Correct a wrong recipe name in the logs** (Supervisor › Recipe names). It lists every recipe each line has recorded. Pick the line, the wrong name and the right one, and a time range if only part of it was wrong. Counts, times and MOs stay as they are, and the old name is kept with who, when and why.
+- Fix the name on the machine first: this only changes what's already recorded.
+- If the fix looked like a change of recipe to a shift running now, the filters held since go back to its MO.
+
+**Recipe check.** A machine running a filter's base number (AQ1293 for MG4127) is no longer flagged as maybe the wrong recipe, unless the filter has its own Recipe set.
+
 ## What's new in 1.9.80
 
 **Schedule report** (Scheduler › Report): the time each finished MO run saved or lost against the plan, for any dates and line, with totals by line and by part and a CSV.

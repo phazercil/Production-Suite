@@ -24,7 +24,7 @@ EDIT_PERM = "history.edit"   # Correct history: change, split or delete past rec
 PER_PAGE = 100
 TABS = [("status", "Line status"), ("review", "Review & approve"), ("flags", "Red flags"), ("logs", "Shift logs"), ("qc", "QC records"), ("down", "Downtime"), ("co", "Changeovers"), ("morun", "MO runs"),
         ("events", "Timeline")]
-TAB_GROUPS = [("Now", ["status", "review", "flags", "events"]), ("Shift history", ["logs", "qc", "down", "co", "morun", "build"]),
+TAB_GROUPS = [("Now", ["status", "review", "flags", "events"]), ("Shift history", ["logs", "qc", "down", "co", "morun", "recipes", "build"]),
               ("Setup", ["reasons", "rules", "raci"])]
 HOSTED = [("reasons", "Downtime reasons"), ("rules", "Rules")]   # plant setup kept here, not in Admin (suite/hosted.py)
 NOBODY = "Nobody logged in"
@@ -43,8 +43,8 @@ def sv_tabgroups(current, tabq=None):
     from suite.nav import tab_groups
     tabq = tabq or {k: f"tab={k}" for k, _ in TABS}
     hosted = dict(HOSTED)
-    return tab_groups(TAB_GROUPS, TABS + [("build", "History builder"), ("raci", "RACI")] + HOSTED, current,
-                      lambda k: "/supervisor/build/" if k == "build" else f"/supervisor/{k}/" if k in hosted or k == "raci" else ("/supervisor/?" + tabq[k]))
+    return tab_groups(TAB_GROUPS, TABS + [("build", "History builder"), ("raci", "RACI"), ("recipes", "Recipe names")] + HOSTED, current,
+                      lambda k: "/supervisor/build/" if k == "build" else f"/supervisor/{k}/" if k in hosted or k in ("raci", "recipes") else ("/supervisor/?" + tabq[k]))
 
 
 def _gate(request):
@@ -1006,6 +1006,33 @@ def down_batch(request):
     from hmi import engine
     r = engine.execute("logsApprove", {"ids": request.POST.getlist("ids"), "undo": request.POST.get("undo")}, engine.Ctx(user=me))
     return HttpResponseRedirect("/supervisor/?" + back + "&" + urlencode({"msg": r.get("msg") if r["ok"] else r["error"]}))
+
+
+def recipes_page(request):
+    """Supervisor › Recipe names: every recipe the machines recorded, and one form to correct a name that was wrong
+    (supervisor/edit.py recipeRename). Anyone in Supervisor sees it; Correct history changes it."""
+    from django.db.models import Count, Max, Min, Sum
+
+    from hmi import engine
+    from hmi.models import PpmReading
+
+    from .models import HistoryEdit
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    can, err = perms.can(me, EDIT_PERM), ""
+    if request.method == "POST":
+        r = engine.execute("recipeRename", {k: request.POST.get(k, "") for k in ("line", "old", "new", "from", "to", "why")}, engine.Ctx(user=me))
+        if r.get("ok"):
+            return HttpResponseRedirect("/supervisor/recipes/?" + urlencode({"msg": r["msg"]}))
+        err = r.get("error") or "That didn't save."
+    line = request.GET.get("line", "")[:60]
+    qs = PpmReading.objects.exclude(recipe="")
+    rows = (qs.filter(line=line) if line else qs).order_by().values("line", "recipe").annotate(n=Count("id"), made=Sum("units"), a=Min("t"), b=Max("t")).order_by("line", "-b")
+    return render(request, "supervisor/recipes.html", {
+        "mode": "supervisor", "me": me, "can": can, "err": err, "msg": request.GET.get("msg", "")[:300], "rows": list(rows[:500]), "line": line,
+        "lines": list(Machine.objects.values_list("name", flat=True)), "p": request.POST if err else {},
+        "edits": HistoryEdit.objects.filter(kind="recipe")[:30], "tabgroups": sv_tabgroups("recipes")})
 
 
 def raci_page(request):

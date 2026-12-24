@@ -36,9 +36,16 @@ def recipe_ok(part, line, loaded):
         return None
     if rx in {part.upper(), part_key(part).upper()}:
         return True
-    want, _ = recipe_for(part, line)
+    want, how = recipe_for(part, line)
+    if want and rx == want.strip().upper():
+        return True
+    if how != "set":   # its base number, or another of its own numbers (MG4127 on AQ1293)
+        from plant import specs as on_file
+        x = on_file.find(part)
+        if x and part_key(rx) in {on_file.base(x), *on_file.numbers(x)}:
+            return True
     if want:
-        return rx == want.strip().upper()
+        return False
     return None if rx.isdigit() else False
 
 

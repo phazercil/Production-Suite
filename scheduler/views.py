@@ -574,6 +574,16 @@ def put_mo(request):
         mo = MO.objects.filter(pk=to_int(p["id"], "order")).first()
         if not mo:
             return fail("That order no longer exists.")
+        if "filterPid" in p:   # which of the filters sharing the number this order is for (plant.mofamily.pick_filter)
+            from hmi import engine as hmi_engine
+            from plant.mofamily import pick_filter
+            try:
+                x = pick_filter(mo, str(p["filterPid"] or ""))
+            except ValueError as e:
+                return fail(str(e))
+            me, _ = current_person(request)
+            hmi_engine.audit(hmi_engine.Ctx(user=me), f"MO {mo.number}: {mo.asked} is " + (f"{x.part} (picked in the Scheduler)" if x else "as ordered again (no filter picked)"))
+            return ok(id=mo.id, part=mo.part)
         before = dict(mo.ops or {})
         if "itemUid" in p:
             item = Catalog().by_uid.get(p["itemUid"])

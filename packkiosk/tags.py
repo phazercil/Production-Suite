@@ -68,7 +68,7 @@ def todays_mos(keep=""):
     qs = MO.objects.filter(Q(pk__in=ids) | Q(parent_id__in=ids), status="OPEN", example=False).exclude(stage__in=("s1", "eb"))
     if keep:
         qs = qs | MO.objects.filter(number=keep)
-    return [{"number": m.number, "part": m.part, "qty": m.qty} for m in qs.distinct().order_by("due", "number")]
+    return [{"number": m.number, "part": m.asked, "qty": m.qty} for m in qs.distinct().order_by("due", "number")]
 
 
 def _today():
@@ -101,7 +101,7 @@ def suggest(mo="", part=""):
     mo, part = clean(mo, 40), clean(part, 40).upper()
     m = MO.objects.filter(number=mo).first() if mo else None
     if m and not part:
-        part = m.part
+        part = m.asked.upper()
     last = _live(PalletTag.objects.filter(part=part)).first() if part else None
     return {"part": part, "mo": mo if m or mo else "", "pallet": next_pallet(mo, part),
             "qty": last.qty if last else None, "line": last.line if last else "", "description": last.description if last else "",
@@ -128,8 +128,8 @@ def create(p, me):
         m = MO.objects.filter(number=mo).first()
         if not m:
             return {"ok": False, "error": f"MO {mo} isn't open in the suite. Leave the MO blank to tag without one."}
-        if part_key(m.part) != part_key(part):
-            return {"ok": False, "error": f"MO {mo} is for {m.part}, not {part}."}
+        if part_key(part) not in (part_key(m.asked), part_key(m.part)):
+            return {"ok": False, "error": f"MO {mo} is for {m.asked}, not {part}."}
         dup = _live(PalletTag.objects.filter(mo=mo, pallet_no=pal)).first()
     else:
         a, b = _today()

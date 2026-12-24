@@ -67,6 +67,31 @@ def refresh_order(order, cat=None):
     order.save(update_fields=["stage_qty", "ops", "qty"])
 
 
+def pick_filter(mo, pid):
+    """Which filter an order is for, when the number it was ordered under is a base number several filters share
+    (plant.specs.shared). `part` becomes that filter's own name in the library, with the stage digit kept (1AQ1251 →
+    1AQ1251-Particulate), so every screen and record of the order means that one filter; `ordered_part` keeps S2K's
+    number. A blank pid puts the order back as ordered. Past records aren't changed. Raises ValueError with the words."""
+    from . import specs
+    asked = mo.asked
+    if not pid:
+        mo.part, mo.ordered_part, mo.item_uid = asked, "", None
+        mo.save(update_fields=["part", "ordered_part", "item_uid"])
+        return None
+    x = next((f for f in specs.shared(asked) if f.pid == pid), None)
+    if not x:
+        raise ValueError(f"{asked} isn't a base number of that filter any more. Reload the page and pick again.")
+    if specs.find(x.part) != x:
+        raise ValueError(f"{x.part} is also another filter's number, so it can't tell this one apart. Rename it in the 3D viewer first.")
+    name = (asked[0] if asked[:1].isdigit() and part_key(asked) != asked.strip().upper() else "") + x.part
+    if len(name) > 40:
+        raise ValueError(f"{x.part} is too long for an order (40 characters). Shorten its name in the 3D viewer first.")
+    row = next((it for k in specs.customers(x) for it in Catalog().matches(k)), None)   # its own cost sheet row, never the other version's
+    mo.ordered_part, mo.part, mo.item_uid = asked, name.upper(), row["uid"] if row else None
+    mo.save(update_fields=["part", "ordered_part", "item_uid"])
+    return x
+
+
 def _movable(order):
     """An order can hand over to its finished-part MO while nothing has been made or started on it."""
     from hmi.models import ShiftRun
@@ -79,6 +104,8 @@ def _take_over(new, old):
     Job.objects.filter(mo=old).update(mo=new)
     for f in ("line", "seq", "plan_start", "plan_end", "plan_co", "item_uid", "pleats"):
         setattr(new, f, getattr(old, f))
+    if old.ordered_part:   # the filter picked for the order goes with it
+        new.ordered_part, new.part = new.asked, part_key(old.part)
     new.parent = None
     new.save()
     MO.objects.filter(parent=old).update(parent=new)
@@ -92,10 +119,10 @@ def group(mo, cat=None):
     Returns the order MO."""
     if mo.stage not in FAMILY or not mo.base.isdigit():
         return mo
-    key, n = part_key(mo.part), int(mo.base)
+    key, n = part_key(mo.asked), int(mo.base)
     order = None
     for c in MO.objects.filter(status="OPEN", stage__in=FAMILY).exclude(pk=mo.pk).select_related("parent"):
-        if not c.base.isdigit() or abs(int(c.base) - n) > GAP or part_key(c.part) != key:
+        if not c.base.isdigit() or abs(int(c.base) - n) > GAP or part_key(c.asked) != key:
             continue
         o = c.parent or c
         if any(x.stage == mo.stage for x in _members(o)):
