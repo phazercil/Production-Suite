@@ -20,7 +20,7 @@ from .test_machinedata import fake_table
 
 SRC = {"alarm": "JSR_alarm", "alarmOn": "JSR_alarm_on", "alarmText": "JSR_alarm_text", "setSpeed": "JSR_set_speed_mm_s",
        "filterMm": "JSR_filter_mm", "gap": "JSR_gap_mm", "made": "JSR_filters_made", "runSec": "JSR_run_seconds",
-       "ppm": "JSR_speed_mm_s", "count": "JSR_lifetime_count"}
+       "ppm": "JSR_speed_mm_s", "count": "JSR_lifetime_count", "auto": "JSR_auto_mode", "cpm": "JSR_cycles_per_minute"}
 
 
 class ReportTable(TestCase):

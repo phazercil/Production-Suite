@@ -406,10 +406,10 @@ def read_slots(machine, s=None):
     for key, names in groups.items():
         where = base + [{"col": c, "val": v} for c, v in key]
         try:
-            clock = s.get("timeCol") or s["orderCol"]
-            row, order_val = latest_row(s["db"], s.get("table", ""), [*(fields[n] for n in names), clock], s["orderCol"], where=where)
+            clock = s.get("timeCol")   # (without one the newest-row column is the time too)
+            row, order_val = latest_row(s["db"], s.get("table", ""), [*(fields[n] for n in names), *([clock] if clock else [])], s["orderCol"], where=where)
             for n in names:
-                out[n] = {"col": fields[n], "value": row[fields[n]], "newest": order_val, "at": row[clock], "where": where, "err": ""}
+                out[n] = {"col": fields[n], "value": row[fields[n]], "newest": order_val, "at": row[clock] if clock else order_val, "where": where, "err": ""}
         except ConnError as e:
             for n in names:
                 out[n] = {"col": fields[n], "value": None, "newest": None, "where": where, "err": str(e)}
