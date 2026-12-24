@@ -174,9 +174,11 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 
 /* Quality's Filter catalog and 3D viewer use the whole width */
 .sv.sv-wide{max-width:none}
-.qc-name{display:flex;gap:6px;align-items:center;margin:0 0 3px}
+.qc-name{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 3px}
 .qc-name input{flex:1;min-width:0;font:600 14px var(--s-body);color:var(--s-ink);background:var(--s-ground);border:1px solid var(--s-rule);border-radius:6px;padding:6px 8px}
 .qc-name input:focus{border-color:var(--s-accent);outline:none}
+.qc-name .qc-only{flex:1 0 100%;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--s-ink-2)}
+.qc-name .qc-only select{font:500 13px var(--s-body);color:var(--s-ink);background:var(--s-ground);border:1px solid var(--s-rule);border-radius:6px;padding:5px 8px}
 /* Schedule › a day: breaks, planned downtime and machines per shift */
 .sch-more-row td{padding-top:0}
 .sch-more summary{cursor:pointer;color:var(--s-accent);font-size:13px;padding:4px 0}

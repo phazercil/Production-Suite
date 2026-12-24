@@ -396,6 +396,7 @@ def page(request):
         for g in ctx["stages"]:   # a measurement of a feature is asked only on filters that have it, by itself
             for it in g["items"]:
                 it["auto"] = feature_label(qc.feature_of(it))
+                it["pick"] = not it["auto"] and it["key"] not in ("len", "wid", "ph", "scrap")   # (every filter has these)
         ctx["qcFeatures"] = FEATURES
         ctx["types"], ctx["qcLate"] = qc.TYPES, (cfg.get("rules") or {}).get("qcLate", 10)
         groups = {}
