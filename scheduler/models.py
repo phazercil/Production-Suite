@@ -10,6 +10,9 @@ class Job(models.Model):
     op = models.CharField(max_length=2, choices=STAGES)
     machine = models.ForeignKey(Machine, on_delete=models.CASCADE, related_name="jobs")
     req_start = models.DateTimeField()
+    # Whether the run follows the one before it (True: it moves up when its line gets ahead) or holds its requested start
+    # (False). Empty until worked out from where it was put (engine.decide_follow).
+    follow = models.BooleanField(null=True, blank=True)
     # A stage can be split in two (the Scheduler's split button): part 1 stops at a time of day ("time", split_at),
     # after a quantity ("qty", split_qty) or when the operator ends the MO at the kiosk ("operator", Stage 1 only);
     # part 2 makes the rest, wherever it is placed.

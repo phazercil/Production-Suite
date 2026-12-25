@@ -1,3 +1,17 @@
+## What's new in 1.9.83
+
+**Take a backup before installing: this update adds one column to the schedule table.**
+
+**The schedule moves up when a line gets ahead.** When an order finishes early, the runs lined up behind it move up to fill the time. Before, they only ever moved later.
+- A run placed right after another one follows it. A run put at a time of its own, with a gap in front of it, keeps that time.
+- The run window has **Hold this start**: tick it to keep a run where it is, untick it to let it move up.
+- Taking a run off the board, or dragging it away, still leaves its time free. Only a line that gets ahead moves runs up.
+- Runs already on the board are sorted out from where they are when the update is installed. Nothing moves at that point; gaps already on the board stay until you drag the run or untick Hold this start.
+
+**Stage 2 lines are followed like pleaters.** The order running on a line such as JSR now goes first on the board, from now, with what's left to make, and after 20 minutes at its real pace. An order that was started and put aside goes back to its own place, with what's left.
+
+**Fixed:** an order running on a Stage 2 line could be taken out of its pleater's queue when its pleating was still to do.
+
 ## What's new in 1.9.82
 
 **The filters made chart and shift goal show again on a belt line at Stage 2.** When JSR (John Sr) was set to Stage 2, its kiosk and the wall screen stopped showing filters made against the goal. A belt line's goal is its set speed ÷ (filter size + maximum gap), so it now shows at any stage, with or without an MO. Nothing was lost: the counts and goal rate were recorded all along, so the chart covers the whole shift.

@@ -690,7 +690,7 @@ function wireSchedule(a,px){
       if(m.stage!==d.op){ghost?.remove();toast(`${STAGES[d.op].short} work can only go on a ${STAGES[d.op].short} line.`);return}
       if(ghost){ghost.classList.add("placed");if(!ghost.classList.contains("box"))ghost.remove()}   // stays, at its size, until the board redraws
       const k=d.from||jobKey(d.moId,d.op),want=spot.t;
-      const was=S.res[k],old=S.jobs[k]?{machineId:S.jobs[k].machineId,reqStart:S.jobs[k].reqStart}:null;
+      const was=S.res[k],old=S.jobs[k]?{machineId:S.jobs[k].machineId,reqStart:S.jobs[k].follow&&was?was.start:S.jobs[k].reqStart,hold:!S.jobs[k].follow}:null;
       if(was&&was.running&&was.machineId===m.id){toast(`${S.mos[d.moId]?.mo||"This MO"} is running on ${m.name} now, so it stays at now until the operator ends it at the kiosk.`);ghost?.remove();return}
       const pre=!old&&!d.from&&PRE[k],body={moId:d.moId,op:d.op,part:d.part||1,machineId:m.id,reqStart:want};
       if(spot.near){body.near=spot.near.id;body.side=spot.side}
@@ -761,7 +761,7 @@ function openJobDialog(moId,op,pre){
   const lines=S.cfg.machines.filter(m=>m.stage===op);
   if(!lines.length){toast(`There are no ${STAGES[op].short} lines. Add one on the Lines & Shifts page.`);return}
   const s1r=S.res[jobKey(moId,"s1")];
-  const st={machineId:existing?existing.machineId:lines[0].id,reqStart:existing?existing.reqStart:0};
+  const st={machineId:existing?existing.machineId:lines[0].id,reqStart:existing?(existing.follow&&S.res[k]?S.res[k].start:existing.reqStart):0};
   if(!existing){const last=resultsFor(lines[0].id).reduce((x,r)=>Math.max(x,r.end),0);const nowR=Math.ceil(Date.now()/(15*MIN))*15*MIN;st.reqStart=Math.max(nowR,last,op!=="s1"&&s1r?s1r.end:0)}
   if(pre&&lines.some(m=>m.id===pre.machineId))Object.assign(st,pre);   // the choices made before logging in
   const item=mo.item;
@@ -773,13 +773,17 @@ function openJobDialog(moId,op,pre){
       <label title="Pick when it should be finished: the start is worked back from it">Requested end<input type="datetime-local" id="de" value="${st.reqEnd?toLocalInput(st.reqEnd):""}"></label>
     </div>
     ${(mo.filters||[]).length&&!S.editLocked?`<div class="fieldrow"><label>${esc(mo.ordered||mo.part)} is more than one filter. This order is for${filterPick(mo,"dfp")}</label></div>`:""}
+    ${S.res[k]&&S.res[k].running?"":`<label class="check small" style="margin:2px 0 8px"><input type="checkbox" id="dhold" ${existing&&existing.follow===false?"checked":""}> Hold this start: don't move it up when the line gets ahead</label>`}
     <div id="dest"><div class="muted small">Working out the run…</div></div>
     <div class="foot">${existing&&!S.editLocked?`<button class="btn danger" id="dun">Unschedule</button>`:""}${S.editLocked?"":`<button class="btn" id="dsplit" title="${existing?"Split this run in two":"Make only part of it now"}">✂ Split${existing?"":" first"}</button>`}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="dok">${S.editLocked?"Log in to ":""}${existing?(S.editLocked?"change":"Save"):(S.editLocked?"schedule":"Schedule")}</button></div>
   </div></div>`;
+  /* ticked: held. Unticked by hand: follows. Not touched: the server tells from where it's put */
+  let holdSet=false;const hold=()=>{const h=$("#dhold");return h&&(h.checked||holdSet)?h.checked:undefined};
+  if($("#dhold"))$("#dhold").onchange=()=>{holdSet=true;est()};
   let seq=0,estT=null;
   const est=()=>{clearTimeout(estT);estT=setTimeout(async()=>{
     const v=$("#ds").value;if(v)st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
-    const n=++seq;const j=await api("/api/scheduler/preview",{moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd||undefined});
+    const n=++seq;const j=await api("/api/scheduler/preview",{moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd||undefined,hold:hold()});
     if(n!==seq||!$("#dest"))return;const r=j.res,m=machineById(st.machineId);
     if(st.reqEnd&&j.reqStart){st.reqStart=j.reqStart;$("#ds").value=toLocalInput(j.reqStart)}
     if(!r){$("#dest").innerHTML=`<div class="note bad">This line has no shifts assigned, so no end time can be estimated.</div>`;return}
@@ -807,7 +811,7 @@ function openJobDialog(moId,op,pre){
   $("#dok").onclick=async()=>{const v=$("#ds").value;if(v)st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
     const again=()=>openJobDialog(moId,op,{machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd});
     if(S.editLocked){openLogin("Log in to change the schedule.",null,again);return}
-    $("#dok").disabled=true;const r=await putJob({moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd||undefined});
+    $("#dok").disabled=true;const r=await putJob({moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd||undefined,hold:hold()});
     if(r.ok){if($("#dok"))close();toast(existing?"Schedule updated.":"Scheduled.")}else if(r.login)openLogin(null,null,again);else if($("#dok"))$("#dok").disabled=false};
   if(existing&&$("#dun"))$("#dun").onclick=async()=>{
     if(op==="s1"){const dn=STAGE_ORDER.filter(o=>o!=="s1"&&S.jobs[jobKey(moId,o)]);if(dn.length){const b=$("#dun");if(!b.dataset.sure){b.dataset.sure="1";b.textContent=`Also unschedule ${dn.length} later stage${dn.length>1?"s":""}?`;return}close();await delJob(k,true);toast("Unscheduled.");return}}

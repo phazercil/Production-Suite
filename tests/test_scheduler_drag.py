@@ -31,7 +31,7 @@ class Drag(TestCase):
         return MO.objects.create(number=number, part=part, qty=qty, pleats=30, status="OPEN")
 
     def put(self, mo, at):
-        Job.objects.create(mo=mo, op="s1", machine=self.m, req_start=from_ms(at))
+        Job.objects.create(mo=mo, op="s1", machine=self.m, req_start=from_ms(at), follow=False)
 
     def drop(self, near, side, **kw):
         return post(self.c, "/api/scheduler/job", {"moId": self.new.pk, "op": "s1", "machineId": self.m.pk, "reqStart": self.t0,

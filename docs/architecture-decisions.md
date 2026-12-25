@@ -202,3 +202,9 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 
 ## AD-18 · A recipe name can be corrected in the minute log (2026-12)
 **Decision.** `recipeRename` rewrites `PpmReading.recipe` for one line, one name and a time range, and writes the old name, minutes and dates to `HistoryEdit`. Counts, times and MOs aren't touched.
+
+## AD-19 · Runs follow the one before them unless held (2026-12)
+**Decision.** `Job.follow`: True, the run starts as soon as its line is free, even before its requested start; False, never before it. Empty means not decided: `engine.decide_follow()` sets it from where the run was put (no shift time in front of it: follows). Set by hand with Hold this start.
+**Why.** The engine only ever pushed runs later, so a line that finished early left a gap nobody had asked for. Moving every run up would have undone starts chosen on purpose.
+**How it stays put.** Before a change to the board, `settle_starts()` gives moved-up runs the start they have now, so their order holds; `unfollow_after()` keeps a removed run's time free.
+**Schema.** scheduler 0007: column `sched_job.follow` (approved by the owner).
