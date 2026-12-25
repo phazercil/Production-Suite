@@ -172,7 +172,7 @@ class NotScheduledTests(TestCase):
         from reports import engine as rep
 
         def planned_minutes(*a):
-            rep._windows_cache.clear()   # (a report starts with it empty)
+            rep._kept.windows.clear()   # (a report starts with it empty)
             return rep.planned_minutes(*a)
         sh = self.sh
         before = planned_minutes(sh.line, sh.start, sh.end)
@@ -241,7 +241,7 @@ class CorrectedCountTests(TestCase):
         self.assertEqual(self.total(), 0)
         self.assertFalse(PpmReading.objects.filter(shift=self.sh, units__gt=0).exists())
         from reports import engine as rep
-        rep._windows_cache.clear()
+        rep._kept.windows.clear()
         tot, _ = rep.summarize({"level": "line", "line": "Salvatore"}, self.sh.start, self.sh.end, 10, with_rows=False)
         self.assertEqual(tot["units"], 0)                                     # the report shows the corrected count
 

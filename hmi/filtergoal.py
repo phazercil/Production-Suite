@@ -17,6 +17,24 @@ from plant.util import own_speed, part_spec, strf
 from .models import MoRun, PpmReading
 
 
+def missing_before(sh):
+    """{reading's time: minutes with no reading just before it} in a shift log. The counter goes on while no data comes
+    (a network outage, a server restart), so the reading after it has all those minutes' filters."""
+    out, was = {}, None
+    for t in PpmReading.objects.filter(shift=sh).order_by("t").values_list("t", flat=True):
+        n = round((t - was).total_seconds() / 60) - 1 if was else 0
+        if n > 0:
+            out[t] = n
+        was = t
+    return out
+
+
+def caught_up(g, units, missing):
+    """The goal for a minute that also has the filters of `missing` minutes with no data before it: those are taken as made at
+    goal, up to what the goal makes in that time, so an outage is neither time lost nor speed gained."""
+    return g + min(max(0.0, (units or 0) - g), g * missing)
+
+
 def lost(out, g, r):
     """Where a minute's shortfall went: a stopped minute's to downtime, a running minute's to speed (below goal; above
     it, speed gained some back). Together they're the goal less filters made."""
@@ -76,6 +94,7 @@ def filter_goal(sh, now):
     if ppm and m:   # a machine that sends its pleats per filter only when it changes: the count it sent last still holds
         seen = last_pleats(m, since)
     from .startup import ran_in_startup
+    missing = missing_before(sh)
     qs = PpmReading.objects.filter(shift=sh, t__gt=since)
     for r in qs.filter(Q(planned=False) | ran_in_startup()).order_by("t").values("t", "units", "pleats", "run"):   # running in start-up counts
         if r["pleats"] and ppm:
@@ -90,6 +109,7 @@ def filter_goal(sh, now):
             near = min(runs, key=lambda x: min(abs((x[0] - r["t"]).total_seconds()), abs((x[1] - r["t"]).total_seconds()))) if runs else None
             g = per_min(near[2] if near else None, (r["pleats"] or seen) if ppm else None)
             if g is not None:
+                g = caught_up(g, r["units"], missing.get(r["t"], 0))
                 out["goal"] += g
                 out["made"] += r["units"]
                 lost(out, g, r)
@@ -101,6 +121,7 @@ def filter_goal(sh, now):
         g = per_min(hit[2], pleats)
         if g is None:
             continue
+        g = caught_up(g, r["units"], missing.get(r["t"], 0))
         out["goal"] += g
         out["made"] += r["units"] or 0
         lost(out, g, r)

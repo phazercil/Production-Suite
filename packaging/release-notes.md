@@ -1,3 +1,41 @@
+## What's new in 1.9.84
+
+**The inkjet is matched to the order the way your labels are printed:** the number without the letters in front, and the letters at the end exactly. 3047 is MG3047, 1247C is AQ1247C, 4062HP is MG4062HP. 1247 is never taken for AQ1247C, nor 1247C for AQ1247. The full number (MG4062HP) still matches too.
+- **Dividing the count:** the minute the inkjet changes to the next order's number is now recognized. Before, it looked for the number with its letters in front, so on these labels it never matched and the tap on changeover decided.
+- **The kiosk's inkjet check:** a job name that is a part number but not this order's (1247 while running AQ1247C) is now flagged, even when the filter has no Print job name set in the 3D viewer. A Print job name set with its letters (AQ1247C) accepts 1247C.
+- A number followed by one or two loose letters (1247 C) isn't taken as a match for 1247, because the letters could be its ending.
+**Operators only see what the filter has.** When a feature is switched off in a filter's 3D design (side bands, end bands, pull tab, glue beads, inkjet, foam, scoring, fold-over), its values no longer show on Part Info and aren't used anywhere for that filter. They stay in the design, so switching the feature back on brings them back.
+
+**QC checks follow the filter too.** Measurements of a feature the filter doesn't have aren't asked: no side band heights on a filter with no side bands, for example. For your own checks, and Glue and Cut, pick which filters they're for in Quality › QC check setup (Every filter, With pull tab…). A filter with no 3D design, or whose switch still needs review, is asked everything. Checks already saved keep what they recorded.
+
+**The wall screen's graphs share one time window:** the whole current shift, for every line, with a line at the time now. Before, each graph started when that line's log started. With no line in a shift they show the last 8 hours.
+
+**The inkjet data in the report table can be read.** That table has one row per value (TONE_inkjet_label, TONE_inkjet_count…), and the inkjet set-up only knew tables with everything in one row. In Maintenance › Machines › Inkjet, open the line and press **Read TONE_inkjet_… from report** (it uses the machine's process code), or fill in the boxes yourself.
+- Ink and makeup are read on their 0 to 8 scale. Status 200 shows as "On, not printing", not as a fault; 1xx shows as a warning.
+- When the inkjet is offline, or sends nothing for 3 minutes, it says so on the kiosk. Nothing is checked against what it last printed, no misprint alert is given, and the line itself isn't affected.
+- For a printer mounted upside down, swap the two values: right side up when it reads 1, upside down when it reads 0.
+
+**A minute with no machine data is recorded as missing.** Before, the last value was used again for up to 3 minutes, so a 2 minute stop could be saved as 5. Minutes the server missed are no longer given the reading of now.
+
+**After a network outage** the filters made meanwhile still count. On the kiosk and wall screen they no longer show as speed gained against the goal.
+
+**Alarms**
+- The Error log keeps each line's codes apart: the same code can mean something else on another line. A reply shows on the line it was written for; replies for no one line show on every line. The Alarms report does the same.
+- Every code shows the newest description.
+- Time in alarm stops when the data stops, and alarms shorter than a minute now have their time.
+
+**Machine data page:** a line that finds its newest row by time gets a button to use the table's id instead, for every line on that table. Rows arriving in the same second can't be missed or mixed up then. **Press it once after installing.**
+- New inputs in the Connector builder: Auto mode (the kiosk and wall screen say "In manual") and Cycles per minute (shown on the kiosk).
+- The Data stream reads each input's own rows, so it stays quick on a very large table.
+- The wall screen shows a dash for uptime when nothing has been measured yet, not 100%.
+
+**Reports open much faster.** A month's report asked the database thousands of questions, one set for every day and every MO run. It now reads the records once and adds them up. The figures are the same as before.
+- A period you've opened before shows its last figures straight away, with the time they're from, and "updating…" until the new ones are in.
+- Past days are kept added up. Each is checked against the database every time, so a correction to an old day shows in the next report.
+- Reports broken down by operator: minutes with no log and minutes with nobody logged in are now added together in "Nobody logged in". Before, one of them was left out of that row, so the rows could add up to less than the total.
+
+- No database change in this update.
+
 ## What's new in 1.9.83
 
 **Take a backup before installing: this update adds one column to the schedule table.**

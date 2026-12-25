@@ -534,7 +534,7 @@ def m_qc(request, s):
         if not edit.item:
             return thin.refused("This check has no part, so it can't be judged here. Correct its part in Supervisor › History › Edit.")
         p = s.fresh_part(edit.item)
-        vals = edit.values or {k: getattr(edit, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut", "scrap")}
+        vals = edit.recorded()
     else:
         if not s.shift_on:
             return thin.refused("Start a shift before logging QC.")
@@ -547,7 +547,7 @@ def m_qc(request, s):
     p = {**p, "item": edit.item if edit else s.current_item()}   # the filter in the 3D library, for its values
     tols = qc.plant_tols(s.cfg)
     items = [{**it, "target": qc.target(it, p), "tolTxt": qc.fmt_tol(qc.item_spec(it), p, tols) if it["type"] == "measure" else qc.fmt_fv_tol(it) if it["type"] == "fv" else "",
-              "v": vals.get(it["key"])} for it in qc.items_for(stage, s.cfg)]
+              "v": vals.get(it["key"])} for it in qc.items_for_part(stage, p["item"], s.cfg, vals)]
     late = 0 if edit else s.qc_late()
     by = (edit.values or {}).get("scrapBy") or {} if edit else {}
     scrap_by = [(i, r, by.get(r, 0)) for i, r in enumerate(s.cfg.get("scrapReasons") or [])]   # Quality › QC checks › Scrap reasons

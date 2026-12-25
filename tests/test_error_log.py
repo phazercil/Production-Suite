@@ -27,10 +27,11 @@ class ErrorLogTests(TestCase):
         self.ctx = engine.Ctx(user=Person.objects.get(pin="9999"))
 
     def test_codes_grouped(self):
-        rows = {r["code"]: r for r in errorlog.codes(self.now, 30)}
-        self.assertEqual(set(rows), {"E-204", "Door open"})   # no code: grouped by its text
-        r = rows["E-204"]
-        self.assertEqual((r["n"], r["lines"], r["now"], r["fixes"]), (3, ["Barbara", "Salvatore"], ["Salvatore"], 0))
+        rows = {(r["line"], r["code"]): r for r in errorlog.codes(self.now, 30)}
+        self.assertEqual(set(rows), {("Barbara", "E-204"), ("Salvatore", "E-204"), ("Barbara", "Door open")})   # by line; no code: by its text
+        r = rows["Salvatore", "E-204"]
+        self.assertEqual((r["n"], r["lines"], r["now"], r["fixes"]), (2, ["Salvatore"], ["Salvatore"], 0))
+        self.assertEqual(rows["Barbara", "E-204"]["n"], 1)
         self.assertEqual(errorlog.codes(self.now, 30)[0]["code"], "E-204")   # showing now: first
         self.assertEqual([r["code"] for r in errorlog.codes(self.now, 30, "Barbara", "door")], ["Door open"])
 

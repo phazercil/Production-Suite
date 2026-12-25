@@ -201,11 +201,14 @@ def goal(sh, now):
         return None
     mo_since = (sh.mo_start or sh.start) if sh.mo else None
     out = {"made": 0, "goal": 0.0, "moMade": 0, "moGoal": 0.0, "perMin": None, "series": []}
+    from .filtergoal import caught_up, missing_before
+    missing = missing_before(sh)
     qs = PpmReading.objects.filter(shift=sh, t__gt=sh.start)
     for r in qs.filter(Q(planned=False) | ran_in_startup()).order_by("t").values("t", "units", "run"):
         g = rate_at(rates, r["t"])
         if g is None:
             continue
+        g = caught_up(g, r["units"], missing.get(r["t"], 0))
         out["goal"] += g
         out["made"] += r["units"] or 0
         from .filtergoal import lost

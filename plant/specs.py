@@ -104,6 +104,8 @@ class Spec:
         self.x, self.key = x, key
         for f in SIZES:
             setattr(self, f, have.get(f, typed.get(f)))
+        if not sp.get("noDesign") and not _design_sizes(x)[0]["side_on"]:
+            self.sb, typed = None, {k: v for k, v in typed.items() if k != "sb"}   # side bands are switched off in its design
         self.hand = sorted(f for f in SIZES if f not in have and typed.get(f) is not None)
         self.tol = sp.get("tol")
         self.media = str((db.get("media") or sp.get("media") or sp.get("mediaOld")) if not lib else

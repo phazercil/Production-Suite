@@ -3,7 +3,7 @@ import json
 import re
 
 from hmi import engine, machinedata
-from hmi.engine import Need, active_run, audit, cmd, config, line_of, need, refresh_schedule, rename_machine_records, settings_obj
+from hmi.engine import Need, active_run, audit, cmd, config, line_of, need, refresh_schedule, rename_machine_records, settings_obj, to_number
 from hmi.models import LineState, ShiftRun
 from plant import netsafety
 from plant.models import Machine, PALETTE, Shift
@@ -26,7 +26,7 @@ SOURCE_KEYS = {"db", "table", "orderCol", "keyCol", "keyVal", "maxAge"}
 
 
 # prefix of the Admin field -> (Machine attribute, extra keys it takes, columns cleared when the table changes)
-SOURCES = {"feed.src.": ("feed_src", set(), ()),
+SOURCES = {"feed.src.": ("feed_src", {"timeCol"}, ("timeCol",)),
            "uptime.": ("uptime_src", {"type", "field", "runWhen"}, ("field",)),
            "err.": ("error_src", {"type", "field", "textField", "timeCol", "codeCol", "textCol", "ok"}, ("timeCol", "codeCol", "textCol"))}
 
@@ -66,6 +66,8 @@ def _set_source(m, f, v):
         if key == "table" and cur.get("table") != v:
             cur.update(**clear)
     cur[key] = v
+    if not cur.get("timeCol") and attr == "feed_src":
+        cur.pop("timeCol", None)   # blank: the newest-row column is the time too
     setattr(m, attr, cur)
 
 
@@ -309,6 +311,29 @@ def line_set(p, ctx):
         refresh_schedule("a machine change")
 
 
+@cmd("feedById", "machines.edit")
+def feed_by_id(p, ctx):
+    """Admin › Connections › Machine data: find the newest row by the table's id instead of its time, on every line that
+    reads this line's table, keeping the time column for when things happened. Rows that came in the same second (a
+    logger catching up after an outage) are then never mixed up or missed."""
+    first = line_of(p.get("id"))
+    need(first, "Machine not found.")
+    table = ((first.feed_src or {}).get("db", "machines"), (first.feed_src or {}).get("table"))
+    done = []
+    for m in Machine.objects.select_for_update().filter(feed_type="db"):
+        if ((m.feed_src or {}).get("db", "machines"), (m.feed_src or {}).get("table")) != table:
+            continue
+        got = machinedata.by_id(m)
+        if got:
+            m.feed_src = {**m.feed_src, "orderCol": got[0], "timeCol": got[1]}
+            m.save(update_fields=["feed_src"])
+            LineState.objects.filter(machine=m).update(feed={})   # what it kept was by time: it finds its place again
+            done.append(m.name)
+    need(done, "These lines read by id already, or the table has no id column.")
+    audit(ctx, f"Newest row found by id on {', '.join(done)} ({table[1]})")
+    return {"msg": f"{', '.join(done)}: the newest row is now found by its id."}
+
+
 @cmd("lineDel", "machines.edit")
 def line_del(p, ctx):
     """Remove a machine or a line after the pleater (a station too: Maintenance › Machines lists both). Its runs on
@@ -347,10 +372,18 @@ def inkjet_set(p, ctx):
     s = {"db": db, "table": clip("table", 120), "order": clip("order"), "key": clip("key"), "keyVal": clip("keyVal"),
          "cols": {k: clip(f"col_{k}") for k, _ in inkjet.FIELDS if clip(f"col_{k}")},
          "up": clip("up", 200), "down": clip("down", 200)}
+    if clip("tags"):   # one value per row (the Mec-Vil loggers' report table): each field has rows of its own
+        s.update(tags=clip("tags"), value=clip("value"), cols={})
+        need(s["key"], "Pick the tag column (source in the report table).")
+        need(s["value"], "Pick the value column (reportedvalue in the report table).")
+        s["keyVal"] = ""
+        if clip("full"):
+            s["full"] = to_number(clip("full"))
+            need(s["full"] and s["full"] > 0, "A full ink level: a number above 0.")
     need(s["table"], "Pick the table the inkjet's data is in.")
     need(s["order"], "Pick the column that tells which row is newest (a time or an id).")
-    need(s["cols"], "Pick at least one column to show (message, job, count…).")
-    need(not s["key"] or s["keyVal"], "Say which printer's rows to read (the value in the printer column).")
+    need(s["cols"] or s.get("tags"), "Pick at least one column to show (message, job, count…).")
+    need(not s["key"] or s["keyVal"] or s.get("tags"), "Say which printer's rows to read (the value in the printer column).")
     need("orient" not in s["cols"] or s["up"] or s["down"], "Say which values mean right side up and upside down.")
     try:
         s["low"] = max(0.0, min(100.0, float(p.get("low") or 15)))
@@ -363,7 +396,7 @@ def inkjet_set(p, ctx):
         except ValueError:
             raise Need("Filters between the cutter and the inkjet: a whole number.")
         need(0 <= s["transit"] <= 200, "Filters between the cutter and the inkjet: 0 to 200.")
-        need("count" in s["cols"], "The misprint alert needs the inkjet's print count: pick its column.")
+        need("count" in s["cols"] or s.get("tags"), "The misprint alert needs the inkjet's print count: pick its column.")
     all_[line] = s
     st.save(update_fields=["config"])
     r = inkjet.read(line, st.config, fresh=True)

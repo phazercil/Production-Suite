@@ -45,14 +45,15 @@ def _mins(e, now):
 
 
 def codes(now, days=30, machine="", q=""):
-    """One row per code in the period: times, lines, last seen, minutes showing, still showing now, replies on file."""
+    """One row per line and code in the period (the same code can mean something else on another line): times, last seen,
+    minutes showing, still showing now, replies on file for it (that line's, and those for no one line)."""
     qs = hide_off(MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate"))
     if machine:
         qs = qs.filter(line=machine)
     rows = {}
     for e in qs.order_by("start"):
         k = key(e)
-        r = rows.setdefault(k, {"code": k, "text": "", "n": 0, "lines": set(), "last": None, "mins": 0.0, "now": []})
+        r = rows.setdefault((e.line, k), {"code": k, "line": e.line, "text": "", "n": 0, "lines": set(), "last": None, "mins": 0.0, "now": []})
         r["n"] += 1
         r["lines"].add(e.line)
         r["last"] = e.start
@@ -61,45 +62,52 @@ def codes(now, days=30, machine="", q=""):
         if e.end is None:
             r["now"].append(e.line)
     fixes = {}
-    for f in ErrorFix.objects.filter(code__in=list(rows)).values_list("code", flat=True):
+    for f in ErrorFix.objects.filter(code__in={k for _, k in rows}).values_list("line", "code"):
         fixes[f] = fixes.get(f, 0) + 1
     q = (q or "").strip().lower()
     out = []
     for r in rows.values():
         if q and q not in r["code"].lower() and q not in r["text"].lower():
             continue
-        out.append({**r, "lines": sorted(r["lines"]), "mins": round(r["mins"]), "fixes": fixes.get(r["code"], 0)})
-    out.sort(key=lambda r: (not r["now"], -r["n"], r["code"]))
+        out.append({**r, "lines": sorted(r["lines"]), "mins": round(r["mins"]), "fixes": fixes.get((r["line"], r["code"]), 0) + fixes.get(("", r["code"]), 0)})
+    out.sort(key=lambda r: (not r["now"], -r["n"], r["code"], r["line"]))
     return out
 
 
 def detail(code, now, days=30, machine=""):
-    """Every time the code showed in the period (newest first) and every reply on file for it (newest first)."""
+    """Every time the code showed in the period (newest first) and every reply on file for it (newest first). machine: on
+    that line only; replies about the same code on other lines are kept apart ("other"): it can mean something else there."""
+    replies = list(ErrorFix.objects.filter(code=code).select_related("error"))
+    mine = [f for f in replies if not machine or f.line in ("", machine)]
     qs = MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source="rate").order_by("-start")
     if machine:
         qs = qs.filter(line=machine)
     seen = [{"e": e, "mins": round(_mins(e, now)), "fixes": list(e.fixes.all())} for e in qs[:2000] if key(e) == code][:200]
-    return {"code": code, "seen": seen, "fixes": list(ErrorFix.objects.filter(code=code).select_related("error")),
+    return {"code": code, "seen": seen, "line": machine, "fixes": mine, "other": [f for f in replies if f not in mine],
             "text": next((x["e"].text for x in seen if x["e"].text), ""),
             "lines": sorted({x["e"].line for x in seen})}
 
 
-def suggestion(code):
-    """The latest reply for a code: what was found and how it was fixed (None if nobody has replied yet)."""
-    return ErrorFix.objects.filter(code=code).first()
+def suggestion(code, line=""):
+    """The latest reply for a code on a line, or for no one line: what was found and how it was fixed (None if nobody
+    has replied yet). Never another line's: the same code can mean something else there."""
+    qs = ErrorFix.objects.filter(code=code)
+    return (qs.filter(line__in=("", line)) if line else qs).first()
 
 
 def master(machine=""):
     """Every code each machine has reported, ever, as they come in: {line: [{"code", "text", "n", "first", "last",
     "off"}]}, most recent first. Off: switched off (still recorded; not on downtime or any screen)."""
-    from django.db.models import Count, Max, Min
+    from django.db.models import Count, Max, Min, Q
     qs = MachineError.objects.filter(source__in=("feed", "log", "db")).exclude(code="")
     if machine:
         qs = qs.filter(line=machine)
     off = off_codes()
     out = {}
-    for r in qs.values("line", "code").annotate(n=Count("id"), first=Min("start"), last=Max("start"), text=Max("text")).order_by("line", "-last"):
-        out.setdefault(r["line"], []).append({**r, "off": r["code"] in off.get(r["line"], [])})
+    rows = list(qs.values("line", "code").annotate(n=Count("id"), first=Min("start"), last=Max("start"), said=Max("id", filter=~Q(text=""))).order_by("line", "-last"))
+    words = dict(MachineError.objects.filter(pk__in=[r["said"] for r in rows if r["said"]]).values_list("pk", "text"))   # as last described
+    for r in rows:
+        out.setdefault(r["line"], []).append({**r, "text": words.get(r["said"], ""), "off": r["code"] in off.get(r["line"], [])})
     return out
 
 

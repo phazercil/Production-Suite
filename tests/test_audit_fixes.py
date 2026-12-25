@@ -227,7 +227,7 @@ class Reporting(TestCase):
     def test_planned_minutes_subtracts_breaks(self):
         from reports import engine as rep
         a = timezone.now()
-        rep._windows_cache.clear()   # as at the start of a report (an earlier test's summary may have filled it)
+        rep._kept.windows.clear()   # as at the start of a report (an earlier test's summary may have filled it)
         with mock.patch("hmi.engine.planned_windows", return_value=[(a, a + timedelta(minutes=30)), (a + timedelta(minutes=20), a + timedelta(minutes=40))]):
             self.assertEqual(rep.planned_minutes("Barbara", a, a + timedelta(minutes=100)), 60.0)
 

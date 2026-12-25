@@ -175,17 +175,23 @@ def _tick_one_minute(m, t, owner=None):
         minute = ls.next_tick
     # The machine's readings (a URL, InfluxDB or a database, with timeouts of several seconds) are read with no
     # transaction open, so no lock (on SQLite: the whole database's) is held while waiting on the network.
-    if m.feed_type == "http" and (t - minute).total_seconds() > 90:
-        # a minute being caught up: a URL only gives what the machine reads now, which isn't that minute's reading
-        s, feed = None, {"type": "http", "ok": True, "err": "", "ppm": None, "t": ms(minute), "missed": True}
+    if m.feed_type in ("http", "db") and (t - minute).total_seconds() > 90:
+        # a minute being caught up: a URL or a table's newest row only gives what the machine reads now, which isn't that
+        # minute's reading. What a table's reader keeps between minutes goes on.
+        s, feed = None, {"type": m.feed_type, "ok": True, "err": "", "ppm": None, "t": ms(minute), "missed": True,
+                         **{k: v for k, v in (ls.feed or {}).items() if k in ("src", "runSrc", "x") and m.feed_type == "db"}}
     else:
         s, feed = sample_for(m, ls, minute)
-    if m.feed_type == "db":
+    if m.feed_type == "db" and not feed.get("missed"):
         _report_inputs(m, ls, s, feed, minute)
     if s is not None:   # the values the machine sends this minute, for setup checks (hmi/setupchecks.py)
         feed["mp"] = {k: v for k, v in (s.get("extra") or {}).items() if k.startswith("mp:") and v not in (None, "")}   # machine parameters' live values
         feed["vals"] = {k: s[k] for k in ("recipe", "pleats", "ppm") if s.get(k) not in (None, "")} | {
             k: v for k, v in (s.get("extra") or {}).items() if k in ("setSpeed", "filterMm") and v not in (None, "")}
+        from .machinedata import signal
+        ex = s.get("extra") or {}
+        feed["manual"] = signal(ex.get("auto")) is False   # (not known: nothing said)
+        feed["cpm"] = engine.to_number(ex.get("cpm"))
         if (feed.get("belt") or {}).get("gap") is not None:
             feed["vals"]["gap"] = feed["belt"]["gap"]
     _setup_checks(m, feed, minute)

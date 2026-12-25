@@ -40,6 +40,26 @@ class InkjetTests(TestCase):
     def tearDown(self):
         self.patch.stop()
 
+    def test_the_label_number_against_the_order(self):
+        """The label has no letters in front; the letters at the end have to match (1247 isn't AQ1247C)."""
+        def wrong(printed, part, job=""):
+            FilterModel3D.objects.filter(pid=mo.part.upper()).delete()
+            FilterModel3D.objects.filter(pid="INKTEST").delete()
+            FilterModel3D.objects.create(pid="INKTEST", part=part, data={"config": {"ui": {"c_ink": True, "i_job": job}}})
+            mo.part = part
+            cache.clear()
+            self.patch.stop()
+            self.patch = mock.patch("hmi.machinedata.latest_row", side_effect=fake({**ROW, "job_name": printed, "orientation": ""}))
+            self.patch.start()
+            return [(p["printed"], p["wanted"]) for p in inkjet.check("Barbara", engine.config(), mo)]
+        mo = ShiftRun.objects.get(pk=self.sh.pk).mo
+        self.assertEqual(wrong("1247C", "AQ1247C"), [])
+        self.assertEqual(wrong("1247C", "AQ1247C", job="AQ1247C"), [])      # the job name set with its letters
+        self.assertEqual(wrong("1247", "AQ1247C"), [("1247", "1247C")])
+        self.assertEqual(wrong("1247C", "AQ1247"), [("1247C", "1247")])
+        self.assertEqual(wrong("1247", "AQ1247C", job="AQ1247C"), [("1247", "AQ1247C")])
+        self.assertEqual(wrong("LOGO JOB", "AQ1247C"), [])                  # not a part number, and none set: nothing to say
+
     def test_set_up_rules(self):
         self.assertFalse(engine.execute("inkjetSet", {"m": "Barbara", "table": "x", "order": "ts"}, self.admin)["ok"])   # no columns
         self.assertFalse(engine.execute("inkjetSet", {"m": "Barbara", "table": "x", "order": "ts", "col_orient": "o"}, self.admin)["ok"])   # up/down values

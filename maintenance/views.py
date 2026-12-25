@@ -359,15 +359,16 @@ def page(request):
         from . import errorlog
         days = _int(q.get("days")) if _int(q.get("days")) in errorlog.DAYS else 30
         code = str(q.get("code") or "")[:80]
+        on = mach or str(q.get("on") or "")[:60]   # the line the opened code is on
         fq = str(q.get("q") or "")[:80]
         view = q.get("view") if q.get("view") in ("order", "master") else ""
         keep = {k: v for k, v in (("machine", mach), ("days", days), ("q", fq), ("view", view)) if v}
         link = lambda **kw: "?" + urlencode({"tab": "errors", **keep, **kw})   # noqa: E731
-        rows = [{**r, "href": link(code=r["code"])} for r in errorlog.codes(now, days, mach, fq)]
-        E = errorlog.detail(code, now, days, mach) if code else None
+        rows = [{**r, "href": link(code=r["code"], on=r["line"])} for r in errorlog.codes(now, days, mach, fq)]
+        E = errorlog.detail(code, now, days, on) if code else None
         for x in (E or {}).get("seen", []):
-            x["replyHref"] = link(code=code, error=x["e"].pk) + "#reply"
-        log = [{**x, "href": link(code=x["key"])} for x in errorlog.in_order(now, days, mach, fq)] if view == "order" else []
+            x["replyHref"] = link(code=code, on=x["e"].line, error=x["e"].pk) + "#reply"
+        log = [{**x, "href": link(code=x["key"], on=x["e"].line)} for x in errorlog.in_order(now, days, mach, fq)] if view == "order" else []
         ctx.update(days=days, dayChoices=errorlog.DAYS, fq=fq, code=code, codes=rows, E=E, canReply=perms.can(me, "tickets.work"),
                    pickError=str(q.get("error") or ""), view=view, log=log,
                    master=errorlog.master(mach) if view == "master" else {}, canOff=perms.can(me, "machines.edit"))

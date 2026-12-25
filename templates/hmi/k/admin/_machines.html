@@ -31,6 +31,7 @@
 {% if A.ink %}<div class="panel ink-admin"><h2 class="h2">Inkjet</h2>
   <p class="note">Where each line's inkjet data goes (a table in the machine data or asset database). Its screen shows the printed message, job, orientation, count, ink and makeup levels and faults, and checks the job and orientation against the running MO's filter in the 3D viewer (Inkjet: Print job name, Orientation): when they don't match, the operator is asked to check and tap Verified.</p>
   {% for r in A.ink %}<details class="ink-line" {% if r.on %}open{% endif %}><summary><b>{{ r.line }}</b> {% if r.on %}{% if r.read.ok %}<span class="pill ok">READING</span>{% else %}<span class="pill bad">CAN'T READ</span>{% endif %}{% else %}<span class="pill idle">NOT SET UP</span>{% endif %}</summary>
+    {% if r.report and not r.on %}<p class="note">This line's inkjet data in the machine loggers' report table: <button type="button" class="btn go" {% if not S.perms.machines_edit %}disabled{% endif %} hx-post="/kiosk/do/run" hx-vals='{"c": "inkjetSet", "m": "{{ r.line|escapejs }}", "db": "machines", "table": "report", "order": "id", "key": "source", "value": "reportedvalue", "tags": "{{ r.code|escapejs }}_inkjet_"}'>Read {{ r.code }}_inkjet_… from report</button></p>{% endif %}
     <form class="ink-form" hx-post="/kiosk/do/run" hx-vals='{"c": "inkjetSet", "m": "{{ r.line|escapejs }}"}'>
       <label>Database<select name="db"><option value="machines" {% if r.s.db == "machines" %}selected{% endif %}>Machine data database</option><option value="assets" {% if r.s.db == "assets" %}selected{% endif %}>Asset database</option></select></label>
       <label>Table<input name="table" list="ink-t-{{ forloop.counter }}" value="{{ r.s.table|default:'' }}" placeholder="e.g. inkjet_log"></label>
@@ -38,8 +39,11 @@
       <datalist id="ink-c-{{ forloop.counter }}">{% for c in r.cols %}<option value="{{ c }}">{% endfor %}</datalist>
       <label>Newest row by<input name="order" list="ink-c-{{ forloop.counter }}" value="{{ r.s.order|default:'' }}" placeholder="time or id column"></label>
       <label>Printer column <small>(if several share the table)</small><input name="key" list="ink-c-{{ forloop.counter }}" value="{{ r.s.key|default:'' }}"></label>
+      <label>One value per row: tags start with<input name="tags" value="{{ r.s.tags|default:'' }}" placeholder="e.g. {{ r.code|default:'TONE' }}_inkjet_"><small class="note">For the report table, where each value has a row of its own (source = {{ r.code|default:'TONE' }}_inkjet_label…). Fill in this, the printer column (source) and the value column; leave the other columns blank.</small></label>
+      <label>Value column<input name="value" list="ink-c-{{ forloop.counter }}" value="{{ r.s.value|default:'' }}" placeholder="e.g. reportedvalue"></label>
+      <label>A full ink or makeup level reads<input name="full" inputmode="decimal" value="{% if r.s.tags %}{{ r.s.full|floatformat:'-2' }}{% endif %}" placeholder="8"></label>
       <label>This printer's value<input name="keyVal" value="{{ r.s.keyVal|default:'' }}"></label>
-      {% for k, label, v in r.fields %}<label>{{ label }} column<input name="col_{{ k }}" list="ink-c-{{ forloop.parentloop.counter }}" value="{{ v }}"></label>{% endfor %}
+      {% for k, label, v in r.fields %}<label>{{ label }} column<input name="col_{{ k }}" list="ink-c-{{ forloop.parentloop.counter }}" value="{% if not r.s.tags %}{{ v }}{% endif %}"></label>{% endfor %}
       <label>Right side up when it reads<input name="up" value="{{ r.s.up|default:'' }}" placeholder="e.g. 0, Normal"></label>
       <label>Upside down when it reads<input name="down" value="{{ r.s.down|default:'' }}" placeholder="e.g. 1, Inverted"></label>
       <label>Low ink / makeup warning at (%)<input name="low" type="number" min="0" max="100" value="{{ r.s.low }}"></label>

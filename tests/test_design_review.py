@@ -21,11 +21,11 @@ class Fixes(TestCase):
         r = self.c.get("/api/report", {"scope": "plant", "period": f"month:{t:%Y-%m}"}).json()
         self.assertTrue(r["asOf"].endswith(("am", "pm")))
         a, b = t.replace(hour=0, minute=0, second=0, microsecond=0), t.replace(hour=0, minute=0, second=0, microsecond=0) + timezone.timedelta(days=1)
-        engine._windows_cache.clear()
+        engine._kept.windows.clear()
         whole = engine.planned_minutes("Barbara", a, b)
         halves = engine.planned_minutes("Barbara", a, a + timezone.timedelta(hours=12)) + engine.planned_minutes("Barbara", a + timezone.timedelta(hours=12), b)
         self.assertAlmostEqual(whole, halves)   # the day's windows, clipped by each bucket
-        self.assertTrue(engine._windows_cache)
+        self.assertTrue(engine._kept.windows)
 
     def test_catalog_csv_and_empty_library(self):
         h = self.c.get("/quality/parts/").content.decode()

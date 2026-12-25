@@ -3,11 +3,19 @@ into (Maintenance › Machines › Inkjet, per line), shown on the line's kiosk.
 print orientation with the running MO's filter in the 3D viewer (Inkjet: Print job name, Orientation): when they
 don't match, the kiosk asks the operator to check, and Verified (logged, with who) clears it until something changes.
 The set-up is kept in the plant settings (config "inkjet"), nothing on the machine."""
+import re
+
 from django.core.cache import cache
 
 FIELDS = [("message", "Printed message"), ("job", "Job name"), ("orient", "Print orientation"), ("count", "Print count"),
           ("ink", "Ink level"), ("makeup", "Makeup level"), ("status", "Status"), ("fault", "Fault")]
 ORIENT = {"up": "Right side up", "down": "Upside down"}
+# The Mec-Vil loggers' report table keeps one value per row (source = TONE_inkjet_label): the tag's ending says which
+# field it is. label is what's printed for the part number, as text ("3047", "3752HP").
+TAGS = {"job": "label", "message": "prints_as", "orient": "upside_down", "count": "count", "ink": "ink", "makeup": "makeup",
+        "status": "status", "code": "status_code", "online": "online"}
+QUIET_MIN = 3     # minutes with no new row before the inkjet counts as offline (its count is sent every 10 seconds)
+IDLE = 200        # status code: on, but not printing ("print inhibited: printer ready"); 0 is ready, neither is a fault
 READ_EVERY = 30   # seconds a reading is kept before the database is asked again
 
 
@@ -16,6 +24,11 @@ def setting(cfg, line):
     s.setdefault("db", "machines")
     s.setdefault("cols", {})
     s.setdefault("low", 15)
+    if s.get("tags"):   # one value per row: every field is in the value column, in its own rows
+        s["cols"] = {k: s.get("value") or "" for k, _ in FIELDS if k in TAGS}
+        if not s.get("up") and not s.get("down"):
+            s["up"], s["down"] = "0", "1"   # upside_down
+        s["full"] = _num(s.get("full")) or 8   # its ink and makeup levels go from 0 to 8
     return s
 
 
@@ -54,6 +67,10 @@ def read(line, cfg, fresh=False):
     s = setting(cfg, line)
     if not configured(cfg, line):
         return {"ok": False, "off": True}
+    if s.get("tags"):
+        got = _read_tags(line, s)
+        cache.set(key, got, READ_EVERY)
+        return got
     from . import machinedata
     cols = {k: c for k, c in s["cols"].items() if c and k in dict(FIELDS)}
     try:
@@ -70,6 +87,70 @@ def read(line, cfg, fresh=False):
     return got
 
 
+def _read_tags(line, s):
+    """The reading from a table with one value per row: each field's own newest row. A field never sent is left out.
+    Offline (its own online value is 0, or no row at all for QUIET_MIN minutes): not ok, so nothing is checked, counted or
+    matched against what it last sent; the machine's own state never depends on it."""
+    import time
+
+    from . import machinedata
+    v, newest = {}, []
+    try:
+        for k, end in TAGS.items():
+            try:
+                row, at = machinedata.latest_row(s["db"], s["table"], [s["value"]], s["order"], s["key"], s["tags"] + end)
+            except machinedata.ConnError as e:
+                if str(e).startswith("No rows"):
+                    continue
+                raise
+            v[k] = machinedata.text(row[s["value"]], 200)   # always text: 3047 is a label, not a quantity
+            newest.append(at)
+    except Exception as e:  # noqa: BLE001 - the inkjet never stops the kiosk
+        return {"ok": False, "err": str(e)[:200]}
+    if not v:
+        return {"ok": False, "err": f"No rows whose {s['key']} starts with {s['tags']} yet."}
+    mark, now = machinedata.text(max(newest), 60), time.time()
+    seen = cache.get(f"inkjetseen:{line}") or {}
+    if seen.get("mark") != mark:
+        seen = {"mark": mark, "at": now}
+        cache.set(f"inkjetseen:{line}", seen, 60 * 60 * 24 * 30)
+    code = _num(v.pop("code", None))
+    online = machinedata.signal(v.pop("online", None))
+    out = {"v": v, "newest": mark, "lowInk": False, "lowMakeup": False, "fault": "", "warning": "", "orient": ""}
+    if online is False or now - seen["at"] > QUIET_MIN * 60:
+        return {**out, "ok": False, "offline": True, "err": "The inkjet is offline." if online is False else
+                f"The inkjet has sent nothing for {round((now - seen['at']) / 60)} minutes."}
+    pct = lambda x: None if _num(x) is None else _num(x) / s["full"] * 100   # noqa: E731
+    low = _num(s.get("low")) or 0
+    ink, makeup = pct(v.get("ink")), pct(v.get("makeup"))
+    words = v.get("status") or (f"Status {code:g}" if code is not None else "")
+    if code == IDLE:
+        v["status"] = "On, not printing"
+    elif code:   # 1xx a warning, 2xx printing is inhibited; any other isn't known, so it's shown as a fault
+        out["warning" if 100 <= code < 200 else "fault"] = words[:120]
+    return {**out, "ok": True, "orient": orient_of(v.get("orient"), s), "lowInk": ink is not None and ink <= low,
+            "lowMakeup": makeup is not None and makeup <= low}
+
+
+def label_number(part):
+    """What the plant prints for a part number: the number and the letters after it, without the letters in front
+    (MG3047 → 3047, AQ1247C → 1247C, MG4062HP → 4062HP)."""
+    from plant.models import part_key
+    return re.sub(r"^[A-Z]+(?=\d)", "", part_key(part or ""))
+
+
+def prints(text, part):
+    """Whether what the inkjet prints is this part number: its label number as a word of its own, with or without its
+    own letters in front. The letters at the end have to match exactly: 1247 is never AQ1247C, nor 1247C AQ1247. One or
+    two letters standing right after the number (1247 C) could be its ending, so that isn't taken as 1247 either."""
+    from plant.models import part_key
+    key, number = part_key(part or ""), label_number(part)
+    if not text or not number:
+        return False
+    front = re.escape(key[:len(key) - len(number)])
+    return bool(re.search(rf"(?<![A-Z0-9])(?:{front})?{re.escape(number)}(?![A-Z0-9])(?!-[A-Z0-9])(?![\s_-]+[A-Z]{{1,2}}(?![A-Z0-9]))", str(text).upper()))
+
+
 def expected(mo):
     """What the running MO's filter says the inkjet should be on (3D viewer › Inkjet), or None if it isn't inkjetted."""
     if not mo:
@@ -84,15 +165,18 @@ def expected(mo):
 
 def check(line, cfg, mo):
     """The automatic check: what doesn't match between the inkjet and the MO's filter. [] when it all matches or
-    can't be checked (no reading, no filter, nothing set for it). Each: {what, printed, wanted}."""
+    can't be checked (no reading, no filter, nothing set for it). Each: {what, printed, wanted}.
+    The job name is right when it is the order's number as printed (prints), or the Print job name set for the filter.
+    With no Print job name set, only a job name that is itself a part number (1247) can be wrong."""
     want = expected(mo)
     r = read(line, cfg)
     if not want or not r.get("ok"):
         return []
     out = []
     job = str(r["v"].get("job") or "").strip()
-    if want["job"] and "job" in setting(cfg, line)["cols"] and job.lower() != want["job"].lower():
-        out.append({"what": "Print job", "printed": job or "(none)", "wanted": want["job"]})
+    if "job" in setting(cfg, line)["cols"] and not prints(job, mo.asked):
+        if job.lower() != want["job"].lower() if want["job"] else re.fullmatch(r"[A-Z]{0,3}\d{3,5}[A-Z]{0,3}", job.upper()):
+            out.append({"what": "Print job", "printed": job or "(none)", "wanted": want["job"] or label_number(mo.asked)})
     if want["orient"] in ORIENT and r.get("orient") and r["orient"] != want["orient"]:
         out.append({"what": "Print orientation", "printed": ORIENT[r["orient"]], "wanted": ORIENT[want["orient"]]})
     return out
@@ -127,6 +211,9 @@ def watch(sh, cfg, t):
     if s.get("transit") is None or not configured(cfg, sh.line) or "count" not in s["cols"]:
         return None
     r = read(sh.line, cfg)
+    if r.get("offline"):   # it can't say what it printed: compare from where it is when it's back
+        cache.delete(f"inkjetgap:{sh.pk}")
+        return None
     printed = _num((r.get("v") or {}).get("count")) if r.get("ok") else None
     if printed is None:
         return None

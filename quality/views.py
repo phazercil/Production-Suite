@@ -224,7 +224,8 @@ def _yes(v):
 def features(x):
     """What a filter has beyond its pleat pack, from the 3D library: foam, glue beads, pull tab, scored or folded
     bands, end bands, inkjet (its saved settings with its asset database row laid over them)."""
-    data = x.data or {}
+    from .viewer import feature_state
+    data, st = x.data or {}, feature_state(x)[0]
     f = {**(x.flat or {}), **{k: v for k, v in ((data.get("db") or {}).get("row") or {}).items()}}
     ui = (data.get("config") or {}).get("ui") or {}
     out = []
@@ -236,9 +237,9 @@ def features(x):
         out.append("Glue beads" + (f" ×{int(float(n))}" if n not in (None, "") and str(n).replace(".", "", 1).isdigit() else ""))
     if _yes(f.get("pull_tab")) or ui.get("c_tab") is True:
         out.append("Pull tab")
-    if any(_yes(f.get(k)) for k in ("side_a_scored", "side_b_scored", "end_a_scored", "end_b_scored")):
+    if st["score"]:
         out.append("Scoring")
-    if any(_yes(f.get(k)) for k in ("end_a_fold_over", "end_b_fold_over")):
+    if st["fold"]:
         out.append("Fold-over")
     if _yes(f.get("end_bands")) or ui.get("end_c_on") is True:
         out.append("End bands")
@@ -283,7 +284,7 @@ def catalog(q=""):
     for x in FilterModel3D.designs.order_by("part"):
         data = x.data or {}
         info = data.get("info") or {}
-        d = viewer.dims(x)
+        d, off = viewer.dims(x), viewer.feature_state(x)[1]
         needs = [labels.get(k, k) for k in (data.get("needs") or [])]
         empty = all(d[k] is None for k in ("pleats", "ph", "olen", "wid"))
         rows.append({
@@ -294,7 +295,7 @@ def catalog(q=""):
                                                         ("tol_pc", "Pleats")) if str(info.get(k) or "").strip()],
             "glue": info.get("glue") or "", "screw": info.get("screw") or "", "helix": info.get("helix") or "",
             "info": [[lbl, info.get(k)] for k, lbl in [*_info_labels(), ("drev", "Drawing rev"), ("drawing", "Drawing link")]
-                     if str(info.get(k) or "").strip() and not k.startswith("tol_")]
+                     if str(info.get(k) or "").strip() and not k.startswith("tol_") and f"info.{k}" not in off]
                     + [[str(r.get("label") or ""), r.get("value")] for r in (data.get("extra") or []) if isinstance(r, dict) and str(r.get("value") or "").strip()],
             "features": features(x), "needs": needs, "speeds": speeds(x),
             "status": catalog_status(x, needs, empty),
@@ -385,11 +386,18 @@ def page(request):
                    fvNew=request.GET.get("new") == "1")
     if f["tab"] == "checks":
         from plant.models import STAGES
+
+        from .viewer import FEATURES, feature_label
         cfg = PlantSettings.load().config
         ctx["stages"] = [{"k": k, "label": lbl, "items": qc.items_for(k, cfg),
                           "free": [(b, d["label"]) for b, d in list(qc.BUILTIN.items()) + [(x["key"], x) for x in qc.features(cfg)]
                                    if b not in {i["key"] for i in qc.items_for(k, cfg)}]}
                          for k, lbl in STAGES]
+        for g in ctx["stages"]:   # a measurement of a feature is asked only on filters that have it, by itself
+            for it in g["items"]:
+                it["auto"] = feature_label(qc.feature_of(it))
+                it["pick"] = not it["auto"] and it["key"] not in ("len", "wid", "ph", "scrap")   # (every filter has these)
+        ctx["qcFeatures"] = FEATURES
         ctx["types"], ctx["qcLate"] = qc.TYPES, (cfg.get("rules") or {}).get("qcLate", 10)
         groups = {}
         for name, g in qc.fv_choices():

@@ -337,6 +337,8 @@ def _apply_group(g, c, mp, ctx, slot_where=None, run2_name=None):
         src.update(db=db, table=table, orderCol=mp["orderCol"], source=c.pk, where=filters,
                    keyCol=filters[0]["col"] if len(filters) == 1 else "", keyVal=filters[0]["val"] if len(filters) == 1 else "")
         src.setdefault("maxAge", 3)
+        if src.get("timeCol") not in sch[table]:   # the row's time, when the newest row is found by an id
+            src.pop("timeCol", None)
         m.feed_type, m.feed_src = "db", src
         m.feed_ppm_field, m.feed_count_field, m.feed_recipe_field = mp["ppm"], mp.get("count", ""), mp.get("recipe", "")
         up = dict(m.uptime_src or {})

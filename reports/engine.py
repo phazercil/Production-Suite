@@ -8,13 +8,16 @@ minute, with the filters made that minute), hmi_downtime, hmi_qc (operator check
 hmi_mo_runs and hmi_shifts. Crew wages come from the Labor Budget plan (shift leads only).
 """
 import calendar as pycal
+import threading
 from datetime import date, datetime, timedelta
 
-from django.db.models import Avg, Count, Q, Sum
+from django.db.models import Count, Sum
 from django.utils import timezone
 
-from hmi.models import AutoQC, Downtime, MoRun, PpmReading, QCCheck, ShiftRun
+from hmi.models import AutoQC, Downtime, PpmReading, QCCheck
 from plant.models import Machine, PlantSettings, Shift
+
+from .facts import Facts, stretches
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
@@ -133,16 +136,23 @@ def _blank():
             "moMin": 0.0, "laborCost": None, "reasons": {}, "speedSum": 0.0, "ratedSum": 0.0, "scrap": 0, "tpUnits": 0, "tpIdeal": 0.0}
 
 
-def _rated():
-    """Each Stage 1 line's rated speed (Maintenance › Machines), in the same unit its minute readings are in."""
-    return {m.name: float(m.ppm or 0) for m in Machine.objects.filter(Machine.kiosk_q())}
-
-
 COVERAGE_MIN = 90   # % of planned production time with minute readings, below which availability is flagged
 
 
-_windows_cache = {}
-_machines = {}   # (line, first day, last day) → that line's not-planned windows; emptied at the start of each report
+class _Kept(threading.local):
+    """Worked out once per report and emptied at the start of each (each request's own: two reports can run at once)."""
+
+    def __init__(self):
+        self.windows, self.machines = {}, {}   # (line, first day, last day) → its not-planned windows; name → machine
+
+
+_kept = _Kept()
+
+
+def _machine(line):
+    if line not in _kept.machines:
+        _kept.machines[line] = Machine.objects.filter(name=line).first()
+    return _kept.machines[line]
 
 
 def _off_windows(m, a, b):
@@ -155,20 +165,23 @@ def _off_windows(m, a, b):
     d0, d1 = local(a).date(), local(b - timedelta(microseconds=1)).date()
     from plant import practice
     key = (practice.on(), m.pk, d0, d1)
-    if key not in _windows_cache:
+    for (on, pk, x0, x1), got in _kept.windows.items():   # a longer span that has these days in it: the same windows
+        if (on, pk) == key[:2] and x0 <= d0 and d1 <= x1:
+            return got
+    if key not in _kept.windows:
         lo = timezone.make_aware(datetime.combine(d0, datetime.min.time()), timezone.get_current_timezone())
         hi = timezone.make_aware(datetime.combine(d1 + timedelta(days=1), datetime.min.time()), timezone.get_current_timezone())
-        if len(_windows_cache) > 2000:
-            _windows_cache.clear()
-        _windows_cache[key] = sorted(planned_windows(SimpleNamespace(machine=m, machine_id=m.pk, start=min(a, lo), end=max(b, hi))))
-    return _windows_cache[key]
+        if len(_kept.windows) > 2000:
+            _kept.windows.clear()
+        _kept.windows[key] = sorted(planned_windows(SimpleNamespace(machine=m, machine_id=m.pk, start=min(a, lo), end=max(b, hi))))
+    return _kept.windows[key]
 
 
 def planned_minutes(line, a, b):
     """Planned production time of a line between a and b, in minutes: its shifts on the plant calendar (Schedule),
     less breaks, lunch, the start-up allowance and breaks added for the day. Availability is measured against this,
     so minutes with no readings (a feed that went quiet during a stop) can't make a line look better."""
-    m = _machines.get(line) if line in _machines else _machines.setdefault(line, Machine.objects.filter(name=line).first())
+    m = _machine(line)
     if not m or b <= a:
         return 0.0
     off = _off_windows(m, a, b)
@@ -185,13 +198,14 @@ GAP_MIN = 5   # minutes in a row with no reading, in planned time, before it cou
 GAPS_SHOWN = 8
 
 
-def missing_data(line, a, b):
+def missing_data(line, a, b, covered=None):
     """Where a line's machine data is missing: the stretches of planned production time between a and b with no
     minute readings for GAP_MIN minutes or more. ([{"from", "to", "min", "label"}] the longest GAPS_SHOWN in time
-    order, how many more there are)."""
+    order, how many more there are). covered: the stretches the line's readings in [a, b) cover, when they've been read
+    already (Facts.covered)."""
     from hmi.engine import fmt_t
     from plant.util import local, strf
-    m = _machines.get(line) if line in _machines else _machines.setdefault(line, Machine.objects.filter(name=line).first())
+    m = _machine(line)
     if not m or b <= a:
         return [], 0
     planned, cur = [], a   # [a, b) less the not-planned windows
@@ -202,19 +216,24 @@ def missing_data(line, a, b):
         cur = max(cur, e0)
     if b > cur:
         planned.append((cur, b))
-    times = list(PpmReading.objects.filter(line=line, t__gt=a, t__lte=b).order_by("t").values_list("t", flat=True))
-    gaps, i, step = [], 0, timedelta(minutes=1)
+    qs = PpmReading.objects.filter(line=line).order_by("t")
+    if covered is None:
+        covered = stretches(qs.filter(t__gt=a, t__lte=b).values_list("t", flat=True))
+    elif qs.filter(t=b).exists():   # (a reading is about the minute before it, so the one at the end belongs here too)
+        covered = [*covered, [b, b]]
+    # the holes between the stretches, each cut to the planned time it's in
+    gaps, step, least = [], timedelta(minutes=1), timedelta(minutes=GAP_MIN)
+    holes = list(zip([None, *(q for _, q in covered)], [*(p for p, _ in covered), None]))
+    i = 0
     for s, e in planned:
-        while i < len(times) and times[i] <= s:
+        while i < len(holes) and holes[i][1] is not None and holes[i][1] <= s:
             i += 1
-        cur = s
-        while i < len(times) and times[i] <= e:
-            if times[i] - step - cur >= timedelta(minutes=GAP_MIN):
-                gaps.append((cur, times[i] - step))
-            cur = times[i]
-            i += 1
-        if e - cur >= timedelta(minutes=GAP_MIN):
-            gaps.append((cur, e))
+        for p, t in holes[i:]:
+            if p is not None and p >= e:
+                break
+            frm, to = max(s, p) if p is not None else s, t - step if t is not None and t <= e else e
+            if to - frm >= least:
+                gaps.append((frm, to))
     top = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:GAPS_SHOWN])
     out = []
     for s, e in top:
@@ -258,92 +277,77 @@ def oee_parts(x):
             "speedLossMin": round(x["run"] * max(0.0, 1 - perf / 100), 1) if perf is not None else None}
 
 
-def _live(g):
-    """The running shift logs with an MO, for the report's filters (written for records that reach the log through
-    shift__...; a log has those fields itself)."""
-    f = {(k[len("shift__"):] if k.startswith("shift__") else k): v for k, v in g.items() if k != "mo"}
-    if "mo" in g:
-        f["mo__number"] = g["mo"]
-    return ShiftRun.objects.filter(active=True, mo__isnull=False, **f).select_related("mo")
-
-
-def _runs(a, b, g):
-    """The MO runs in [a, b): (line, part, start, end, scrap), the finished ones (MoRun) and the ones under way (each
-    running log's MO since it started, with the scrap logged in it so far)."""
-    from hmi.commands.changeover import run_scrap
-    out = [(r["line"], r["item"], r["start_time"], r["end_time"], r["scrap"] or 0)
-           for r in MoRun.objects.filter(start_time__lt=b, end_time__gt=a, **g).values("line", "item", "start_time", "end_time", "scrap")]
-    upto = min(b, timezone.now())
-    for sh in _live(g):
-        s = sh.mo_start or sh.start
-        if s < upto:
-            out.append((sh.line, sh.mo.part, s, upto, run_scrap(sh, sh.mo)))
+def _alike(cells, *keys):
+    """The cells added up by the fields named: {(values): [readings, filters made, speeds added up]}."""
+    out = {}
+    for c in cells:
+        x = out.setdefault(tuple(getattr(c, k) for k in keys), [0, 0, 0])
+        x[0] += c.n
+        x[1] += c.units
+        x[2] += c.speed
     return out
 
 
-def _throughput(qs, a, b, g, grp, total, row):
+def _throughput(facts, a, b, grp, total, row):
     """For each MO run: its target speed (the part's own speed in Part data, else the machine's rated speed), and
     throughput, the filters made while running against the filters that speed makes of the part in the same running
     minutes (speed ÷ speed-minutes per filter: the pleats the machine reported that minute, else the part's pleats in
     Part data, or the belt it takes on an mm/s machine). A part with its own speed also moves Speed's target for those minutes."""
     from plant import units
-    from plant.util import own_speed, part_spec
-    rated, specs, ms = _rated(), {}, {}
-    for line, part, s, e, _ in _runs(a, b, g):
-        m = ms.setdefault(line, Machine.objects.filter(name=line).first())
-        if not m or not rated.get(line):
+    from plant.util import own_speed
+    rated, by_row = facts.rated, bool(grp and grp != "mo")
+    for r in facts.runs(a, b):
+        m = facts.machines.get(r.line)
+        if not m or not rated.get(r.line):
             continue
-        spec = specs.setdefault((part, m.stage), part_spec(part, stage=m.stage))
-        target = own_speed(spec, line) or rated[line]
-        run = qs.filter(run=True, line=line, t__gte=max(s, a), t__lt=min(e, b))
-        keys = ["pleats"] + ([grp] if grp and grp != "mo" else [])
-        for r in run.values(*keys).annotate(n=Count("id"), u=Sum("units")):
-            n = r["n"] or 0
-            parts = [total] + ([row(r[grp])] if grp and grp != "mo" else [])
-            if target != rated[line]:
+        spec = facts.spec(r.part, m)
+        target = own_speed(spec, r.line) or rated[r.line]
+        run = [c for c in facts.cells(max(r.start, a), min(r.end, b), r.line) if c.run]
+        for k, (n, u, _) in _alike(run, "pleats", *([grp] if by_row else [])).items():
+            parts = [total] + ([row(k[1])] if by_row else [])
+            if target != rated[r.line]:
                 for x in parts:
-                    x["ratedSum"] += n * (target - rated[line])   # Speed against this part's own speed
-            pl = r["pleats"] if r["pleats"] and units.unit(m) == "ppm" else None
+                    x["ratedSum"] += n * (target - rated[r.line])   # Speed against this part's own speed
+            pl = k[0] if k[0] and units.unit(m) == "ppm" else None
             if units.unit(m) == "ppm" and not (pl or (spec or {}).get("pleats")):
                 continue   # no pleat count: its ideal can't be told (left out, not guessed)
             per = units.per_part(m, spec, pl)
             if not per:
                 continue
             for x in parts:
-                x["tpUnits"] += r["u"] or 0
+                x["tpUnits"] += u
                 x["tpIdeal"] += n * target / per   # filters per running minute at the target speed
 
 
-def by_part(qs, a, b, g):
+def by_part(facts, a, b):
     """Each filter number run in the period: [{"part", "lines", "unit", "units", "run" (running minutes), "speed"
     (average running speed), "target" (its speed goal: the filter's own speed on that line, else the machine's
     rated speed), "speedPct", "perHr", "scrap", "lostSpeed" (filters the running minutes fell short of the goal)}],
     most filters first, and the ones running slower than their goal, most filters lost first."""
     from plant import units
-    from plant.util import own_speed, part_spec
-    rated, specs, ms, out = _rated(), {}, {}, {}
-    for line, part, s, e, scrap in _runs(a, b, g):
-        m = ms.setdefault(line, Machine.objects.filter(name=line).first())
+    from plant.util import own_speed
+    rated, out = facts.rated, {}
+    for line, part, s, e, scrap in facts.runs(a, b):
+        m = facts.machines.get(line)
         if not m or not part:
             continue
-        spec = specs.setdefault((part, m.stage), part_spec(part, stage=m.stage))
+        spec = facts.spec(part, m)
         target = own_speed(spec, line) or rated.get(line) or 0
         x = out.setdefault(part, {"part": part, "lines": set(), "unit": units.short(m), "units": 0, "run": 0, "speedSum": 0.0,
                                   "targetSum": 0.0, "ideal": 0.0, "tpUnits": 0, "scrap": 0})
         x["lines"].add(line)
         x["scrap"] += scrap or 0
-        run = qs.filter(line=line, t__gte=max(s, a), t__lt=min(e, b))
-        x["units"] += run.aggregate(u=Sum("units"))["u"] or 0
-        for r in run.filter(run=True).values("pleats").annotate(n=Count("id"), u=Sum("units"), sp=Sum("ppm")):
-            n = r["n"] or 0
+        cells = facts.cells(max(s, a), min(e, b), line)
+        x["units"] += sum(c.units for c in cells)
+        for (pleats,), (n, u, sp) in _alike([c for c in cells if c.run], "pleats").items():
             x["run"] += n
-            x["speedSum"] += r["sp"] or 0
+            x["speedSum"] += sp
             x["targetSum"] += n * target
-            pl = r["pleats"] if r["pleats"] and units.unit(m) == "ppm" else None
+            pl = pleats if pleats and units.unit(m) == "ppm" else None
             per = units.per_part(m, spec, pl) if (units.unit(m) != "ppm" or pl or (spec or {}).get("pleats")) else None
             if per and target:
                 x["ideal"] += n * target / per
-                x["tpUnits"] += r["u"] or 0
+                x["tpUnits"] += u
     rows = []
     for x in out.values():
         sp = x["speedSum"] / x["run"] if x["run"] else None
@@ -362,10 +366,36 @@ def _clip(a, b, s, e):
     return max(0.0, (min(b, e) - max(a, s)).total_seconds() / 60)
 
 
-def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
-    """Totals for scope sc between a and b, and (with_rows) the same per child row."""
+def _counts(cells):
+    """What a set of readings adds up to. A minute stopped during a planned break, lunch or start-up is not counted (same as
+    the kiosk and hmi_downtime). "run" is the machine's run signal when it has one, otherwise speed above the stop speed
+    (set each minute). runPlan: only the running minutes inside planned time, not between shifts (No shift) and not
+    through a break or lunch, which planned time leaves out. runStart: running during start-up (planned time)."""
+    from hmi.engine import NO_SHIFT
+    x, speed = dict(obs=0, run=0, runPlan=0, runStart=0, units=0), 0
+    for c in cells:
+        x["units"] += c.units
+        if c.run or not c.planned:
+            x["obs"] += c.n
+        if c.run:
+            x["run"] += c.n
+            speed += c.speed
+            if not c.planned and c.shift__shift_name != NO_SHIFT:
+                x["runPlan"] += c.n
+            if c.startup:
+                x["runStart"] += c.n
+    return {**x, "ppmAvg": round(speed / x["run"], 1) if x["run"] else None}
+
+
+def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None, facts=None):
+    """Totals for scope sc between a and b, and (with_rows) the same per child row. facts: the records of a period that
+    has [a, b) as one of its parts, when they've been read already (reports/facts.py)."""
     f, g = _filters(sc)
     grp = (OPERATOR if sc.get("by") == "operator" else GROUP[sc["level"]]) if with_rows else None
+    if facts is None:   # on its own (the shift report): planned time read fresh
+        _kept.windows.clear()
+        _kept.machines.clear()
+        facts = Facts(f, g, a, b)
     rows, total = {}, _blank()
 
     def row(k):
@@ -375,48 +405,32 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         return rows[k]
 
     # readings: minutes observed and running, filters made, average speed while running
-    readings = None
+    cells = None
     if sc["level"] != "mo":
-        qs = PpmReading.objects.filter(t__gte=a, t__lt=b, **f)
-        readings = qs
-        # a minute stopped during a planned break, lunch or start-up is not counted (same as the kiosk and hmi_downtime)
-        # "run" is the machine's run signal when it has one, otherwise speed above the stop speed (set each minute)
-        # availability counts only the running minutes inside planned time: not between shifts (No shift) and not
-        # through a break or lunch, which planned time leaves out
-        from hmi.engine import NO_SHIFT
-        from hmi.startup import ran_in_startup
-        ann = dict(obs=Count("id", filter=Q(run=True) | Q(planned=False)), runMins=Count("id", filter=Q(run=True)), units=Sum("units"),
-                   runPlan=Count("id", filter=Q(run=True, planned=False) & ~Q(shift__shift_name=NO_SHIFT)),
-                   runStart=Count("id", filter=ran_in_startup()),   # running during start-up (planned time)
-                   ppmAvg=Avg("ppm", filter=Q(run=True)))
-        tot = qs.aggregate(**ann)
-        tot["run"] = tot.pop("runMins")
-        for k in ("obs", "run", "runPlan", "runStart", "units"):
-            total[k] = tot[k] or 0
-        total["ppmAvg"] = round(tot["ppmAvg"], 1) if tot["ppmAvg"] is not None else None
+        cells = facts.cells(a, b)
+        total.update(_counts(cells))
         if with_rows:   # by stage (each line's stage, Maintenance › Machines): filters made and filters per running hour
-            total["byStage"] = by_stage(qs)
-            total["byRecipe"] = by_recipe(qs)
-            total["byPart"], total["slowParts"] = by_part(qs, a, b, g)
+            total["byStage"] = by_stage(facts, cells)
+            total["byRecipe"] = by_recipe(cells)
+            total["byPart"], total["slowParts"] = by_part(facts, a, b)
         if grp and grp != "mo":
-            for r in qs.values(grp).annotate(**ann):
-                x = row(r[grp])
-                x.update(obs=r["obs"] or 0, run=r["runMins"] or 0, runPlan=r["runPlan"] or 0, runStart=r["runStart"] or 0, units=r["units"] or 0,
-                         ppmAvg=round(r["ppmAvg"], 1) if r["ppmAvg"] is not None else None)
+            groups = {}
+            for c in cells:
+                groups.setdefault(getattr(c, grp) or None, []).append(c)
+            for k, x in groups.items():
+                row(k).update(_counts(x))
         # performance: the speed each running minute ran at, against that line's rated speed
-        rated = _rated()
-        keys = ["line"] + ([grp] if grp and grp not in ("mo", "line") else [])
-        for r in qs.filter(run=True).values(*keys).annotate(s=Sum("ppm"), n=Count("id")):
-            rs = rated.get(r["line"], 0) * r["n"]
-            total["speedSum"] += r["s"] or 0
-            total["ratedSum"] += rs
-            if grp and grp != "mo":
-                x = row(r[grp])
-                x["speedSum"] += r["s"] or 0
-                x["ratedSum"] += rs
-        _throughput(qs, a, b, g, grp, total, row)
+        rated = facts.rated
+        by_row = bool(grp and grp != "mo")
+        for k, (n, _, speed) in _alike([c for c in cells if c.run], "line", *([grp] if by_row else [])).items():
+            for x in [total] + ([row(k[1])] if by_row else []):
+                x["speedSum"] += speed
+                x["ratedSum"] += rated.get(k[0], 0) * n
+        _throughput(facts, a, b, grp, total, row)
     # downtime, cut to the period
-    for d in Downtime.objects.filter(start_time__lt=b, end_time__gt=a, **g).values("start_time", "end_time", "reason", *( [grp] if grp else [])):
+    for d in facts.stops:
+        if d["start_time"] >= b or d["end_time"] <= a:
+            continue
         m = _clip(a, b, d["start_time"], d["end_time"])
         reason = d["reason"] or "No reason given"
         total["down"] += m
@@ -427,17 +441,15 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
             x["reasons"][reason] = x["reasons"].get(reason, 0) + m
     # operator QC checks and machine vision measurements
     for model, n_key, f_key in ((QCCheck, "qc", "qcFail"), (AutoQC, "aq", "aqFail")):
-        qs = model.objects.filter(t__gte=a, t__lt=b, **g)
-        ann = dict(n=Count("id"), fails=Count("id", filter=Q(passed=False)))
-        tot = qs.aggregate(**ann)
-        total[n_key], total[f_key] = tot["n"] or 0, tot["fails"] or 0
-        if grp:
-            for r in qs.values(grp).annotate(**ann):
-                x = row(r[grp])
-                x[n_key], x[f_key] = r["n"], r["fails"]
+        for k, n, fails in facts.checks(model, grp, a, b):
+            for x in [total] + ([row(k)] if grp else []):
+                x[n_key] += n
+                x[f_key] += fails
     # MO runs: an MO run counts as finished in the period it ended in; its filters, scrap and time are shared out over
     # the periods it ran in (by time), so a run over two days puts each day's share of its scrap on that day
-    for r in MoRun.objects.filter(start_time__lt=b, end_time__gt=a, **g).values("mo", "qty", "scrap", "start_time", "end_time", *([grp] if grp and grp != "mo" else [])):
+    for r in facts.mo_runs:
+        if r["start_time"] >= b or r["end_time"] <= a:
+            continue
         mins = max(0.0, (r["end_time"] - r["start_time"]).total_seconds() / 60)
         share = _clip(a, b, r["start_time"], r["end_time"]) / mins if mins else (1.0 if a <= r["end_time"] < b else 0.0)
         ended = a <= r["end_time"] < b
@@ -449,9 +461,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
             x["scrap"] += (r["scrap"] or 0) * share
     # the runs under way: the scrap logged in them so far counts now, not only once the run is closed
     if sc["level"] != "mo":
-        from hmi.commands.changeover import run_scrap
-        for sh in _live(g):
-            n = run_scrap(sh, sh.mo)
+        for sh, n in facts.live:
             if n and (sh.mo_start or sh.start) < b and timezone.now() >= a:
                 total["scrap"] += n
                 if grp and grp != "mo":
@@ -463,10 +473,10 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
         for k, x in rows.items():
             x["units"], x["obs"] = x["moQty"], round(x["moMin"])
     if labor is not None:
-        _labor(sc, a, b, f, total, rows, grp, labor)
+        _labor(sc, cells, total, rows, grp, labor)
     # planned production time (plant and line scopes): availability against it, and how much of it had readings
     if sc["level"] in ("plant", "line") and sc.get("who") is None:   # (a person's share of a line's planned time isn't known)
-        lines = [sc["line"]] if sc["level"] == "line" else list(PpmReading.objects.filter(t__gte=a, t__lt=b).values_list("line", flat=True).distinct())
+        lines = [sc["line"]] if sc["level"] == "line" else sorted({c.line for c in cells})
         upto = min(b, timezone.now())   # a period still under way: only its planned time so far (not the hours to come)
         planned = {ln: planned_minutes(ln, a, upto) for ln in lines}
         total["planned"] = round(sum(planned.values()), 1)
@@ -477,8 +487,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
     if sc["level"] == "line":
         k_line[id(total)] = sc["line"]
     from plant.units import short
-    lines = set(readings.values_list("line", flat=True).distinct()) if readings is not None else set()
-    speed_units = {m.name: short(m) for m in Machine.objects.filter(name__in=lines)}
+    speed_units = {ln: short(facts.machines[ln]) for ln in {c.line for c in cells or ()} if ln in facts.machines}
     scope_unit = next(iter(set(speed_units.values()))) if len(set(speed_units.values())) == 1 else ""
     row_key = {id(v): k for k, v in rows.items()}
     for x in [total, *rows.values()]:
@@ -501,7 +510,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
             x["lowCoverage"] = x["coverage"] < COVERAGE_MIN
             line = k_line.get(id(x))
             if x["lowCoverage"] and line:
-                x["gaps"], x["gapsMore"] = missing_data(line, a, min(b, timezone.now()))
+                x["gaps"], x["gapsMore"] = missing_data(line, a, min(b, timezone.now()), facts.covered.get(line, []))
         else:
             x["avail"] = x["coverage"] = None
             x["lowCoverage"] = False
@@ -518,7 +527,7 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None):
 REPEAT = 3   # the same reason this many times on one line in the period is a repeat
 
 
-def downtime_intel(sc, a, b, labor=None):
+def downtime_intel(sc, a, b, labor=None, facts=None):
     """Downtime › Pareto (every reason, longest first, with the running share), repeats (the same reason again and
     again on one line), the filters the stops cost (each line's own filters per running minute in the period x its
     downtime) and, for shift leads, the crew wages paid while stopped."""
@@ -535,7 +544,10 @@ def downtime_intel(sc, a, b, labor=None):
             rate_of[k] = plan.shift_info(ln, n)["costPerHour"] if ln and n else 0
         return rate_of[k]
     wages = 0.0
-    for d in Downtime.objects.filter(start_time__lt=b, end_time__gt=a, **g).values("line", "reason", "start_time", "end_time", "shift__shift_name"):
+    for d in facts.stops if facts else Downtime.objects.filter(start_time__lt=b, end_time__gt=a, **g).values(
+            "line", "reason", "start_time", "end_time", "shift__shift_name"):
+        if d["start_time"] >= b:
+            continue
         m = _clip(a, b, d["start_time"], d["end_time"])
         r = d["reason"] or "No reason given"
         x = by_reason.setdefault(r, {"reason": r, "min": 0.0, "n": 0})
@@ -555,8 +567,10 @@ def downtime_intel(sc, a, b, labor=None):
         pareto.append({**x, "min": round(x["min"], 1), "pct": round(100 * x["min"] / total, 1) if total else 0,
                        "cum": round(100 * cum / total, 1) if total else 0})
     lost = 0
+    whole = facts and sc["level"] in ("plant", "line") and sc.get("who") is None   # (else the readings on hand are only part of the line's)
     for ln, m in line_down.items():
-        agg = PpmReading.objects.filter(t__gte=a, t__lt=b, line=ln, run=True).aggregate(u=Sum("units"), n=Count("id"))
+        ran = [c for c in facts.cells(a, b, ln) if c.run] if whole else []
+        agg = {"u": sum(c.units for c in ran), "n": sum(c.n for c in ran)} if whole else PpmReading.objects.filter(t__gte=a, t__lt=b, line=ln, run=True).aggregate(u=Sum("units"), n=Count("id"))
         if agg["n"]:
             lost += m * (agg["u"] or 0) / agg["n"]
     repeats = sorted((dict(y, min=round(y["min"], 1), last=y["last"].isoformat()) for y in by_line_reason.values()
@@ -565,7 +579,7 @@ def downtime_intel(sc, a, b, labor=None):
             "wages": round(wages, 2) if plan else None, "repeatAt": REPEAT}
 
 
-def _labor(sc, a, b, f, total, rows, grp, labor):
+def _labor(sc, cells, total, rows, grp, labor):
     """Crew wages: minutes each line ran a shift x that shift's crew cost per hour in the Labor Budget plan."""
     plan, nums = labor
     cost_of = {}
@@ -582,14 +596,14 @@ def _labor(sc, a, b, f, total, rows, grp, labor):
         total["laborCost"] = round(total["moMin"] / 60 * rate(sc["line"], sc["shift"]), 2)
         return
     total["laborCost"] = 0.0
-    for r in PpmReading.objects.filter(t__gte=a, t__lt=b, **f).values("line", "shift__shift_name").annotate(n=Count("id")):
-        c = r["n"] / 60 * rate(r["line"], r["shift__shift_name"])
+    for (line, shift), (n, _, _) in _alike(cells, "line", "shift__shift_name").items():
+        c = n / 60 * rate(line, shift)
         total["laborCost"] += c
         if grp == "line":
-            rows.setdefault(r["line"] or "(none)", _blank())
-            rows[r["line"] or "(none)"]["laborCost"] = (rows[r["line"] or "(none)"]["laborCost"] or 0) + c
+            rows.setdefault(line or "(none)", _blank())
+            rows[line or "(none)"]["laborCost"] = (rows[line or "(none)"]["laborCost"] or 0) + c
         elif grp == "shift__shift_name":
-            k = r["shift__shift_name"] or "(none)"
+            k = shift or "(none)"
             rows.setdefault(k, _blank())
             rows[k]["laborCost"] = (rows[k]["laborCost"] or 0) + c
     if grp == "mo":
@@ -604,8 +618,8 @@ def _labor(sc, a, b, f, total, rows, grp, labor):
 def report(scope, period, lead=False, by=None, who=None):
     """The report for a scope and period. by="operator": its rows are the people who ran it; who: only that
     person's records (both need the "See operators' numbers" permission, checked by the view)."""
-    _windows_cache.clear()   # planned time read fresh for each report (the schedule may have changed)
-    _machines.clear()
+    _kept.windows.clear()   # planned time read fresh for each report (the schedule may have changed)
+    _kept.machines.clear()
     sc, per = parse_scope(scope), parse_period(period)
     if by == "operator":
         sc["by"] = "operator"
@@ -619,7 +633,9 @@ def report(scope, period, lead=False, by=None, who=None):
         if plan:
             nums = {s.name: i + 1 for i, s in enumerate(Shift.objects.all())}
             labor = (plan, nums)
-    total, rows = summarize(sc, per["start"], per["end"], stop, True, labor)
+    f, g = _filters(sc)
+    facts = Facts(f, g, per["start"], per["end"], [a for _, _, a, _ in per["children"]])
+    total, rows = summarize(sc, per["start"], per["end"], stop, True, labor, facts)
     # child rows: drill target for each
     out_rows = []
     if sc.get("by") == "operator":
@@ -645,7 +661,7 @@ def report(scope, period, lead=False, by=None, who=None):
         if a > now:
             buckets.append({"key": key, "label": label, "future": True})
             continue
-        t, _ = summarize(sc, a, b, stop, False, None)
+        t, _ = summarize(sc, a, b, stop, False, None, facts)
         buckets.append({"key": key, "label": label, "units": t["units"], "uptime": t["uptime"], "down": t["down"], "obs": t["obs"],
                         "qcFail": t["qcFail"] + t["aqFail"], "oee": t["oee"], "perf": t["perf"], "tput": t["tput"]})
     if not lead:
@@ -653,7 +669,7 @@ def report(scope, period, lead=False, by=None, who=None):
         for r in out_rows:
             r.pop("laborCost", None)
             r.pop("laborPerUnit", None)
-    di = downtime_intel(sc, per["start"], min(per["end"], now), labor)
+    di = downtime_intel(sc, per["start"], min(per["end"], now), labor, facts)
     if not lead:
         di.pop("wages", None)
     return {"downtime": di, "alarms": alarm_intel(sc, per["start"], min(per["end"], now)), "scope": {"key": sc["key"], "level": sc["level"], "label": sc["label"], "crumbs": scope_crumbs(sc),
@@ -665,31 +681,33 @@ def report(scope, period, lead=False, by=None, who=None):
             "drill": {"rows": sc["level"] != "mo" or sc.get("by") == "operator", "buckets": per["kind"] != "day"}}
 
 
-def by_stage(qs):
+def by_stage(facts, cells):
     """[{"stage", "label", "units", "run" (running minutes), "perHr" (filters per running hour), "lines"}] in stage order,
     from the scope's machine readings."""
-    from plant.models import STAGES, Machine
-    stage_of = dict(Machine.objects.values_list("name", "stage"))
+    from plant.models import STAGES
     out = {}
-    for r in qs.values("line").annotate(u=Sum("units"), n=Count("id", filter=Q(run=True))):
-        st = stage_of.get(r["line"]) or "s1"
-        x = out.setdefault(st, {"units": 0, "run": 0, "lines": []})
-        x["units"] += r["u"] or 0
-        x["run"] += r["n"] or 0
-        x["lines"].append(r["line"])
+    for c in cells:
+        m = facts.machines.get(c.line)
+        x = out.setdefault((m.stage if m else "") or "s1", {"units": 0, "run": 0, "lines": set()})
+        x["units"] += c.units
+        x["run"] += c.n if c.run else 0
+        x["lines"].add(c.line)
     return [{"stage": k, "label": lbl, "units": out[k]["units"], "run": out[k]["run"], "lines": sorted(out[k]["lines"]),
              "perHr": round(out[k]["units"] / out[k]["run"] * 60) if out[k]["run"] else None}
             for k, lbl in STAGES if k in out]
 
 
-def by_recipe(qs):
+def by_recipe(cells):
     """[{"line", "recipe", "units", "run" (running minutes), "perHr"}], most filters first: what was made with each
     recipe loaded (the machine's recipe every minute; blank when it doesn't report one)."""
-    out = []
-    for r in qs.exclude(recipe="").values("line", "recipe").annotate(u=Sum("units"), n=Count("id", filter=Q(run=True))).order_by("-u")[:60]:
-        out.append({"line": r["line"], "recipe": r["recipe"], "units": r["u"] or 0, "run": r["n"] or 0,
-                    "perHr": round((r["u"] or 0) / r["n"] * 60) if r["n"] else None})
-    return out
+    got = {}
+    for c in cells:
+        if c.recipe:
+            x = got.setdefault((c.line, c.recipe), [0, 0])
+            x[0] += c.units
+            x[1] += c.n if c.run else 0
+    return [{"line": line, "recipe": recipe, "units": u, "run": n, "perHr": round(u / n * 60) if n else None}
+            for (line, recipe), (u, n) in sorted(got.items(), key=lambda x: (-x[1][0], x[0]))[:60]]
 
 
 def alarm_intel(sc, a, b):
@@ -702,20 +720,20 @@ def alarm_intel(sc, a, b):
     if sc.get("line"):
         qs = qs.filter(line=sc["line"])
     lines, top = {}, {}
-    for e in qs.order_by("start")[:20000]:
-        x = lines.setdefault(e.line, {"line": e.line, "inAlarm": 0.0, "events": 0, "gapMin": 0.0})
-        if e.source == "log":
-            if not a <= e.start < b:
+    for line, source, start, end, code, text in qs.order_by("start").values_list("line", "source", "start", "end", "code", "text"):
+        x = lines.setdefault(line, {"line": line, "inAlarm": 0.0, "events": 0, "gapMin": 0.0})
+        if source == "log":
+            if not a <= start < b:
                 continue
             x["events"] += 1
-            k = e.code or e.text[:60] or "(no code)"
-            t = top.setdefault(k, {"code": k, "text": e.text, "n": 0, "lines": set()})
+            k = code or text[:60] or "(no code)"
+            t = top.setdefault((line, k), {"code": k, "text": text, "n": 0, "lines": set()})   # (the same code can mean something else on another line)
             t["n"] += 1
-            t["lines"].add(e.line)
-            t["text"] = t["text"] or e.text
+            t["lines"].add(line)
+            t["text"] = text or t["text"]   # as last described
             continue
-        mins = max(0.0, (min(e.end or b, b) - max(e.start, a)).total_seconds() / 60)
-        x["inAlarm" if e.source == "alarm" else "gapMin"] += mins
+        mins = max(0.0, (min(end or b, b) - max(start, a)).total_seconds() / 60)
+        x["inAlarm" if source == "alarm" else "gapMin"] += mins
     if not lines:
         return None
     rows = sorted(({**x, "inAlarm": round(x["inAlarm"]), "gapMin": round(x["gapMin"])} for x in lines.values()), key=lambda x: x["line"])

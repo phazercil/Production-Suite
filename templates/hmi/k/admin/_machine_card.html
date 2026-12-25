@@ -33,6 +33,9 @@
       <label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="v:b" value="1" {% if c.src.utc %}checked{% endif %} {% if not S.perms.machines_edit %}disabled{% endif %}
         hx-post="/kiosk/do/mdSet" hx-trigger="change" hx-vals='{"id": "{{ c.m.name|escapejs }}", "f": "feed.utc"}' hx-params="id,f,v:b" hx-target="#mc-{{ c.m.pk }}" hx-swap="outerHTML">
         <span>The newest-row column's times are UTC<span class="note" style="display:block">Tick it for the Mec-Vil loggers' report table (reporteddatetime is UTC). Alarm and gap times are then shown in plant time.</span></span></label>
+      {% if c.byId %}<p class="note badt" role="alert" style="margin-top:8px">The newest row is found by its time ({{ c.byId.1 }}). Rows that arrive in the same second can be missed or mixed up. Finding it by the table's {{ c.byId.0 }} fixes that, on every line that reads {{ c.src.table }}.
+        <button type="button" class="btn sm" {% if not S.perms.machines_edit %}disabled{% endif %} hx-post="/kiosk/do/run" hx-vals='{"c": "feedById", "id": "{{ c.m.name|escapejs }}"}'>Find it by {{ c.byId.0 }}</button></p>{% endif %}
+      {% if c.src.timeCol %}<p class="note" style="margin-top:8px">Newest row by {{ c.src.orderCol }}; when things happened from {{ c.src.timeCol }}.</p>{% endif %}
       <div class="grid3" style="margin-top:8px">
         <label class="f">Goal worked out from<select name="v" {% if not S.perms.machines_edit %}disabled{% endif %} hx-post="/kiosk/do/mdSet" hx-trigger="change" hx-vals='{"id": "{{ c.m.name|escapejs }}", "f": "belt"}' hx-params="id,f,v" hx-target="#mc-{{ c.m.pk }}" hx-swap="outerHTML">
           <option value="ppm" {% if not c.belt.on %}selected{% endif %}>Speed ÷ pleats per filter</option>

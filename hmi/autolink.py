@@ -15,7 +15,6 @@ With someone logged in, going from one MO to the next stays the operator's chang
 Scheduler board; an MO that already has its full quantity is passed over. Every link is written to the audit log and
 told to the line, with what it was decided from. A log linked by itself is marked ("auto" in rx), so it gets an MO run
 when it closes, even with nobody logged in: that is what Supervisor corrects."""
-import re
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -54,13 +53,12 @@ def _reading(line):
 
 
 def printed_for(mo, text):
-    """How surely the inkjet's text names this MO: 2 its own part number is in it, 1 the job name set for its filter in
+    """How surely the inkjet's text names this MO: 2 its own part number is in it as it's
+    printed (inkjet.prints: 3047 for MG3047, the letters at the end exact), 1 the job name set for its filter in
     the 3D viewer (an AQ and an MG number of one filter share that one), 0 it doesn't."""
-    from plant.models import part_key
-    key = part_key(mo.asked)   # what's printed is the number ordered
-    if not text or not key:
+    if not text:
         return 0
-    if re.search(rf"(?<![A-Z0-9]){re.escape(key)}(?![A-Z0-9]|-[A-Z0-9])", text):
+    if inkjet.prints(text, mo.asked):   # what's printed is the number ordered
         return 2
     job = ((inkjet.expected(mo) or {}).get("job") or "").upper()
     return 1 if job and job == text.split(" | ")[0] else 0

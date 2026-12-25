@@ -5,7 +5,7 @@ from urllib.parse import urlencode, quote
 from django.db.models import Count, Sum
 from django.utils import timezone
 
-from hmi.engine import shift_stats
+from hmi.engine import shift_stats, uptime_down
 from reports.engine import oee_level
 from hmi.kscreen import goal_bar, unit_words
 from hmi.recipes import recipe_marks
@@ -91,6 +91,22 @@ def layout(focus=None):
             "planAt": st.plan_at, "focus": focus.name if focus else "", "lines": [m.name for m in lines]}
 
 
+CHART_HOURS = 8   # the charts' width when no line is in a shift
+
+
+def chart_window(t):
+    """The time axis every line's chart shares, so they read across: (start, end) of the shift now. Lines on different
+    shifts: from the first to start to the last to end. No line in a shift: the last CHART_HOURS hours."""
+    from datetime import timedelta
+
+    from hmi.engine import machine_window
+    wins = [machine_window(m, t) for m in Machine.objects.filter(Machine.kiosk_q(), active=True)]
+    on = [w for w in wins if not w["noShift"]]
+    if on:
+        return min(w["s"] for w in on), max(w["e"] for w in on)
+    return t - timedelta(hours=CHART_HOURS), t
+
+
 def line_card(name):
     m = Machine.objects.filter(Machine.kiosk_q(), name=name).first()
     if not m:
@@ -106,7 +122,9 @@ def line_card(name):
         pill = ("bad", "Locked out") if lock else ("bad", "Out of service") if not m.active else ("idle", "Idle")
     else:
         pill = STATE_PILL.get(sh.state, ("idle", sh.state.title()))
-    pts = list(PpmReading.objects.filter(shift=sh).order_by("t").values_list("t", "ppm")[:1500]) if on else []
+    now = timezone.now()
+    start, end = chart_window(now)
+    pts = list(PpmReading.objects.filter(machine=m, t__gte=start, t__lte=end).order_by("t").values_list("t", "ppm")[:3000])
     mo = sh.mo if on and sh.mo_id else None
     nxt = MO.objects.filter(line=m, status="OPEN").exclude(pk=mo.pk if mo else None).order_by("seq").first()
     st = shift_stats(sh) if on else None
@@ -128,23 +146,23 @@ def line_card(name):
     from hmi.filtergoal import filter_goal, has_goal
     if on and has_goal(m):
         goal = goal_bar(filter_goal(sh, timezone.now()))
+    up, down = uptime_down(st) if st else (None, None)   # nothing measured yet: —, not 100%
     return {
-        "goal": goal,
+        "goal": goal, "manual": bool(on and not no_data and feed.get("manual")),
         "name": m.name, "color": m.color, "rated": int(m.ppm), "on": on, "pill": pill, "unitName": unit_words(m)["unit_name"].lower(),
-        "speed": pts[-1][1] if pts else 0,
+        "speed": pts[-1][1] if on and pts else 0,
         "mo": {"number": mo.number, "item": mo.part, "good": good, "qty": mo.qty, "pct": min(100, good / mo.qty * 100) if mo.qty else 0} if mo else None,
         "changeover": on and sh.state == "changeover",
         "next": {"number": nxt.number, "item": nxt.part} if nxt else None,
         "count": sh.count if on else None,
-        "uptime": st["uptime"] if st else None, "down": st["down"] if st else None,
-        "uptimeBad": bool(st and st["uptime"] < 80), "downBad": bool(st and st["down"] > 30),
+        "uptime": up, "down": down, "uptimeBad": up is not None and up < 80, "downBad": down is not None and down > 30,
         "who": sh.user_name if on else "", "since": timezone.localtime(sh.start) if on else None,
         "lockout": f"Maintenance request #{lock.pk}: {lock.type} · {lock.lockout_by}" if lock else "",
         "recipe": feed.get("recipe") or "", "alarm": _alarm_words(feed.get("alarm") or {}),
         "gap": _gap_words(feed.get("belt") or {}),
         "noData": no_data, "perf": round(perf) if perf is not None else None, "tput": round(tput) if tput is not None else None, "oee": round(oee) if oee is not None else None,
         "oeeBad": oee_level(oee) == "bad",   # Rules › OEE shown red below
-        "chart": speed_chart(pts, target_speed(m, mo) if on else m.ppm, label=f"Speed of {m.name}", **unit_words(m),
+        "chart": speed_chart(pts, target_speed(m, mo) if on else m.ppm, label=f"Speed of {m.name}", start=start, end=end, now=now, **unit_words(m),
                              rx=recipe_marks(m.name, pts[0][0], pts[-1][0], starts=[sh.start] if on else []) if pts else ()),
     }
 

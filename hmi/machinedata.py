@@ -213,13 +213,13 @@ def _src(machine):
 # Inputs read only from a table with one value per row (the Mec-Vil loggers' report table), kept in feed_src["fields"]:
 # the alarm state and events (every line), and a belt line's set speed, filter size, gap and 10-second reports
 # (hmi/alarms.py, hmi/belt.py). Event and series inputs are read row by row since the last minute, not newest only.
-EXTRA = ("alarm", "alarmOn", "alarmText", "setSpeed", "filterMm", "gap", "made", "runSec")
+EXTRA = ("alarm", "alarmOn", "alarmText", "setSpeed", "filterMm", "gap", "made", "runSec", "auto", "cpm")
 ROW_BY_ROW = {"alarmOn", "alarmText", "gap", "made", "runSec"}
 SLOTS = ("ppm", "count", "recipe", "pleats", "run", "run2", "errCode", "errText", *EXTRA)
 LABELS = {"ppm": "speed", "count": "filters cut", "recipe": "recipe", "pleats": "pleats per filter", "run": "run signal", "run2": "second run signal",
           "alarm": "alarm active", "alarmOn": "alarm code (each alarm)", "alarmText": "alarm text (each alarm)", "setSpeed": "set speed",
           "filterMm": "filter size", "gap": "gap between filters", "made": "filters per report", "runSec": "seconds in cycle per report",
-          "errCode": "error code", "errText": "error text"}
+          "auto": "auto mode", "cpm": "cycles per minute", "errCode": "error code", "errText": "error text"}
 
 
 def counter_source(machine):
@@ -267,6 +267,25 @@ def utc_times(machine):
     return bool((machine.feed_src or {}).get("utc"))
 
 
+def tagged(machine):
+    """The table keeps one value per row with a tag (source = BARB_ppm), as the Mec-Vil loggers' report table does. Such a
+    logger reports its speed and counter every few seconds, so a minute with no new row is a minute with no data."""
+    return bool(((machine.feed_src or {}).get("slotWhere") or {}).get("ppm"))
+
+
+def by_id(machine):
+    """What to read instead when the newest row is found by a time: (the table's id column, the time column), or None when
+    it is read by an id already or the table has none. Rows that arrive in the same second can only be told apart by id."""
+    s = _src(machine)
+    if machine.feed_type != "db" or not tagged(machine) or not s.get("table") or str(s.get("orderCol") or "").lower() in ("", "id"):
+        return None
+    try:
+        got = next((c for c in columns(s["db"], s["table"]) if c.lower() == "id"), None)
+    except Exception:  # noqa: BLE001 - the database can't be reached now: nothing to suggest
+        return None
+    return (got, s["orderCol"]) if got else None
+
+
 def as_time(machine, v):
     """A newest-row value as a time (None when the column is an ID, not a time)."""
     from datetime import datetime, timezone as dt_tz
@@ -293,7 +312,7 @@ def rows_since(machine, slot, mark=None, limit=500, cond=None):
     cond: an extra (column operator) test on the value column, e.g. ("<>", "1"). Read-only, like every machine read."""
     s = _src(machine)
     col = slot_fields(machine).get(slot)
-    order = s.get("orderCol")
+    order, clock = s.get("orderCol"), s.get("timeCol") or s.get("orderCol")
     if not col or not order or not s.get("table"):
         return [], mark
     from plant import dbkinds
@@ -311,9 +330,9 @@ def rows_since(machine, slot, mark=None, limit=500, cond=None):
         if mark != "":
             where.append(f"{qc(order)} > %s")
             params.append(mark)
-        c.execute(dbkinds.top(kind, f"{qc(order)}, {qc(col)} FROM {qt(s['table'])}" + (" WHERE " + " AND ".join(where) if where else "")
+        c.execute(dbkinds.top(kind, f"{qc(order)}, {qc(clock)}, {qc(col)} FROM {qt(s['table'])}" + (" WHERE " + " AND ".join(where) if where else "")
                               + f" ORDER BY {qc(order)}", int(limit)), params)
-        rows = [(r[0], as_time(machine, r[0]), r[1]) for r in c.fetchall()]
+        rows = [(r[0], as_time(machine, r[1]), r[2]) for r in c.fetchall()]
     return rows, (rows[-1][0] if rows else mark)
 
 
@@ -335,7 +354,7 @@ def changed_at(machine, slot, value):
         c.execute(dbkinds.top(kind, f"{qc(order)} FROM {qt(s['table'])} WHERE " + " AND ".join(where + [f"{qc(col)} <> %s"])
                               + f" ORDER BY {qc(order)} DESC", 1), params + [str(value)])
         other = c.fetchone()
-        c.execute(dbkinds.top(kind, f"{qc(order)} FROM {qt(s['table'])} WHERE " + " AND ".join(
+        c.execute(dbkinds.top(kind, f"{qc(s.get('timeCol') or order)} FROM {qt(s['table'])} WHERE " + " AND ".join(
             where + [f"{qc(col)} = %s"] + ([f"{qc(order)} > %s"] if other else [])) + f" ORDER BY {qc(order)}", 1),
             params + [str(value)] + ([other[0]] if other else []))
         first = c.fetchone()
@@ -387,9 +406,10 @@ def read_slots(machine, s=None):
     for key, names in groups.items():
         where = base + [{"col": c, "val": v} for c, v in key]
         try:
-            row, order_val = latest_row(s["db"], s.get("table", ""), [fields[n] for n in names], s["orderCol"], where=where)
+            clock = s.get("timeCol")   # (without one the newest-row column is the time too)
+            row, order_val = latest_row(s["db"], s.get("table", ""), [*(fields[n] for n in names), *([clock] if clock else [])], s["orderCol"], where=where)
             for n in names:
-                out[n] = {"col": fields[n], "value": row[fields[n]], "newest": order_val, "where": where, "err": ""}
+                out[n] = {"col": fields[n], "value": row[fields[n]], "newest": order_val, "at": row[clock] if clock else order_val, "where": where, "err": ""}
         except ConnError as e:
             for n in names:
                 out[n] = {"col": fields[n], "value": None, "newest": None, "where": where, "err": str(e)}
@@ -422,18 +442,17 @@ def stream(machine, n=40):
         for f in base:
             where.append(f"{qc(f['col'])} = %s")
             params.append(str(f.get("val", "")))
-        anyof = []
-        for w in own.values():   # the rows any input reads: (source = BARB_ppm) OR (source = BARB_filter_count) ...
-            anyof.append("(" + " AND ".join(f"{qc(f['col'])} = %s" for f in w) + ")")
-            params += [str(f.get("val", "")) for f in w]
-        if anyof:
-            where.append("(" + " OR ".join(anyof) + ")")
         from plant import dbkinds
-        sql = dbkinds.top(integrations.kind_of(s["db"]), f"{', '.join(qc(c) for c in cols)} FROM {qt(table)}"
-                          + (" WHERE " + " AND ".join(where) if where else "") + f" ORDER BY {qc(order)} DESC", int(n))
-        with integrations._db(s["db"]).cursor() as c:
-            c.execute(sql, params)
-            raw = [dict(zip(cols, r)) for r in c.fetchall()]
+        raw, kind = {}, integrations.kind_of(s["db"])
+        with integrations._db(s["db"]).cursor() as c:   # each input's own newest rows, one bounded read each: the table can hold 100 million
+            for w in {str(w): w for w in own.values()}.values() or [[]]:
+                cond = where + [f"{qc(f['col'])} = %s" for f in w]
+                c.execute(dbkinds.top(kind, f"{', '.join(qc(x) for x in cols)} FROM {qt(table)}"
+                                      + (" WHERE " + " AND ".join(cond) if cond else "") + f" ORDER BY {qc(order)} DESC", int(n)),
+                          params + [str(f.get("val", "")) for f in w])
+                for r in c.fetchall():
+                    raw[tuple(text(x, 200) for x in r)] = dict(zip(cols, r))
+        raw = sorted(raw.values(), key=lambda r: r[order], reverse=True)[:int(n)]
     except Exception as e:  # noqa: BLE001 - shown on the page, never raised
         return {"cols": [], "rows": [], "err": str(e)[:200]}
     rows = []
@@ -456,10 +475,18 @@ def fetch_feed(machine, prev, t_ms):
     sp = vals["ppm"]
     if sp["err"]:
         raise ConnError(sp["err"])
-    # whether data still comes: the speed's newest row; on a belt line the counter's, a 10-second report (its speed
-    # can be sent only when it changes, so a steady belt would look silent)
-    alive = vals["count"] if is_belt(machine) and "count" in vals and not vals["count"]["err"] else sp
+    # whether data still comes: the newer of the speed's and the counter's newest rows (a belt's speed can be sent only
+    # when it changes, so a steady belt would look silent)
+    alive = sp
+    if "count" in vals and not vals["count"]["err"]:
+        alive = vals["count"] if is_belt(machine) or vals["count"]["newest"] > sp["newest"] else sp
     state = check_fresh(prev or {}, alive["newest"], t_ms, s["maxAge"])
+    if tagged(machine) and s["maxAge"]:
+        if state["since"] < t_ms:   # the same row as an earlier minute: its value isn't this minute's
+            raise FeedError(f"No new row in the last minute (newest: {state['row']})", state)
+        at = as_time(machine, alive["at"])
+        if not prev and at and t_ms - at.timestamp() * 1000 > max(3, s["maxAge"]) * 60000:   # first look, and it's an old row
+            raise FeedError(f"The newest row is from {at.astimezone().strftime('%b %d %H:%M')}: no data is coming in", state)
     field = sp["col"]
     try:
         out = {"ppm": float(sp["value"])}

@@ -692,6 +692,7 @@ class Screen:
         out = {"machineParams": for_screen(self.station, mp_part, (self.feed or {}).get("mp")) if self.machine else [], "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
+               "manual": bool(self.feed.get("ok") and self.feed.get("manual")), "cpm": self.feed.get("cpm") if self.feed.get("ok") else None,
                "belt": self.feed.get("belt") or None, "setup": self.setup_problems(), "inAlarm": bool((self.feed.get("alarm") or {}).get("since")),
                "grafana": self.grafana_src((self.settings.get("grafana") or {}).get("ppm")),
                "chart": self.speed_chart(empty="Waiting for the first reading…" if sh else "No readings yet"),
@@ -1255,14 +1256,15 @@ def part_info(s, want=""):
 
 def filter_sheet(part):
     """(in the 3D library?, [{group, rows: [(name, value)]}]): the filter's information sheet and other values from the
-    3D viewer's library, as the library groups them. Its size and tolerance limits are left out (Dimensions shows
+    3D viewer's library, as the library groups them, without the features it doesn't have. Its size and tolerance limits are left out (Dimensions shows
     those); values the library still flags for review aren't shown."""
     try:
         from instructions import formula
         from quality import viewer
-        if not viewer.find(part):
+        x = viewer.find(part)
+        if not x:
             return False, []
-        vals = formula.values_for(part)
+        vals, off = formula.values_for(part), viewer.feature_state(x)[1]
     except Exception:   # noqa: BLE001 - the library is optional on this page
         return False, []
     groups = {}
@@ -1271,8 +1273,8 @@ def filter_sheet(part):
         if g in ("Filter size", "Tolerances as numbers"):
             continue
         got = vals.get(formula._norm(v["name"]))
-        if got is None or got == "":
+        if got is None or got == "" or v.get("path") in off:   # (a feature this filter doesn't have isn't listed, not even as No)
             continue
-        shown = "Yes" if got is True else "No" if got is False else formula.fmt(got) if isinstance(got, (int, float)) else str(got)
+        shown = ("Yes" if got else "No") if v["type"] == "yes/no" else formula.fmt(got) if isinstance(got, (int, float)) else str(got)
         groups.setdefault(g, []).append((v["name"].replace("Info sheet · ", ""), shown))
     return True, [{"group": g, "rows": rows} for g, rows in groups.items()]

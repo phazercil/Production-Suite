@@ -573,8 +573,8 @@ def _fields(kind, x):
                       {"name": "end_issues", "label": "End-of-shift issue", "type": "textarea", "value": x.end_issues}]
     if kind == "qc":
         from hmi import qc
-        items = qc.items_for(x.shift.machine.stage if x.shift and x.shift.machine else "s1")
-        vals = dict(x.values or {}) or {k: getattr(x, k) for k in ("len", "wid", "ph", "sbl", "sbr", "glue", "cut", "scrap")}   # older checks
+        vals = x.recorded()
+        items = qc.items_for_part(x.shift.machine.stage if x.shift and x.shift.machine else "s1", x.item, vals=vals)
         out = [{"name": "t", "label": "Time", "type": "datetime-local", "value": _local_input(x.t)},
                {"name": "mo", "label": "MO", "type": "text", "value": x.mo}]
         reasons = engine.config().get("scrapReasons") or []

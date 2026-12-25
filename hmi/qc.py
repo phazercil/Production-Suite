@@ -5,7 +5,8 @@ part's specs and the tolerances in Quality › Tolerances), the glue and cut che
 checks and numbers (with an allowed range). Stored in PlantSettings.config["qcItems"] = {stage: [item, ...]},
 where an item is {"key": built-in key[, "label": its name here]}, {"key": "c...", "label", "type": "check" | "number",
 "min", "max"} or a value from the filter's 3D library: {"key": "f...", "label", "type": "fv", "var": the variable's
-name, "minus", "plus"} (mm), measured against that filter's own value.
+name, "minus", "plus"} (mm), measured against that filter's own value. Any item can have "only": a filter feature
+(quality.viewer.FEATURES); it's then asked only on filters that have it (items_for_part).
 
 A check is due right after a changeover, as soon as the machine runs, and then every "QC check interval"
 minutes. One saved more than "QC late after" minutes after it was due needs a reason. A check that fails
@@ -163,7 +164,40 @@ def items_for(stage, cfg=None):
                         "plus": _f(it.get("plus")), "builtin": False})
         elif k and it.get("type") in TYPES:
             out.append({"key": k, "label": it.get("label") or k, "type": it["type"], "min": it.get("min"), "max": it.get("max"), "builtin": False})
+        else:
+            continue
+        if it.get("only"):   # asked only on filters with this feature (quality.viewer.FEATURES)
+            out[-1]["only"] = it["only"]
     return out
+
+
+def feature_of(item):
+    """The filter feature a measurement belongs to by itself ("side"), or the 3D library setting it measures
+    ("band.end.0.sb"); "" when it's for every filter."""
+    if item.get("spec") == "sb":
+        return "side"
+    if item["type"] == "fv":
+        from instructions import formula
+        return next((v.get("path") or "" for v in formula.variables() if formula._norm(v["name"]) == formula._norm(item["var"])), "")
+    return ""
+
+
+def items_for_part(stage, part, cfg=None, vals=None):
+    """The QC items a stage checks on this filter: the stage's list without the checks for a feature the filter
+    doesn't have (switched off in its 3D design). A measurement knows its feature (feature_of); the rest have the one
+    picked for them in Quality › QC checks ("only"). A filter with no 3D design, or whose switch isn't known, is asked
+    everything. vals: a saved check's values, when changing one: what it recorded is always kept."""
+    from quality import viewer
+    items = items_for(stage, cfg)
+    x = viewer.find(part)
+    if not x:
+        return items
+    state, off = viewer.feature_state(x)
+
+    def there(it):
+        f = feature_of(it)
+        return state.get(it.get("only")) is not False and state.get(f) is not False and f not in off
+    return [it for it in items if there(it) or (vals or {}).get(it["key"]) not in (None, "")]
 
 
 def _f(v):
