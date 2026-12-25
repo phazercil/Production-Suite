@@ -15,7 +15,7 @@ class MissingData(TestCase):
     def setUp(self):
         seed_demo(reset=True)
         PpmReading.objects.all().delete()
-        rep._machines.clear()
+        rep._kept.machines.clear()
         self.a = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=5)
         self.b = self.a + timedelta(hours=4)
         # readings 0:00–1:00 and 2:30–3:00 (a 3-minute blip at 1:30 is too short to list); 3:00–4:00 is a break

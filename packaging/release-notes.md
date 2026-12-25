@@ -29,6 +29,11 @@
 - The Data stream reads each input's own rows, so it stays quick on a very large table.
 - The wall screen shows a dash for uptime when nothing has been measured yet, not 100%.
 
+**Reports open much faster.** A month's report asked the database thousands of questions, one set for every day and every MO run. It now reads the records once and adds them up. The figures are the same as before.
+- A period you've opened before shows its last figures straight away, with the time they're from, and "updating…" until the new ones are in.
+- Past days are kept added up. Each is checked against the database every time, so a correction to an old day shows in the next report.
+- Reports broken down by operator: minutes with no log and minutes with nobody logged in are now added together in "Nobody logged in". Before, one of them was left out of that row, so the rows could add up to less than the total.
+
 - No database change in this update.
 
 ## What's new in 1.9.83

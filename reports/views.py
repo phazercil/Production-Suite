@@ -11,6 +11,10 @@ from plant.models import PlantSettings
 from . import engine, grafana
 
 
+KEEP_LAST = 300
+_last = {}   # {who may see what, scope, period: the report as last worked out}, with the time in its "asOf"
+
+
 @ensure_csrf_cookie
 def board(request):
     return render(request, "reports/board.html", {"mode": "reports"})
@@ -38,6 +42,10 @@ def report(request):
     ops = _ops(request)
     by = "operator" if ops and request.GET.get("by") == "operator" else None
     who = request.GET.get("who") if ops and request.GET.get("who") not in (None, "") else None
+    from plant import practice
+    key = (practice.on(), _lead(request), ops, scope, period, by, who)   # (what someone may see is part of it)
+    if request.GET.get("last"):   # the figures as last worked out, to show while the new ones are being worked out
+        return JsonResponse(_last.get(key) or {"ok": True, "none": True})
     try:
         data = engine.report(scope, period, lead=_lead(request), by=by, who=who)
     except engine.BadPeriod as e:
@@ -48,7 +56,10 @@ def report(request):
     data["ops"] = ops
     t = timezone.localtime()   # when these figures were worked out (they change every minute while lines run)
     data["asOf"] = f"{t:%a} {t.month}/{t.day}/{t:%Y} {t.hour % 12 or 12}:{t:%M} {'am' if t.hour < 12 else 'pm'}"
-    return JsonResponse({"ok": True, **data})
+    if len(_last) >= KEEP_LAST:
+        _last.clear()
+    _last[key] = {"ok": True, **data}
+    return JsonResponse(_last[key])
 
 
 @json_api

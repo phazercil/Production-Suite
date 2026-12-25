@@ -20,7 +20,7 @@
     return new Date(p.year, p.month - 1, p.day);
   }
 
-  let R = null, picking = false, gp = null;
+  let R = null, picking = false, gp = null, turns = 0, shown = '', updating = false;
   function state() {
     const h = new URLSearchParams(location.hash.slice(1));
     const t = plantToday();
@@ -43,16 +43,25 @@
 
   async function load() {
     const s = state();
-    $('#rp-body').style.opacity = .6;
+    const turn = ++turns, box = $('#rp-body');
+    box.style.opacity = .6;
     let r;
     const q = new URLSearchParams({ scope: s.scope, period: s.period });
     if (s.by) q.set('by', s.by);
     if (s.who != null) q.set('who', s.who);
+    // the figures as last worked out show at once (with their time), until the new ones are in
+    if (shown !== q.toString()) fetch(`/api/report?${q}&last=1`, { credentials: 'same-origin' }).then(x => x.json()).then(old => {
+      if (turn !== turns || r || !old.ok || old.none) return;
+      R = old; gp = null; updating = true; draw(); box.style.opacity = 1;
+    }).catch(() => {});
     try { r = await (await fetch(`/api/report?${q}`, { credentials: 'same-origin' })).json(); }
-    catch (e) { $('#rp-body').innerHTML = '<p class="bad">The server is not answering. Try again.</p>'; $('#rp-body').style.opacity = 1; return; }
+    catch (e) { r = null; }
+    if (turn !== turns) return;   // somewhere else was opened meanwhile
+    updating = false;
+    if (!r) { shown = ''; $('#rp-body').innerHTML = '<p class="bad">The server is not answering. Try again.</p>'; $('#rp-body').style.opacity = 1; return; }
     $('#rp-body').style.opacity = 1;
     if (!r.ok) { $('#rp-body').innerHTML = `<p class="bad">${esc(r.error)}</p>`; return; }
-    R = r; draw();
+    R = r; shown = q.toString(); draw();
     if (r.grafana.ready && r.grafana.panels.length) loadGrafana(); else gp = null;
   }
 
@@ -140,7 +149,7 @@
       <table class="rt"><thead><tr><th>Line</th><th>Alarms</th><th>Time in alarm</th>${A.gapMin ? '<th>Ran with the gap out of range</th>' : ''}</tr></thead><tbody>${A.byLine.map(x => `<tr><td>${esc(x.line)}</td><td>${n0(x.events)}</td><td>${n0(x.inAlarm)} min</td>${A.gapMin ? `<td>${x.gapMin ? n0(x.gapMin) + ' min' : '—'}</td>` : ''}</tr>`).join('')}</tbody></table>
       ${A.top.length ? `<h3 style="margin:12px 0 6px">Most frequent</h3><table class="rt"><thead><tr><th>Code</th><th>Description</th><th>Times</th><th>Lines</th></tr></thead><tbody>${A.top.map(t => `<tr><td class="mono">${esc(t.code)}</td><td>${esc(t.text || '—')}</td><td>${n0(t.n)}</td><td>${esc(t.lines.join(', '))}</td></tr>`).join('')}</tbody></table>` : ''}
       <p class="muted" style="font-size:13px;margin:8px 0 0">Codes are the PLC's alarm word × 100 + bit (0 is a real alarm). Time in alarm can be while running too: it isn't downtime. Each downtime shows the alarms during it in its record. Maintenance › Error log has every alarm in time order.</p></div>` : '';
-    const asOf = R.asOf ? `<p class="rp-asof">Figures as of ${esc(R.asOf)}</p>` : '';
+    const asOf = R.asOf ? `<p class="rp-asof">Figures as of ${esc(R.asOf)}${updating ? ' · updating…' : ''}</p>` : '';
     $('#rp-body').innerHTML = `${asOf}<div class="kpis">${kpis}</div>${opsBar}${gaps}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${slow}${parts}${recipes}${alarms}${gsec}`;
     if (gp) drawGrafana();
   }
