@@ -1,3 +1,9 @@
+## What's new in 1.9.85
+
+**The inkjet set-up button uses the line's own tags.** In Maintenance › Machines › Inkjet it offered the line's S2K code (STAGE1_inkjet_…), which several lines share. It now takes the tag from the line's machine wiring (SALV_ppm gives SALV_inkjet_…), with the same table and columns, and only shows when that inkjet has sent data. Lines already set up aren't changed.
+
+- No database change in this update.
+
 ## What's new in 1.9.84
 
 **The inkjet is matched to the order the way your labels are printed:** the number without the letters in front, and the letters at the end exactly. 3047 is MG3047, 1247C is AQ1247C, 4062HP is MG4062HP. 1247 is never taken for AQ1247C, nor 1247C for AQ1247. The full number (MG4062HP) still matches too.
