@@ -458,7 +458,7 @@ def changeover_modal(request, s):
                  settingsRows=co.get("settings") or [], src=co.get("src"), cacheT=co.get("cacheT"),
                  wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [], skillWarn=co_skill_warning(s, sh, co),
                  override=" · ".join(f"{k} {v}" for k, v in (sh.override or {}).items()),
-                 counterRemind=int(engine.rules().get("coCounter", 2) or 0) > 0 and not (sh.machine and sh.machine.count_kind == "lifetime"), counter=engine.counter_check(sh))
+                 counterRemind=int(engine.rules().get("coCounter", 2) or 0) > 0 and not engine.lifetime_counter(sh.machine), counter=engine.counter_check(sh))
         from .commands.changeover import count_view
         c["count"] = count_view(sh, co, nmo)   # where the count switched (the tap and the machine's recipe), and the recipe check
     return modal_response(request, "hmi/k/m_changeover.html", **ctx_for(s, **c))

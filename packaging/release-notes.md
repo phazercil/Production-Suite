@@ -10,6 +10,8 @@
 
 **End order no longer wipes the form when something is missing.** With Media rolls used left blank, the screen cleared the ticks a moment later, along with the message saying what was missing. Now everything typed and ticked stays, and the message stays in view at the bottom of the form. The same goes for every other kiosk form.
 
+**A changeover is no longer held up by a counter nobody can clear.** The changeover waited for the parts counter to read 0 even on lines whose counter is the machine's lifetime total, so it had to be force ended. A count read from a tag named lifetime (SALV_lifetime_count) is now treated as one, with no clear-the-counter step. For any other counter that can't be cleared, set **The counter value is** to A lifetime total in Admin › Integrations › Connections, under Machine data.
+
 **The inkjet set-up button uses the line's own tags.** In Maintenance › Machines › Inkjet it offered the line's S2K code (STAGE1_inkjet_…), which several lines share. It now takes the tag from the line's machine wiring (SALV_ppm gives SALV_inkjet_…), with the same table and columns, and only shows when that inkjet has sent data. Lines already set up aren't changed.
 
 - No database change in this update.
