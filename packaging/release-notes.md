@@ -1,5 +1,7 @@
 ## What's new in 1.9.85
 
+**The changeover button is always in view on the kiosk.** It was at the very end of the Up next column, below the charts, so operators had to scroll down the whole page to find it. It now stays just above the bottom row of buttons, with Pick MO beside it when no order is loaded, and reads **End order: changeover** (it only said End order). On a phone it's at the top of the page. As before, it shows once the operator has started the shift, not from logging in alone.
+
 **The inkjet set-up button uses the line's own tags.** In Maintenance › Machines › Inkjet it offered the line's S2K code (STAGE1_inkjet_…), which several lines share. It now takes the tag from the line's machine wiring (SALV_ppm gives SALV_inkjet_…), with the same table and columns, and only shows when that inkjet has sent data. Lines already set up aren't changed.
 
 - No database change in this update.
