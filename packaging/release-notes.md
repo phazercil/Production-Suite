@@ -2,6 +2,14 @@
 
 **The changeover button is always in view on the kiosk.** It was at the very end of the Up next column, below the charts, so operators had to scroll down the whole page to find it. It now stays just above the bottom row of buttons, with Pick MO beside it when no order is loaded, and reads **End order: changeover** (it only said End order). On a phone it's at the top of the page. As before, it shows once the operator has started the shift, not from logging in alone.
 
+**Wrong MO? Change it.** A button next to the current order on the kiosk changes the MO a line is running to another one, with no changeover. Pick or type the right MO, say whether all of the filters made belong to it or only the last ones, and why. The count, QC checks, scrap, stops and roll tags move to it.
+- The first MO stays open on the schedule. The new one goes on this line in the Scheduler.
+- Any operator running the line can do it. An MO scheduled on another line needs the Supervisor button.
+- The change is kept with the old and new MO, who, when and why, and the planners get a notice.
+- Only this shift's log changes. Pallet tags already printed aren't changed: the kiosk says how many to void and print again.
+
+**End order no longer wipes the form when something is missing.** With Media rolls used left blank, the screen cleared the ticks a moment later, along with the message saying what was missing. Now everything typed and ticked stays, and the message is brought into view. The same goes for every other kiosk form.
+
 **The inkjet set-up button uses the line's own tags.** In Maintenance › Machines › Inkjet it offered the line's S2K code (STAGE1_inkjet_…), which several lines share. It now takes the tag from the line's machine wiring (SALV_ppm gives SALV_inkjet_…), with the same table and columns, and only shows when that inkjet has sent data. Lines already set up aren't changed.
 
 - No database change in this update.
