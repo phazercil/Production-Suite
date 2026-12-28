@@ -8,7 +8,7 @@
 - The change is kept with the old and new MO, who, when and why, and the planners get a notice.
 - Only this shift's log changes. Pallet tags already printed aren't changed: the kiosk says how many to void and print again.
 
-**End order no longer wipes the form when something is missing.** With Media rolls used left blank, the screen cleared the ticks a moment later, along with the message saying what was missing. Now everything typed and ticked stays, and the message is brought into view. The same goes for every other kiosk form.
+**End order no longer wipes the form when something is missing.** With Media rolls used left blank, the screen cleared the ticks a moment later, along with the message saying what was missing. Now everything typed and ticked stays, and the message stays in view at the bottom of the form. The same goes for every other kiosk form.
 
 **The inkjet set-up button uses the line's own tags.** In Maintenance › Machines › Inkjet it offered the line's S2K code (STAGE1_inkjet_…), which several lines share. It now takes the tag from the line's machine wiring (SALV_ppm gives SALV_inkjet_…), with the same table and columns, and only shows when that inkjet has sent data. Lines already set up aren't changed.
 

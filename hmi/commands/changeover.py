@@ -546,7 +546,7 @@ def mo_change(p, ctx):
            + (f", {stays:,} stay on MO {old.number}" if stays else "") + f". {why}"
     audit(ctx, said)
     notify(said, "planner")
-    refresh_schedule("the MO a line runs corrected at the kiosk")
+    refresh_schedule("an MO corrected at the kiosk")
     tags = PalletTag.objects.filter(line=sh.line, mo=old.number, t__gte=at, voided=False).count()
     return {"msg": f"Running MO {m.number} · {m.part}. {q:,} made moved to it."
                    + (f" {tags} pallet tag{'' if tags == 1 else 's'} printed with MO {old.number}: void and print again." if tags else "")}

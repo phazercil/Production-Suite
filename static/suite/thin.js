@@ -127,8 +127,8 @@
     const d = e.detail, f = d.elt && d.elt.closest && d.elt.closest("form");
     if (!f || !d.successful || (d.requestConfig && d.requestConfig.verb === "get")) return;
     if (/"kind":\s*"bad"/.test(d.xhr.getResponseHeader("HX-Trigger") || "")) return;
-    // refused with the reason in the dialog's own error line: what was typed and ticked stays, and the reason is shown
-    if (/\.err$/.test(d.xhr.getResponseHeader("HX-Retarget") || "")) { const x = document.querySelector("#modal .err"); if (x) x.scrollIntoView({ block: "nearest" }); return; }
+    // refused with the reason in the dialog's own error line: what was typed and ticked stays, with the reason
+    if (/\.err$/.test(d.xhr.getResponseHeader("HX-Retarget") || "")) return;
     delete f.dataset.dirty;
     if (f.matches("[data-reset]")) f.reset();
   });

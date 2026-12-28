@@ -351,7 +351,7 @@ label.btn{cursor:pointer}
 label.ibtn{cursor:pointer}
 .view{display:flex;flex-direction:column;gap:16px;min-width:0}
 .modal .sheet .sheetform{display:contents}
-.sheet .err{color:var(--bad);margin:0}
+.sheet .err{color:var(--bad-ink);margin:0;position:sticky;bottom:0;z-index:2;background:var(--bad-bg);border:1px solid var(--bad);border-radius:8px;padding:12px 14px;font-weight:600}   /* in view however long the form is */
 .sheet .err:empty{display:none}
 .users{display:flex;flex-wrap:wrap;gap:8px}
 .userpick input{position:absolute;opacity:0;pointer-events:none}
