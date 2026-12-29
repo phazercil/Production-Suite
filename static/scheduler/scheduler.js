@@ -502,6 +502,7 @@ function onBoardScroll(first){
   const day=S.view.scale==="day";   // the day picked stays the heading and the date (the board is that one day)
   const r=$("#range");if(r&&!day)r.textContent=visibleLabel(t0,t1);
   const j=$("#jump");if(j&&document.activeElement!==j&&!day)j.value=isoDay(mid);
+  if(first)updateTotals(t0,t1);   // just drawn with the whole board's totals: put right before anyone sees them
   clearTimeout(totT);totT=setTimeout(()=>{saveView();updateTotals(t0,t1)},first?0:200);
   if(first||rewin||DRAG||day)return;
   if(x0<vw*0.6||x0+vw>TMAP.W-vw*0.6){   // near an end: load the board again around here

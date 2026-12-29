@@ -1,3 +1,7 @@
+## What's new in 1.9.88
+
+**The Scheduler's piece totals no longer flicker.** Clicking All, Not on board or On the board made the totals under the lines and stages jump to another number for a moment, then back. The other number was the total for everything loaded, off screen included. The totals now show the part on screen from the start. Nothing about the schedule itself changed.
+
 ## What's new in 1.9.87
 
 **Changeover steps come only from approved work instructions.** The old Changeover steps list isn't used anywhere any more. Write the steps in Quality › Work instructions, kind Changeover (or Inkjet change, Same-recipe changeover, End of order).
