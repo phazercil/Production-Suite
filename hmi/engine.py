@@ -346,6 +346,27 @@ def roll_over(sh, t):
     return open_log(sh.machine, t, start=max(end, nxt["s"]), mo=mo, offer=str(who) if who else None, co=co, carry=sh)
 
 
+def left_at_change(sh, t):
+    """The operator of the shift before was asked whether they're working into this one and hasn't said for Rules ›
+    shiftLogout minutes (0: they aren't logged out): they've gone home without logging out. The log stays nobody's from
+    the shift change on, and it's noted on the shift they worked. Their screen signs out too (kviews.signed_out)."""
+    wait = float(rules().get("shiftLogout", 5) or 0)
+    if not wait or not sh.offer or not unattended(sh) or (t - sh.start).total_seconds() < wait * 60:
+        return
+    from plant.models import Person
+
+    from .models import ShiftNote
+    who = Person.objects.filter(pk=int(sh.offer) if sh.offer.isdigit() else 0).values_list("name", flat=True).first() or "The operator"
+    last = ShiftRun.objects.filter(machine=sh.machine, active=False, end__lte=sh.start).order_by("-end", "-id").first()
+    text = (f"{who} didn't log out at the end of {(last.shift_name if last else '') or 'the shift'}: logged out by itself at {fmt_t(t)}. "
+            f"Nobody is on {sh.line} since {fmt_t(sh.start)}.")
+    sh.offer = ""
+    sh.save(update_fields=["offer"])
+    ShiftNote.objects.create(shift=last, t=t, line=sh.line, by="Production Suite", text=text)
+    audit(Ctx(t=t), text)
+    event("shift_logout", {"line": sh.line, "user": who, "shift": last.shift_name if last else "", "at": t})
+
+
 def shift_of(p, ctx):
     name = p.get("line") or ctx.line
     m = line_of(name)
@@ -634,6 +655,8 @@ def tick(machine, sample, t):
         sh = None
     if sh:
         sh = roll_over(sh, t)   # its window (shift, or the time between shifts) is over: the next window's log
+        if sh:
+            left_at_change(sh, t)
     if not sh and sample is not None:   # data with no log open: the log always runs
         sh = open_log(machine, t)
     if not sh:
@@ -909,6 +932,26 @@ def next_mo(sh, mo, at, made):
     if made:
         stagework.add_made(sh.machine, mo.pk, made)
     sh.mo, sh.mo_start, sh.mo_count, sh.rx = mo, at, made, None
+
+
+def recipe_since(sh, after=None):
+    """The recipe the machine is on and since when, from this log's minute readings (after `after` only, when given):
+    {"recipe", "at", "made" (filters counted since), "whole" (it was already on it when the log began)}, or None when
+    the machine doesn't report one."""
+    log_ = PpmReading.objects.filter(shift=sh)
+    if after:
+        log_ = log_.filter(t__gt=after)
+    recipe = log_.exclude(recipe="").order_by("-t").values_list("recipe", flat=True).first()
+    if not recipe:
+        return None
+    other = log_.exclude(recipe__in=("", recipe)).order_by("-t").values_list("t", flat=True).first()
+    if other:
+        log_ = log_.filter(t__gt=other)
+    first = log_.filter(recipe=recipe).order_by("t").values_list("t", flat=True).first()
+    if not first:
+        return None
+    return {"recipe": recipe, "at": max(first - timedelta(minutes=1), sh.start), "whole": not other,
+            "made": int(log_.filter(t__gte=first).aggregate(n=Sum("units"))["n"] or 0)}
 
 
 def recipe_before(sh, t):

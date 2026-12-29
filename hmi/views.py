@@ -90,6 +90,7 @@ def pin_login(request, pin, user_id=None, perm="", require_name=False):
         return None, err
     request.session.cycle_key()  # new session id at every login
     request.session["pid"] = u.id
+    request.session["pid_at"] = timezone.now().timestamp()
     request.session.pop("sup", None)
     touch(request)
     return u, None

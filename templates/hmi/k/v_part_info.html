@@ -6,7 +6,7 @@
 </div>
 {% if not P.item %}<div class="panel empty">No MO is running or scheduled on {{ station|default:"this line" }}. Type a filter number to see its drawing.</div>
 {% else %}
-<div class="grid2" style="align-items:start;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))">
+<div class="grid2 pi-grid">
   <div class="panel">{% if P.fv %}<iframe class="pi-model" hx-preserve="true" id="pi-model-{{ P.item|slugify }}" src="/quality/viewer/app/?view=1&amp;embed=1&amp;part={{ P.item|urlencode }}&amp;at={{ station|urlencode }}" title="3D model of {{ P.item }}" allow="fullscreen"></iframe>{% else %}<div class="drawing">{% include "hmi/k/_drawing_svg.html" %}</div>
     <p class="note">{{ P.item }} isn't in the 3D filter library (Quality › Filter catalog), so this is the drawing.</p>{% endif %}
     <p class="note">Drawing rev {{ p.rev|default:"—" }}{% if p.estimated %} · <span style="color:var(--warn)">this part isn't in the Filter catalog yet: no drawing dimensions</span>{% endif %}{% if P.mos %} · {% for m in P.mos %}MO {{ m.floor_number }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p></div>

@@ -183,7 +183,7 @@ pre{background:var(--well-3);border:1px solid var(--rule);border-radius:6px;padd
 .actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px;position:sticky;bottom:0;z-index:15;background:var(--ground);padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));margin-bottom:-20px}
 @media (max-width:760px){.actions{grid-template-columns:repeat(4,minmax(0,1fr))}}   /* a clean 4 x 2 on narrow screens */
 @media (min-width:761px){.actions{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.act{font-size:15px}}   /* one row, however many buttons */
-@media (min-width:761px) and (max-width:1366px){.act{min-height:60px;font-size:14px;padding:6px 4px}.act svg{width:20px;height:20px}}
+@media (min-width:761px) and (max-width:1366px){.act{min-height:60px;font:600 15px/1.15 var(--f-disp);padding:6px 3px}.act svg{width:20px;height:20px}}
 .act{min-height:68px;border-radius:10px;border:1px solid var(--rule-2);background:var(--well-2);color:var(--ink);font:700 16px var(--f-body);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;position:relative}
 .act svg{width:22px;height:22px}
 .act:hover{border-color:var(--ink-3)}
@@ -778,6 +778,7 @@ tr.hl td{background:rgba(242,182,109,.22)!important;outline:2px solid var(--warn
 .rl-saved{margin:0 0 10px}
 @media (max-width:700px){.rl{grid-template-columns:1fr}.rl-row{grid-template-columns:1fr}.rl-ctl{justify-content:flex-start}}
 /* Part Info: the filter in 3D where the drawing was, and its information sheet under Dimensions */
+.pi-grid{align-items:start;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
 .pi-model{display:block;width:100%;height:calc(100vh - 290px);min-height:420px;border:0;border-radius:10px;background:var(--well)}
 .pi-g{margin:16px 0 6px;font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}
 .pi-kv{margin:0}
@@ -895,3 +896,65 @@ table.aud th,table.aud td{text-align:left}
 .errpart{padding:2px 8px;border:1px solid var(--rule);border-radius:6px}
 .errpart.short{border-color:var(--bad);color:var(--bad)}
 .tk-stops{display:flex;flex-direction:column;gap:6px;margin-top:10px;border:1px solid var(--rule);border-radius:8px;padding:8px 12px;max-height:220px;overflow:auto}
+
+/* ---------------------------------------------------------------- iPads (upright 744-834, sideways 1024-1112 wide) */
+@media (min-width:761px) and (max-width:1112px){
+  /* the menu: an icon with its name under it, so the page gets the width */
+  .app{grid-template-columns:64px 88px minmax(0,1fr)}
+  .nav{padding:8px 4px}
+  .nav a{flex-direction:column;justify-content:center;gap:3px;padding:7px 2px;font-size:13px;letter-spacing:0;min-height:54px}
+  .nav a:has(.badge){padding-right:2px}
+  .nav a .nl{white-space:normal;text-align:center;line-height:1.1}
+  .nav .badge{top:3px;right:8px;transform:none;min-width:20px;height:20px;line-height:20px;padding:0 5px}
+  /* the header: line, person and clock in one row, what needs doing in a row of its own under it */
+  .banner{gap:6px 12px;padding:8px 14px;min-height:0}
+  .banner .lineid{flex:1 1 auto}
+  .banner .msg{order:9;flex:1 0 100%;font-size:15px;line-height:1.35}
+  .banner .msg:empty{display:none}
+  .banner .conn .when-on{display:none}
+  .banner .pullage{font-size:12px}
+  .banner .clock{font-size:22px}
+  #view{padding:12px 14px 20px}
+  .notibar{padding:6px 14px;font-size:14px}
+  .metric{padding:10px 12px}
+  .metric b{font-size:22px;white-space:normal;overflow:visible;line-height:1.2}
+  .order{padding:14px 16px;gap:12px}
+  .pi-grid{grid-template-columns:minmax(0,1fr)}
+  .corow{padding:8px 16px 10px;bottom:98px}
+  .bigbtn{min-height:54px}
+  .runscreen:has(>.corow) .upnext{padding-bottom:84px}
+  /* a downtime entry: the time on top, then the machine's errors, then reason and notes with room to use them */
+  .downtbl,.downtbl tbody{display:block}
+  .downtbl thead{display:none}
+  .downtbl tr:not(.grouprow){display:grid;grid-template-columns:26px minmax(0,1fr) auto auto;gap:6px 12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--rule)}
+  .downtbl tr.unset{background:var(--bad-bg)}
+  table.downtbl tr:not(.grouprow) td{border:0;padding:0;background:none;text-align:left;min-width:0}
+  .downtbl tr:not(.grouprow) td:nth-child(3)::after{content:" min"}
+  .downtbl tr:not(.grouprow) td:nth-child(4){display:none}
+  .downtbl tr:not(.grouprow) td:nth-child(5):not(:empty)::before{content:"MO "}
+  .downtbl tr:not(.grouprow) td:nth-child(6){grid-column:1/-1}
+  .downtbl tr:not(.grouprow) td:nth-child(7){grid-column:1/-1}
+  .downtbl tr:not(.grouprow) td:nth-child(8){grid-column:1/-1}
+  .downtbl select,.downtbl input{min-height:44px;font-size:16px;width:100%}
+  .downtbl tr:not(.grouprow) td:only-child{grid-column:1/-1}
+  .downtbl .errchip{white-space:normal;max-width:none}
+  .downhead{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .stat b{font-size:22px}
+  .stat span{letter-spacing:.02em}
+  .pi-model{height:clamp(280px,46vh,460px);min-height:0}
+  .sheet .body{padding-inline:14px}
+}
+/* upright: ten buttons don't fit in one row, so two rows of five */
+@media (min-width:761px) and (max-width:900px){
+  .actions{grid-auto-flow:row;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .act{min-height:66px;font-size:16px}
+  .corow{bottom:178px}
+  .runscreen:has(>.corow) .upnext{padding-bottom:96px}
+}
+/* sideways the screen is short: keep the bars low */
+@media (min-width:901px) and (max-width:1112px) and (max-height:760px){
+  .act{min-height:64px;font-size:13px;letter-spacing:-.01em;gap:3px}
+  .corow{bottom:88px}
+  .bigbtn{min-height:48px}
+}
+@media (max-width:1112px){.suite-rev{z-index:1}}

@@ -4,10 +4,11 @@
 {% block body %}<p class="sub">{{ sh.line }} is set to MO <b>{{ sh.mo.floor_number }}</b> · {{ sh.mo.part }}. If that's the wrong one, pick the MO it's really running. No changeover is needed, and MO {{ sh.mo.floor_number }} stays open on the schedule. For a real changeover, close this and use End order: changeover.</p>
   {% if queue %}<div style="display:flex;flex-direction:column;gap:6px"><span class="note">From the {{ sh.line }} schedule:</span>{% for m in queue %}<label class="chk"><input type="radio" name="pick" value="{{ m.number }}"> <span><b>MO {{ m.floor_number }}</b> · {{ m.part }}</span></label>{% endfor %}</div>{% endif %}
   <label class="f">{% if queue %}Or another MO{% else %}MO{% endif %} <span class="note">(one scheduled on another line needs a supervisor)</span><input type="text" name="mo" autocomplete="off" autocapitalize="characters" maxlength="40" placeholder="Scan or type the MO number"></label>
-  <h3 class="h2">{{ made|num }} made since {{ since|time:"g:i a" }}</h3>
-  <label class="chk"><input type="radio" name="much" value="all" checked> <span>All of them are the MO I picked</span></label>
-  <label class="chk"><input type="radio" name="much" value="some"> <span>Only the last ones are. The rest were MO {{ sh.mo.floor_number }}</span></label>
-  <label class="f">How many of the last ones <span class="note">(only if not all of them)</span><input type="number" name="qty" min="0" inputmode="numeric"></label>
+  <h3 class="h2">{{ made|num }} made since {{ since|clock }}</h3>
+  {% if rs %}<label class="chk"><input type="radio" name="much" value="recipe" checked> <span><b>Since the machine changed to recipe {{ rs.recipe }} at {{ rs.at|clock }}</b> ({{ rs.made|num }} made since). The rest were MO {{ sh.mo.floor_number }}</span></label>{% endif %}
+  <label class="chk"><input type="radio" name="much" value="all" {% if not rs %}checked{% endif %}> <span>All of them are the MO I picked</span></label>
+  <label class="chk"><input type="radio" name="much" value="some"> <span>Only the last ones, by number. The rest were MO {{ sh.mo.floor_number }}</span></label>
+  <label class="f">How many of the last ones <span class="note">(only if by number)</span><input type="number" name="qty" min="0" inputmode="numeric"></label>
   <label class="f">Why<input type="text" name="why" maxlength="200" placeholder="e.g. wrong MO picked at the start of the shift"></label>
   <p class="note">QC checks, scrap, stops and roll tags from then on move too. The planners are told. Earlier shifts aren't changed.</p>{% endblock %}
 {% block foot %}<button type="button" class="btn ghost" data-close>Cancel</button><button class="btn go" type="submit">Change the MO</button>{% endblock %}

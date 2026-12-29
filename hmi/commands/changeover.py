@@ -467,7 +467,9 @@ def mo_attach(p, ctx):
         QCCheck.objects.filter(shift=sh, mo=old.number).update(mo=m.number)
     stagework.add_made(sh.machine, m.pk, q)
     sh.mo, sh.mo_count = m, q
-    sh.mo_start = sh.mo_start if old else (sh.mo_start or sh.start)
+    if not old:   # it starts where the filters counted to it began (when its recipe was loaded, as offered)
+        last = MoRun.objects.filter(shift=sh).order_by("-end_time").values_list("end_time", flat=True).first()
+        sh.mo_start = made_since(sh, last or sh.start, q, ctx.now)
     sh.save(update_fields=["mo", "mo_count", "mo_start"])
     if stagework.is_stage(sh.machine):
         claim(m, sh.machine, ctx.by, ctx.now)
@@ -482,11 +484,10 @@ def mo_attach(p, ctx):
 @cmd("moChange")
 def mo_change(p, ctx):
     """The wrong MO was picked: the line runs another one, with no changeover. What the run counted goes to the MO it's
-    really for: all of it, or only the last `qty` made (the line switched part way; the rest stays on the old MO as a
+    really for: all of it, what was made since the machine changed to the recipe it's on (`recipe`), or only the last `qty` made (the line switched part way; the rest stays on the old MO as a
     finished run). QC checks (with their scrap), stops, roll tags and quality issues from then on follow. The old MO
     stays open on the schedule. Only this shift's log changes. Pallet tags are printed, so they're left and counted."""
     from packkiosk.models import PalletTag
-    from hmi.models import AutoQC, QualityIssue
     from supervisor.models import HistoryEdit
     sh = shift_of(p, ctx)
     need(sh.mo_id, f"{sh.line} isn't running an MO. Use Pick MO.")
@@ -504,26 +505,20 @@ def mo_change(p, ctx):
     total = sh.mo_count + held   # held: made since the machine changed recipe, on no MO yet
     if p.get("all"):
         q = total
+    elif p.get("recipe"):
+        rs = engine.recipe_since(sh)
+        need(rs, f"{sh.line} doesn't report its recipe. Say how many instead.")
+        q = min(total, rs["made"])
     else:
         n = to_number(p.get("qty")) if str(p.get("qty") or "").strip() else None
         need(n is not None and n == int(n) and 0 <= n <= total, f"How many of the {total:,} made are MO {m.number}? (a whole number, up to {total:,})")
         q = int(n)
     stays = total - q
-    at = since if not stays else made_since(sh, since, q, ctx.now)
-    from_then = dict(shift=sh, mo=old.number)
-    checks = QCCheck.objects.filter(**from_then, t__gte=at)
-    x = checks.aggregate(s=Sum("scrap"), d=Sum("scrapped"))
-    scrap = int(x["s"] or 0) + int(x["d"] or 0)
-    left = max(0, run_scrap(sh, old) - scrap)
+    at = since if not stays else max(since, rs["at"]) if p.get("recipe") else made_since(sh, since, q, ctx.now)
+    logged = run_scrap(sh, old)
     stagework.add_made(sh.machine, old.pk, stays - sh.mo_count)
     stagework.add_made(sh.machine, m.pk, q)
-    MO.objects.filter(pk=old.pk).update(scrap=Greatest(F("scrap") - scrap, 0))
-    MO.objects.filter(pk=m.pk).update(scrap=F("scrap") + scrap)
-    checks.update(mo=m.number, item=m.part)
-    AutoQC.objects.filter(**from_then, t__gte=at).update(mo=m.number, item=m.part)
-    QualityIssue.objects.filter(**from_then, t__gte=at).update(mo=m.number, part=m.part)
-    RollTag.objects.filter(**from_then, t__gte=at).update(mo=m.number)
-    Downtime.objects.filter(**from_then, start_time__gte=at).update(mo=m.number)
+    left = max(0, logged - records_to(sh, old, m, at))
     if stays:
         MoRun.objects.create(shift=sh, line=sh.line, mo=old.number, item=old.part, qty=stays, scrap=left, machine_qty=stays, start_time=since, end_time=at)
     else:
@@ -550,6 +545,78 @@ def mo_change(p, ctx):
     tags = PalletTag.objects.filter(line=sh.line, mo=old.number, t__gte=at, voided=False).count()
     return {"msg": f"Running MO {m.number} · {m.part}. {q:,} made moved to it."
                    + (f" {tags} pallet tag{'' if tags == 1 else 's'} printed with MO {old.number}: void and print again." if tags else "")}
+
+
+def records_to(sh, old, new, at):
+    """This log's records of the old MO from `at` on become the new MO's: QC checks (their scrap moves with them), the
+    vision system's checks, quality issues, roll tags and stops. Returns the scrap moved."""
+    from hmi.models import AutoQC, QualityIssue
+    mine = dict(shift=sh, mo=old.number)
+    checks = QCCheck.objects.filter(**mine, t__gte=at)
+    x = checks.aggregate(s=Sum("scrap"), d=Sum("scrapped"))
+    scrap = int(x["s"] or 0) + int(x["d"] or 0)
+    MO.objects.filter(pk=old.pk).update(scrap=Greatest(F("scrap") - scrap, 0))
+    MO.objects.filter(pk=new.pk).update(scrap=F("scrap") + scrap)
+    checks.update(mo=new.number, item=new.part)
+    AutoQC.objects.filter(**mine, t__gte=at).update(mo=new.number, item=new.part)
+    QualityIssue.objects.filter(**mine, t__gte=at).update(mo=new.number, part=new.part)
+    RollTag.objects.filter(**mine, t__gte=at).update(mo=new.number)
+    Downtime.objects.filter(**mine, start_time__gte=at).update(mo=new.number)
+    return scrap
+
+
+def tie_offer(sh):
+    """The next MO is picked, but the machine was already on its present recipe before End order, and that recipe is
+    certainly another filter's than the old MO's (recipes.names_another): what was made since was the new MO's. {"at", "n", "recipe", "whole", "old", "new", "run"} to ask about,
+    or None (asked already, an inkjet or same-recipe changeover, or nothing to move)."""
+    from hmi.recipes import names_another
+    co = sh.co or {}
+    if co.get("step") != 3 or co.get("tie") or co.get("recipeAt") or co.get("inkjet") or co.get("rxSame") or not co.get("endAt"):
+        return None
+    old, new, rs = MO.objects.filter(pk=co.get("oldMo") or 0).first(), MO.objects.filter(pk=co.get("newMo") or 0).first(), engine.recipe_since(sh)
+    end = from_ms(co["endAt"])
+    if not (old and new and rs) or old.pk == new.pk or rs["at"] >= end or not names_another(old.part, sh.line, rs["recipe"], learned=False):
+        return None
+    run = MoRun.objects.filter(shift=sh, mo=old.number).order_by("-end_time", "-id").first()
+    if not run:
+        return None
+    at = max(rs["at"], run.start_time)
+    made = PpmReading.objects.filter(shift=sh, t__gt=at, t__lte=end).aggregate(n=Sum("units"))["n"] or 0
+    n = run.qty if at <= run.start_time else min(run.qty, int(made) + int(co.get("oldMade") or 0))
+    return {"at": at, "n": n, "recipe": rs["recipe"], "whole": rs["whole"], "old": old, "new": new, "run": run} if n > 0 else None
+
+
+@cmd("coTie")
+def co_tie(p, ctx):
+    """The answer to tie_offer. Yes: the new MO starts when the recipe was loaded. What the old MO was given since moves to
+    it with its records, and what the machine makes on this recipe from now on is the new MO's too."""
+    from supervisor.models import HistoryEdit
+    sh = shift_of(p, ctx)
+    tie = tie_offer(sh)
+    need(tie, "That was already answered.")
+    co, old, new, run, at, n = sh.co, tie["old"], tie["new"], tie["run"], tie["at"], tie["n"]
+    if str(p.get("yes")) != "1":
+        sh.co = {**co, "tie": "no"}
+        sh.save(update_fields=["co"])
+        return {}
+    was = f"{run.qty:,} on MO {old.number}, ended {engine.fmt_t(run.end_time)}"
+    scrap = records_to(sh, old, new, at)
+    stagework.add_made(sh.machine, old.pk, -n)
+    run.qty, run.scrap, run.end_time = run.qty - n, max(0, run.scrap - scrap), max(at, run.start_time)
+    if run.machine_qty is not None:
+        run.machine_qty = max(0, run.machine_qty - n)
+    HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="morun", obj_id=run.pk, line=sh.line, field="Moved to the next MO", old=was,
+                               new=f"{n:,} moved to MO {new.number}, from {engine.fmt_t(at)}", why=f"The machine was on recipe {tie['recipe']} since then")
+    if run.qty or run.scrap or run.rolls:
+        run.save()
+    else:
+        run.delete()   # the old MO never ran here
+    sh.co = {**co, "tie": "yes", "pending": int(co.get("pending") or 0) + int(co.get("sameRx") or 0) + n, "sameRx": 0, "oldMade": 0,
+             "oldRecipe": "", "recipeAt": ms(at), "ended": {**(co.get("ended") or {}), "qty": run.qty}}
+    sh.save(update_fields=["co"])
+    audit(ctx, f"{sh.line}: MO {new.number} ({new.part}) starts at {engine.fmt_t(at)}, when the machine was on recipe {tie['recipe']}: "
+               f"{n:,} made since moved to it from MO {old.number} ({old.part})")
+    return {"msg": f"MO {new.number} starts at {engine.fmt_t(at)}, with {n:,} already made."}
 
 
 def made_since(sh, since, q, t):

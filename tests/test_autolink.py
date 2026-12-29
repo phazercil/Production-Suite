@@ -81,6 +81,43 @@ class AutoLink(TestCase):
         self.assertFalse(recipes.runs_on("MG4127", "Barbara", "AQ1293"))
         self.assertTrue(recipes.runs_on("MG4127", "Barbara", "R55"))
 
+    # ---- nobody logged in, on a recipe that isn't the MO's, and nothing scheduled on it
+    def other_filter(self):
+        FilterModel3D.objects.create(pid="AQ1126HP", part="AQ1126HP", data={"part": "AQ1126HP", "info": {"base": "AQ1126HP"}, "config": {"ui": {}}})
+        FilterModel3D.objects.create(pid="AQ1107HP", part="AQ1107HP", data={"part": "AQ1107HP", "info": {"base": "AQ1107HP", "cust": "MG4107HP"}, "config": {"ui": {}}})
+        return self.order("315963-011", "MG4107HP", 11967)
+
+    def test_an_mo_the_machine_never_ran_is_taken_off(self):
+        mo = self.other_filter()
+        self.nobody(mo)
+        self.minutes(["AQ1126HP"] * 4)
+        sh = self.run_()
+        self.assertEqual((sh.mo, sh.mo_count, self.made(mo), sh.count), (None, 0, 0, 28))   # counted for the shift, not the MO
+        self.assertFalse(MoRun.objects.filter(shift=sh, mo=mo.number).exists())
+        mo.refresh_from_db()
+        self.assertEqual((mo.status, mo.line), ("OPEN", self.m))                             # still scheduled here
+        self.assertTrue(AuditLog.objects.filter(what__contains="315963-011 (MG4107HP) taken off the machine").exists())
+
+    def test_what_it_made_before_the_recipe_changed_stays_its_own(self):
+        mo = self.other_filter()
+        self.nobody(mo)
+        self.minutes(["AQ1107HP"] * 3 + ["AQ1126HP"] * 4)
+        sh = self.run_()
+        self.assertEqual((sh.mo, self.made(mo), MoRun.objects.get(shift=sh, mo=mo.number).qty), (None, 21, 21))
+        # an MO for the filter it's running is scheduled: it gets everything made on the recipe
+        new = self.order("M9", "AQ1126HP", 1000)
+        self.minutes(["AQ1126HP"], start=7)
+        self.assertEqual((self.run_().mo, self.made(new), self.made(mo)), (new, 35, 21))
+
+    def test_not_with_an_operator_or_a_recipe_nobody_knows(self):
+        mo = self.other_filter()
+        self.nobody(mo)
+        self.minutes(["R77"] * 4)                       # not a filter in the catalog: can't be told
+        self.assertEqual(self.run_().mo, mo)
+        ShiftRun.objects.filter(pk=self.sh.pk).update(person=Person.objects.get(pin="1111"), rx=None)
+        self.minutes(["AQ1126HP"] * 4, start=4)
+        self.assertEqual(self.run_().mo, mo)
+
     # ---- the recipe changes
     def test_a_recipe_change_moves_to_the_next_mo_when_nobody_is_logged_in(self):
         a, b = self.order("M1", "AQ7000", 1000), self.order("M2", "MG4127", 1000)

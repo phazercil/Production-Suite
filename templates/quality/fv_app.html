@@ -30,6 +30,7 @@
   button:hover { border-color:var(--accent); }
   .btns { display:flex; gap:6px; flex-wrap:wrap; }
   #hint { position:absolute; top:10px; right:14px; color:var(--muted); font-size:12px; pointer-events:none; }
+  #hint .h-touch{display:none} @media (hover:none) and (pointer:coarse){#hint .h-touch{display:inline} #hint .h-mouse{display:none}}
   #view { display:flex; flex-direction:column; }
   #canvasWrap { flex:1; position:relative; min-height:0; }
   #drawer { flex:none; background:var(--panel); border-top:1px solid var(--line); display:flex; flex-direction:column; max-height:48%; }
@@ -351,7 +352,7 @@
     </div>
   </div>
   <div id="view">
-    <div id="canvasWrap"><div id="fvNote" hidden></div><div id="stageBar"><div id="stageSwitch" role="group" aria-label="Which stage of the filter to show" hidden><button type="button" id="stageHere" aria-pressed="true">Current stage</button><button type="button" id="stageFinal" aria-pressed="false">Final product</button></div><div id="stageTag" hidden></div></div><div id="hint">Drag to rotate · Right-drag to pan · Scroll to zoom</div></div>
+    <div id="canvasWrap"><div id="fvNote" hidden></div><div id="stageBar"><div id="stageSwitch" role="group" aria-label="Which stage of the filter to show" hidden><button type="button" id="stageHere" aria-pressed="true">Current stage</button><button type="button" id="stageFinal" aria-pressed="false">Final product</button></div><div id="stageTag" hidden></div></div><div id="hint"><span class="h-mouse">Drag to rotate · Right-drag to pan · Scroll to zoom</span><span class="h-touch">Drag to turn · Two fingers to move or zoom</span></div></div>
     <div id="drawer" class="closed">
       <div id="drawerBar">
         <button id="d_sheet">Filter info sheet</button><button id="d_lib">Part library</button><button id="d_batch">Batch sheet</button><button id="d_export">Export</button>

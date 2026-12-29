@@ -504,10 +504,11 @@ def setup_verify(p, ctx):
     return {"msg": "Verified. Thanks for checking."}
 
 
-@cmd("inkjetVerify")
+@cmd("inkjetVerify", "floor.override")
 def inkjet_verify(p, ctx):
-    """The operator checked the inkjet against the filter and it's right (or was fixed): the check is cleared until
-    the MO or what's printed changes. Logged with who."""
+    """A supervisor confirms that an inkjet that doesn't match the filter is right as it is: the check is cleared until
+    the MO or what's printed changes. Logged with who, and who was running the line. (Fixed at the printer, the check
+    clears by itself.)"""
     from hmi import inkjet
     from hmi.engine import shift_of
     sh = shift_of(p, ctx)
@@ -516,5 +517,5 @@ def inkjet_verify(p, ctx):
     inkjet.verified(sh.line, sh.mo, problems)
     what = "; ".join(f"{x['what']} {x['printed']} (filter: {x['wanted']})" for x in problems)
     engine.event("inkjet_verified", {"line": sh.line, "mo": sh.mo.number if sh.mo else "", "what": what, "by": ctx.by})
-    audit(ctx, f"Inkjet check on {sh.line} verified: {what}")
-    return {"msg": "Verified. Thanks for checking."}
+    audit(ctx, f"Inkjet check on {sh.line} confirmed by {ctx.by}" + (f" (operator: {sh.user_name})" if sh.user_name else "") + f": {what}")
+    return {"msg": f"Confirmed by {ctx.by}."}
