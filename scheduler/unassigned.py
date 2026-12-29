@@ -25,6 +25,7 @@ from plant.models import MO, Machine, part_key
 from plant.util import from_ms, local, ms
 
 SMALL = 10
+BACK = timedelta(days=2)
 
 
 def _taken(line, a, b):
@@ -99,7 +100,8 @@ def listing(days, t):
     orders = list(MO.objects.filter(status="OPEN", parent__isnull=True).exclude(source="floor").order_by("due", "number"))
     seen = {}
     for m in Machine.objects.filter(name__in=PpmReading.objects.filter(t__gt=a).order_by().values_list("line", flat=True).distinct()):
-        got, n, made = stretches(m.name, a, t)
+        got, n, made = stretches(m.name, a - BACK, t)   # a run under way when the time asked for begins is shown whole
+        got = [s for s in got if s["end"] > a]
         small, small_made = small + n, small_made + made
         for s in got:
             k = (s["recipe"], m.name)
@@ -123,7 +125,7 @@ def ran_assign(p, ctx):
     start = from_ms(p.get("start") or 0)
     need(machine and p.get("start"), "Pick a run from the list.")
     ShiftRun.objects.select_for_update().filter(machine=machine, active=True).first()   # the minute loop waits for this
-    got = next((s for s in stretches(machine.name, start - timedelta(minutes=1), ctx.now)[0] if abs(s["start"] - start) < timedelta(minutes=1)), None)
+    got = next((s for s in stretches(machine.name, start - timedelta(minutes=1), ctx.now)[0] if abs(s["start"] - start) <= timedelta(minutes=1)), None)
     need(got, "That run has changed or already has an MO. Reload the list.")
     typed = str(p.get("mo") or "").strip()
     need(typed, "Type the MO number.")

@@ -126,8 +126,39 @@ def actual_runs(live, t):
                 continue   # the run going on now: already in mo_count (an earlier run of it this shift, switched away from and back, isn't)
             a["made"] += int(r.qty or 0)
             a["spans"].append((ms(r.start_time), ms(r.end_time)))
+        # when the line last finished another MO: this one's run going on now began after it (line_since)
+        a["other"] = ms(MoRun.objects.filter(line=sh.machine.name, start_time__lt=sh.mo_start or sh.start).exclude(mo=sh.mo.number)
+                        .order_by("-end_time").values_list("end_time", flat=True).first())
         out[(sh.mo_id, sh.machine_id)] = a
     return out
+
+
+GAP_MIN = 8 * 60   # this much shift time without the MO between two of its runs: it was taken up again, not carried on
+
+
+def line_since(cal, m, act):
+    """When the MO running on a line now began there (ms), back through its shifts: up to the last run of another MO, or
+    a gap of GAP_MIN of shift time. None when it isn't known."""
+    if not act or not act["spans"]:
+        return None
+    spans = sorted(act["spans"], reverse=True)
+    since = spans[0][0]
+    for s, e in spans[1:]:
+        if s < (act.get("other") or 0) - MIN or sum(b - a for a, b in cal.between(m, e, since)) > GAP_MIN * MIN:
+            break
+        since = min(since, s)
+    return since
+
+
+def passed_by(j, on, since, slot_end):
+    """Did the line go past this run: it was planned to start before the MO running now (`on`, its job) began at
+    `since`? One planned after that MO, and only waiting for it, wasn't: unless its whole time was over before then and
+    it isn't one that just follows the run before it."""
+    if since is None or j["reqStart"] >= since:
+        return False
+    if not on or (j["reqStart"], str(j["id"])) < (on["reqStart"], str(on["id"])):
+        return True
+    return not j.get("follow") and slot_end is not None and slot_end <= since
 
 
 ACT_MIN = 20   # minutes of run time before the real speed replaces the planned one
@@ -537,6 +568,12 @@ def _compute(world, jobs, cuts):
                          key=lambda j: (0 if on_now(j, m) else 1, j["reqStart"], str(j["id"])))
             by_m[m["id"]] = []
             prev_end, prev_part, prev_no = -math.inf, None, None
+            on = next((j for j in lst if on_now(j, m)), None)
+            on_mo = on["moId"] if on else next((k for k, mid in running.items() if mid == m["id"]), None) if st == "s1" else None
+            since = line_since(cal, m, (world.get("actual") or {}).get((on_mo, m["id"]))) if on_mo else None
+            if since is None and on:
+                since = (on.get("wip") or {}).get("started")
+            left_behind = []   # runs the line went past: they stay where they were planned, and aren't in the order ahead
             for j in lst:
                 mo = mos[j["moId"]]
                 item = cat.item_for(mo)
@@ -631,7 +668,20 @@ def _compute(world, jobs, cuts):
                     c, rn = split_segs(sg, co_min * MIN)
                     return {"segs": sg, "co": c, "run": rn}
 
-                p = plan(earliest)
+                p, passed = None, False
+                if not is_running and not rest and not cut_first and j["reqStart"] < t_now:
+                    slot = plan(j["reqStart"])
+                    if passed_by(j, on, since, slot and slot["segs"][-1][1]):
+                        # It stays in place until the planner moves it forward or gives it what ran (the owner's rule, Dec 29 2026).
+                        # Drawn no further than the next run planned there, or where the MO running now began.
+                        passed, co_min = True, 0
+                        slot = plan(j["reqStart"])
+                        to = min([since] + [x["reqStart"] for x in lst if j["reqStart"] < x["reqStart"] < since])
+                        kept = [(a, min(b, to)) for a, b in (slot["segs"] if slot else []) if a < to]
+                        p = {"segs": kept or [(j["reqStart"], j["reqStart"])], "co": [], "run": kept}
+                    elif st == "s1" and not on_mo and slot and slot["segs"][-1][1] <= t_now and earliest == asked:
+                        passed = True   # nothing is running there now, and its time is over
+                p = p or plan(earliest)
                 if not p:
                     # Report it instead of dropping it: the board and the floor queue still show the job.
                     flag("error", "no-shift-time", "This line has no shift time ahead (no shifts ticked in Lines & Shifts, or the "
@@ -646,7 +696,7 @@ def _compute(world, jobs, cuts):
                     by_m[m["id"]].append(j["id"])
                     continue
                 paced = False
-                if up and up["runSegs"] and not keeps_up(p["run"], up["runSegs"]):
+                if not passed and up and up["runSegs"] and not keeps_up(p["run"], up["runSegs"]):
                     lo, hi = earliest, max(earliest, up["end"])
                     best = plan(hi)
                     while hi - lo > MIN:
@@ -681,8 +731,12 @@ def _compute(world, jobs, cuts):
                        "reqStart": j["reqStart"], "running": is_running, "part": int(j.get("part") or 1),
                        "parts": len(parts.get((mo["id"], st)) or [j]), "rest": rest, "split": (parts.get((mo["id"], st)) or [j])[0].get("split"),
                        "pace": pace, "inkjet": inkjet and not is_running, "follow": bool(j.get("follow"))}
+                out["passed"] = passed
                 if rest:
                     out["pushed"] = False
+                if passed:
+                    out["pushed"] = False
+                    flag("warning", "passed", f"Its planned time has gone by with {fmt_n(qty)} still to make. Move it forward, or give it what ran without an MO")
                 if is_running:
                     out["pushed"] = False
                 cost = cal.labor_cost(m, segs)
@@ -693,13 +747,19 @@ def _compute(world, jobs, cuts):
                         flag("info", "held-back", f"Held back from {fmt_dt(j['reqStart'])} so it never runs out of Stage 1 parts")
                     else:
                         flag("info", "pushed", f"Starts later than requested ({fmt_dt(j['reqStart'])}) because the line is busy")
-                if mo.get("due") and out["end"] > add_days_ms(sod_ms(mo["due"]), 1):
+                if passed and mo.get("due") and t_now > add_days_ms(sod_ms(mo["due"]), 1):
+                    out["late"] = True
+                    issues.append(issue("warning", "late", "Past its due date"))
+                elif mo.get("due") and out["end"] > add_days_ms(sod_ms(mo["due"]), 1):
                     out["late"] = True
                     issues.append(issue("warning", "late", f"Finishes {fmt_dt(out['end'])}, after it is due"))   # (the board marks it itself)
                 res[j["id"]] = out
-                by_m[m["id"]].append(j["id"])
-                prev_end = out["end"]
-                if not rest:   # a waiting split marker hasn't run: the line is still set up for what ran before it
+                if passed and on_mo:
+                    left_behind.append(j["id"])   # (nothing ahead waits for it or changes over from it)
+                else:
+                    by_m[m["id"]].append(j["id"])
+                    prev_end = out["end"]
+                if not rest and not (passed and on_mo):   # a waiting split marker hasn't run: the line is still set up for what ran before it
                     prev_part, prev_no = pkey, mo["part"]
                 if st == "s1" and not rest:   # later stages pace against every part of Stage 1
                     u = s1_res.get(mo["id"])
@@ -709,6 +769,7 @@ def _compute(world, jobs, cuts):
                     u = mid_res.get(mo["id"])
                     mid_res[mo["id"]] = {**out, "runSegs": _weighted(out)} if not u else \
                         {**u, "runSegs": sorted(u["runSegs"] + _weighted(out)), "end": max(u["end"], out["end"])}
+            by_m[m["id"]] += left_behind   # last: the kiosk's queue still has them to pick, after what's planned next
     return {"res": res, "byM": by_m, "cal": cal, "cuts": new_cuts}
 
 
@@ -796,6 +857,11 @@ def decide_follow():
         end = None
         for k in keys:
             j, r = world["jobs"][k], sch["res"][k]
+            if r.get("passed"):   # in a place of its own, behind the plan: it follows nothing
+                seen.add(k)
+                if j["follow"] is None:
+                    _job_row(j).update(follow=False)
+                continue
             if j["follow"] is None:
                 seen.add(k)
                 gap = sum(b - a for a, b in sch["cal"].between(lines[mid], end, j["reqStart"])) if end is not None and j["reqStart"] > end else 0

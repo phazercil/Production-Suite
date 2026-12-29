@@ -157,6 +157,15 @@ class Assign(Base):
         r = self.c.post("/api/scheduler/ran/assign", body, content_type="application/json").json()
         self.assertTrue(r["ok"], r)
 
+    def test_a_run_begun_before_the_time_shown_is_listed_whole_and_assigned(self):
+        """Asked for the last day; it ran from 25 to 23 hours ago."""
+        PpmReading.objects.filter(line="Salvatore").delete()
+        self.make(self.log(300, 420), 300, 420, "RX")
+        row = next(r for r in self.c.get("/api/scheduler/ran?days=1").json()["rows"] if r["line"] == "Salvatore")
+        self.assertEqual(row["made"], 600)
+        r = self.c.post("/api/scheduler/ran/assign", json.dumps({"line": "Salvatore", "start": row["start"], "mo": "306855"}), content_type="application/json").json()
+        self.assertTrue(r["ok"], r)
+
     def test_a_number_typed_wrong_at_the_kiosk_is_listed_and_assigned(self):
         f = MO.objects.create(number="30685", part=self.mo.part, qty=500, source="floor", produced=120)
         self.assertIn("30685", [x["number"] for x in self.c.get("/api/scheduler/ran").json()["floor"]])
@@ -191,7 +200,8 @@ class Board(Base):
         j = self.c.get(f"/api/scheduler/recipes?from={ms(self.t0)}&to={ms(now())}").json()
         self.assertEqual([rx for _, rx in j["marks"][str(self.m.pk)]], ["A", "B"])
 
-    def test_put_in_front_of_the_one_running_says_why_not(self):
+    def test_put_on_top_of_the_one_running_says_why_not(self):
+        # (that MO has run for 30 hours; put before it began, the run stays there: test_scheduler_passed)
         on, other = MO.objects.get(number="306855"), MO.objects.filter(status="OPEN", parent__isnull=True).exclude(number="306855").first()
         Job.objects.filter(mo__in=[on, other]).delete()
         MO.objects.filter(pk=on.pk).update(produced=0, scrap=0, line=self.m)
@@ -199,7 +209,7 @@ class Board(Base):
         self.log(0, 0, mo=on, active=True)
         Job.objects.create(mo=on, op="s1", machine=self.m, req_start=now())
         r = self.c.post("/api/scheduler/job", json.dumps({"moId": other.pk, "op": "s1", "part": 1, "machineId": self.m.pk,
-                                                         "reqStart": ms(now() - timedelta(days=2))}), content_type="application/json").json()
+                                                         "reqStart": ms(now() - timedelta(hours=2))}), content_type="application/json").json()
         self.assertTrue(r["ok"], r)
         self.assertIn(f"Salvatore is running MO {on.s2k_number} now", r["note"])
         self.assertIn("can only go after it", r["note"])

@@ -14,7 +14,13 @@
 
 **Plan a run by its start or its end.** The window has a choice of Requested start or Requested end. The one you pick is yours to set, and the other shows what it works out to. Place start on the board and Place end on the board close the window and show a line under the pointer ("Place end here"). Click, and the window opens again with that time and line filled in, to check and save. The line catches on a recipe change when it's close.
 
-**Dropping a run in front of the MO a machine is running now says why it can't go there**, when it will start and how many it still has to make.
+**A run the line went past stays where it was planned.** It used to jump to after whatever the machine was running, as if it hadn't run at all. Now it stays in place, striped, with how many it still has to make, and nothing after it waits for it. Point at it or click it to choose:
+- **Move it forward** puts it next after the MO the machine is running.
+- **Give it what ran** opens Ran without an MO for that line and that MO. What ran comes off what's left, and a run with nothing left leaves the board.
+- "Went past" means it was planned to start before the MO running there now began. A run planned after that one is only waiting, and still moves with the line.
+- A button above the board counts these runs and shows only them. They are a warning in the errors and warnings list.
+- The kiosk no longer shows them as the next MO. They're at the end of the line's list, so an operator can still pick one.
+- You can drag a run back to before the running MO, and it stays there.
 
 **AQ numbers without HP at the end are Particulate.** When several filters share an AQ number, an order without HP gets the Particulate one by itself. Open orders already on file get it with this update, except those running now. A filter you picked by hand stays. It still asks when none, or more than one, of the filters is Particulate.
 

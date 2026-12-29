@@ -374,3 +374,8 @@ td input[type=text]{width:140px}
 @media(max-width:560px){.planby{grid-template-columns:1fr}}
 .ranform{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.ranform input{width:130px;background:var(--bg);color:var(--fg);border:1px solid var(--line-2,#3a4552);border-radius:6px;padding:5px 8px;font:500 13px var(--f-mono)}.ranform .ranask{flex-basis:100%;color:var(--warn)}
 table.ran td{vertical-align:top}
+
+/* a run the line went past: stays where it was planned, behind what really ran there */
+.bar.passed{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c,var(--st1)) 34%,var(--surface)) 0 8px,color-mix(in srgb,var(--c,var(--st1)) 22%,var(--surface)) 8px 16px)!important;border:2px dashed var(--warn);color:var(--fg);box-shadow:none;outline:none;z-index:0}
+.bar.passed .run{background:none}.bar.passed .run b,.bar.passed .run span{color:var(--fg)}
+.passbox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.passbox span{flex:1 1 220px}

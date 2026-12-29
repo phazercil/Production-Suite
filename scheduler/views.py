@@ -84,6 +84,7 @@ def result_json(r, lead=False, issues=None):
     out["runSegs"] = r["runSegs"]
     out["unplanned"] = r.get("unplanned", False)
     out["running"] = r.get("running", False)
+    out["passed"] = r.get("passed", False)
     for k in ("part", "parts", "rest", "split"):
         out[k] = r.get(k)
     if lead and r.get("laborCost") is not None:  # wages are for shift leads only
@@ -262,8 +263,8 @@ def put_job(request):
 
 
 def _behind_running(j, req):
-    """Put in front of the MO its line is running now: why it isn't there on the board, and what to do when it really
-    ran already ("" when that's not the case). What isn't made yet can't be planned before now."""
+    """Put in front of the MO its line is running now, what the board did with it: left there, before that MO began (a run the
+    line went past, engine.passed_by), or put after it. "" when it's neither."""
     from hmi.models import ShiftRun
     if not ShiftRun.objects.filter(active=True, machine=j.machine, mo__isnull=False).exclude(mo=j.mo).exists():
         return ""
@@ -273,6 +274,9 @@ def _behind_running(j, req):
     on = next((sch["res"][k] for k in sch["byM"].get(j.machine_id, []) if sch["res"][k]["running"]), None)
     if not r or not on or ms(req) >= on["end"]:
         return ""
+    if r.get("passed"):
+        return (f"MO {j.mo.s2k_number} stays at {fmt_dt(r['start'])}, before what {j.machine.name} is running now, with {fmt_n(r['qty'])} still to make. "
+                "Click it to move it forward, or to give it what ran without an MO.")
     return (f"{j.machine.name} is running MO {world['mos'][on['moId']]['mo']} now, so MO {j.mo.s2k_number} can only go after it: {fmt_dt(r['start'])}. "
             f"It still has {fmt_n(r['qty'])} to make. If some of those were already made, give them to it in Ran without an MO.")
 
