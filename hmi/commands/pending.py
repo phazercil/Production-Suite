@@ -5,6 +5,7 @@ from hmi.commands.changeover import move_records
 from hmi.engine import audit, cmd, need, notify, refresh_schedule, settings_obj, to_number, valid_date
 from hmi.models import ShiftRun
 from plant.models import MO, part_key
+from plant.mofamily import pick_by_name
 from plant.util import Catalog, default_ops
 
 PREFIX = "PEND-"
@@ -62,6 +63,7 @@ def pending_add(p, ctx):
     item = (Catalog().matches(part) or [None])[0]
     m = MO.objects.create(number=next_number(), part=part, qty=int(qty), ops=default_ops(item), source="pending",
                           due=valid_date(str(p.get("due") or "")[:10] or None), rolls_plan=to_number(p.get("rollsPlan")))
+    pick_by_name(m)
     audit(ctx, f"Created Pending MO {m.number} for {part} × {int(qty):,}")
     refresh_schedule("a Pending MO added")
     return {"msg": f"Pending MO {m.number} added. Schedule it like any order; when S2K sends the real MO, you'll be asked to merge.",

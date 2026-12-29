@@ -1,3 +1,29 @@
+## What's new in 1.9.88
+
+**The Scheduler's piece totals no longer flicker.** Clicking All, Not on board or On the board made the totals under the lines and stages jump to another number for a moment, then back. The other number was the total for everything loaded, off screen included. The totals now show the part on screen from the start. Nothing about the schedule itself changed.
+
+**Ran without an MO, on the Scheduler board.** A new button above the board lists what each machine made with no MO on it: the recipe, when, and how many. Type the MO and press Assign.
+- The run shows on the board as what ran, and in Reports and Supervisor. Its count, and any QC checks, scrap, stops and roll tags from that time, go to the MO, so what's left to make drops to match.
+- Open orders for that recipe's filter are offered. If the recipe is another filter's, it asks first.
+- What the machine is making right now can be assigned too. The line runs that MO from then on.
+- A run from before the day S2K first sent the MO is kept as history only. S2K's quantity was already what was left after it.
+- Filters held after a recipe change, waiting for the next MO at the kiosk, aren't listed, so they can't be counted twice.
+- Runs entered at the kiosk by filter number, or under an MO number S2K doesn't have, are listed here as well as in Supervisor › MO runs.
+
+**A line on the board where each machine changed recipe**, with the recipe's name. Point at it for the time.
+
+**Plan a run by its start or its end.** The window has a choice of Requested start or Requested end. The one you pick is yours to set, and the other shows what it works out to. Place start on the board and Place end on the board close the window and show a line under the pointer ("Place end here"). Click, and the window opens again with that time and line filled in, to check and save. The line catches on a recipe change when it's close.
+
+**A run the line went past stays where it was planned.** It used to jump to after whatever the machine was running, as if it hadn't run at all. Now it stays in place, striped, with how many it still has to make, and nothing after it waits for it. Point at it or click it to choose:
+- **Move it forward** puts it next after the MO the machine is running.
+- **Give it what ran** opens Ran without an MO for that line and that MO. What ran comes off what's left, and a run with nothing left leaves the board.
+- "Went past" means it was planned to start before the MO running there now began. A run planned after that one is only waiting, and still moves with the line.
+- A button above the board counts these runs and shows only them. They are a warning in the errors and warnings list.
+- The kiosk no longer shows them as the next MO. They're at the end of the line's list, so an operator can still pick one.
+- You can drag a run back to before the running MO, and it stays there.
+
+**AQ numbers without HP at the end are Particulate.** When several filters share an AQ number, an order without HP gets the Particulate one by itself. Open orders already on file get it with this update, except those running now. A filter you picked by hand stays. It still asks when none, or more than one, of the filters is Particulate.
+
 ## What's new in 1.9.87
 
 **Changeover steps come only from approved work instructions.** The old Changeover steps list isn't used anywhere any more. Write the steps in Quality › Work instructions, kind Changeover (or Inkjet change, Same-recipe changeover, End of order).

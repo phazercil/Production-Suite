@@ -352,3 +352,30 @@ td input[type=text]{width:140px}
 .sr-page td.lost{color:var(--bad);font-weight:600}.sr-page td.saved{color:var(--ok);font-weight:600}
 .sr-page h2{margin:22px 0 6px;font-size:18px}.sr-page .st.narrow{width:auto;min-width:min(760px,100%)}
 .railseg{display:flex;width:100%}.railseg button{flex:1;padding:6px 4px;font-size:13px;letter-spacing:.02em;white-space:nowrap}
+
+/* when the machine changed recipe */
+.rxmark{position:absolute;top:0;bottom:0;width:0;border-left:2px solid #35d0ba;z-index:3;pointer-events:none}
+.rxmark::before{content:"";position:absolute;top:0;bottom:0;left:-5px;width:9px;pointer-events:auto}
+.rxmark span{position:absolute;bottom:1px;left:1px;font:600 10px var(--f-mono);line-height:14px;color:#0b0f14;background:#35d0ba;padding:0 4px;border-radius:0 3px 3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
+.legend i.rxkey{width:3px;height:13px;border-radius:1px;background:#35d0ba}
+
+/* picking a start or an end on the board */
+.pickline{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--accent);z-index:6;pointer-events:none}
+.pickline span{position:absolute;left:6px;background:var(--accent);color:var(--accent-ink);font:600 12px var(--f-mono);padding:3px 7px;border-radius:4px;white-space:nowrap}
+.pickline.flip span{left:auto;right:6px}
+.picking .g-track,.picking .g-track *{cursor:crosshair!important}
+.pickbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-size:14px}
+
+/* planned by its start or its end */
+.planby{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 10px}
+.planby .pb{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.planby .pb.on{border-color:var(--accent)}
+.planby .pb:not(.on) input[type=datetime-local]{opacity:.6}
+@media(max-width:560px){.planby{grid-template-columns:1fr}}
+.ranform{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.ranform input{width:130px;background:var(--bg);color:var(--fg);border:1px solid var(--line-2,#3a4552);border-radius:6px;padding:5px 8px;font:500 13px var(--f-mono)}.ranform .ranask{flex-basis:100%;color:var(--warn)}
+table.ran td{vertical-align:top}
+
+/* a run the line went past: stays where it was planned, behind what really ran there */
+.bar.passed{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c,var(--st1)) 34%,var(--surface)) 0 8px,color-mix(in srgb,var(--c,var(--st1)) 22%,var(--surface)) 8px 16px)!important;border:2px dashed var(--warn);color:var(--fg);box-shadow:none;outline:none;z-index:0}
+.bar.passed .run{background:none}.bar.passed .run b,.bar.passed .run span{color:var(--fg)}
+.passbox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.passbox span{flex:1 1 220px}

@@ -100,7 +100,7 @@ function showPending(force){
     if(j.ok){toast(j.msg);closeDialog();PEND_SEEN="";await load(true)}else{b.disabled=false;if(j.login)openLogin(j.error,"schedule.edit")}}}
 let pollT=null;
 function poll(){clearTimeout(pollT);pollT=setTimeout(async()=>{
-  if(!document.hidden&&!$("#layer").firstChild&&!saveTimer&&!DRAG){const j=await api(`/api/scheduler/state?from=0&to=0`);if(j.ok&&j.v!==S.v)await load()}
+  if(!document.hidden&&!$("#layer").firstChild&&!saveTimer&&!DRAG&&!PICK){const j=await api(`/api/scheduler/state?from=0&to=0`);if(j.ok&&j.v!==S.v)await load()}
   poll()},8000)}
 function setSync(ok){const d=$("#syncdot"),t=$("#synctext");if(!d)return;d.className="dot "+(ok?"live":"local");t.textContent=ok?(S.saving?"Saving…":"Shared plan · live"):"Server not answering"}
 async function guard(p){S.saving=true;setSync(true);const r=await p;S.saving=false;setSync(r.ok!==false);return r}
@@ -355,6 +355,7 @@ function renderSchedule(){
   /* a KPI chip clicked: which orders it means (the rail shows only them, the board dims the rest) */
   const pick=FILTER==="unsched"?(mo=>{const s1Done=mo.status!=="OPEN"||(mo.net??mo.produced??0)>=mo.qty;const ops=STAGE_ORDER.filter(o=>mo.ops&&mo.ops[o]&&!(o==="s1"&&s1Done));return ops.some(o=>!S.res[jobKey(mo.id,o)])})
     :FILTER==="late"?(mo=>late.has(mo.id)):FILTER==="waiting"?(mo=>waiting.has(mo.id))
+    :FILTER==="passed"?(mo=>Object.values(S.res).some(r=>r.moId===mo.id&&r.passed))
     :FILTER==="behind"?(mo=>Object.values(S.res).some(r=>r.moId===mo.id&&r.pace&&r.pace.savedMin<0)):null;
   let axis="";const now=Date.now();
   if(S.view.scale==="day"){for(const D of TMAP.days){if(D.closed)continue;dayHours(D).forEach(([t,e],i)=>{const d=P(t),h=d.h,td=sod(now)===D.d;
@@ -393,7 +394,7 @@ function renderSchedule(){
         const tip=`${mo.mo}${pl} · ${mo.part} · ${r.rest?"the rest once the operator ends part 1":fmtN(r.qty)+" pcs"}${r.running?" · RUNNING at the kiosk now":""}${paceLines(r.pace)}${spTxt?"\n"+spTxt:""}\n${fmtDT(r.start)} → ${fmtDT(r.end)}${r.coMin?`\n${r.inkjet?"Inkjet-only changeover":"Changeover"} ${fmtDur(r.coMin)}: ${fmtDT(r.start)} → ${fmtDT(r.runStart)}`:r.inkjet?"\nInkjet-only changeover (same base part): no changeover time":""}\nRunning ${fmtDT(r.runStart)} → ${fmtDT(r.end)}\n${r.basis}${r.laborCost!=null?`\nCrew wages ${fmtMoney(r.laborCost)}${r.qty?` (${fmtMoney(r.laborCost/r.qty,3)} / pc)`:""}`:""}${r.op==="s1"?toolLine(mo):""}${issueLines(r)}`;
         const canSplit=!S.editLocked&&!r.unplanned&&(r.parts<2||r.part===1);
         const dim=pick&&!pick(mo);
-        return `<div class="bar ${r.op} ${r.late?"late":""} ${r.level==="error"?"err":""} ${r.waiting?"waiting":""} ${r.running?"running":""} ${r.rest?"rest":""} ${r.parts>1?"split":""} ${dim?"dim":""} ${w<44?"narrow":""} ${HL&&String(mo.mo)===HL?"hl":""}" draggable="${S.editLocked?"false":"true"}" data-job="${esc(r.id)}" style="left:${l}px;width:${w}px" data-tip="${esc(tip)}">${cw>0?`<div class="co" style="width:${cw}px">${cw>=34?`<span><i>CO ${Math.round(r.coMin)}m</i></span>`:""}</div>`:""}<div class="run"><b>${esc(mo.mo)}${pl}</b><span>${r.rest?"rest · when part 1 ends":`${esc(mo.part)} · ${fmtK(r.qty)}`}</span></div>${r.pace&&w>=170?paceBadge(r.pace.savedMin):""}${(r.waiting||r.level)?`<span class="flag lv-${r.level||"warning"}">${r.level==="info"?"i":"!"}</span>`:""}${canSplit&&w>=40?`<button type="button" class="splitbtn" data-split="${esc(jobKey(r.moId,r.op))}" title="${r.parts>1?"Change or undo the split":"Split this run: stop at a time, when the operator ends it, or after a quantity"}" aria-label="Split ${esc(mo.mo)}">${r.parts>1?"⇄":"✂"}</button>`:""}</div>`}).join("");
+        return `<div class="bar ${r.op} ${r.late?"late":""} ${r.level==="error"?"err":""} ${r.waiting?"waiting":""} ${r.running?"running":""} ${r.passed?"passed":""} ${r.rest?"rest":""} ${r.parts>1?"split":""} ${dim?"dim":""} ${w<44?"narrow":""} ${HL&&String(mo.mo)===HL?"hl":""}" draggable="${S.editLocked?"false":"true"}" data-job="${esc(r.id)}" style="left:${l}px;width:${w}px" data-tip="${esc(tip)}">${cw>0?`<div class="co" style="width:${cw}px">${cw>=34?`<span><i>CO ${Math.round(r.coMin)}m</i></span>`:""}</div>`:""}<div class="run"><b>${esc(mo.mo)}${pl}</b><span>${r.rest?"rest · when part 1 ends":`${esc(mo.part)} · ${fmtK(r.qty)}`}</span></div>${r.pace&&w>=170?paceBadge(r.pace.savedMin):""}${(r.waiting||r.level)?`<span class="flag lv-${r.level||"warning"}">${r.level==="info"?"i":"!"}</span>`:""}${canSplit&&w>=40?`<button type="button" class="splitbtn" data-split="${esc(jobKey(r.moId,r.op))}" title="${r.parts>1?"Change or undo the split":"Split this run: stop at a time, when the operator ends it, or after a quantity"}" aria-label="Split ${esc(mo.mo)}">${r.parts>1?"⇄":"✂"}</button>`:""}</div>`}).join("");
       /* due dates: a marker on the line at each scheduled MO's due date (red when the run finishes after it) */
       const seenDue=new Set();
       const dues=rs.filter(r=>{const mo=S.mos[r.moId];return mo&&mo.due&&mo.due>=a&&mo.due<b&&(r.parts<2||r.part===r.parts)&&!seenDue.has(r.moId)&&seenDue.add(r.moId)})
@@ -452,7 +453,7 @@ function renderSchedule(){
     <input type="date" id="jump" aria-label="Jump to date" value="${isoDay(S.view.anchor)}">
     <span class="range${S.view.scale==="day"?" day":""}${S.view.scale==="day"&&sod(a0)===sod(Date.now())?" is-today":""}" id="range">${esc(rangeLabel(a0,b0))}</span>
     <span class="spacer"></span>
-    <div class="legend"><span><i style="background:var(--st1)"></i>Stage 1</span><span><i style="background:var(--eb)"></i>End Band</span><span><i style="background:var(--ac)"></i>Arts &amp; Crafts</span><span><i style="background:var(--gb)"></i>Glue Bead</span><span><i class="hatch"></i>Changeover</span>${S.cfg.shifts.filter(s=>(s.days||[]).length).slice().sort((x,y)=>hm(x.start)-hm(y.start)).slice(0,3).map((s,i)=>`<span><i class="sband-key n${i+1}"></i>${esc(s.name)}</span>`).join("")}<span><i class="offkey"></i>Off shift / break</span><label class="latetog" title="Red outline on runs that finish after their order's due date (this screen only)"><input type="checkbox" id="latetog" ${S.view.lateOff?"":"checked"}> Late warnings</label></div>
+    <div class="legend"><span><i style="background:var(--st1)"></i>Stage 1</span><span><i style="background:var(--eb)"></i>End Band</span><span><i style="background:var(--ac)"></i>Arts &amp; Crafts</span><span><i style="background:var(--gb)"></i>Glue Bead</span><span><i class="hatch"></i>Changeover</span><span><i class="rxkey"></i>Recipe changed</span>${S.cfg.shifts.filter(s=>(s.days||[]).length).slice().sort((x,y)=>hm(x.start)-hm(y.start)).slice(0,3).map((s,i)=>`<span><i class="sband-key n${i+1}"></i>${esc(s.name)}</span>`).join("")}<span><i class="offkey"></i>Off shift / break</span><label class="latetog" title="Red outline on runs that finish after their order's due date (this screen only)"><input type="checkbox" id="latetog" ${S.view.lateOff?"":"checked"}> Late warnings</label></div>
   </div>
   <div class="kpis">
     <span class="kpi"><b>${mos.length}</b> orders</span><span class="kpi"><b>${scheduled}</b> fully scheduled</span>
@@ -463,6 +464,8 @@ function renderSchedule(){
     ${waiting.size?`<button type="button" class="kpi bad" data-filter="waiting" aria-pressed="${FILTER==="waiting"}"><b>${waiting.size}</b> waiting on Stage 1</button>`:""}
     ${(()=>{const ps=Object.values(S.res).filter(r=>r.pace);if(!ps.length)return "";const t=ps.reduce((s,r)=>s+r.pace.savedMin,0);
       return `<button type="button" class="kpi ${t>=0?"ok":"bad"}" data-filter="behind" aria-pressed="${FILTER==="behind"}" title="The MOs running now against their planned speed; their runs are re-planned at the real speed. Click to show only the ones behind."><b>${t>=0?"+":"−"}${fmtDur(Math.abs(t))}</b> ${t>=0?"ahead":"behind"} on running MOs</button>`})()}
+    ${(()=>{const n=Object.values(S.res).filter(r=>r.passed).length;return n?`<button type="button" class="kpi warn" data-filter="passed" aria-pressed="${FILTER==="passed"}" title="Their planned time has gone by and they aren't finished. Click one to move it forward or give it what ran."><b>${n}</b> not finished in ${n===1?"its":"their"} time</button>`:""})()}
+    <button type="button" class="kpi" id="ranbtn" title="What the machines made with no MO on them, by recipe: give each to its MO">Ran without an MO…</button>
     ${FILTER?`<button type="button" class="kpi" data-filter="" title="Show everything again">✕ Clear filter</button>`:""}
   </div>
   <div class="board">
@@ -489,7 +492,22 @@ function renderSchedule(){
   onBoardScroll(true);
   gw.addEventListener("scroll",()=>{if(scrollRaf)return;scrollRaf=requestAnimationFrame(()=>{scrollRaf=0;onBoardScroll(false)})},{passive:true});
   wireSchedule(a,px);
+  drawRecipes();
   focusHL();
+}
+/* When each machine changed recipe: a line on its row, asked for after the board is drawn (and again once a minute) */
+let RX={key:"",at:0,marks:{}};
+function drawRecipes(){
+  if(!TMAP)return;const m=TMAP,key=m.a+"|"+m.b;
+  if(RX.key!==key||Date.now()-RX.at>60000){
+    RX={key,at:Date.now(),marks:RX.key===key?RX.marks:{}};
+    fetch(`/api/scheduler/recipes?from=${m.a}&to=${m.b}`,{credentials:"same-origin",cache:"no-store"}).then(r=>r.json())   // quietly: the board works without them
+      .then(j=>{if(j.ok&&RX.key===key){RX.marks=j.marks;if(TMAP===m||TMAP&&TMAP.a+"|"+TMAP.b===key)drawRecipes()}}).catch(()=>{})}
+  $$(".g-track[data-m]").forEach(tr=>{
+    tr.querySelectorAll(".rxmark").forEach(x=>x.remove());
+    const ms=RX.marks[tr.dataset.m]||[],name=machineById(+tr.dataset.m)?.name||"";
+    tr.insertAdjacentHTML("beforeend",ms.map(([t,rx],i)=>{const x=X(t,m.a,m.px),room=(i+1<ms.length?X(ms[i+1][0],m.a,m.px):m.W)-x;
+      return `<div class="rxmark" style="left:${x}px" title="${esc(`${name} changed to recipe ${rx}\n${fmtDT(t)}`)}">${room>=26?`<span style="max-width:${Math.floor(room-4)}px">${esc(rx)}</span>`:""}</div>`}).join(""))});
 }
 let scrollRaf=0,totT=null,rewin=false;
 const labW=()=>parseFloat(getComputedStyle($(".planner")||document.body).getPropertyValue("--labw"))||200;
@@ -502,6 +520,7 @@ function onBoardScroll(first){
   const day=S.view.scale==="day";   // the day picked stays the heading and the date (the board is that one day)
   const r=$("#range");if(r&&!day)r.textContent=visibleLabel(t0,t1);
   const j=$("#jump");if(j&&document.activeElement!==j&&!day)j.value=isoDay(mid);
+  if(first)updateTotals(t0,t1);   // just drawn with the whole board's totals: put right before anyone sees them
   clearTimeout(totT);totT=setTimeout(()=>{saveView();updateTotals(t0,t1)},first?0:200);
   if(first||rewin||DRAG||day)return;
   if(x0<vw*0.6||x0+vw>TMAP.W-vw*0.6){   // near an end: load the board again around here
@@ -517,26 +536,33 @@ function updateTotals(t0,t1){
 function shiftView(dir){   // ‹ › scroll a screenful
   const gw=$(".gwrap");if(!gw)return;gw.scrollBy({left:dir*Math.max(200,gw.clientWidth-labW())*0.9,behavior:"smooth"});
 }
-let DRAG=null,FILTER="",HL=new URLSearchParams(location.search).get("mo")||"";
+let DRAG=null,PICK=null,FILTER="",HL=new URLSearchParams(location.search).get("mo")||"";
 /* the MO a link pointed to (/scheduler/?mo=306856): find it on the board once */
 function focusHL(){if(!HL)return;const el=$(".bar.hl");if(el){el.scrollIntoView({block:"center",inline:"center"});el.classList.add("flash")}else{S.view.q=HL;HL="";render()}}
 /* Hover (or tap) a run: everything about it, with what you can do */
 let POP=null;
 function hidePop(){if(POP){POP.remove();POP=null}}
 function showPop(bEl){
-  hidePop();const j=S.jobs[bEl.dataset.job],r=S.res[bEl.dataset.job];if(!j||!r)return;
+  hidePop();if(PICK)return;const j=S.jobs[bEl.dataset.job],r=S.res[bEl.dataset.job];if(!j||!r)return;
   POP=document.createElement("div");POP.className="pop";POP.setAttribute("role","tooltip");
-  POP.innerHTML=`<pre></pre><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" data-pa="open">Inspect</button>${!S.editLocked&&(r.parts<2||r.part===1)&&!r.unplanned?'<button class="btn sm" data-pa="split">Split</button>':""}<button class="btn sm" data-pa="zoom">Zoom to day</button></div>`;
+  POP.innerHTML=`<pre></pre><div class="row" style="gap:6px;margin-top:6px">${r.passed&&!S.editLocked?'<button class="btn sm primary" data-pa="fwd">Move it forward</button><button class="btn sm" data-pa="ran">Give it what ran</button>':""}<button class="btn sm" data-pa="open">Inspect</button>${!S.editLocked&&(r.parts<2||r.part===1)&&!r.unplanned?'<button class="btn sm" data-pa="split">Split</button>':""}<button class="btn sm" data-pa="zoom">Zoom to day</button></div>`;
   POP.querySelector("pre").textContent=bEl.dataset.tip||"";
   document.body.appendChild(POP);
   const rc=bEl.getBoundingClientRect(),pw=POP.offsetWidth,ph=POP.offsetHeight;
   POP.style.left=Math.max(8,Math.min(innerWidth-pw-8,rc.left))+"px";POP.style.top=(rc.bottom+ph+8<innerHeight?rc.bottom+6:Math.max(8,rc.top-ph-6))+"px";
   POP.onclick=e=>{const a=e.target.closest("[data-pa]");if(!a)return;hidePop();
-    if(a.dataset.pa==="open")openJobDialog(j.moId,j.op);else if(a.dataset.pa==="split")openSplitDialog(j.moId,j.op);
+    if(a.dataset.pa==="fwd")moveForward(r.id);else if(a.dataset.pa==="ran")openRan(0,r.id);
+    else if(a.dataset.pa==="open")openJobDialog(j.moId,j.op);else if(a.dataset.pa==="split")openSplitDialog(j.moId,j.op);
     else{S.view.scale="day";S.view.anchor=r.start;S.focus={t:r.start,f:.2};saveView();load(true)}};
   POP.onmouseleave=()=>{POPT=setTimeout(hidePop,250)};POP.onmouseenter=()=>clearTimeout(POPT);
 }
 let POPT=null;
+/* A run the line went past: back into the plan, next after the MO running there now (or from now) */
+async function moveForward(k){
+  const j=S.jobs[k],r=S.res[k];if(!j||!r)return;const on=resultsFor(r.machineId).find(x=>x.running),was=j.reqStart;
+  const x=await putJob({moId:j.moId,op:j.op,part:j.part||1,machineId:r.machineId,reqStart:Date.now(),hold:false,...(on?{near:on.id,side:"after"}:{})});
+  if(!x.ok)return;const n=S.res[k];toast(n?`MO ${S.mos[j.moId]?.mo||""} is planned from ${fmtDT(n.start)}.`:"Moved forward.");
+  if(window.suiteUndo)suiteUndo(`Moved ${S.mos[j.moId]?.mo||"the MO"} forward`,()=>putJob({moId:j.moId,op:j.op,part:j.part||1,machineId:r.machineId,reqStart:was,hold:true}))}
 function wirePop(){
   $$(".bar[data-tip]").forEach(bEl=>{
     bEl.addEventListener("mouseenter",()=>{clearTimeout(POPT);POPT=setTimeout(()=>showPop(bEl),350)});
@@ -617,6 +643,7 @@ function wireSchedule(a,px){
   $$("[data-sugg]").forEach(b=>b.onclick=e=>{e.stopPropagation();openSuggest(+b.dataset.sugg)});
   wirePop();
   if($("#cfbtn"))$("#cfbtn").onclick=openConflicts;
+  if($("#ranbtn"))$("#ranbtn").onclick=()=>openRan();
   if($("#latetog"))$("#latetog").onchange=e=>{S.view.lateOff=!e.target.checked;saveView();$(".gwrap")?.classList.toggle("nolate",S.view.lateOff)};
   fitRows();
   $$(".rail-sec-h").forEach(h=>h.onclick=()=>{S.view.closed=Object.assign({},S.view.closed,{[h.dataset.sec]:h.getAttribute("aria-expanded")==="true"});render()});
@@ -650,7 +677,7 @@ function wireSchedule(a,px){
   const place=(mid,d,x)=>{
     const sn=SCALES[S.view.scale].snap,at=p=>TMAP?TMAP.t(p):a+p/px*HOUR,left=Math.max(0,x-(d.grabPx||0));
     let t=Math.round(at(left)/sn)*sn;const du=d.dur&&d.dur[mid],mins=du?du.co+du.run:0,k=d.from||jobKey(d.moId,d.op);
-    const runs=d.runs[mid]||(d.runs[mid]=resultsFor(mid).filter(r=>r.id!==k&&!r.rest).sort((p,q)=>p.start-q.start));
+    const runs=d.runs[mid]||(d.runs[mid]=resultsFor(mid).filter(r=>r.id!==k&&!r.rest&&!r.passed).sort((p,q)=>p.start-q.start));
     let end=du?endAfter(mid,t,mins):t,best=null;
     const tryIt=(r,side,dist)=>{if(dist<=SNAP&&(!best||dist<best.dist))best={r,side,dist}};
     for(const r of runs){
@@ -761,16 +788,21 @@ function openJobDialog(moId,op,pre){
   const lines=S.cfg.machines.filter(m=>m.stage===op);
   if(!lines.length){toast(`There are no ${STAGES[op].short} lines. Add one on the Lines & Shifts page.`);return}
   const s1r=S.res[jobKey(moId,"s1")];
-  const st={machineId:existing?existing.machineId:lines[0].id,reqStart:existing?(existing.follow&&S.res[k]?S.res[k].start:existing.reqStart):0};
+  const st={by:"start",machineId:existing?existing.machineId:lines[0].id,reqStart:existing?(existing.follow&&S.res[k]?S.res[k].start:existing.reqStart):0};
   if(!existing){const last=resultsFor(lines[0].id).reduce((x,r)=>Math.max(x,r.end),0);const nowR=Math.ceil(Date.now()/(15*MIN))*15*MIN;st.reqStart=Math.max(nowR,last,op!=="s1"&&s1r?s1r.end:0)}
   if(pre&&lines.some(m=>m.id===pre.machineId))Object.assign(st,pre);   // the choices made before logging in
   const item=mo.item;
   $("#layer").innerHTML=`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt">
     <div class="hd"><div><h2 id="dlgt">${esc(mo.mo)} · ${esc(STAGES[op].name)}</h2><div class="muted small">${esc(mo.part)}${item?` · ${esc(item.aq)} / ${esc(item.cust||"—")} · ${esc(item.cat)} · ${item.pleats} pleats`:" · not found in cost sheet"} · ${fmtN(mo.qty)} pcs${mo.due?` · due ${fmtD(mo.due)}`:""}</div></div><button class="btn ghost" id="dx" aria-label="Close">✕</button></div>
+    ${S.res[k]&&S.res[k].passed&&!S.editLocked?`<div class="note lv-warning passbox"><span>Its planned time has gone by with <b>${fmtN(S.res[k].qty)}</b> still to make. It stays here until you decide.</span><button type="button" class="btn sm primary" id="dfwd">Move it forward</button><button type="button" class="btn sm" id="dran">Give it what ran</button></div>`:""}
     <div class="fieldrow">
       <label>Line<select id="dm">${lines.map(m=>`<option value="${m.id}" ${m.id===st.machineId?"selected":""}>${esc(m.name)}</option>`).join("")}</select></label>
-      <label>Requested start<input type="datetime-local" id="ds" value="${toLocalInput(st.reqStart)}"></label>
-      <label title="Pick when it should be finished: the start is worked back from it">Requested end<input type="datetime-local" id="de" value="${st.reqEnd?toLocalInput(st.reqEnd):""}"></label>
+    </div>
+    <div class="planby" role="group" aria-label="Plan it by its start or its end">
+      <div class="pb" data-by="start"><label class="check"><input type="radio" name="pby" value="start" ${st.by==="start"?"checked":""}> Requested start</label>
+        <input type="datetime-local" id="ds" aria-label="Requested start" value="${toLocalInput(st.reqStart)}"><button type="button" class="btn sm" data-pick="start">Place start on the board</button></div>
+      <div class="pb" data-by="end"><label class="check" title="The start is worked back from it"><input type="radio" name="pby" value="end" ${st.by==="end"?"checked":""}> Requested end</label>
+        <input type="datetime-local" id="de" aria-label="Requested end" value="${st.reqEnd?toLocalInput(st.reqEnd):""}"><button type="button" class="btn sm" data-pick="end">Place end on the board</button></div>
     </div>
     ${(mo.filters||[]).length&&!S.editLocked?`<div class="fieldrow"><label>${esc(mo.ordered||mo.part)} is more than one filter. This order is for${filterPick(mo,"dfp")}</label></div>`:""}
     ${S.res[k]&&S.res[k].running?"":`<label class="check small" style="margin:2px 0 8px"><input type="checkbox" id="dhold" ${existing&&existing.follow===false?"checked":""}> Hold this start: don't move it up when the line gets ahead</label>`}
@@ -779,13 +811,21 @@ function openJobDialog(moId,op,pre){
   </div></div>`;
   /* ticked: held. Unticked by hand: follows. Not touched: the server tells from where it's put */
   let holdSet=false;const hold=()=>{const h=$("#dhold");return h&&(h.checked||holdSet)?h.checked:undefined};
+  if(st.hold!==undefined&&$("#dhold")){$("#dhold").checked=st.hold;holdSet=true}   // (back from picking a time on the board)
   if($("#dhold"))$("#dhold").onchange=()=>{holdSet=true;est()};
+  /* one of the two is the planner's, the other is worked out from it and only shown */
+  const mode=()=>{$("#ds").disabled=st.by!=="start";$("#de").disabled=st.by!=="end";$$(".planby .pb").forEach(x=>x.classList.toggle("on",x.dataset.by===st.by))};
+  const end=()=>st.by==="end"&&st.reqEnd||undefined;
+  mode();
+  if($("#dfwd"))$("#dfwd").onclick=()=>{closeDialog();moveForward(k)};
+  if($("#dran"))$("#dran").onclick=()=>openRan(0,k);
   let seq=0,estT=null;
   const est=()=>{clearTimeout(estT);estT=setTimeout(async()=>{
-    const v=$("#ds").value;if(v)st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
-    const n=++seq;const j=await api("/api/scheduler/preview",{moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd||undefined,hold:hold()});
+    const v=$("#ds").value;if(v&&st.by==="start")st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
+    const n=++seq;const j=await api("/api/scheduler/preview",{moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:end(),hold:hold()});
     if(n!==seq||!$("#dest"))return;const r=j.res,m=machineById(st.machineId);
-    if(st.reqEnd&&j.reqStart){st.reqStart=j.reqStart;$("#ds").value=toLocalInput(j.reqStart)}
+    if(end()&&j.reqStart){st.reqStart=j.reqStart;$("#ds").value=toLocalInput(j.reqStart)}
+    if(st.by==="start"&&r)$("#de").value=toLocalInput(r.end);   // when it's expected to end
     if(!r){$("#dest").innerHTML=`<div class="note bad">This line has no shifts assigned, so no end time can be estimated.</div>`;return}
     const deps=op==="s1"?STAGE_ORDER.filter(o=>o!=="s1"&&S.jobs[jobKey(moId,o)]).length:0;
     $("#dest").innerHTML=`<dl>
@@ -799,24 +839,92 @@ function openJobDialog(moId,op,pre){
       <dt>Estimated end</dt><dd class="big">${fmtDT(r.end)}</dd>
       ${j.pull?`<dt>Materials</dt><dd>${j.pull.materials.length?j.pull.materials.map(([w,v])=>`${esc(w)} <b>${esc(v)}</b>`).join(" · "):`<span class="muted">none in the Filter catalog</span>`}</dd>
       <dt>Tooling</dt><dd>${j.pull.tooling.length?j.pull.tooling.map(g=>`${esc(g.label)} <b>${g.items.map(i=>esc(i.name)).join(", ")||"—"}</b>`).join(" · "):`<span class="muted">${({off:"asset database not connected",noquery:"tooling lookup not set up",error:"asset database didn't answer"})[j.pull.toolSrc]||"none listed"}</span>`}</dd>`:""}</dl>
-      ${j.endNote?`<div class="note ${r.end>st.reqEnd+MIN?"lv-warning":""}">${esc(j.endNote)}</div>`:""}${r.overlap?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Runs alongside Stage 1${r.paced?", paced so it never runs out of Stage 1 parts":""}. Stage 1 finishes ${fmtDT(j.s1End||r.start)}.</div>`:""}${issueNotes(r)}${deps?`<div class="note">Downstream stages for this order will move to follow the new Stage 1 end time.</div>`:""}${m.stage==="s1"?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Saving updates the ${esc(m.name)} queue on the Operator Kiosk.</div>`:""}`;
+      ${j.endNote?`<div class="note ${r.end>(end()||r.end)+MIN?"lv-warning":""}">${esc(j.endNote)}</div>`:""}${r.overlap?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Runs alongside Stage 1${r.paced?", paced so it never runs out of Stage 1 parts":""}. Stage 1 finishes ${fmtDT(j.s1End||r.start)}.</div>`:""}${issueNotes(r)}${deps?`<div class="note">Downstream stages for this order will move to follow the new Stage 1 end time.</div>`:""}${m.stage==="s1"?`<div class="note" style="background:var(--accent-soft);color:var(--accent)">Saving updates the ${esc(m.name)} queue on the Operator Kiosk.</div>`:""}`;
   },150)};
   est();
-  if($("#dfp"))$("#dfp").onchange=async()=>{const keep={machineId:st.machineId,reqStart:st.reqStart};await putMO({id:moId,filterPid:$("#dfp").value});openJobDialog(moId,op,keep)};
-  $("#dm").onchange=est;$("#ds").oninput=()=>{st.reqEnd=null;$("#de").value="";est()};   /* a start or an end, not both */
-  $("#de").oninput=()=>{st.reqEnd=$("#de").value?fromInput($("#de").value):null;est()};
+  if($("#dfp"))$("#dfp").onchange=async()=>{const keep={...st};await putMO({id:moId,filterPid:$("#dfp").value});openJobDialog(moId,op,keep)};
+  $("#dm").onchange=est;$("#ds").oninput=est;
+  $("#de").oninput=()=>{st.reqEnd=$("#de").value?fromInput($("#de").value):null;if(st.reqEnd)est()};
+  $$("input[name=pby]").forEach(x=>x.onchange=()=>{st.by=x.value;st.reqEnd=st.by==="end"&&$("#de").value?fromInput($("#de").value):null;mode();$(st.by==="end"?"#de":"#ds").focus();est()});
+  $$("[data-pick]").forEach(x=>x.onclick=()=>{const v=$("#ds").value;if(v&&st.by==="start")st.reqStart=fromInput(v);st.machineId=+$("#dm").value;st.hold=hold();
+    startPick(x.dataset.pick,op,mo.mo,got=>openJobDialog(moId,op,!got?{...st}:x.dataset.pick==="end"?{...st,by:"end",machineId:got.machineId,reqEnd:got.t}:{...st,by:"start",reqEnd:null,machineId:got.machineId,reqStart:got.t}))});
   if($("#dsplit"))$("#dsplit").onclick=()=>existing?openSplitDialog(moId,op):openPreSplit(moId,op);
   const close=()=>closeDialog();$("#dx").onclick=close;$("#dc").onclick=close;
   $("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
-  $("#dok").onclick=async()=>{const v=$("#ds").value;if(v)st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
-    const again=()=>openJobDialog(moId,op,{machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd});
+  $("#dok").onclick=async()=>{const v=$("#ds").value;if(v&&st.by==="start")st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
+    if(st.by==="end"&&!end()){toast("Enter the requested end, or plan it by its start.");return}
+    const again=()=>openJobDialog(moId,op,{...st,hold:hold()});
     if(S.editLocked){openLogin("Log in to change the schedule.",null,again);return}
-    $("#dok").disabled=true;const r=await putJob({moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:st.reqEnd||undefined,hold:hold()});
-    if(r.ok){if($("#dok"))close();toast(existing?"Schedule updated.":"Scheduled.")}else if(r.login)openLogin(null,null,again);else if($("#dok"))$("#dok").disabled=false};
+    $("#dok").disabled=true;const r=await putJob({moId,op,machineId:st.machineId,reqStart:st.reqStart,reqEnd:end(),hold:hold()});
+    if(r.ok){if($("#dok"))close();toast(r.note||(existing?"Schedule updated.":"Scheduled."))}else if(r.login)openLogin(null,null,again);else if($("#dok"))$("#dok").disabled=false};
   if(existing&&$("#dun"))$("#dun").onclick=async()=>{
     if(op==="s1"){const dn=STAGE_ORDER.filter(o=>o!=="s1"&&S.jobs[jobKey(moId,o)]);if(dn.length){const b=$("#dun");if(!b.dataset.sure){b.dataset.sure="1";b.textContent=`Also unschedule ${dn.length} later stage${dn.length>1?"s":""}?`;return}close();await delJob(k,true);toast("Unscheduled.");return}}
     close();await delJob(k);toast("Unscheduled.")};
   $("#dm").focus();
+}
+
+/* ---------- a start or an end picked on the board ---------- */
+/* The window closes, a line follows the pointer over this stage's rows ("Place end here"), and a click gives its time
+   and row to done({t, machineId}); Esc or Cancel gives done(null). It catches on a recipe line when it comes close. */
+function startPick(kind,op,no,done){
+  if(PICK)PICK.stop();closeDialog();hidePop();
+  const word=kind==="end"?"end":"start",bar=document.createElement("div");
+  bar.className="pickbar";bar.setAttribute("role","status");
+  bar.innerHTML=`<span>Click the time MO <b>${esc(no)}</b> should ${word}. You can scroll the board first.</span><button type="button" class="btn sm">Cancel (Esc)</button>`;
+  document.body.appendChild(bar);document.body.classList.add("picking");
+  const line=document.createElement("div");line.className="pickline";line.innerHTML="<span></span>";
+  const at=e=>{const tr=e.target.closest&&e.target.closest(".g-track[data-m]");if(!tr||!TMAP)return null;
+    const m=machineById(+tr.dataset.m);if(!m||m.stage!==op)return {wrong:1};
+    const x=e.clientX-tr.getBoundingClientRect().left,sn=SCALES[S.view.scale].snap;let t=Math.round(TMAP.t(x)/sn)*sn;
+    const near=(RX.marks[tr.dataset.m]||[]).map(([k,rx])=>({k,rx,d:Math.abs(X(k,TMAP.a,TMAP.px)-x)})).sort((p,q)=>p.d-q.d)[0],rx=near&&near.d<=8?near:null;
+    if(rx)t=Math.floor(rx.k/MIN)*MIN;
+    return {tr,t,machineId:m.id,rx}};
+  const move=e=>{const p=at(e);if(!p||p.wrong){line.remove();return}
+    const g=p.tr.closest(".g");if(line.parentNode!==g)g.appendChild(line);
+    line.style.left=`calc(var(--labw) + ${X(p.t,TMAP.a,TMAP.px)}px)`;line.firstChild.style.top=p.tr.parentNode.offsetTop+4+"px";line.classList.toggle("flip",e.clientX>innerWidth-300);
+    line.firstChild.textContent=`Place ${word} here · ${fmtDT(p.t)}${p.rx?` · changed to ${p.rx.rx}`:""}`};
+  const stop=()=>{document.removeEventListener("pointermove",move);document.removeEventListener("click",click,true);document.removeEventListener("keydown",key,true);
+    document.removeEventListener("dragstart",noDrag,true);bar.remove();line.remove();document.body.classList.remove("picking");PICK=null};
+  const click=e=>{if(!e.target.closest(".gwrap"))return;e.preventDefault();e.stopPropagation();   // (the toolbar still works while picking)
+    const p=at(e);if(!p)return;if(p.wrong){toast(`${STAGES[op].short} work can only go on a ${STAGES[op].short} line.`);return}
+    stop();done({t:p.t,machineId:p.machineId})};
+  const key=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();stop();done(null)}},noDrag=e=>{e.preventDefault();e.stopPropagation()};
+  document.addEventListener("pointermove",move);document.addEventListener("click",click,true);document.addEventListener("keydown",key,true);document.addEventListener("dragstart",noDrag,true);
+  bar.querySelector("button").onclick=()=>{stop();done(null)};
+  PICK={stop};
+}
+
+/* ---------- ran without an MO ---------- */
+/* What the machines made with no MO on them (scheduler/unassigned.py), each given to its MO here */
+async function openRan(days,forJob){   // forJob: for one run the line went past, on its line and back to when it was planned
+  const fj=S.jobs[forJob],fr=S.res[forJob],fmo=fj&&S.mos[fj.moId],fline=fr&&machineById(fr.machineId)?.name;
+  if(fr&&!days)days=[1,3,7,14,30].find(d=>Date.now()-d*24*HOUR<=fr.start)||30;
+  days=days||S.view.ranDays||7;if(!forJob){S.view.ranDays=days;saveView()}
+  const head=`<div class="hd"><div><h2 id="rant">Ran without an MO${fmo?` · for MO ${esc(fmo.mo)} on ${esc(fline)}`:""}</h2><div class="muted small">What each machine made with no MO on it, by recipe. Give it to its MO and it shows on the board as what ran, and counts to that MO.</div></div><button type="button" class="btn ghost" id="ranx" aria-label="Close">✕</button></div>`;
+  const shell=x=>{$("#layer").innerHTML=`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="rant" id="randlg" style="width:min(980px,100%)">${head}${x}</div></div>`;$("#ranx").onclick=closeDialog};
+  shell(`<p class="muted small">Reading the machines' records…</p>`);
+  const j=await api(`/api/scheduler/ran?days=${days}`);if(!$("#randlg"))return;
+  if(!j.ok){closeDialog();return}
+  const span=r=>r.start?`${fmtDT(r.start)} → ${r.live?"now":r.end?fmtDT(r.end):""}`:"";
+  const form=(k,r,mos)=>S.editLocked?`<span class="muted small">Log in to assign</span>`:`<form class="ranform" data-k="${k}"><input name="mo" list="ranl${k}" required maxlength="40" placeholder="MO number" aria-label="MO for ${esc(r.recipe||r.number||"")} on ${esc(r.line)}" value="${mos.length===1?esc(mos[0].number):""}">
+    <datalist id="ranl${k}">${mos.map(m=>`<option value="${esc(m.number)}">${esc(m.part)}${m.due?` · due ${esc(m.due)}`:""}</option>`).join("")}</datalist><button class="btn sm primary">Assign</button><span class="small ranask" hidden></span></form>`;
+  const rows=[...j.floor.map((r,i)=>({r,k:"f"+i,html:`<td class="mono">${esc(r.number)}</td><td>${esc(r.part)}</td>`,mos:[]})),
+    ...j.rows.map((r,i)=>({r,k:"r"+i,html:`<td class="mono">${esc(r.recipe||"not reported")}</td><td>${esc(r.part||"—")}</td>`,mos:r.mos}))]
+    .filter(x=>!fmo||x.r.line===fline).map(x=>fmo?{...x,mos:[{number:fmo.mo,part:fmo.part}]}:x);
+  shell(`<div class="fieldrow"><label>Show the last<select id="rand">${[1,3,7,14,30].map(d=>`<option value="${d}" ${d===days?"selected":""}>${d===1?"day":d+" days"}</option>`).join("")}</select></label></div>
+    ${rows.length?`<div class="tablewrap" style="max-height:60vh;overflow:auto"><table class="t ran"><thead><tr><th>Line</th><th>Recipe or number typed</th><th>Filter</th><th>When</th><th class="n">Made</th><th>MO</th></tr></thead><tbody>
+      ${rows.map(({r,k,html,mos})=>`<tr><td>${esc(r.line)}</td>${html}<td class="nw">${span(r)}</td><td class="n"><b class="mono">${fmtN(r.made)}</b></td><td>${form(k,r,mos)}</td></tr>`).join("")}</tbody></table></div>`
+      :`<div class="empty"><b>Nothing ran without an MO${fmo?" on "+esc(fline):""}</b>in that time.${fmo?" If it did run then, its count is on another MO: Supervisor › MO runs shows which, and Edit moves it.":""}</div>`}
+    ${fmo?`<p class="small"><button type="button" class="btn sm" id="ranall">Show every line</button></p>`:""}
+    ${j.small?`<p class="muted small">${j.small} short stretch${j.small===1?"":"es"} of a few filters, ${fmtN(j.smallMade)} in all, ${j.small===1?"isn't":"aren't"} listed.</p>`:""}`);
+  $("#rand").onchange=e=>openRan(+e.target.value,forJob);
+  if($("#ranall"))$("#ranall").onclick=()=>openRan(days);
+  $$(".ranform").forEach(f=>{const {r}=rows.find(x=>x.k===f.dataset.k),ask=f.querySelector(".ranask"),btn=f.querySelector("button");
+    f.mo.oninput=()=>{delete f.dataset.ok;btn.textContent="Assign";ask.hidden=true};
+    f.onsubmit=async e=>{e.preventDefault();btn.disabled=true;
+      const x=await guard(api("/api/scheduler/ran/assign",{...(r.id?{id:r.id}:{line:r.line,start:r.start}),mo:f.mo.value.trim(),rxOk:f.dataset.ok?"1":""}));
+      if(x.ok){toast(x.msg);await load(true);openRan(days,S.res[forJob]?forJob:undefined);return}
+      btn.disabled=false;if(x.confirm){setSync(true);f.dataset.ok="1";btn.textContent=x.confirm.yes;ask.textContent=x.error;ask.hidden=false}}});
 }
 
 /* ---------- split a run in two ---------- */

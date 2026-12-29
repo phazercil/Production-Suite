@@ -12,6 +12,7 @@ from hmi.engine import audit, claim, cmd, co_counts, co_piece, co_shown, co_step
 from hmi.models import ChangeoverPiece, Downtime, MoRun, PpmReading, QCCheck, RollTag, ShiftRun
 from plant import perms
 from plant import specs as on_file
+from plant.mofamily import pick_by_name
 from plant.models import MO, part_key
 from plant.util import Catalog, default_ops, from_ms, ms
 
@@ -275,8 +276,10 @@ def make_floor_mo(machine, part, qty, ctx):
         i += 1
         number = f"NOMO-{base}-{stamp}-{i}"
     item = (Catalog().matches(part) or [None])[0]
-    return MO.objects.create(number=number, part=part, qty=int(qty) if qty else 0, status="OPEN", source="floor", line=machine,
-                             ops=default_ops(item), process=((machine.code if machine else "") or "")[:12])
+    m = MO.objects.create(number=number, part=part, qty=int(qty) if qty else 0, status="OPEN", source="floor", line=machine,
+                          ops=default_ops(item), process=((machine.code if machine else "") or "")[:12])
+    pick_by_name(m)
+    return m
 
 
 @cmd("coPickPart")
@@ -351,7 +354,8 @@ def floor_assign(p, ctx):
     need(m.pk != f.pk and m.source != "floor", "Pick the real MO (not another run without an MO).")
     m = MO.objects.select_for_update().get(pk=m.pk)
     why = str(p.get("why") or "").strip()[:200]
-    need(part_key(f.part) in (part_key(m.part), part_key(m.asked)) or why, f"MO {m.number} is for {m.part}, but {f.part} was run. Say why it's still this MO.")
+    if part_key(f.part) not in (part_key(m.part), part_key(m.asked)) and not why:
+        raise engine.Confirm(f"MO {m.number} is for {m.part}, but {f.part} was run. Say why it's still this MO.", "rxOk", "Yes, it's the right MO")
     need(not ShiftRun.objects.filter(active=True, mo=m, machine__stage="s1").exclude(mo=f).exists(),
          f"MO {m.number} is running on another line right now. Assign it once that run ends.")
     n = f.produced
@@ -431,6 +435,7 @@ def co_pick_mo(p, ctx):
         item = (Catalog().matches(part) or [None])[0]
         m = MO.objects.create(number=number, part=part, qty=int(qty), status="OPEN", source="floor", line=sh.machine,
                               ops=default_ops(item), process=((sh.machine.code if sh.machine else "") or "")[:12])
+        pick_by_name(m)
         made, was = True, ""
     co.update({"newMo": m.id, "step": 3, "done": [], "override": {"by": ctx.by, "why": why, "from": was}, "madeMo": made})
     load_changeover_steps(sh, co)

@@ -19,7 +19,7 @@ def _line_jobs(world, sch, mid):
         if j.get("op") != "s1" or j.get("machineId") != mid or int(j.get("part") or 1) != 1:
             continue
         r = sch["res"].get(k)
-        if not r or r.get("unplanned"):
+        if not r or r.get("unplanned") or r.get("passed"):
             continue
         out.append((k, j, r))
     out.sort(key=lambda x: x[2]["start"])

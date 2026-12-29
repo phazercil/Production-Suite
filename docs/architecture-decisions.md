@@ -208,3 +208,10 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 **Why.** The engine only ever pushed runs later, so a line that finished early left a gap nobody had asked for. Moving every run up would have undone starts chosen on purpose.
 **How it stays put.** Before a change to the board, `settle_starts()` gives moved-up runs the start they have now, so their order holds; `unfollow_after()` keeps a removed run's time free.
 **Schema.** scheduler 0007: column `sched_job.follow` (approved by the owner).
+
+## AD-20 · What ran is given to an MO; a run the line went past stays put (2026-12)
+**Decision.** `engine.passed_by()`: a run planned to start before the MO running on its line began there (`line_since()`, back through its shifts) stays at its requested start, isn't in the order ahead, and is a warning until the planner moves it forward or gives it what ran. A run planned after that MO only waits. `scheduler.unassigned` works out what was made with no MO from the minute readings, less every MO run, every log with an MO and what's held for the kiosk; `ranAssign` records it as MO runs.
+**Why.** The engine put anything unfinished after "now", so an MO that really ran, uncredited, was planned a second time and pushed everything behind it (the owner's rule, Dec 29).
+**S2K.** A run from before the day S2K first sent the MO is history only: the quantity sent was what was still open.
+**Limits.** In an emergency switch, the MO set aside also stays put until someone moves it forward.
+**AQ numbers.** `mofamily.pick_by_name()`: no HP at the end is the Particulate filter, when exactly one of those sharing the number is (the owner's rule, Dec 29).

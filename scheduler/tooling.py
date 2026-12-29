@@ -92,7 +92,7 @@ def conflicts(world, sch):
     lines = {m["id"]: m["name"] for m in cfg["machines"] if m["stage"] == "s1"}
     out, using = {}, {}
     for key, r in sch["res"].items():
-        if r["op"] != "s1" or r["machineId"] not in lines or r.get("rest") or r.get("unplanned") or r["end"] <= r["start"]:
+        if r["op"] != "s1" or r["machineId"] not in lines or r.get("rest") or r.get("unplanned") or r.get("passed") or r["end"] <= r["start"]:
             continue
         mo = world["mos"].get(r["moId"]) or {}
         need = needs(mo.get("part"))

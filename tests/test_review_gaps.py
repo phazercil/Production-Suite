@@ -82,6 +82,13 @@ class SchedulerDue(TestCase):
         self.assertIn('class="duemark', js)
         self.assertIn("${dues}", js)
 
+    def test_totals_are_right_as_soon_as_the_board_is_drawn(self):
+        """The board is drawn with the totals of everything loaded; they're put right for what's on screen in the same
+        step, not on a timer, or they flicker on every click."""
+        js = open("static/scheduler/scheduler.js").read()
+        body = js[js.index("function onBoardScroll(first){"):]
+        self.assertLess(body.index("if(first)updateTotals(t0,t1);"), body.index("setTimeout("))
+
 
 class PendingBulk(TestCase):
     def test_line_down_first_and_several_at_once(self):

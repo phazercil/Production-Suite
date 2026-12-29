@@ -92,6 +92,39 @@ def pick_filter(mo, pid):
     return x
 
 
+def pick_by_name(mo):
+    """The filter an AQ number means when several share it (the owner's rule, Dec 29 2026): HEPA filters have HP at the
+    end of their AQ number, so one without it is the Particulate filter. Picked only when exactly one of the filters
+    sharing the number is Particulate; anything else is still asked. An order a planner picked a filter for keeps it.
+    Returns the filter picked, or None."""
+    from . import specs
+    k = part_key(mo.asked)
+    if mo.ordered_part or not k.startswith("AQ") or k.endswith("HP"):
+        return None
+    xs = [x for x in specs.shared(k) if "particulate" in f"{((x.data or {}).get('info') or {}).get('mtype') or ''} {x.part}".lower()]
+    if len(xs) != 1:
+        return None
+    try:
+        return pick_filter(mo, xs[0].pid)
+    except ValueError:   # (its name can't tell it apart: the planner picks, and is told why)
+        return None
+
+
+def pick_open_by_name():
+    """pick_by_name for every open order not running now. Returns how many got their filter."""
+    from hmi.models import ShiftRun
+    from . import specs
+    if not specs.shared_all():
+        return 0
+    on = set(ShiftRun.objects.filter(active=True, mo__isnull=False).values_list("mo_id", flat=True))
+    got = [m.number for m in MO.objects.filter(status="OPEN", ordered_part="", part__contains="AQ") if m.pk not in on and pick_by_name(m)]
+    if got:
+        from hmi import engine
+        engine.audit(engine.Ctx(), f"AQ numbers without HP are Particulate: filter picked for {len(got)} order{'s' if len(got) != 1 else ''} "
+                                   f"({', '.join(got[:20])}{'…' if len(got) > 20 else ''})")
+    return len(got)
+
+
 def _movable(order):
     """An order can hand over to its finished-part MO while nothing has been made or started on it."""
     from hmi.models import ShiftRun
@@ -154,6 +187,7 @@ def classify_on_file():
     and counted under its present stages; it keeps them until it is closed. Returns (classified, left as they stand)."""
     from hmi.models import ShiftRun
     from scheduler.models import Job
+    pick_open_by_name()
     todo = [m for m in MO.objects.filter(status="OPEN", stage="", parent__isnull=True).order_by("base", "id")
             if (m.source in ("s2k", "import") or NUM.fullmatch(m.number.strip())) and m.base.isdigit() and stage_of(m.part)]
     if not todo:
@@ -219,6 +253,7 @@ def upsert(rows, source="s2k"):
         item = (cat.matches(part) or [None])[0]
         mo = MO.objects.create(number=number, part=part, qty=int(qty), remaining=int(qty), due=due, base=base, rev=rev,
                                stage=stage_of(part), ops=r.get("ops") or default_ops(item), pleats=r.get("pleats"), source=source)
+        pick_by_name(mo)
         group(mo, cat)
         added += 1
     return added, updated, skipped
