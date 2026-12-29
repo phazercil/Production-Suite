@@ -32,6 +32,13 @@ class Need(Exception):
     """A rule was not met. The message is shown to the operator as-is."""
 
 
+class Confirm(Need):
+    """A rule that a person may say yes to: sent again with p[key] = "1" it goes through. The screen shows a button."""
+    def __init__(self, msg, key, yes):
+        super().__init__(msg)
+        self.key, self.yes = key, yes
+
+
 def need(cond, msg):
     if not cond:
         raise Need(msg)
@@ -753,7 +760,7 @@ def tick(machine, sample, t):
             sh.mo_count += units
         elif sh.co and sh.co.get("step", 0) >= 2:
             co_units(sh, units, recipe, t)   # during a changeover: every filter counted goes to an MO
-    if running:
+    if running or (sh.mo_id and not sh.person_id):   # (stopped: only an MO nobody is running can change, when its recipe did)
         was = sh.mo, sh.mo_start, sh.mo_count, sh.rx
         try:   # the scheduled MO this machine turns out to be running (never stops the minute)
             with transaction.atomic():
@@ -954,6 +961,19 @@ def recipe_since(sh, after=None):
             "made": int(log_.filter(t__gte=first).aggregate(n=Sum("units"))["n"] or 0)}
 
 
+def check_recipe(p, machine, mo, ctx):
+    """Someone says the machine runs this MO: ask when the recipe it reported in the last 5 minutes is another filter's
+    (recipes.names_another). Going on anyway is logged."""
+    from .recipes import names_another
+    loaded = (PpmReading.objects.filter(line=machine.name, t__gte=ctx.now - timedelta(minutes=5), t__lte=ctx.now).exclude(recipe="")
+              .order_by("-t").values_list("recipe", flat=True).first())
+    if not mo or not loaded or not names_another(mo.part, machine.name, loaded):
+        return
+    if str(p.get("rxOk") or "") != "1":
+        raise Confirm(f"{machine.name} is on recipe {loaded}, but MO {mo.floor_number} is {mo.part}. Is this the right MO?", "rxOk", "Yes, it's the right MO")
+    audit(ctx, f"{machine.name}: MO {mo.number} ({mo.part}) picked with recipe {loaded} loaded, confirmed by {ctx.by}")
+
+
 def recipe_before(sh, t):
     """The last recipe the machine reported at or before t on this log ("" when it reported none)."""
     return (PpmReading.objects.filter(shift=sh, t__lte=t).exclude(recipe="").order_by("-t").values_list("recipe", flat=True).first() or "")
@@ -1094,27 +1114,12 @@ def valid_date(s):
         return None
 
 
-LISTS = ["reasons", "safety", "pm", "coSteps", "endSteps", "inkjetSteps", "rxSteps", "issueTypes", "equipment"]
-PER_MACHINE = ("coSteps", "endSteps", "inkjetSteps", "rxSteps")   # each machine can have its own copy of these
+LISTS = ["reasons", "safety", "pm", "issueTypes", "equipment"]
 
 
-def machine_list(k, machine_name, cfg=None):
-    """A checklist as one machine uses it: its own (Quality › Work instructions, that machine), else the standard one."""
-    cfg = cfg if cfg is not None else config()
-    own = ((cfg.get("machineLists") or {}).get(k) or {}).get(machine_name or "")
-    return list(own) if own else list(cfg.get(k) or [])
-
-
-def _list(k, m=""):
+def _list(k):
     need(k in LISTS, "Unknown list.")
     st = settings_obj()
-    if m:
-        need(k in PER_MACHINE, "That list is the same on every machine.")
-        need(Machine.objects.filter(name=m).exists(), "Machine not found.")
-        ml = st.config.setdefault("machineLists", {}).setdefault(k, {})
-        if not ml.get(m):   # its first change: the machine's own list starts as a copy of the standard one
-            ml[m] = list(st.config.get(k) or [])
-        return st, ml[m]
     return st, st.config[k]
 
 
@@ -1148,7 +1153,7 @@ def execute(name, p, ctx):
         PlantSettings.bump()
         return {"ok": True, **r}
     except Need as e:
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": str(e), **({"confirm": {"key": e.key, "yes": e.yes}} if isinstance(e, Confirm) else {})}
     except integrations.ConnError as e:
         return {"ok": False, "error": str(e)}
     except IntegrityError as e:

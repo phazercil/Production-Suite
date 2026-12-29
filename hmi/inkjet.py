@@ -96,19 +96,16 @@ def _read_tags(line, s):
     from . import machinedata
     v, newest = {}, []
     try:
+        got = machinedata.latest_tags(s["db"], s["table"], s["key"], s["value"], [s["tags"] + end for end in TAGS.values()], s["order"])
         for k, end in TAGS.items():
-            try:
-                row, at = machinedata.latest_row(s["db"], s["table"], [s["value"]], s["order"], s["key"], s["tags"] + end)
-            except machinedata.ConnError as e:
-                if str(e).startswith("No rows"):
-                    continue
-                raise
-            v[k] = machinedata.text(row[s["value"]], 200)   # always text: 3047 is a label, not a quantity
-            newest.append(at)
+            if s["tags"] + end in got:
+                value, at = got[s["tags"] + end]
+                v[k] = machinedata.text(value, 200)   # always text: 3047 is a label, not a quantity
+                newest.append(at)
     except Exception as e:  # noqa: BLE001 - the inkjet never stops the kiosk
         return {"ok": False, "err": str(e)[:200]}
     if not v:
-        return {"ok": False, "err": f"No rows whose {s['key']} starts with {s['tags']} yet."}
+        return {"ok": False, "err": f"Nothing sent lately whose {s['key']} starts with {s['tags']}."}
     mark, now = machinedata.text(max(newest), 60), time.time()
     seen = cache.get(f"inkjetseen:{line}") or {}
     if seen.get("mark") != mark:
@@ -148,8 +145,9 @@ def from_wiring(m):
     got = {"db": s.get("db", "machines"), "table": s["table"], "order": better[0] if better else s["orderCol"], "key": key,
            "value": m.feed_ppm_field, "tags": f"{word}_inkjet_"}
     try:
-        machinedata.latest_row(got["db"], got["table"], [got["value"]], got["order"], key, got["tags"] + TAGS["count"])
-    except Exception:  # noqa: BLE001 - no rows, or the database can't be reached now: nothing to offer
+        if not machinedata.latest_tags(got["db"], got["table"], key, got["value"], [got["tags"] + TAGS["count"]], got["order"]):
+            return None
+    except Exception:  # noqa: BLE001 - the database can't be reached now: nothing to offer
         return None
     return got
 

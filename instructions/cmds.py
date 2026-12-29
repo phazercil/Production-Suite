@@ -612,11 +612,10 @@ def wi_import_saved(p, ctx):
         n += 1
     audit(ctx, f"Work instructions: {n} changeover draft(s) imported from the saved asset-database steps")
     return {"msg": f"{n} draft changeover instruction{'s' if n != 1 else ''} made" + (f" ({skipped} already there or empty)" if skipped else "")
-            + ". Check each one and have it approved: until then the kiosks use the standard checklist."}
+            + ". Check each one and have it approved: until then the kiosks use the one approved now."}
 
 
 CO_KINDS = {False: ("changeover",), True: ("inkjet",)}
-LIST_OF = {"changeover": "coSteps", "inkjet": "inkjetSteps", "samerecipe": "rxSteps", "endorder": "endSteps"}   # the lists they replaced
 
 
 def _specific(x, part):
@@ -632,7 +631,8 @@ def _specific(x, part):
 def changeover_for(machine, part, inkjet=False, kinds=None):
     """The approved changeover instruction for changing this machine over to this part (Inkjet change instructions
     for an inkjet-only change; or any kinds, e.g. ("endorder",)): the one aimed most closely at them, which replaces
-    the more general ones (they are not combined). None if none."""
+    the more general ones (they are not combined). One a person wrote comes before any list turned into an instruction
+    by the suite that nobody has revised since (migration 0005, starter.py), however closely that is aimed. None if none."""
     kinds = kinds or CO_KINDS[bool(inkjet)]
     best = None
     vals = _Vals(part)
@@ -645,7 +645,7 @@ def changeover_for(machine, part, inkjet=False, kinds=None):
         r = x.current()
         if not r or not r.steps:
             continue
-        key = (tuple(-n for n in _specific(x, part)), kinds.index(x.kind), x.doc_no)
+        key = (r.author.startswith("Production Suite"), tuple(-n for n in _specific(x, part)), kinds.index(x.kind), x.doc_no)
         if best is None or key < best[0]:
             best = (key, x, r)
     return (best[1], best[2]) if best else (None, None)
@@ -755,18 +755,12 @@ def changeover_checklist(x, r, part="", old_part=""):
 def kind_checklist(kind, machine, part="", old_part=""):
     """A changeover-time checklist from its work instruction (End of order, Changeover, Inkjet change, Same-recipe
     changeover): (steps, settings, wi) as changeover_checklist, or None when no approved one is for this machine and
-    part. Before any instruction of that kind exists, the old list (Quality › Work instructions, kept from earlier
-    versions) is used, so a plant that hasn't converted yet still has its checklist."""
-    from hmi.engine import machine_list
-
+    part. There is no other place steps come from."""
     from .formula import on_machine
     x, r = changeover_for(machine, part, kinds=(kind,))
     if r:
         with on_machine(machine.name if machine else ""):
             return changeover_checklist(x, r, part, old_part)
-    if not Instruction.objects.filter(kind=kind).exists():
-        steps = machine_list(LIST_OF[kind], machine.name if machine else "")
-        return ([{"text": t} for t in steps], [], None) if steps else None
     return None
 
 

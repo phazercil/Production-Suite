@@ -8,7 +8,7 @@ from django.db.models.functions import Greatest
 from hmi import engine
 from hmi.commands import parts
 from hmi import stagework
-from hmi.engine import audit, claim, cmd, co_counts, co_piece, co_shown, co_steps, event, inkjet_change, log, machine_list, need, no_floor_mo, notify, open_mo, pick_order, queued_elsewhere, recipe_cut, refresh_schedule, running_elsewhere, shift_of, take_rolls, to_number
+from hmi.engine import audit, claim, cmd, co_counts, co_piece, co_shown, co_steps, event, inkjet_change, log, need, no_floor_mo, notify, open_mo, pick_order, queued_elsewhere, recipe_cut, refresh_schedule, running_elsewhere, shift_of, take_rolls, to_number
 from hmi.models import ChangeoverPiece, Downtime, MoRun, PpmReading, QCCheck, RollTag, ShiftRun
 from plant import perms
 from plant import specs as on_file
@@ -195,8 +195,8 @@ def run_scrap(sh, mo):
 
 
 def load_changeover_steps(sh, co):
-    """Steps and settings for the new part: its approved changeover work instruction (Quality › Work instructions),
-    else the standard checklist (Quality › Work instructions). Kept in the suite: no outside database."""
+    """Steps and settings for the new part: its approved changeover work instruction (Quality › Work instructions)
+    and nothing else. With none approved for this machine and filter there are no steps, and the kiosk says so."""
     from instructions.cmds import also_read, note_cards
     old = MO.objects.filter(pk=co.get("oldMo")).first() if co.get("oldMo") else None
     new = MO.objects.filter(pk=co.get("newMo")).first() if co.get("newMo") else None
@@ -221,7 +221,7 @@ def load_changeover_steps(sh, co):
                     st["gate"] = [[q + n, a] for q, a in st["gate"]]
             got = (got[0] + ink[0], got[1] + ink[1], got[2] or ink[2])
     steps, sets, wi = got or ([], [], None)
-    src = "wi" if wi else {"samerecipe": "recipe", "inkjet": "inkjet"}.get(kind, "admin") if steps else "none"
+    src = "wi" if wi else "none"
     co.update({"steps": steps, "settings": sets, "src": src, "err": ""}, **({"wi": wi} if wi else {}))
     from instructions.models import Revision
     r = Revision.objects.filter(pk=wi["rev"]).first() if wi else None
@@ -459,6 +459,7 @@ def mo_attach(p, ctx):
     q = to_number(p.get("qty") or 0)
     need(q is not None and q == int(q) and 0 <= q <= 10_000_000, "How many of the filters made so far are this MO? (a whole number)")
     q = int(q)
+    engine.check_recipe(p, sh.machine, m, ctx)
     old = sh.mo
     if old:   # the run by filter number becomes this MO: its count, scrap and QC checks move to it
         MO.objects.filter(pk=old.pk).update(produced=Greatest(F("produced") - q, 0), status="CLOSE", line=None, seq=0)
@@ -501,6 +502,7 @@ def mo_change(p, ctx):
          f"MO {m.number} is scheduled on {m.line.name if m.line else ''}. A supervisor can move it here (Supervisor button).")
     why = re.sub(r"\s+", " ", str(p.get("why") or "")).strip()[:200]
     need(why, "Say why (e.g. the wrong MO was scanned at the start of the shift).")
+    engine.check_recipe(p, sh.machine, m, ctx)
     old, since, held = sh.mo, sh.mo_start or sh.start, recipe_cut(sh)[1]
     total = sh.mo_count + held   # held: made since the machine changed recipe, on no MO yet
     if p.get("all"):
@@ -806,6 +808,7 @@ def co_finish(p, ctx):
     m = m if m and (stagework.can_run(sh.machine, m) if stagework.is_stage(sh.machine) else m.status == "OPEN") else None
     need(m, "That MO was closed or removed while you were setting up. Pick the next MO again.")
     need(not running_elsewhere(m, sh.machine), f"MO {m.number} started running on another machine. Pick a different MO.")
+    engine.check_recipe(p, sh.machine, m, ctx)
     claim(m, sh.machine, ctx.by, ctx.now)
     split = settle_count(sh, co, m, ctx.now)
     co_piece(sh, ctx.now, "finished", note=split["note"])   # the count check, kept with the changeover

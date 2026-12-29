@@ -63,8 +63,8 @@ class MachineParams(TestCase):
         k = Client(HTTP_HX_REQUEST="true")
         k.post("/kiosk/do/station", {"line": "Barbara"})
         page = k.get("/kiosk/v/controls").content.decode()
-        self.assertIn("Machine parameters · Barbara", page)
-        self.assertIn("350 °F", page)
+        self.assertIn("Machine settings", page)
+        self.assertIn("<b>350</b> °F", page)
 
 
 class LiveValues(TestCase):

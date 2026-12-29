@@ -425,10 +425,11 @@ DEFAULT_CONFIG = {
     "safety": ["Guards in place, E-stop tested", "Glue pot at temperature", "Blade and score wheels inspected", "Work area clear, floor dry",
                "PPE on: glasses, gloves, hearing"],
     "pm": ["Lubricate pleater chain", "Clean glue nozzles", "Air pressure 80–90 psi", "Empty scrap bins", "Inspect conveyor belts"],
+    # the steps a new plant's first changeover work instructions start with (instructions/starter.py); not read after that
     "coSteps": ["Stop line and lock out", "Remove old media, labels and scrap", "Load new media roll and scan the roll tag",
                 "Set pleat height and pleat count from the drawing", "Adjust side band guides to width", "Check glue temperature and bead",
                 "Run first article and complete a QC check", "Lead operator sign-off"],
-    # End Order: done before a changeover starts, after the order's last filter (each machine can have its own list)
+    # End Order: done before a changeover starts, after the order's last filter
     "endSteps": ["Last filters counted, labeled and on the skid", "Scrap counted and in the scrap bin", "Leftover media rolls tagged and put away",
                  "Inkjet message and labels for this order cleared", "Paperwork / MO traveler filled out"],
     # A changeover between filters with the same base part (AQ1278 to AQ1278C): only the inkjet branding changes

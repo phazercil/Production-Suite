@@ -188,6 +188,48 @@ def latest_row(db, table, want, order_col, key_col="", key_val="", where=None):
     return row, row[order_col]
 
 
+TAG_WINDOW = 200_000   # how many of the table's newest rows are looked through for tags (over an hour of the plant's)
+
+
+def latest_tags(db, table, tag_col, value_col, tags, order_col):
+    """The newest value of several tags in a table with one value per row: {tag: (value, order value)}, without the tags
+    that sent nothing lately. With an id column only the table's newest TAG_WINDOW rows are read, by id: looking for a
+    tag that is never sent otherwise reads the whole table when it has no index on the tags (minutes on the plant's
+    119 million rows). Without an id column, each tag is looked up by order_col (latest_row)."""
+    cols = columns(db, table)
+    for c in (tag_col, value_col, order_col):
+        if c not in cols:
+            raise ConnError(f'The table "{table}" has no column "{c}".')
+    ident = next((c for c in cols if c.lower() == "id"), None)
+    out = {}
+    if ident:
+        qc, qt = integrations.quoters(db)
+        with integrations._db(db).cursor() as c:
+            c.execute(f"SELECT MAX({qc(ident)}) FROM {qt(table)}")
+            top = c.fetchone()[0]
+            if top is None:
+                return {}
+            if isinstance(top, int):
+                marks = ", ".join(["%s"] * len(tags))
+                c.execute(f"SELECT {qc(tag_col)}, MAX({qc(ident)}) FROM {qt(table)} WHERE {qc(ident)} > %s AND {qc(tag_col)} IN ({marks}) "
+                          f"GROUP BY {qc(tag_col)}", [top - TAG_WINDOW, *tags])
+                ids = [r[1] for r in c.fetchall()]
+                if ids:
+                    c.execute(f"SELECT {qc(tag_col)}, {qc(value_col)}, {qc(order_col)} FROM {qt(table)} WHERE {qc(ident)} IN ({', '.join(['%s'] * len(ids))})", ids)
+                    asked = {str(t).lower(): t for t in tags}   # (the database may ignore capitals)
+                    out = {asked.get(str(t).lower(), t): (v, o) for t, v, o in c.fetchall()}
+                return out
+    for t in tags:
+        try:
+            row, at = latest_row(db, table, [value_col], order_col, tag_col, t)
+        except ConnError as e:
+            if str(e).startswith("No rows"):
+                continue
+            raise
+        out[t] = (row[value_col], at)
+    return out
+
+
 def check_fresh(prev, order_val, t_ms, max_age):
     """A table that stops getting new rows means the machine (or its logger) stopped sending: after max_age
     minutes with the same newest row, the reading counts as missing, like any other dropped feed.

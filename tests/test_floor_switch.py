@@ -19,6 +19,12 @@ from .test_suite import no_planned_time
 ALL = [True] * 10
 
 
+def checklist(kind):
+    """The steps of the approved work instruction of a kind on Barbara."""
+    from instructions.cmds import kind_checklist
+    return [x["text"] for x in kind_checklist(kind, Machine.objects.get(name="Barbara"))[0]]
+
+
 class FloorSwitchTests(TestCase):
     def setUp(self):
         no_planned_time(self)
@@ -48,7 +54,7 @@ class FloorSwitchTests(TestCase):
 
     # --- End order
     def test_end_order_needs_its_checklist(self):
-        n = len(engine.machine_list("endSteps", "Barbara"))
+        n = len(checklist("endorder"))
         r = self.end_order(checks=[True] * (n - 1))
         self.assertIn(f"Check off all {n} end-of-order items", r["error"])
         r = self.do("coEnd", {"rolls": 1, "qty": self.sh.mo_count, "checks": ALL})
@@ -88,7 +94,7 @@ class FloorSwitchTests(TestCase):
         self.assertContains(r, "Leftover media rolls tagged")
         r = c.post("/kiosk/do/coEnd", {"rolls": "1", "qty": str(self.sh.mo_count), "scrap": "0"}, HTTP_X_IN_MODAL="1")
         self.assertContains(r, "Check off all")
-        n = len(engine.machine_list("endSteps", "Barbara"))
+        n = len(checklist("endorder"))
         r = c.post("/kiosk/do/coEnd", {"rolls": "1", "qty": str(self.sh.mo_count), "scrap": "0", "end": [str(i) for i in range(n)]})
         self.assertContains(r, "Scan next MO")                    # the changeover pops up
         self.assertContains(c.get("/kiosk/v/controls"), "Start changeover")
@@ -162,22 +168,6 @@ class FloorSwitchTests(TestCase):
         self.assertContains(r, "Start changeover")
         self.assertContains(c.get("/kiosk/m/attach"), "Filters already made for it")
 
-    # --- per-machine checklists
-    def test_each_machine_has_its_own_checklists(self):
-        admin = engine.Ctx(user=Person.objects.get(pin="9999"))
-        std = engine.machine_list("coSteps", "Barbara")
-        self.assertTrue(engine.execute("listAdd", {"k": "coSteps", "m": "Barbara", "v": "Swap the Barbara die set"}, admin)["ok"])
-        self.assertEqual(engine.machine_list("coSteps", "Barbara"), std + ["Swap the Barbara die set"])
-        self.assertEqual(engine.machine_list("coSteps", "Salvatore"), std)                # the others keep the standard list
-        self.assertTrue(engine.execute("listReset", {"k": "coSteps", "m": "Barbara"}, admin)["ok"])
-        self.assertEqual(engine.machine_list("coSteps", "Barbara"), std)
-        self.assertFalse(engine.execute("listAdd", {"k": "reasons", "m": "Barbara", "v": "x"}, admin)["ok"])
-        c = Client(HTTP_HX_REQUEST="true")
-        c.post("/kiosk/do/login", {"pin": "9999"})
-        r = c.get("/kiosk/v/admin?tab=checklists&listm=Barbara")
-        self.assertContains(r, "End-of-order checklist")
-        self.assertContains(r, "Barbara uses the standard list")
-
     # --- inkjet-only changeovers
     def test_same_base_part_is_an_inkjet_change(self):
         specs.put("AQ1278", **{"pleats": 30, "len": 9, "wid": 8, "ph": 1, "sb": 1, "tol": .06})
@@ -190,7 +180,7 @@ class FloorSwitchTests(TestCase):
         self.assertTrue(self.do("coPick", {"mo": b.number})["ok"])
         sh = ShiftRun.objects.get(pk=self.sh.pk)
         self.assertTrue(sh.co["inkjet"])
-        self.assertEqual([s["text"] for s in sh.co["steps"]], engine.machine_list("inkjetSteps", "Barbara"))
+        self.assertEqual([s["text"] for s in sh.co["steps"]], checklist("inkjet"))
         # the line keeps running: what it makes is already the new MO's
         before = MO.objects.get(pk=b.pk).produced
         t = now()
@@ -332,7 +322,7 @@ class SameRecipeChangeoverTests(TestCase):
         sh = ShiftRun.objects.get(pk=self.sh.pk)
         self.assertEqual(sh.co["rxSame"], "77")
         self.assertEqual([s["text"] for s in sh.co["steps"]],
-                         engine.machine_list("rxSteps", "Barbara") + engine.machine_list("inkjetSteps", "Barbara"))
+                         checklist("samerecipe") + checklist("inkjet"))
         before = MO.objects.get(pk=self.b.pk).produced
         t = now()
         engine.tick(self.bar, {"ppm": 200, "count": 1000, "recipe": "77"}, t)

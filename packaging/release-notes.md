@@ -1,3 +1,26 @@
+## What's new in 1.9.87
+
+**Changeover steps come only from approved work instructions.** The old Changeover steps list isn't used anywhere any more. Write the steps in Quality › Work instructions, kind Changeover (or Inkjet change, Same-recipe changeover, End of order).
+- An earlier update turned each old list into a work instruction ("Changeover checklist"). When it fitted as well as one you wrote, the lower number won, so the old list could show instead of yours. Now one a person wrote always comes first. A converted list only counts as written by a person once someone revises it.
+- With nothing approved for the machine and filter, the kiosk says so and there are no steps to tick.
+
+**The changeover instruction's settings show beside the filter.** The run screen (under the current order) and Part Info list the parameters of the instruction for that filter on that machine: target, range and what the machine reads now, marked when it's outside the range. Tap the instruction's number to open it. The machine's own parameters (Maintenance › Machine parameters) follow in the same table; where both have a name, the instruction's is used. A value the filter doesn't have on file shows as "not on file".
+- A target typed as a fraction, like a 24/32 helix, shows as typed. It used to be worked out as a sum (0.75), on the changeover screen too.
+
+**The kiosk asks when an MO doesn't match the recipe loaded.** At the start of a shift, in Pick MO, in Wrong MO? Change it and at the end of a changeover: "Salvatore is on recipe AQ1126HP, but MO 315963 is MG4107HP. Is this the right MO?" Saying yes goes on, and it's logged. It asks when the recipe is another filter in the catalog, or isn't the Recipe set for the MO's filter. A recipe the filter last ran on isn't questioned.
+
+**The next changeover's tooling always shows on the kiosk.** It only showed when the changeover was planned within 24 hours. When several filters share the order's number (AQ1251) and nobody has picked which one it is in the Scheduler, the kiosk says so and names them, instead of saying no tooling is listed.
+
+**With nobody logged in, the next MO takes over as soon as its recipe is loaded.** It used to wait until the machine ran again, so during the changeover the kiosk still showed the MO before. Now it switches after two minutes on the new recipe, running or stopped, from the time the recipe changed. A recipe that's loaded and changed back before anything is made leaves no MO run behind.
+
+**Screens reconnect by themselves.** A tablet or phone that slept, or moved to another access point, could stay on "Server offline" until someone refreshed the page: it was waiting for an answer that never came. It now gives up after 10 seconds and asks again, and asks at once when the screen wakes or the network is back. Parts of the page that didn't load meanwhile load then.
+
+**Faster kiosk pages.**
+- **The inkjet's values** are looked for in the newest rows of the report table only. A value an inkjet never sends (Salvatore has no prints_as) made the database read the whole table when it has no index on the source column, every 30 seconds and while pages waited. It could also hold up the machine readings. On a 12 million row copy this went from 4 seconds to 0.04.
+- **The run screen** looked the filter up again for every minute of the shift, so it got slower as the shift went on. It's looked up once now.
+
+- No database change in this update.
+
 ## What's new in 1.9.86
 
 **The kiosk fits an iPad, upright and sideways.** The buttons along the bottom no longer run into each other (two rows of five when the iPad is upright). The menu is an icon with its name under it, so the page gets more room. What needs doing (QC check due, instructions to read) has its own line in the header. Times are no longer cut off. On Downtime each stop shows its errors, reason and notes with room to use them. Part Info shows the filter and its dimensions without a tall empty box, and its hint is for fingers, not a mouse.

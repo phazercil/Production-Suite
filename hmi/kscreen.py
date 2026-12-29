@@ -687,9 +687,9 @@ class Screen:
             new = self.mo(sh.co.get("newMo")) if sh.co.get("newMo") else None
             handoff = {"by": h.get("by") or "", "at": _e.fmt_t(from_ms(h["t"])) if h.get("t") else "", "note": h.get("note") or "",
                        "done": _e.co_counts(sh.co, sh.line)[1], "n": _e.co_counts(sh.co, sh.line)[0], "new": new}
-        from .machineparams import for_screen
+        from .machineparams import for_filter
         mp_part = (self.co_mo("newMo").part if sh and (sh.co or {}).get("newMo") and self.co_mo("newMo") else mo.part if mo else "")
-        out = {"machineParams": for_screen(self.station, mp_part, (self.feed or {}).get("mp")) if self.machine else [], "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
+        out = {"filterSettings": for_filter(self.machine, mp_part, (self.feed or {}).get("mp")) if self.machine else None, "next_short": self.next_short(), "on": bool(sh), "unattended": self.unattended, "offerName": offer, "coHandoff": handoff, "sh": sh, "stats": st, "lastPpm": last_ppm, "unit": self.machine.speed_short if self.machine else "P/m", "next": nx[:4], "more": max(0, len(nx) - 4), "first": nx[0] if nx else None,
                "feedWarn": bool(sh and self.feed.get("t") and not self.feed.get("ok", True)), "feedErr": self.feed.get("err", ""),
                "recipe": self.feed.get("recipe", ""), "planAt": self.st.plan_at,
                "manual": bool(self.feed.get("ok") and self.feed.get("manual")), "cpm": self.feed.get("cpm") if self.feed.get("ok") else None,
@@ -751,16 +751,8 @@ class Screen:
         return out
 
     def next_changeover(self, nx):
-        """The next MO on this line that needs a changeover and is planned to start within a day."""
-        soon = self.t + timedelta(hours=24)
-        for i, x in enumerate(nx):
-            if not x["co"]:
-                continue
-            ps = x["m"].plan_start
-            if ps is None or ps <= soon:
-                return {**x, "n": i + 1, "unplanned": ps is None}
-            return None
-        return None
+        """The next MO on this line that needs a changeover, however far off it's planned: its tooling can be got ready."""
+        return next(({**x, "n": i + 1, "unplanned": x["m"].plan_start is None} for i, x in enumerate(nx) if x["co"]), None)
 
 
 def plan_label(t, ref):
@@ -1250,7 +1242,9 @@ def part_info(s, want=""):
         if x and x not in choices:
             choices.append(x)
     fv, sheet = filter_sheet(item)
-    return {"item": item, "cur": cur, "p": p, "dims": dims, "tolTxt": tol_txt, "choices": choices, "fv": fv, "sheet": sheet,
+    from .machineparams import for_filter
+    settings = for_filter(s.machine, item, (s.feed or {}).get("mp") if item == cur else None) if s.machine else None
+    return {"item": item, "cur": cur, "p": p, "dims": dims, "tolTxt": tol_txt, "choices": choices, "fv": fv, "sheet": sheet, "settings": settings,
             "mos": [m for m in queue if m.part == item][:3], "pleat_xs": [70 + i * 14 for i in range(16)]}
 
 

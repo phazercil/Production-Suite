@@ -62,7 +62,8 @@ class StageMachineOnTheKiosk(TestCase):
         # End order with the stage complete: the job is done, the order stays open for its other stages
         ShiftRun.objects.filter(pk=sh.pk).update(mo_count=40)
         self.assertTrue(self.cmd("coOpen", {})["ok"])
-        n = len(engine.machine_list("endSteps", "William"))
+        from instructions.cmds import end_steps
+        n = len(end_steps(self.wil))
         r = self.cmd("coEnd", {"checks": [True] * n, "qty": "55", "scrap": "0", "rolls": "1", "close": True})
         self.assertTrue(r["ok"], r)
         job.refresh_from_db()

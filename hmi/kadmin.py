@@ -19,7 +19,7 @@ from suite import thin
 
 from . import engine, integrations
 
-LEAD_TABS = {"shifts", "reasons", "checklists", "maintenance", "parts", "rules"}   # a shift lead can change these; the rest need an Admin
+LEAD_TABS = {"shifts", "reasons", "maintenance", "parts", "rules"}   # a shift lead can change these; the rest need an Admin
 TABS = [("overview", "Overview"), ("machines", "Machines"), ("connections", "Connections"), ("connector", "Connector builder"), ("codata", "Part data"), ("shifts", "Machine schedule"),
         ("reasons", "Downtime reasons"), ("checklists", "Changeover steps"), ("maintenance", "Maintenance lists"),
         ("rules", "Rules"), ("setupchecks", "Setup checks"), ("machineparams", "Machine parameters"), ("health", "Health"), ("datacheck", "Data check"), ("alerts", "Alerts"), ("sensors", "Sensors & alarms"), ("cameras", "Cameras"), ("network", "Network"), ("updates", "Updates"), ("backup", "Backup"),
@@ -39,9 +39,9 @@ GROUPS = [("home", "", ["overview"]),   # no heading: the landing page, above th
 DESC = {"overview": "How the suite is doing right now: what needs a look, each part's status, and quick actions.",
         "machines": "The machines: name, S2K code, rated speed, speed unit, in service and each machine's screen address.",
         "shifts": "Each machine's shifts, breaks and lunches at a glance: edited on the Plant Calendar.",
+        "checklists": "Quality › Work instructions, kinds Changeover, Inkjet change, Same-recipe changeover and End of order.",   # (its old address goes there)
         "codata": "Where filter dimensions come from, and the asset-database lookups for part specs, drawings, tooling and 3D data.",
         "reasons": "The downtime reasons operators pick from when the line stops.",
-        "checklists": "End-of-order, changeover and inkjet-only changeover steps (each machine can have its own). QC and safety checklist: Quality › QC checks; shift PM: Maintenance › Maintenance setup.",
         "maintenance": "Issue types, other equipment, and failure, cause and remedy codes: edited in Maintenance › Maintenance setup.",
         "setupchecks": "Automatic checks of each machine's setup against the filter it's making: recipe, pleats, sizes, the inkjet.",
         "machineparams": "Each machine's own settings for the operators (target, limits, unit), shown on its kiosk beside the machine's actual value, and usable in work instructions.",
@@ -60,7 +60,7 @@ DESC = {"overview": "How the suite is doing right now: what needs a look, each p
         "audit": "Every change made in the suite: who, when and what, by date, person and kind, and as CSV."}
 WORDS = {"overview": "overview dashboard home status summary health", "machines": "line pleater speed s2k code screen station", "shifts": "shift break lunch calendar holiday schedule",
          "codata": "part data tooling drawing specs 3d filter library asset", "reasons": "downtime stop reason",
-         "checklists": "checklist safety pm changeover inkjet end of order", "maintenance": "failure cause remedy issue equipment codes",
+         "maintenance": "failure cause remedy issue equipment codes",
          "rules": "oee red green threshold colour color pull materials tooling next order minDown startGrace adminTimeout timeout idle sign out stopPpm changeover qc grace rate efficiency mm millimetres inches units sizes rolls pictures",
          "connections": "database s2k paycom grafana influx webhook people machine data feed counter",
          "connector": "connector builder wire columns sql", "permissions": "users roles pin access who can",
@@ -96,18 +96,8 @@ LISTS = {"reasons": [("reasons", "Downtime reasons", "The list operators pick fr
                       "reorder or remove reasons here; the order here is the order on the screen. Maintenance and shift leads can also type a "
                       "reason that isn't listed, or change a reason already entered. Removing a reason keeps it on stops already logged. "
                       "When the prompt appears is set in Rules.")],
-         "checklists": [("safety", "QC and safety checklist", "Every item must be checked before the line can start."),
-                        ("pm", "Shift PM checklist", "Recorded at start of shift; not required to start."),
-                        ("endSteps", "End-of-order checklist", "Checked off with the final count when an order ends (End order), before the changeover starts."),
-                        ("coSteps", "Changeover steps", "Shown in order during a changeover. All must be checked before running. An approved "
-                                                        "changeover work instruction for the machine and part (Quality › Work instructions) is used instead when there is one."),
-                        ("inkjetSteps", "Inkjet-only changeover", "Used instead of the changeover steps when the next filter has the same base "
-                                                                  "part (AQ1278 → AQ1278C; set in Scheduler › Lines & Shifts): only the inkjet branding changes. An approved "
-                                                                  "Inkjet change work instruction for the machine is used instead when there is one."),
-                        ("rxSteps", "Same-recipe changeover", "A short changeover, used instead of the changeover steps when the next MO's filter runs on the same "
-                                                              "recipe as the last one (its Recipe in the 3D viewer, or what the line ran it on before). "
-                                                              "The inkjet-only steps are added after these when the part number changes.")],
-         "maintenance": [("issueTypes", "Issue types", "Choices on a maintenance ticket."),
+         "maintenance": [("pm", "Shift PM checklist", "Recorded at start of shift; not required to start."),
+                         ("issueTypes", "Issue types", "Choices on a maintenance ticket."),
                          ("equipment", "Other equipment", "Listed after the machines when someone opens a ticket."),
                          ("failureCodes", "Failure codes", "What failed, picked when a repair is worked (Maintenance › request › Work order). Repeats of the same failure on a machine lead to a corrective action."),
                          ("causeCodes", "Root causes", "Why it failed."),
@@ -160,21 +150,7 @@ def columns_of(t, table):
 def tab_data(s, tab, request):
     cfg = s.cfg
     if tab in LISTS:
-        from .commands.settings import LINE_LISTS
-        # (the plant-wide checklists and maintenance lists are edited where they're used: shown here with a link)
-        out = {"lists": [{"k": k, "title": t, "help": h, "items": cfg.get(k, [])} for k, t, h in LISTS[tab] if k not in engine.PER_MACHINE and k not in LINE_LISTS],
-               "moved": [{"k": k, "title": t, "items": cfg.get(k, [])} for k, t, h in LISTS[tab] if k in LINE_LISTS and tab == "checklists"]}
-        if tab == "checklists":   # each machine can have its own end-of-order, changeover and inkjet checklists
-            from .kviews import page_option
-            names = [m.name for m in Machine.objects.filter(Machine.kiosk_q()).order_by("sort", "id")]
-            lm = page_option(request, "listm", None, "")
-            lm = lm if lm in names else ""
-            own = cfg.get("machineLists") or {}
-            out.update(machines=names, listm=lm, perMachine=[{"k": k, "title": t, "help": h, "m": lm,
-                                                              "items": engine.machine_list(k, lm, cfg),
-                                                              "own": bool(lm and (own.get(k) or {}).get(lm))}
-                                                             for k, t, h in LISTS[tab] if k in engine.PER_MACHINE])
-            out["pmw"] = {"lists": out["perMachine"]}
+        out = {"lists": [{"k": k, "title": t, "help": h, "items": cfg.get(k, [])} for k, t, h in LISTS[tab]]}
         if tab == "reasons":   # earlier shifts' stops still without a reason: here, not on the operator screens
             from .kviews import downtime_rows
             out["older"] = downtime_rows(s, s.older_reasons())

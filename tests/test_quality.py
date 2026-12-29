@@ -166,7 +166,7 @@ class NoMoTests(TestCase):
         # and it starts like any MO
         lead = engine.Ctx(user=Person.objects.get(pin="9999"), line="Barbara")
         sh = ShiftRun.objects.get(pk=self.sh.pk)
-        sh.co = {**sh.co, "done": list(range(len(sh.co.get("steps") or PlantSettings.load().config["coSteps"])))}
+        sh.co = {**sh.co, "done": list(range(len(sh.co.get("steps") or [])))}
         sh.save(update_fields=["co"])
         r = engine.execute("coFinish", {}, lead)
         self.assertTrue(r["ok"], r)

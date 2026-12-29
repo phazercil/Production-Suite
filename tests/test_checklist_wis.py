@@ -32,7 +32,7 @@ class ChecklistsAsInstructions(TestCase):
         self.bar, self.sal = Machine.objects.get(name="Barbara"), Machine.objects.get(name="Salvatore")
 
     def test_lists_become_approved_instructions(self):
-        self.assertEqual(end_steps(self.sal), ["Count the last filters", "Scrap in the bin"])   # before: the old list
+        self.assertEqual(end_steps(self.sal), [])                                               # the old list alone is never used
         move(apps, None)
         ends = Instruction.objects.filter(kind="endorder")
         self.assertEqual(ends.count(), 2)
@@ -54,6 +54,26 @@ class ChecklistsAsInstructions(TestCase):
                                 created=timezone.now(), updated=timezone.now(), approved_by="y")
         move(apps, None)
         self.assertEqual(Instruction.objects.filter(kind="changeover").count(), 1)
+
+    def test_one_a_person_wrote_wins_over_a_converted_list(self):
+        from django.utils import timezone
+
+        from instructions.cmds import changeover_for
+        from instructions.models import Revision
+        st = PlantSettings.load()
+        st.config["machineLists"] = {"coSteps": {"Barbara": ["Barbara's old list"]}}
+        st.save()
+        move(apps, None)                                                       # a list for every machine, and Barbara's own
+        t = timezone.now()
+        x = Instruction.objects.create(doc_no="WI-999", title="Ours", kind="changeover", created=t, created_by="Q")
+        Revision.objects.create(instruction=x, rev=1, status="approved", steps=[{"id": "a", "text": "Ours"}], author="Q", created=t, updated=t, approved_by="y")
+        for m in (self.bar, self.sal):
+            self.assertEqual(changeover_for(m, "MG4062HP")[0], x)
+        # someone revised the converted one for Barbara: it's theirs now, and aimed closer
+        own = Instruction.objects.get(kind="changeover", machines=self.bar)
+        own.current().delete()
+        Revision.objects.create(instruction=own, rev=2, status="approved", steps=[{"id": "a", "text": "New"}], author="Q", created=t, updated=t, approved_by="y")
+        self.assertEqual(changeover_for(self.bar, "MG4062HP")[0], own)
 
     def test_with_an_instruction_of_its_kind_the_list_isnt_used(self):
         move(apps, None)

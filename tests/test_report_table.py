@@ -261,6 +261,22 @@ class InkjetTagTests(Report):
         with mock.patch("time.time", return_value=time.time() + 400):
             self.assertIn("sent nothing for", self.read()["err"])
 
+    def test_a_tag_never_sent_doesnt_read_the_whole_table(self):
+        """Only the newest rows are looked through, by id: on 119 million rows with no index on the tags, looking for one
+        that isn't there held up every kiosk page."""
+        self.row("inkjet_label", "4062HP")
+        self.row("inkjet_count", 5)
+        self.row("inkjet_count", 7)
+        from django.test.utils import CaptureQueriesContext
+        want = [f"BARB_inkjet_{x}" for x in ("label", "count", "never_sent")]
+        with CaptureQueriesContext(connection) as q:
+            got = machinedata.latest_tags("machines", "report", "source", "reportedvalue", want, "reporteddatetime")
+        self.assertEqual({k: str(v[0]) for k, v in got.items()}, {want[0]: "4062HP", want[1]: "7"})
+        reads = [x["sql"] for x in q.captured_queries if "FROM" in x["sql"] and "report" in x["sql"]]
+        self.assertTrue(all("MAX(" in x or "IN (" in x for x in reads), reads)
+        with mock.patch.object(machinedata, "TAG_WINDOW", 1):       # older than the window: not sent lately
+            self.assertEqual(set(machinedata.latest_tags("machines", "report", "source", "reportedvalue", want, "id")), {want[1]})
+
     def test_the_button_uses_the_lines_own_tags(self):
         import re
         from html import unescape
@@ -319,3 +335,15 @@ class SameCodeTests(TestCase):
         from reports.engine import alarm_intel
         top = alarm_intel({"level": "plant"}, t - timedelta(hours=8), t + timedelta(minutes=1))["top"]
         self.assertEqual(sorted((x["lines"][0], x["text"]) for x in top), [("Barbara", "Absence of air pressure"), ("Salvatore", "Glue tank low")])
+
+
+class GoalLookups(TestCase):
+    def test_the_filter_is_looked_up_once_for_the_shift(self):
+        """Not once a minute: the run screen got slower the longer the shift ran."""
+        seed_demo(reset=True)
+        sh = ShiftRun.objects.get(line="Barbara", active=True)
+        self.assertGreater(PpmReading.objects.filter(shift=sh).count(), 30)
+        from plant.util import part_spec
+        with mock.patch("hmi.filtergoal.part_spec", side_effect=part_spec) as look:
+            self.assertTrue(filter_goal(sh, now()))
+        self.assertEqual(look.call_count, 1)

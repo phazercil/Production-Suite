@@ -1,39 +1,22 @@
 """Admin lists, rules and settings, permissions, updates, the network lock, and configuration import and reset."""
 from django.db import transaction
 
-from hmi.engine import LISTS, Need, PER_MACHINE, _list, audit, cmd, need, notify, settings_obj, to_number
+from hmi.engine import LISTS, Need, _list, audit, cmd, need, notify, settings_obj, to_number
 from hmi.models import ChangeoverCache, Downtime, Event, LineState, MachineError, MoRun, Notice, PpmReading, QCCheck, RollTag, ShiftNote, ShiftRun, Ticket, ToolingCache
 from plant import netsafety, perms
 from plant import specs as on_file
 from plant.models import DEFAULT_CONFIG, Machine, MO, Person, part_key
 
 
-def _lname(p):
-    return p["k"] + (f" ({p['m']})" if p.get("m") else "")
-
-
-@cmd("listReset", "lists.edit")
-def list_reset(p, ctx):
-    """A machine goes back to the standard checklist."""
-    k, m = p.get("k"), str(p.get("m") or "")
-    need(k in PER_MACHINE and m, "Pick the machine.")
-    st = settings_obj()
-    ml = (st.config.get("machineLists") or {}).get(k) or {}
-    if ml.pop(m, None) is not None:
-        st.save(update_fields=["config"])
-        audit(ctx, f"{m} uses the standard {k} again")
-    return {"msg": f"{m} uses the standard list"}
-
-
 @cmd("listAdd", "lists.edit")
 def list_add(p, ctx):
-    st, L = _list(p.get("k"), str(p.get("m") or ""))
+    st, L = _list(p.get("k"))
     v = str(p.get("v") or "").strip()
     need(v, "Type the new item.")
     need(v.lower() not in [x.lower() for x in L], f'"{v}" is already on the list.')
     L.append(v)
     st.save(update_fields=["config"])
-    audit(ctx, f'Added "{v}" to {_lname(p)}')
+    audit(ctx, f'Added "{v}" to {p['k']}')
 
 
 def _item(L, p):
@@ -47,24 +30,24 @@ def _item(L, p):
 
 @cmd("listDel", "lists.edit")
 def list_del(p, ctx):
-    st, L = _list(p.get("k"), str(p.get("m") or ""))
+    st, L = _list(p.get("k"))
     i = _item(L, p)
     need(len(L) > 1, "Keep at least one item on this list.")
     v = L.pop(i)
     st.save(update_fields=["config"])
-    audit(ctx, f'Removed "{v}" from {_lname(p)}')
+    audit(ctx, f'Removed "{v}" from {p['k']}')
     return {"msg": f'Removed "{v}"'}
 
 
 @cmd("listMove", "lists.edit")
 def list_move(p, ctx):
-    st, L = _list(p.get("k"), str(p.get("m") or ""))
+    st, L = _list(p.get("k"))
     i = _item(L, p)
     j = i + (1 if to_number(p.get("d")) == 1 else -1)
     need(0 <= j < len(L), "Cannot move further.")
     L[i], L[j] = L[j], L[i]
     st.save(update_fields=["config"])
-    audit(ctx, f"Reordered {_lname(p)}")
+    audit(ctx, f"Reordered {p['k']}")
 
 
 MAINT_LISTS = {"issueTypes": "Issue types", "equipment": "Other equipment", "failureCodes": "Failure codes", "causeCodes": "Root causes",
@@ -98,13 +81,13 @@ def list_replace(p, ctx):
 
 @cmd("listSet", "lists.edit")
 def list_set(p, ctx):
-    st, L = _list(p.get("k"), str(p.get("m") or ""))
+    st, L = _list(p.get("k"))
     i, v = _item(L, p), str(p.get("v") or "").strip()
     need(v, "An item cannot be blank. Use ✕ to remove it.")
     if L[i] != v:
         old, L[i] = L[i], v
         st.save(update_fields=["config"])
-        audit(ctx, f'Renamed "{old}" to "{v}" in {_lname(p)}')
+        audit(ctx, f'Renamed "{old}" to "{v}" in {p['k']}')
 
 
 @cmd("targetSet", "lists.edit")

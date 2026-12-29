@@ -91,11 +91,36 @@ class ChangeoverFromInstructions(TestCase):
     def sh(self):
         return ShiftRun.objects.get(machine=self.bar, active=True)
 
-    def test_standard_checklist_without_an_instruction(self):
+    def test_without_an_instruction_there_are_no_steps_and_it_says_so(self):
+        Instruction.objects.filter(kind="changeover").delete()
         self.assertTrue(self.cmd("coPick", {"mo": "306785"})["ok"])
         co = self.sh().co
-        self.assertEqual(co["src"], "admin")
-        self.assertEqual([s["text"] for s in co["steps"]], engine.machine_list("coSteps", "Barbara"))
+        self.assertEqual((co["src"], co["steps"]), ("none", []))          # never the old Changeover steps list
+        self.assertContains(self.c.get("/kiosk/m/changeover"), "No approved changeover work instruction for")
+
+    def test_its_parameters_show_beside_the_filter(self):
+        """The run screen and Part Info show the settings of the instruction for the filter running; the machine's own
+        parameters follow, and the instruction wins on a name both have."""
+        from hmi.machineparams import for_filter
+        from plant.models import PlantSettings
+        self.assertTrue(self.cmd("coForceEnd", {"why": "x"}) is not None)
+        old = MO.objects.get(number="309215")
+        ShiftRun.objects.filter(pk=self.sh().pk).update(mo=old, co=None, state="running")
+        x = self.wi(parts=old.part, machines=[self.bar], params=[{"name": "Glue temp", "target": "180", "min": "175", "max": "185", "unit": "°C", "desc": "Hot melt tank"},
+                                                                  {"name": "Side band", "target": "[Side A height (mm)]", "unit": "mm"}])
+        st = PlantSettings.load()
+        st.config["machineParams"] = {"Barbara": [{"name": "Glue Temp", "target": "350"}, {"name": "Web tension", "target": "12", "unit": "N"}]}
+        st.save()
+        got = for_filter(self.bar, old.part, {"mp:glue_temp": 190.0})
+        self.assertEqual([(p["name"], p["target"]) for p in got["rows"]], [("Glue temp", "180"), ("Side band", ""), ("Web tension", "12")])
+        self.assertEqual((got["rows"][0]["actual"], got["rows"][0]["off"], got["wi"]["id"]), ("190", "high", x.pk))
+        for page in ("controls", "part-info"):
+            r = self.c.get(f"/kiosk/v/{page}", HTTP_HX_REQUEST="true").content.decode()
+            self.assertIn("Machine settings", r, page)
+            self.assertIn(f"from {x.doc_no} rev 1", r, page)
+            self.assertIn("not on file: Side A height (mm)", r, page)
+        self.assertEqual(formula.resolve_params([{"name": "Helix", "target": "24/32"}], "")[0]["target"], "24/32")   # as typed, not 0.75
+        self.assertIsNone(for_filter(self.bar, "AQ9999")["wi"])            # another filter: not this instruction's
 
     def test_the_closest_instruction_gives_steps_and_worked_out_settings(self):
         from plant.models import part_key

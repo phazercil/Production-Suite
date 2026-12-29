@@ -15,7 +15,7 @@ import re
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
-from django.utils.html import escape
+from django.utils.html import escape, format_html
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
@@ -87,9 +87,14 @@ def modal_response(request, template, **ctx):
     return resp
 
 
-def err_in_modal(msg):
-    """A dialog's own error line: the dialog stays open with what was typed."""
-    resp = HttpResponse(escape(msg))
+def err_in_modal(msg, confirm=None, action=""):
+    """A dialog's own error line: the dialog stays open with what was typed. confirm (engine.Confirm): with a button that
+    sends the same form again saying yes."""
+    html = escape(msg)
+    if confirm:
+        html += format_html(' <button type="button" class="btn warn" hx-post="/kiosk/do/{}" hx-include="closest form" hx-vals=\'{{"{}": "1"}}\'>{}</button>',
+                            action, confirm["key"], confirm["yes"])
+    resp = HttpResponse(html)
     resp["HX-Retarget"] = "#modal .err"
     resp["HX-Reswap"] = "innerHTML"
     return resp
@@ -901,7 +906,7 @@ def simple(cmd, toast=True, close=False, then=None):
         if not r["ok"]:
             if r.get("login") or r.get("admin"):
                 return login_needed(request, s, r)
-            return err_in_modal(r["error"]) if request.headers.get("X-In-Modal") else thin.refused(r["error"])
+            return err_in_modal(r["error"], r.get("confirm"), cmd) if request.headers.get("X-In-Modal") else thin.refused(r["error"])
         if then:
             return then(request, screen(request), r)
         return thin.done(toast=r.get("msg") if toast else None, close=close)
@@ -1042,7 +1047,7 @@ def a_start(request, s, p):
     p = {"line": p.get("line", ""), "mo": (p.get("mo") or "").strip(), "issues": p.get("issues", ""),
          "part": (p.get("part") or "").strip() if not (p.get("mo") or "").strip() else "", "qty": p.get("qty", ""),
          "safety": [f"s{i}" in on for i in range(n_safety)], "pm": [f"p{i}" in on for i in range(n_pm)],
-         "acks": request.POST.getlist("ack"), "coAt": p.get("coAt", ""), "pmTasks": request.POST.getlist("pmtask")}
+         "acks": request.POST.getlist("ack"), "coAt": p.get("coAt", ""), "rxOk": p.get("rxOk", ""), "pmTasks": request.POST.getlist("pmtask")}
     from . import photos
     try:
         pics = _roll_pics(request, "start")
@@ -1050,7 +1055,7 @@ def a_start(request, s, p):
         return err_in_modal(str(e))
     r = run(request, s, "startShift", p)
     if not r["ok"]:
-        return err_in_modal(r["error"])
+        return err_in_modal(r["error"], r.get("confirm"), "startShift")
     if pics:
         sh = ShiftRun.objects.filter(machine__name=p["line"], active=True).first()
         _keep_roll_pics(pics, sh, "start", s.me.name if s.me else "", now())
@@ -1196,11 +1201,11 @@ def m_attach(request, s):
 
 @action("moAttach")
 def a_mo_attach(request, s, p):
-    r = run(request, s, "moAttach", {"mo": p.get("mo", ""), "qty": p.get("qty", "")})
+    r = run(request, s, "moAttach", {"mo": p.get("mo", ""), "qty": p.get("qty", ""), "rxOk": p.get("rxOk", "")})
     if not r["ok"]:
         if r.get("login"):
             return login_needed(request, s, r)
-        return err_in_modal(r["error"])
+        return err_in_modal(r["error"], r.get("confirm"), "moAttach")
     return thin.done(toast=r.get("msg"), close=True, changed=True)
 
 
@@ -1223,9 +1228,9 @@ def m_mochange(request, s):
 
 @action("moChange")
 def a_mo_change(request, s, p):
-    r = run(request, s, "moChange", {"mo": p.get("mo") or p.get("pick") or "", "all": p.get("much") == "all", "recipe": p.get("much") == "recipe", "qty": p.get("qty", ""), "why": p.get("why", "")})
+    r = run(request, s, "moChange", {"mo": p.get("mo") or p.get("pick") or "", "all": p.get("much") == "all", "recipe": p.get("much") == "recipe", "qty": p.get("qty", ""), "why": p.get("why", ""), "rxOk": p.get("rxOk", "")})
     if not r["ok"]:
-        return login_needed(request, s, r, "mochange") if r.get("login") else err_in_modal(r["error"])
+        return login_needed(request, s, r, "mochange") if r.get("login") else err_in_modal(r["error"], r.get("confirm"), "moChange")
     return thin.done(toast=r.get("msg"), close=True, changed=True)
 
 

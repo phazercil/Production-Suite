@@ -26,7 +26,7 @@ changes it only through its owner's own path (see `docs/engineering-checklist.md
 |---|---|---|---|---|
 | Machine identity, name, stage, rated speed, unit, in service | Maintenance › Machines | `Machine` | `engine.line_of()`, `Machine.kiosk_q()` | Everything |
 | Machine name used as a key in other records | Same | Strings in 36 fields (`RENAMED`, `RENAMED_ONCE`, `RENAMED_LISTS` in `hmi/engine.py`), plus `PlantSettings.config` maps, `PartSpec.extra["speedBy"]` | `engine.rename_machine_records()` (coverage test: `tests/test_rename_machine.py`) | Everything |
-| Machine parameters (values, limits) | Maintenance › Machine parameters | `PlantSettings.config["machineParams"]` by machine name | `hmi.machineparams` | Kiosk Controls, work instructions |
+| Machine parameters (values, limits) | Maintenance › Machine parameters | `PlantSettings.config["machineParams"]` by machine name | `hmi.machineparams` (`for_filter()`: with the changeover instruction's, which win) | Kiosk run screen and Part Info, work instructions |
 | Live machine values, counts, recipe, alarms | Machine data feeds (Admin › Connections) | `PpmReading`, feed cache | `hmi.machinedata`, `hmi.ticker` | Kiosk, Reports, Supervisor |
 | Shifts, breaks, holidays | Planning › Plant Calendar | `Shift`, `ShiftBreak`, day overrides | `engine.planned_windows()`, `hmi.engine` window helpers | Kiosk, Reports, scheduler calendar |
 | Crew and wages | Labor Budget | `LaborPlan` | `labor.sync` | Labor Budget, scheduler (crew) |

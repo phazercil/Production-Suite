@@ -322,12 +322,12 @@ Admin › Connections › Databases and accounts changes the asset and S2K datab
 other accounts without reinstalling. Passwords are kept in the server's `.env`, never in the database, and
 take effect right away.
 
-### Changeover instructions from the asset database
+### Changeover steps and settings
 
-Set `ASSET_DB_*` in `.env` (read-only account). In Admin › Changeover data, build or paste a SELECT for
-the steps, the machine settings and the drawing specs using `:part`, `:machine`, `:from_part`, `:mo`,
-`:line_code`. During a changeover the server runs it for the new part; if the database is down, operators
-get the last steps saved for that part, then the standard checklist.
+A changeover's steps and machine settings come only from an approved work instruction: Quality › Work instructions,
+kind Changeover (or Inkjet change, Same-recipe changeover, End of order). The kiosk uses the one aimed most closely at
+the machine and filter. Its parameters also show beside the filter while it runs. A new plant starts with a plain one
+of each kind to revise.
 
 ### Paycom
 
