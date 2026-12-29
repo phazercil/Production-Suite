@@ -121,10 +121,24 @@ class RunScreenTests(TestCase):
         self.assertContains(r, "Any machine")
         self.assertContains(r, "Shift reports")
         self.assertContains(r, "Side band guide on the left")
-        # the next changeover is more than a day out: say so instead
-        MO.objects.filter(number="306785").update(plan_start=t + timedelta(hours=30))
+        # days away: still shown, so the tooling can be got ready
+        MO.objects.filter(number="306785").update(plan_start=t + timedelta(hours=60))
         r = self.c.get("/kiosk/v/controls")
-        self.assertNotContains(r, "next changeover")
+        self.assertContains(r, "next changeover")
+        self.assertContains(r, "SC-42")
+
+    def test_a_number_several_filters_share_says_so(self):
+        """AQ1251 is two filters: the tooling isn't guessed, and the kiosk says why there is none."""
+        from plant.models import FilterModel3D
+        for kind, screw in (("Particulate", "8.1"), ("Carbon", "9.7")):
+            FilterModel3D.objects.create(pid=f"AQ1251-{kind}", part=f"AQ1251-{kind}", data={"part": f"AQ1251-{kind}", "info": {"base": "AQ1251", "screw": screw}, "config": {"ui": {}}})
+        from scheduler import tooling
+        tooling._NEEDS["t"] = float("-inf")
+        got = runinfo.tooling("AQ1251", "Barbara")
+        self.assertEqual((got["src"], got["filters"], got["groups"]), ("shared", ["AQ1251-Carbon", "AQ1251-Particulate"], []))
+        self.assertEqual(runinfo.tooling("AQ1251-Carbon", "Barbara")["groups"][0]["items"][0]["name"], "9.7")
+        MO.objects.filter(number="306785").update(part="AQ1251")
+        self.assertContains(self.c.get("/kiosk/v/controls"), "Several filters are AQ1251: AQ1251-Carbon, AQ1251-Particulate.")
 
 
 class ScheduleTimelineTests(TestCase):

@@ -65,13 +65,18 @@ def tooling(part, machine, line_code="", t=None, use_db=True):
     information sheet in the Filter catalog, which owns them (scheduler.tooling.needs). Everything else (media, side
     bands), and a screw or helix the filter's sheet doesn't name, comes from the asset database's "Tooling for the
     part" lookup (_db_tooling), as before. src: "catalog" when only the Filter catalog had anything, else the asset
-    database's (db | cache | stale | off | noquery | none | error)."""
+    database's (db | cache | stale | off | noquery | none | error). "shared": several filters have this number and nobody
+    has picked which one the order is ("filters" names them)."""
     out = _db_tooling(part, machine, line_code, t, use_db)
     from scheduler.tooling import needs
     own = needs(part) or {}
     cat = [{"key": key, "label": label, "items": [{"name": own[kind], "detail": "Filter catalog"}]}
            for key, label, kind in (("screws", "Screws", "screw"), ("helix", "Helix", "helix")) if own.get(kind)]
     if not cat:
+        from plant import specs as on_file
+        same = on_file.shared(part)
+        if same and not out.get("groups"):   # a base number several filters share: which one isn't guessed
+            return {**out, "src": "shared", "part": part, "filters": sorted(x.part for x in same)}
         return out
     rest = [g for g in out.get("groups") or [] if g.get("key") not in {c["key"] for c in cat}]
     return {**out, "groups": cat + rest, "src": out["src"] if any(g.get("items") for g in rest) else "catalog"}

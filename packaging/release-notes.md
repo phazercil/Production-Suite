@@ -9,6 +9,8 @@
 
 **The kiosk asks when an MO doesn't match the recipe loaded.** At the start of a shift, in Pick MO, in Wrong MO? Change it and at the end of a changeover: "Salvatore is on recipe AQ1126HP, but MO 315963 is MG4107HP. Is this the right MO?" Saying yes goes on, and it's logged. It asks when the recipe is another filter in the catalog, or isn't the Recipe set for the MO's filter. A recipe the filter last ran on isn't questioned.
 
+**The next changeover's tooling always shows on the kiosk.** It only showed when the changeover was planned within 24 hours. When several filters share the order's number (AQ1251) and nobody has picked which one it is in the Scheduler, the kiosk says so and names them, instead of saying no tooling is listed.
+
 **Screens reconnect by themselves.** A tablet or phone that slept, or moved to another access point, could stay on "Server offline" until someone refreshed the page: it was waiting for an answer that never came. It now gives up after 10 seconds and asks again, and asks at once when the screen wakes or the network is back. Parts of the page that didn't load meanwhile load then.
 
 **Faster kiosk pages.**

@@ -751,16 +751,8 @@ class Screen:
         return out
 
     def next_changeover(self, nx):
-        """The next MO on this line that needs a changeover and is planned to start within a day."""
-        soon = self.t + timedelta(hours=24)
-        for i, x in enumerate(nx):
-            if not x["co"]:
-                continue
-            ps = x["m"].plan_start
-            if ps is None or ps <= soon:
-                return {**x, "n": i + 1, "unplanned": ps is None}
-            return None
-        return None
+        """The next MO on this line that needs a changeover, however far off it's planned: its tooling can be got ready."""
+        return next(({**x, "n": i + 1, "unplanned": x["m"].plan_start is None} for i, x in enumerate(nx) if x["co"]), None)
 
 
 def plan_label(t, ref):

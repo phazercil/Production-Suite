@@ -77,7 +77,7 @@
   {% if R.nextCo %}<div class="job nextco"><div class="t"><b>MO {{ R.nextCo.m.floor_number }}</b><span>next changeover</span></div><div class="p">{{ R.nextCo.m.part }} · {{ R.nextCo.left|num }} pcs</div>
     <div class="w">{% if R.nextCo.unplanned %}No planned start yet{% else %}Planned {{ R.nextCo.m.plan_start|plan:S.t }}{% endif %}{% if R.nextCo.n > 1 %} · after {{ R.nextCo.n|add:"-1" }} more run{{ R.nextCo.n|add:"-1"|pluralize }}{% endif %}</div>
     {% include "hmi/k/_tooling.html" with groups=R.nextCo.tool.groups tool=R.nextCo.tool %}</div>
-  {% elif R.on %}<div class="note">No changeover planned in the next 24 hours.</div>{% endif %}
+  {% elif R.on %}<div class="note">No changeover is lined up for this line.</div>{% endif %}
   {% for x in R.next %}{% if not R.nextCo or x.m.pk != R.nextCo.m.pk %}<div class="job"><div class="t"><b>MO {{ x.m.floor_number }}</b><span>#{{ forloop.counter }}</span></div><div class="p">{{ x.m.part }} · {{ x.left|num }} pcs</div>
     {% if x.m.plan_start %}<div class="w">Planned {{ x.m.plan_start|plan:S.t }}{% if x.m.plan_end %} – {{ x.m.plan_end|plan:S.t }}{% endif %}</div>{% endif %}{% if x.ink %}<div class="co">{% icon "co" %}Inkjet change only</div>{% elif x.co %}<div class="co">{% icon "co" %}Changeover required</div>{% endif %}</div>{% endif %}
   {% empty %}<div class="empty">Nothing else is planned for this line. The scheduler adds runs here.</div>{% endfor %}
