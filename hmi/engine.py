@@ -760,7 +760,7 @@ def tick(machine, sample, t):
             sh.mo_count += units
         elif sh.co and sh.co.get("step", 0) >= 2:
             co_units(sh, units, recipe, t)   # during a changeover: every filter counted goes to an MO
-    if running:
+    if running or (sh.mo_id and not sh.person_id):   # (stopped: only an MO nobody is running can change, when its recipe did)
         was = sh.mo, sh.mo_start, sh.mo_count, sh.rx
         try:   # the scheduled MO this machine turns out to be running (never stops the minute)
             with transaction.atomic():

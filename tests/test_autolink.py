@@ -118,6 +118,41 @@ class AutoLink(TestCase):
         self.minutes(["AQ1126HP"] * 4, start=4)
         self.assertEqual(self.run_().mo, mo)
 
+    # ---- stopped for the changeover, with nobody logged in
+    def stopped(self, recipes_, start):
+        m = type(self.m).objects.get(pk=self.m.pk)
+        for i, r in enumerate(recipes_, start=start):
+            engine.tick(m, {"ppm": 0, "count": 0, "recipe": r}, self.t + timedelta(minutes=i))
+
+    def test_the_next_mo_takes_over_while_the_machine_is_stopped(self):
+        """Barbara, Dec 28: AQ1251 was loaded with the machine down, and MO 317928 stayed on the kiosk."""
+        a, b = self.order("317928-010", "MG4127", 24624), self.order("322066", "AQ1251", 3230)
+        self.nobody(a)
+        self.minutes(["AQ1293"] * 3)
+        self.stopped(["AQ1293", "AQ1251"], 3)
+        self.assertEqual(self.run_().mo, a)                      # one minute on it isn't enough
+        self.stopped(["AQ1251"] * 2, 5)
+        sh = self.run_()
+        self.assertEqual((sh.mo, sh.mo_count, sh.state), (b, 0, "stopped"))
+        self.assertEqual((self.made(a), MoRun.objects.get(shift=sh, mo=a.number).qty), (21, 21))
+        self.minutes(["AQ1251"] * 3, start=7)
+        self.assertEqual((self.run_().mo, self.made(b), self.made(a)), (b, 21, 21))
+
+    def test_loaded_and_changed_back_leaves_nothing_behind(self):
+        a, b = self.order("M1", "MG4127", 24624), self.order("M2", "AQ1251", 3230)
+        self.nobody(a)
+        self.minutes(["AQ1293"] * 3)
+        self.stopped(["AQ1251"] * 3 + ["AQ1293"] * 3, 3)
+        self.minutes(["AQ1293"] * 2, start=9)
+        self.assertEqual((self.run_().mo, self.made(a), self.made(b)), (a, 35, 0))
+        self.assertFalse(MoRun.objects.filter(mo="M2").exists())   # it made nothing here
+
+    def test_a_stopped_machine_with_no_mo_is_left_alone(self):
+        self.order("M1", "MG4127", 1000)
+        self.nobody()
+        self.stopped(["AQ1293"] * 4, 0)
+        self.assertIsNone(self.run_().mo)
+
     # ---- the recipe changes
     def test_a_recipe_change_moves_to_the_next_mo_when_nobody_is_logged_in(self):
         a, b = self.order("M1", "AQ7000", 1000), self.order("M2", "MG4127", 1000)

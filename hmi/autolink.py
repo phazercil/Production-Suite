@@ -5,8 +5,8 @@ no recipe, or one that belongs to nothing scheduled on it, is left as it is. Fou
 
 1. No MO on the machine: the first scheduled MO on that recipe is linked. What this shift made on the recipe with no MO
    goes to it, back to when the recipe was loaded.
-2. Nobody logged in and the machine changed to another recipe: the first scheduled MO on the new recipe takes over at
-   the change, with what was held since.
+2. Nobody logged in and the machine changed to another recipe, running or stopped: the first scheduled MO on the new
+   recipe takes over at the change, with what was held since.
 3. Nobody logged in and the next MO runs on the same recipe (an AQ and an MG number of one filter), so the recipe can't
    tell them apart. In this order: what the inkjet prints, when it is read for the line and names one of them (ink_watch);
    otherwise the quantity: once the MO running has all it was ordered for, the next one gets what is made after that.
@@ -241,6 +241,8 @@ def _move(sh, mo, at, made, why):
     recipe = (sh.rx or {}).get("to") if not (sh.rx or {}).get("ink") else sh.rx.get("recipe")
     recipe = recipe or (sh.rx or {}).get("recipe") or ""
     engine.next_mo(sh, mo, at, made)
+    if not before:   # loaded, but nothing was made on it (a recipe tried and changed back): no run to keep
+        MoRun.objects.filter(shift=sh, mo=old.number, qty=0, scrap=0, end_time=at).delete()
     sh.rx = {"mo": mo.pk, "recipe": recipe, "auto": True} if recipe else None
     sh.save(update_fields=["mo", "mo_start", "mo_count", "rx"])
     _tell(sh, f"{sh.line}: MO {old.number} → {mo.number} ({mo.part}) at {engine.fmt_t(at)} with nobody logged in, {why} "
