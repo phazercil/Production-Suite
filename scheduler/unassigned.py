@@ -79,6 +79,49 @@ def stretches(line, a, b):
     return out, len(small), sum(s["made"] for s in small)
 
 
+def waiting(line, t):
+    """What the machine made that the kiosk hasn't said the MO of yet (engine.recipe_cut, or a changeover under way): {"line", "recipe", "start",
+    "end", "made"} or None. It's given at the kiosk, never here, so it can't be counted twice."""
+    sh = ShiftRun.objects.filter(line=line, active=True).select_related("mo").first()
+    if not sh:
+        return None
+    cut, held = engine.recipe_cut(sh)
+    if not cut or not held:
+        return None
+    rx = PpmReading.objects.filter(line=line, t__gt=cut).exclude(recipe="").order_by("-t").values_list("recipe", flat=True).first()
+    return {"line": line, "recipe": rx or "", "start": cut, "end": t, "made": held}
+
+
+def mismatched(line, a, b):
+    """What was counted to an MO while the machine was on another filter's recipe: [{"line", "recipe", "start", "end", "made", "from": "run:<id>" or
+    "log:<id>", "mo", "part", "live"}]. Another filter's by recipes.names_another, never by a recipe nobody knows; a recipe learned from the MO's
+    own last run doesn't count for it (that run may be the mistake). A log with an MO and no run on file (nobody logged in) counts too."""
+    from hmi.recipes import names_another
+    spans = [(r.start_time, r.end_time, r.mo, r.item, f"run:{r.pk}") for r in MoRun.objects.filter(line=line, end_time__gt=a, start_time__lt=b).exclude(mo="")]
+    ran = [x[:2] for x in spans]
+    for sh in ShiftRun.objects.filter(line=line, start__lt=b, mo__isnull=False).exclude(end__lte=a).select_related("mo"):
+        s, e = sh.mo_start or sh.start, engine.recipe_cut(sh)[0] or sh.end or b
+        if sh.active or not any(x < e and y > s for x, y in ran):
+            spans.append((s, e, sh.mo.number, sh.mo.part, ("live:" if sh.active else "log:") + str(sh.pk)))
+    out, known = [], {}
+    for s, e, no, part, src in spans:
+        cur, rx = None, ""
+        for t, units, r in (PpmReading.objects.filter(line=line, t__gt=s, t__lte=e, units__gt=0).order_by("t").values_list("t", "units", "recipe")):
+            rx = (r or "").strip() or rx
+            if (part, rx) not in known:
+                known[(part, rx)] = bool(rx) and names_another(part, line, rx, learned=False)
+            if not known[(part, rx)]:
+                cur = None
+                continue
+            if not cur or cur["recipe"] != rx:
+                cur = {"line": line, "recipe": rx, "start": max(s, t - timedelta(minutes=1)), "made": 0, "from": src, "mo": no, "part": part,
+                       "live": src.startswith("live:")}
+                out.append(cur)
+            cur["made"] += units
+            cur["end"] = t
+    return [x for x in out if x["made"] >= SMALL and x["end"] > a]
+
+
 def fits(recipe, line, orders):
     """(the filter a recipe is for, the open orders for it). By the filter catalog: the recipe's own filter, or for a base
     number several filters share, any of them."""
@@ -96,23 +139,126 @@ def fits(recipe, line, orders):
 def listing(days, t):
     """The page: every stretch with no MO in the last `days` days, newest first, with the orders that fit its recipe."""
     a = t - timedelta(days=days)
-    rows, small, small_made = [], 0, 0
+    rows, small, small_made, wrong, held = [], 0, 0, [], []
     orders = list(MO.objects.filter(status="OPEN", parent__isnull=True).exclude(source="floor").order_by("due", "number"))
     seen = {}
     for m in Machine.objects.filter(name__in=PpmReading.objects.filter(t__gt=a).order_by().values_list("line", flat=True).distinct()):
         got, n, made = stretches(m.name, a - BACK, t)   # a run under way when the time asked for begins is shown whole
         got = [s for s in got if s["end"] > a]
         small, small_made = small + n, small_made + made
-        for s in got:
+        bad, wait = mismatched(m.name, a, t), waiting(m.name, t)
+        for s in [*got, *bad, *([wait] if wait else [])]:
             k = (s["recipe"], m.name)
             if k not in seen:
                 seen[k] = fits(s["recipe"], m.name, orders)
-            part, mos = seen[k]
+        for s in bad:
+            part, mos = seen[(s["recipe"], m.name)]
+            old = MO.objects.filter(number=s["mo"]).first()
+            wrong.append({**{k: s[k] for k in ("line", "recipe", "made", "from", "live")}, "part": part, "start": ms(s["start"]), "end": ms(s["end"]),
+                          "mo": old.s2k_number if old else s["mo"], "moPart": s["part"], "mos": _short(mos)})
+        if wait:
+            held.append({**wait, "part": seen[(wait["recipe"], m.name)][0], "start": ms(wait["start"]), "end": ms(wait["end"])})
+        for s in got:
+            part, mos = seen[(s["recipe"], m.name)]
             rows.append({"line": m.name, "recipe": s["recipe"], "part": part, "start": ms(s["start"]), "end": ms(s["end"]), "made": s["made"],
-                         "live": s["live"], "mos": [{"number": x.s2k_number, "part": x.part, "due": x.due.isoformat() if x.due else None}
-                                                    for x in mos[:12]]})
+                         "live": s["live"], "mos": _short(mos)})
     rows.sort(key=lambda r: -r["start"])
-    return {"rows": rows, "small": small, "smallMade": small_made}
+    wrong.sort(key=lambda r: -r["start"])
+    return {"rows": rows, "small": small, "smallMade": small_made, "wrong": wrong, "held": held}
+
+
+def _short(mos):
+    return [{"number": x.s2k_number, "part": x.part, "due": x.due.isoformat() if x.due else None} for x in mos[:12]]
+
+
+def _mo_typed(p):
+    typed = str(p.get("mo") or "").strip()
+    need(typed, "Type the MO number.")
+    m = engine.open_mo(typed) or stagework.order_of(MO.objects.filter(number=typed).first())
+    need(m, f"MO {typed} isn't on file. Check the number (import it or pull it from S2K first).")
+    need(m.source != "floor", f"{m.number} is a run by filter number, not an MO from S2K. Type the real MO.")
+    return m
+
+
+@cmd("ranFix", "schedule.edit")
+def ran_fix(p, ctx):
+    """Move what was counted to an MO while the machine was on another filter's recipe (mismatched) to the MO it was for. The old MO's run keeps
+    the rest of its time and count; its QC checks, scrap, stops and roll tags from that time go along. p: line, start (ms), from, mo."""
+    from supervisor.edit import snap
+    from supervisor.models import HistoryEdit
+    machine = Machine.objects.filter(name=str(p.get("line") or "")).first()
+    need(machine and p.get("start"), "Pick a run from the list.")
+    start = from_ms(p["start"])
+    ShiftRun.objects.select_for_update().filter(machine=machine, active=True).first()
+    got = next((x for x in mismatched(machine.name, start - timedelta(minutes=1), ctx.now) if x["from"] == p.get("from") and abs(x["start"] - start) <= timedelta(minutes=1)), None)
+    need(got, "That run has changed. Reload the list.")
+    need(not got["live"], f"{machine.name} is running MO {got['mo']} now. Change it at the kiosk (Wrong MO? Change it): it asks since when.")
+    m = _mo_typed(p)
+    need(m.number != got["mo"], "That's the MO it's on now.")
+    _right_filter(p, m, machine, got["recipe"])
+    m = MO.objects.select_for_update().get(pk=m.pk)
+    old = MO.objects.select_for_update().filter(number=got["mo"]).first()
+    kind, pk = got["from"].split(":")
+    s, e, n, why = got["start"], got["end"], got["made"], f"The machine was on recipe {got['recipe']}"
+    run, counted = None, True
+    if kind == "run":
+        run = MoRun.objects.select_for_update().get(pk=pk)
+        counted = not snap("morun", run)["paper"]
+        n = min(n, run.qty)
+        # all of it, when what's left on either side is only the odd minute
+        whole = run.qty - n < SMALL
+        n = run.qty if whole else n
+        shift = run.shift_id
+    else:
+        shift = int(pk)
+    at = dict(line=machine.name, mo=got["mo"])
+    checks = QCCheck.objects.filter(**at, t__gte=s, t__lte=e)
+    x = checks.aggregate(s=Sum("scrap"), d=Sum("scrapped"))
+    scrap = int(x["s"] or 0) + int(x["d"] or 0)
+    if run:
+        scrap = run.scrap if whole else min(scrap, run.scrap)
+    checks.update(mo=m.number, item=m.part)
+    for model in (AutoQC, QualityIssue, RollTag):
+        model.objects.filter(**at, t__gte=s, t__lte=e).update(mo=m.number)
+    Downtime.objects.filter(**at, start_time__gte=s, start_time__lt=e).update(mo=m.number)
+    if old and counted:
+        stagework.add_made(machine, old.pk, -n)
+        MO.objects.filter(pk=old.pk).update(scrap=Greatest(F("scrap") - scrap, 0))
+
+    def log_(x, field, was, new):
+        HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="morun", obj_id=x.pk, line=machine.name, field=field, old=was, new=new, why=why)
+    if run and whole:
+        log_(run, "Moved to the MO its recipe is for", f"MO {run.mo} {run.item}", f"MO {m.number} {m.part}")
+        run.mo, run.item = m.number, m.part
+        run.save(update_fields=["mo", "item"])
+        new = run
+    else:
+        if run:   # the old MO's run is cut round it: what's before stays, what's after is its own run
+            end, after = run.end_time, int(PpmReading.objects.filter(line=machine.name, t__gt=e, t__lte=run.end_time).aggregate(u=Sum("units"))["u"] or 0)
+            left = run.qty - n
+            before = int(PpmReading.objects.filter(line=machine.name, t__gt=run.start_time, t__lte=s).aggregate(u=Sum("units"))["u"] or 0)
+            after = min(left, after if before else left) if after else 0
+            log_(run, "Qty", str(run.qty), f"{left} (the rest ran on another filter's recipe)")
+            if left - after > 0 or not after:
+                run.qty, run.end_time = left - after, s
+                if after:
+                    MoRun.objects.create(shift_id=shift, line=machine.name, mo=run.mo, item=run.item, qty=after, start_time=e, end_time=end)
+            else:
+                run.qty, run.start_time = after, e
+            run.scrap = max(0, run.scrap - scrap)
+            run.save(update_fields=["qty", "scrap", "start_time", "end_time"])
+        new = MoRun.objects.create(shift_id=shift, line=machine.name, mo=m.number, item=m.part, qty=n, scrap=scrap, machine_qty=n, start_time=s, end_time=e)
+        log_(new, "Moved to the MO its recipe is for", f"MO {got['mo']}", f"MO {m.number} {m.part} {n} pcs")
+    counts = counted and not (m.source in ("s2k", "import") and local(e).date() < m.added)
+    if counts:
+        stagework.add_made(machine, m.pk, n)
+        MO.objects.filter(pk=m.pk).update(scrap=F("scrap") + scrap)
+    else:
+        log_(new, "Added from the Scheduler, before the MO came in", "", f"MO {m.number} {n} pcs")
+    said = f"{n:,} on {machine.name} from {engine.fmt_t(s)} moved from MO {old.s2k_number if old else got['mo']} to MO {m.s2k_number}"
+    audit(ctx, f"{said}: the machine was on recipe {got['recipe']}")
+    refresh_schedule("a run moved to the MO its recipe is for")
+    return {"msg": said + "." + _before_s2k(0 if counts else n)}
 
 
 @cmd("ranAssign", "schedule.edit")
@@ -126,11 +272,7 @@ def ran_assign(p, ctx):
     ShiftRun.objects.select_for_update().filter(machine=machine, active=True).first()   # the minute loop waits for this
     got = next((s for s in stretches(machine.name, start - timedelta(minutes=1), ctx.now)[0] if abs(s["start"] - start) <= timedelta(minutes=1)), None)
     need(got, "That run has changed or already has an MO. Reload the list.")
-    typed = str(p.get("mo") or "").strip()
-    need(typed, "Type the MO number.")
-    m = engine.open_mo(typed) or stagework.order_of(MO.objects.filter(number=typed).first())
-    need(m, f"MO {typed} isn't on file. Check the number (import it or pull it from S2K first).")
-    need(m.source != "floor", f"{m.number} is a run by filter number, not an MO from S2K. Type the real MO.")
+    m = _mo_typed(p)
     _right_filter(p, m, machine, got["recipe"])
     m = MO.objects.select_for_update().get(pk=m.pk)
     why = str(p.get("why") or "").strip()[:200]

@@ -197,6 +197,17 @@ def moruns(f):
     return qs.order_by("-start_time"), {"Runs": None, "Pieces": agg["q"] or 0, "Scrap": agg["s"] or 0}
 
 
+def ran_rows(days, t):
+    """The Scheduler's Ran without an MO, for Supervisor › MO runs: what the machines made with no MO, and what was counted to an MO on another
+    filter's recipe, newest first (scheduler/unassigned.py listing)."""
+    from plant.util import from_ms
+    from scheduler.unassigned import listing
+    x = listing(days, t)
+    out = [{**r, "src": r.get("from") or "", "guess": r["mos"][0]["number"] if len(r["mos"]) == 1 else ""} for r in [*x["wrong"], *x["rows"]]]
+    out += [{**r, "wait": True} for r in x["held"]]
+    return sorted([{**r, "at": from_ms(r["start"]), "till": from_ms(r["end"])} for r in out], key=lambda r: r["at"], reverse=True)
+
+
 def floor_runs():
     """Runs by filter number (NOMO-…) still waiting for their MO: running now, or made something and not assigned."""
     from hmi.models import MoRun, ShiftRun
@@ -218,7 +229,13 @@ def floor_assign(request):
     if not perms.can(me, PERM):
         return _gate(request)[1]
     touch(request)
-    r = engine.execute("floorAssign", {"id": request.POST.get("id"), "mo": request.POST.get("mo"), "why": request.POST.get("why")}, engine.Ctx(user=me))
+    if request.POST.get("start"):   # what a machine made with no MO, or on another MO's count (scheduler/unassigned.py): a reason says yes to a different filter
+        from scheduler import unassigned  # noqa: F401 - registers the commands
+        why = (request.POST.get("why") or "").strip()
+        r = engine.execute("ranFix" if request.POST.get("from") else "ranAssign",
+                           {**{k: request.POST.get(k) for k in ("line", "start", "from", "mo")}, "why": why, "rxOk": "1" if why else ""}, engine.Ctx(user=me))
+    else:
+        r = engine.execute("floorClear" if request.POST.get("clear") else "floorAssign", {"id": request.POST.get("id"), "mo": request.POST.get("mo"), "why": request.POST.get("why")}, engine.Ctx(user=me))
     q = {"msg": r.get("msg")} if r.get("ok") else {"err": r.get("error") or "That didn't save."}
     return HttpResponseRedirect("/supervisor/?" + urlencode({"tab": "morun", **q}))
 
@@ -439,8 +456,9 @@ def page(request):
         from scheduler import cohist
         co_rep = cohist.report(f["A"], f["B"], f["line"])
     floor = floor_runs() if f["tab"] == "morun" else []
+    ran = ran_rows(14, timezone.now()) if f["tab"] == "morun" else []
     return render(request, "supervisor/page.html", {
-        "floor": floor, "canAssign": perms.can(me, "runs.nomo"),
+        "floor": floor, "ran": ran, "canAssign": perms.can(me, "runs.nomo"), "canRan": perms.can(me, "schedule.edit"),
         "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "rows": rows, "n": n, "totals": totals, "lines": lines, "openCo": open_changeovers(),
         "coRep": co_rep, "groups": groups, "reasons": _reasons() if f["tab"] == "down" else [],
         "first": first + 1 if n else 0, "last": min(n, first + PER_PAGE),
@@ -824,6 +842,35 @@ def _builder_ctx(me, rows, msg="", err=""):
                      for i, r in enumerate(rows[:MAX_ROWS])]}
 
 
+def _build_logs(line, want, empty, needs):
+    """The logs the History builder lists for these filters, whatever the dates. `needs`: {log id: what it's missing}, for want operator or parts."""
+    qs = ShiftRun.objects.all()
+    if line:
+        qs = qs.filter(line=line)
+    if not empty:   # as in History: time between shifts with nobody on and nothing made isn't listed
+        from hmi.engine import NO_SHIFT
+        qs = qs.exclude(Q(person__isnull=True) & Q(count=0) & Q(shift_name__in=[NO_SHIFT, ""]))
+    if want in ("operator", "parts"):
+        qs = qs.filter(pk__in=[k for k, v in needs.items() if v == want])
+    elif want == "approve":
+        qs = qs.filter(active=False, approved_at__isnull=True)
+    return qs
+
+
+def _build_beside(request, sh):
+    """(the log before this one, the one after it, the list to go back to), by start time, among those the History builder last listed for
+    this person (its line and Needs). With no list opened yet: every line's. Looks 60 days either way."""
+    from .build import to_fill
+    x = request.session.get("build.list") or {}
+    want, line = x.get("need") or "", x.get("line") or ""
+    lo, hi = sh.start - timedelta(days=60), sh.start + timedelta(days=60)
+    needs = {r.pk: r.need for r in to_fill(line, lo, hi)} if want in ("operator", "parts") else {}
+    qs = _build_logs(line, want, x.get("empty"), needs).filter(start__gte=lo, start__lte=hi).exclude(pk=sh.pk)
+    before = qs.filter(Q(start__lt=sh.start) | Q(start=sh.start, pk__lt=sh.pk)).order_by("-start", "-pk").first()
+    after = qs.filter(Q(start__gt=sh.start) | Q(start=sh.start, pk__gt=sh.pk)).order_by("start", "pk").first()
+    return before, after, "/supervisor/build/" + (f"?{x['q']}" if x.get("q") else "")
+
+
 @ensure_csrf_cookie
 @require_GET
 def build_list(request):
@@ -837,17 +884,9 @@ def build_list(request):
     q.setdefault("from", (timezone.localdate() - timedelta(days=13)).isoformat())
     f = filters(q)
     want = request.GET.get("need") or ""
+    request.session["build.list"] = {"q": request.GET.urlencode(), "line": f["line"], "need": want, "empty": bool(f["empty"])}   # for a log's Previous and Next
     needs = {x.pk: x.need for x in to_fill(f["line"], f["A"], f["B"])}
-    qs = ShiftRun.objects.filter(start__gte=f["A"], start__lt=f["B"]).order_by("-start")
-    if f["line"]:
-        qs = qs.filter(line=f["line"])
-    if not f["empty"]:   # as in History: time between shifts with nobody on and nothing made isn't listed
-        from hmi.engine import NO_SHIFT
-        qs = qs.exclude(Q(person__isnull=True) & Q(count=0) & Q(shift_name__in=[NO_SHIFT, ""]))
-    if want in ("operator", "parts"):
-        qs = qs.filter(pk__in=[k for k, v in needs.items() if v == want])
-    elif want == "approve":
-        qs = qs.filter(active=False, approved_at__isnull=True)
+    qs = _build_logs(f["line"], want, f["empty"], needs).filter(start__gte=f["A"], start__lt=f["B"]).order_by("-start")
     n = qs.count()
     rows = list(qs[:300])
     for x in rows:
@@ -960,6 +999,7 @@ def build_fill(request, pk):
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
                 "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL,
                 "notScheduled": not_scheduled(sh), "byRecipe": by_recipe, "rejoin": rejoin_offer(sh)})
+    ctx["before"], ctx["after"], ctx["listUrl"] = _build_beside(request, sh)
     ctx["paperOpen"] = request.method == "POST" or (not sh.active and not ctx["units"] and (sh.count or 0) > 0)   # nothing on an MO yet
     return render(request, "supervisor/build_fill.html", ctx)
 

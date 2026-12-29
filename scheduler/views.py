@@ -112,10 +112,25 @@ def _cal_days(a, b):
     return special_days(local(from_ms(a)).date(), local(from_ms(b)).date())
 
 
-def mo_json(mo, cat):
+def mo_json(mo, cat, library=None):
     item = cat.item_for(mo)
     ms_ = cat.matches(mo["part"])
-    return {**mo, "item": item, "matches": ms_ if len(ms_) > 1 else []}
+    return {**mo, "item": item, "matches": ms_ if len(ms_) > 1 else [], **part_names(mo["part"], library)}
+
+
+def part_names(part, library=None):
+    """How the board names a filter: {"no": the number the plant goes by (MG4128, or AQ1290 for one ordered by it), "aq": the small one after
+    it: its AQ base number, or which filter of the AQ number it is ("Particulate")}. "" when the Filter catalog doesn't say. `library`: specs.all(),
+    read once by a caller with many."""
+    from plant import specs
+    from plant.util import part_key
+    no = part_key(part or "")
+    s = (specs.all() if library is None else library).get(no)
+    if no.startswith("AQ"):
+        no, _, which = no.partition("-")
+        return {"no": no, "aq": which.capitalize() if which != "HEPA" else which}
+    base = specs.base(s.x) if s else ""
+    return {"no": no, "aq": base if base != no else ""}
 
 
 def _conflicts(world, sch, per):
@@ -162,7 +177,9 @@ def state(request):
         from .engine import history
         hist = history(world, sch["cal"], a, b)
     cat = world["catalog"]
-    from plant import perms
+    from plant import perms, specs
+    library = specs.all()
+    hist = [{**h, **part_names(h["part"], library)} for h in hist]
     me, _ = current_person(request)
     lead = _costs(me)   # labor cost per run
     edit = perms.can(me, "schedule.edit")
@@ -173,7 +190,7 @@ def state(request):
     closed = [{"id": m.pk, "mo": m.floor_number, "part": m.part, "qty": m.qty, "produced": m.produced, "scrapped": m.scrap,
                "updated": ms(m.updated)} for m in MO.objects.filter(status="CLOSE", parent__isnull=True).order_by("-updated")[:25]]
     return ok(me={"name": me.name, "lead": edit, "close": perms.can(me, "orders.close")} if me else None, closed=closed, editLocked=settings.SUITE["SCHEDULER_REQUIRE_LEAD"] and not edit,
-              cfg=world["cfg"], cfgSig=config_sig(world["cfg"]), modes=SPEED_MODES, mos=[mo_json(m, cat) for m in world["mos"].values()],
+              cfg=world["cfg"], cfgSig=config_sig(world["cfg"]), modes=SPEED_MODES, mos=[mo_json(m, cat, library) for m in world["mos"].values()],
               jobs=world["jobs"], res={k: result_json(r, lead, per.get(k, [])) for k, r in sch["res"].items()}, byM=sch["byM"], work=work, hist=hist,
               conflicts=_conflicts(world, sch, per), bv=changes.version(), tooling=_tooling(world),
               shiftOn=_shift_on(),   # lines whose stage is locked: someone logged in or an MO running there (save_config)
@@ -469,6 +486,19 @@ def del_job(request):
     qs = Job.objects.filter(mo_id=mo_id, op=op)
     if op == "s1" and p.get("cascade"):
         qs = Job.objects.filter(mo_id=mo_id)
+    # a machine still running it with nobody logged in lets go of it: left on, its next minute put the run back on the board
+    from hmi import autolink
+    from hmi.models import ShiftRun
+    stages = set(qs.values_list("op", flat=True))
+    for sh in ShiftRun.objects.select_for_update().filter(active=True, machine__stage__in=stages, mo__isnull=False).select_related("machine", "mo"):
+        if mo_id not in (sh.mo_id, sh.mo.parent_id) or sh.co:
+            continue
+        if sh.person_id:
+            if sh.machine.stage != "s1":
+                return fail(f"{sh.user_name} is running MO {sh.mo.s2k_number} on {sh.line} now. It comes off once the order is ended at the kiosk.")
+            continue
+        me, _ = current_person(request)
+        autolink.unscheduled(sh, now(), me.name if me else "The planner")
     qs.delete()
     return ok()
 
@@ -576,7 +606,7 @@ def ran_info(request):
             for r in MoRun.objects.filter(mo=number).order_by("-start_time")[:30]]
     me, _ = current_person(request)
     edit = perms.can(me, "history.edit")
-    return ok(key=request.GET["key"], line=x.line, live=live, mo=mo.s2k_number if mo else number, part=(mo.part if live else x.item) or "", start=ms(a), end=ms(b), made=made,
+    return ok(key=request.GET["key"], line=x.line, live=live, mo=mo.s2k_number if mo else number, **part_names(mo.part if live else x.item), part=(mo.part if live else x.item) or "", start=ms(a), end=ms(b), made=made,
               scrap=scrap, good=max(0, made - scrap), scrapBy=[] if live else sorted(scrapby.of_run(x).items(), key=lambda v: -v[1]),
               rolls=None if live else x.rolls, operator=(sh.user_name if sh else "") or "", shift=(sh.shift_name if sh else "") or "",
               recipes=recipes, qc={"n": len(checks), "failed": sum(1 for p in checks if not p)},
@@ -610,10 +640,14 @@ def ran_assign(request):
     if not me:
         return JsonResponse({"ok": False, "login": True, "error": note or "Log in as someone who can change the schedule."}, status=403)
     p = body(request)
+    if p.get("id") and p.get("clear"):
+        r = engine.execute("floorClear", {"id": p["id"]}, engine.Ctx(user=me))
+        touch(request)
+        return JsonResponse(r, status=200 if r.get("ok") else 400)
     if p.get("id") and p.get("rxOk"):   # (floorAssign asks why when the filter isn't the MO's: said yes to on the board)
         p["why"] = p.get("why") or "Confirmed in the Scheduler"
-    r = engine.execute("runCrop" if p.get("key") else "floorAssign" if p.get("id") else "ranAssign",
-                       {k: p.get(k) for k in ("id", "line", "start", "mo", "why", "rxOk", "key", "rest")}, engine.Ctx(user=me))
+    r = engine.execute("runCrop" if p.get("key") else "ranFix" if p.get("from") else "floorAssign" if p.get("id") else "ranAssign",
+                       {k: p.get(k) for k in ("id", "line", "start", "mo", "why", "rxOk", "key", "rest", "from")}, engine.Ctx(user=me))
     touch(request)
     return JsonResponse(r, status=200 if r.get("ok") or r.get("confirm") else 400)
 

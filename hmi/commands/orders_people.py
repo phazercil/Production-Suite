@@ -29,6 +29,10 @@ def import_mos(ctx, rows, source="s2k"):
     if added:
         from hmi.commands import pending
         pending.tell_planner()
+    if source == "s2k":   # what S2K cut from an order comes off the rest that's on hold
+        from scheduler.onhold import follow_s2k
+        if follow_s2k(ctx):
+            refresh_schedule("a smaller quantity from S2K")
     bad, key = left["bad"], f"moimport:bad:{source}"
     if bad and (source != "s2k" or cache.get(key) != bad):
         words = _some(bad, "; ")

@@ -69,7 +69,10 @@ def names_another(part, line, loaded, learned=True):
         return False
     if recipe_for(part, line)[1] == "set":
         return recipe_wrong(part, line, loaded)
-    mine, other = on_file.find(part), on_file.find(str(loaded).strip())
+    mine, shared = on_file.find(part), on_file.shared(str(loaded).strip())
+    if shared:   # a base number (AQ1251) several filters share, none of them this one
+        return bool(mine and mine.pk not in {x.pk for x in shared})
+    other = on_file.find(str(loaded).strip())
     return bool(mine and other and mine.pk != other.pk)
 
 

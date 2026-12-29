@@ -396,3 +396,89 @@ class AqNames(TestCase):
         for i, p in enumerate(("AQ1278", "AQ1300")):
             MO.objects.create(number=str(i), part=p, qty=5)
         self.assertEqual(pick_open_by_name(), 0)
+
+
+class WrongRecipe(Base):
+    """Counted to MG3686's MO while the machine ran another filter's recipe."""
+    def setUp(self):
+        super().setUp()
+        self.old, self.right = MO.objects.get(number="306855"), MO.objects.get(number="306785")   # MG3686, MG3045
+        for i, (part, base) in enumerate((("MG3686", "AQ7001"), ("MG3045", "AQ7002"))):
+            FilterModel3D.objects.create(pid=f"w{i}", part=part, data={"info": {"base": base, "cust": part}})
+        MO.objects.filter(pk=self.old.pk).update(produced=1000, scrap=10)
+        MO.objects.filter(pk=self.right.pk).update(produced=0, scrap=0)
+        self.a = self.log(0, 200)
+
+    def run_(self, qty=1000):
+        return MoRun.objects.create(shift=self.a, line="Salvatore", mo="306855", item="MG3686", qty=qty, scrap=10, start_time=self.t0, end_time=self.t0 + timedelta(minutes=200))
+
+    def wrong(self):
+        return [r for r in unassigned.listing(7, now())["wrong"] if r["line"] == "Salvatore"]
+
+    def fix(self, r, **kw):
+        return self.c.post("/api/scheduler/ran/assign", json.dumps({"line": "Salvatore", "start": r["start"], "from": r["from"], "mo": "306785", **kw}),
+                           content_type="application/json").json()
+
+    def made(self):
+        return [MO.objects.get(pk=x.pk).produced for x in (self.old, self.right)]
+
+    def test_the_part_on_the_other_recipe_moves(self):
+        self.make(self.a, 0, 120, "AQ7001")
+        self.make(self.a, 120, 200, "AQ7002")
+        self.run_()
+        QCCheck.objects.create(shift=self.a, line="Salvatore", mo="306855", item="MG3686", by="x", t=self.t0 + timedelta(minutes=150), passed=True, scrap=4)
+        [r] = self.wrong()
+        self.assertEqual((r["recipe"], r["made"], r["moPart"], r["mos"][0]["number"]), ("AQ7002", 400, "MG3686", "306785"))
+        x = self.fix(r)
+        self.assertTrue(x["ok"], x)
+        self.assertEqual([(m.mo, m.qty, m.scrap) for m in MoRun.objects.filter(line="Salvatore").order_by("start_time")], [("306855", 600, 6), ("306785", 400, 4)])
+        self.assertEqual(self.made(), [600, 400])
+        self.assertEqual(MO.objects.get(pk=self.right.pk).scrap, 4)
+        self.assertEqual(self.wrong(), [])
+        self.assertFalse(self.fix(r)["ok"])
+
+    def test_in_the_middle_leaves_both_ends(self):
+        self.make(self.a, 0, 50, "AQ7001")
+        self.make(self.a, 50, 100, "AQ7002")
+        self.make(self.a, 100, 200, "AQ7001")
+        self.run_()
+        self.assertTrue(self.fix(self.wrong()[0])["ok"])
+        self.assertEqual([(m.mo, m.qty) for m in MoRun.objects.filter(line="Salvatore").order_by("start_time")], [("306855", 250), ("306785", 250), ("306855", 500)])
+        self.assertEqual(self.made(), [750, 250])
+
+    def test_all_of_it_changes_the_run(self):
+        self.make(self.a, 0, 200, "AQ7002")
+        run = self.run_()
+        self.assertTrue(self.fix(self.wrong()[0])["ok"])
+        run.refresh_from_db()
+        self.assertEqual((run.mo, run.qty, run.scrap, MoRun.objects.filter(line="Salvatore").count()), ("306785", 1000, 10, 1))
+        self.assertEqual(self.made(), [0, 1000])
+
+    def test_a_log_with_an_mo_and_nobody_on_it(self):
+        ShiftRun.objects.filter(pk=self.a.pk).update(mo=self.old, mo_start=self.t0)
+        self.make(self.a, 0, 200, "AQ7002")
+        self.assertTrue(self.fix(self.wrong()[0])["ok"])
+        self.assertEqual(self.made(), [0, 1000])
+        self.assertEqual(self.wrong(), [])
+
+    def test_running_now_and_an_unknown_recipe(self):
+        self.make(self.a, 0, 200, "WHATISTHIS")
+        self.run_()
+        self.assertEqual(self.wrong(), [])
+        sh = self.log(300, 0, mo=self.old, active=True)
+        self.make(sh, 300, 400, "AQ7002")
+        [r] = self.wrong()
+        self.assertTrue(r["live"])
+        self.assertIn("kiosk", self.fix(r)["error"])
+
+    def test_supervisor_lists_and_assigns_them_too(self):
+        self.make(self.a, 0, 200, "AQ7002")
+        self.run_()
+        page = self.c.get("/supervisor/?tab=morun")
+        self.assertContains(page, "Made with no MO, or on the wrong one")
+        [r] = [x for x in page.context["ran"] if x["line"] == "Salvatore"]
+        self.assertEqual((r["recipe"], r["made"], r["guess"]), ("AQ7002", 1000, "306785"))
+        self.assertContains(page, f'name="start" value="{r["start"]}"')
+        x = self.c.post("/supervisor/floor-assign", {"line": "Salvatore", "start": r["start"], "from": r["src"], "mo": "306785"})
+        self.assertIn("msg=", x["Location"])
+        self.assertEqual(self.made(), [0, 1000])

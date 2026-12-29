@@ -309,7 +309,11 @@ td input[type=text]{width:140px}
 .kpis button.kpi{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line-2,#3a4552);background:none}
 .kpis button.kpi[aria-pressed="true"]{background:var(--accent,#5B9BD5);color:#0b0f14;border-color:transparent}
 .bar.dim{opacity:.22}
-.bar.narrow .run,.bar.narrow .co span,.bar.narrow .flag{display:none}
+.bar.narrow .co span,.bar.narrow .flag,.bar.narrow .run span,.bar.narrow .aq{display:none}
+/* too short for its label: its number up the side, in front of the run after it, so a small order never disappears */
+.bar.narrow{z-index:3;box-shadow:0 0 0 1px var(--bg)}
+.bar.narrow .run{padding:2px 0;align-items:center;justify-content:center;min-width:14px}
+.gwrap .bar.narrow .run>b{position:static;align-self:center;max-width:none;writing-mode:vertical-rl;font-size:11px;line-height:1;text-overflow:clip;max-height:100%}
 .bar.hl{outline:3px solid var(--warn,#d29922);outline-offset:1px}
 .bar.flash{animation:hlflash 1.2s ease 3}
 @keyframes hlflash{50%{outline-color:transparent}}
@@ -385,3 +389,6 @@ table.ran td{vertical-align:top}
 .hbar[data-ran]{cursor:pointer}.hbar[data-ran]:hover,.hbar[data-ran]:focus-visible{border-color:var(--c);filter:brightness(1.18)}
 tr.me td{background:var(--accent-soft)}
 .dlg a.btn{text-decoration:none;color:var(--fg)}
+.aq{font-size:.78em;font-weight:500;opacity:.75}
+.mo-id b{font-weight:700;font-size:14px}.mo-no{color:var(--muted);font-size:12px;margin-left:4px}
+.small.bad{color:var(--bad)}

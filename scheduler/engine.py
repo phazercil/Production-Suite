@@ -698,8 +698,12 @@ def _compute(world, jobs, cuts):
                 run_min = gross / eff * 60 if eff > 0 else 0
                 pace = actual_pace(cal, m, (world.get("actual") or {}).get((mo["id"], m["id"])), eff) if is_running else None
                 if pace:   # running faster or slower than planned: what's left is planned at the real pace
+                    # The real pace counts for as much as the share of the run it was seen over: 1 hour into a 30 hour run it hardly moves the
+                    # finish, halfway through it counts for half. A slow start (a changeover, a warm-up) doesn't push everything out by days.
                     plan_min = run_min
-                    run_min = gross / pace["eff"] * 60
+                    share = pace["workMin"] / (pace["workMin"] + plan_min) if plan_min > 0 else 1
+                    pace["share"], pace["planAt"] = round(share * 100), eff + (pace["eff"] - eff) * share
+                    run_min = gross / pace["planAt"] * 60
                     pace["finishMin"] = round(plan_min - run_min)   # how much sooner (later, if negative) it finishes
 
                 def plan(frm):
