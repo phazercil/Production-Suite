@@ -1,0 +1,7 @@
+{# The settings to run a filter on this machine (hmi/machineparams.for_filter): F, with part and line #}
+<div class="row"><span class="eyebrow">Machine settings</span>{% if F.wi %}<button type="button" class="linkbtn small" hx-get="/kiosk/m/wi?id={{ F.wi.id }}" hx-target="#modal" hx-swap="innerHTML">from {{ F.wi.label }} · {{ F.wi.title }}</button>{% else %}<span class="small">set for {{ line }}</span>{% endif %}</div>
+<div class="tblwrap"><table class="xl setttbl"><thead><tr><th>Setting</th><th>Target</th><th>Range</th>{% if F.live %}<th>Machine now</th>{% endif %}</tr></thead><tbody>
+{% for p in F.rows %}<tr><td class="l"><b>{{ p.name }}</b>{% if p.desc %}<br><span class="note">{{ p.desc }}</span>{% endif %}</td>
+  <td class="num">{% if p.missing or p.err %}<span class="note bad">{% if p.err %}{{ p.err }}{% else %}not on file: {{ p.missing|join:", " }}{% endif %}</span>{% else %}<b>{{ p.target|default:"—" }}</b> {% if p.target %}{{ p.unit }}{% endif %}{% endif %}</td>
+  <td class="num">{% if p.min or p.max %}{{ p.min|default:"…" }} – {{ p.max|default:"…" }} {{ p.unit }}{% else %}—{% endif %}</td>
+  {% if F.live %}<td class="num">{% if p.actual is not None %}<b{% if p.off %} class="badt" title="{% if p.off == 'low' %}Below{% else %}Above{% endif %} the range"{% endif %}>{{ p.actual }} {{ p.unit }}{% if p.off %} {% if p.off == 'low' %}▼{% else %}▲{% endif %}{% endif %}</b>{% else %}<span class="note">—</span>{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>

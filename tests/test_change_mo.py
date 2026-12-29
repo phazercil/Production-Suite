@@ -181,3 +181,20 @@ class SinceTheRecipe(TestCase):
             engine.execute("coEnd", {"rolls": 0, "checks": [True] * 20, "qty": self.run_().mo_count, "scrap": 0}, engine.Ctx(user=self.op.user, line="Barbara", t=self.t + timedelta(minutes=n * 20 + 9)))
             self.assertTrue(engine.execute("coPickMo", {"mo": "32051", "why": "x"}, self.lead)["ok"])
             self.assertIsNone(tie_offer(self.run_()), recipe)
+
+    def test_asks_when_the_recipe_loaded_is_another_filters(self):
+        ShiftRun.objects.filter(pk=self.sh.pk).update(mo=self.right, rx=None)
+        self.minutes(["AQ1126HP"] * 3)                                    # MG3712HP's own recipe
+        ctx = engine.Ctx(user=self.op.user, line="Barbara", t=self.t + timedelta(minutes=3))
+        p = {"mo": "315963", "all": True, "why": "x"}
+        r = engine.execute("moChange", p, ctx)
+        self.assertEqual((r["ok"], r["confirm"]["key"]), (False, "rxOk"))
+        self.assertIn("Barbara is on recipe AQ1126HP, but MO 315963 is MG4107HP", r["error"])
+        self.assertEqual(self.run_().mo, self.right)
+        r = engine.execute("moChange", {**p, "rxOk": "1"}, ctx)
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(AuditLog.objects.filter(what__contains="picked with recipe AQ1126HP loaded, confirmed by J. Ortiz").exists())
+        # back to the filter it's on, or with no recent reading: nothing to ask
+        self.assertTrue(engine.execute("moChange", {**p, "mo": "32051"}, ctx)["ok"])
+        late = engine.Ctx(user=self.op.user, line="Barbara", t=self.t + timedelta(minutes=30))
+        self.assertTrue(engine.execute("moChange", p, late)["ok"])

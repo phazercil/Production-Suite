@@ -55,6 +55,8 @@ def seed_demo(reset=True):
     if reset:
         wipe()
     st = ensure_basics()
+    from instructions import starter
+    starter.write()
     t = now().replace(second=0, microsecond=0)
 
     s1 = Shift.objects.create(name="1st shift", start="06:00", end="14:30", days=[1, 2, 3, 4, 5], sort=0)

@@ -778,6 +778,7 @@ tr.hl td{background:rgba(242,182,109,.22)!important;outline:2px solid var(--warn
 .rl-saved{margin:0 0 10px}
 @media (max-width:700px){.rl{grid-template-columns:1fr}.rl-row{grid-template-columns:1fr}.rl-ctl{justify-content:flex-start}}
 /* Part Info: the filter in 3D where the drawing was, and its information sheet under Dimensions */
+.setttbl td,.setttbl td.l{white-space:normal;min-width:0}
 .pi-grid{align-items:start;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
 .pi-model{display:block;width:100%;height:calc(100vh - 290px);min-height:420px;border:0;border-radius:10px;background:var(--well)}
 .pi-g{margin:16px 0 6px;font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}

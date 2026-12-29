@@ -12,6 +12,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         ensure_basics()
+        from instructions import starter
+        starter.write()
         if not Shift.objects.exists():
             Shift.objects.create(name="1st shift", start="06:00", end="14:30", days=[1, 2, 3, 4, 5])
         if not Person.objects.filter(role="admin", active=True).exists():

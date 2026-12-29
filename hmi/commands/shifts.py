@@ -55,6 +55,8 @@ def start_shift(p, ctx):
         notify(f"{m.name} is running {part} without an MO ({mo.number}), started by {ctx.by}. Assign its MO in Supervisor › MO runs.", "planner")
     picked = None
     co_going = bool(cur and cur.state == "changeover" and cur.co)
+    if mo and not co_going:
+        engine.check_recipe(p, m, mo, ctx)
     if cur and mo and cur.mo_id and cur.mo_id != mo.pk and cur.count and not co_going and not recipe_cut(cur)[0]:
         # the line ran another MO while nobody was logged in: when did it change over? (a stop in this shift, or
         # before this shift: then a supervisor sorts out the earlier logs)

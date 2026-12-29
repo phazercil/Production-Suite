@@ -72,7 +72,7 @@ class ChangeoverLiveTests(TestCase):
         for i in range(4, 9):
             self.tick(i, ppm=0)
         sh = ShiftRun.objects.get(pk=self.sh.pk)
-        n = len(sh.co.get("steps") or engine.config()["coSteps"])
+        n = len(sh.co.get("steps") or [])
         sh.co = {**sh.co, "step": 3, "newMo": sh.co.get("oldMo"), "done": list(range(n))}
         sh.save(update_fields=["co"])
         from plant.models import MO

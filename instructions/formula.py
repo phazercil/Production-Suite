@@ -485,6 +485,9 @@ def resolve_params(params, part):
             if not raw:
                 row[k], row["f_" + k] = "", ""
                 continue
+            if k == "target" and re.fullmatch(r"\d+ ?/ ?\d+", raw):   # a size typed as a fraction (a 24/32 helix), not a sum to work out
+                row[k], row["f_" + k] = raw, ""
+                continue
             v, miss, err = evaluate(raw, vals, allow_text=True)   # a setting can be text: [Helix #] → 24/32
             row[k] = v if isinstance(v, str) else fmt(v)
             row["f_" + k] = raw if is_formula(raw) else ""
