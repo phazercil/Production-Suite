@@ -1,5 +1,6 @@
 """Machines are recorded during their shifts with nobody logged in; the operator who starts their shift takes it over."""
 from datetime import timedelta
+from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone
@@ -7,7 +8,7 @@ from django.utils import timezone
 from hmi import engine
 from hmi.models import Downtime, PpmReading, ShiftRun
 from plant.demo import seed_demo
-from plant.models import MO, Machine, Person, Shift
+from plant.models import MO, Machine, Person, PlantSettings, Shift
 from plant.util import local
 
 
@@ -121,6 +122,67 @@ class UnattendedTests(TestCase):
         self.assertFalse(late.active)
         now_run = ShiftRun.objects.get(machine=self.m, active=True)
         self.assertEqual((now_run.person, now_run.mo, now_run.shift_name), (other, mo, "Late"))
+
+
+class LeftWithoutLoggingOut(TestCase):
+    """An operator still logged in after the shift change is logged out, and it's noted (Rules › shiftLogout)."""
+    setUp = UnattendedTests.setUp
+    tick = UnattendedTests.tick
+
+    def change(self):
+        from django.test import Client
+        Shift.objects.filter(name="All day").update(start="06:00", end="14:00")
+        self.m.shifts.add(Shift.objects.create(name="Late", start="14:00", end="22:00", days=[0, 1, 2, 3, 4, 5, 6]))
+        self.day = local(self.t).replace(hour=13, minute=50)
+        self.tick(self.day)
+        r = engine.execute("startShift", {"line": self.m.name, "mo": MO.objects.filter(status="OPEN").first().number,
+                                          "safety": [True] * len(engine.config()["safety"])}, engine.Ctx(user=self.op, t=self.day + timedelta(minutes=1)))
+        self.assertTrue(r["ok"], r)
+        self.c = Client(HTTP_HX_REQUEST="true")
+        self.c.get(f"/station/{self.m.name}/")
+        self.c.post("/kiosk/do/login", {"pin": self.op.pin})
+        s = self.c.session
+        s["pid_at"] = (self.day - timedelta(minutes=5)).timestamp()
+        s.save()
+
+    def signed_in(self, minute):
+        with mock.patch("hmi.kscreen.now", return_value=self.day + timedelta(minutes=minute)):
+            self.c.get("/kiosk/v/controls")
+        return "pid" in self.c.session
+
+    def test_logged_out_and_noted(self):
+        from hmi.models import ShiftNote
+        self.change()
+        self.tick(self.day + timedelta(minutes=12))
+        late = ShiftRun.objects.get(machine=self.m, active=True)
+        self.assertEqual((late.offer, late.person), (str(self.op.pk), None))   # nobody's from the shift change, and asked
+        self.assertTrue(self.signed_in(12))
+        self.tick(self.day + timedelta(minutes=16))
+        late.refresh_from_db()
+        self.assertEqual((late.offer, late.person), ("", None))
+        n = ShiftNote.objects.get(text__contains="didn't log out at the end of All day")
+        self.assertEqual((n.shift.person, n.shift.shift_name), (self.op, "All day"))
+        self.assertFalse(self.signed_in(16))
+
+    def test_not_when_they_stay_or_the_rule_is_off(self):
+        from hmi.models import ShiftNote
+        self.change()
+        self.tick(self.day + timedelta(minutes=12))
+        late = ShiftRun.objects.get(machine=self.m, active=True)
+        st = PlantSettings.load()
+        st.config["rules"]["shiftLogout"] = 0
+        st.save()
+        self.tick(self.day + timedelta(minutes=30))
+        late.refresh_from_db()
+        self.assertTrue(late.offer and self.signed_in(30))
+        st.config["rules"]["shiftLogout"] = 5
+        st.save()
+        self.assertTrue(engine.execute("carryOn", {"id": late.pk, "yes": True}, engine.Ctx())["ok"])
+        self.tick(self.day + timedelta(minutes=31))
+        late.refresh_from_db()
+        self.assertEqual(late.person, self.op)
+        self.assertTrue(self.signed_in(31))
+        self.assertFalse(ShiftNote.objects.filter(text__contains="didn't log out").exists())
 
 
 class LogWindowTests(TestCase):

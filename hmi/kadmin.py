@@ -1649,6 +1649,7 @@ RULE_GROUPS = [
         ("stopPpm", "Stopped at or below", "Speed readings at or below this count as downtime, unless the machine has a run signal (Admin › Connections › Machine data).", 0, "P/m", None),
         ("minDown", "Log a stop as downtime after", "Shorter stops still count against uptime but need no reason.", 1, "min", None),
         ("reasonAfter", "Ask for a reason once unexplained stops add up to", "Stops without a reason are collected until they reach this; then the operator must pick a reason. 0 asks at every stop.", 0, "min", None),
+        ("shiftLogout", "Log an operator out after the shift change", "An operator still logged in this long after their shift ended, who hasn't said they're working into the next one, is logged out and it's noted on their shift. The line has no operator from the shift change until someone starts their shift. 0 = never.", 0, "min", None),
         ("startGrace", "Start-up time at the start of each shift", "Stops this soon after the shift's scheduled start aren't downtime. Breaks and lunches from the Scheduler's shifts never are.", 0, "min", None)]),
     ("Changeovers", "How long changeovers are planned for and when one counts as done.", [
         ("coMins", "Changeover allowance", "Time the Scheduler reserves between different parts.", 0, "min", None),

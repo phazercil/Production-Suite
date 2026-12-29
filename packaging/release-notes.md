@@ -1,3 +1,21 @@
+## What's new in 1.9.86
+
+**The kiosk fits an iPad, upright and sideways.** The buttons along the bottom no longer run into each other (two rows of five when the iPad is upright). The menu is an icon with its name under it, so the page gets more room. What needs doing (QC check due, instructions to read) has its own line in the header. Times are no longer cut off. On Downtime each stop shows its errors, reason and notes with room to use them. Part Info shows the filter and its dimensions without a tall empty box, and its hint is for fingers, not a mouse.
+
+**A supervisor confirms an inkjet that doesn't match the filter.** The operator can't tap Verified any more: **Confirm - Supervisor** asks for a supervisor's PIN. It's logged with the supervisor's and the operator's name. Fixing it at the printer still clears the check by itself.
+
+**With nobody logged in, an MO that isn't what the machine is running is taken off it.** When the machine is on another filter's recipe and nothing scheduled on the line uses it, the MO comes off. It keeps what it made before the recipe changed and stays on the schedule. What's made meanwhile counts for the shift, and goes to the right MO once it's scheduled or picked. This needs the recipe to be a filter in the catalog, or a Recipe set for the MO's filter; an unknown recipe name changes nothing.
+
+**An MO picked by hand can start when its recipe was loaded.**
+- At a changeover, when the machine was already on another filter's recipe before End order, the kiosk asks: start the new MO at that time and count what was made since to it?
+- **Wrong MO? Change it** offers "Since the machine changed to recipe … at …" first.
+- **Pick MO** shows since when the machine has been on its recipe and how many it made.
+
+**An operator who doesn't log out is logged out 5 minutes after the shift change.** It's noted on their shift and in the audit log, and their screen signs out. The line has no operator from the shift change until someone starts their shift. Tapping "Yes, I'm staying" keeps them on. Change the minutes, or turn it off with 0, in Supervisor › Rules › Downtime: Log an operator out after the shift change.
+
+- Starting a shift on a line with no MO no longer gives the new MO filters that an earlier MO in the same shift already has.
+- No database change in this update.
+
 ## What's new in 1.9.85
 
 **The changeover button is always in view on the kiosk.** It was at the very end of the Up next column, below the charts, so operators had to scroll down the whole page to find it. It now stays just above the bottom row of buttons, with Pick MO beside it when no order is loaded, and reads **End order: changeover** (it only said End order). On a phone it's at the top of the page. As before, it shows once the operator has started the shift, not from logging in alone.

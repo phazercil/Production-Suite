@@ -1,0 +1,7 @@
+{% extends "hmi/k/m_base.html" %}
+{% block title %}Was it already running MO {{ tie.new.floor_number }}?{% endblock %}
+{% block form_attrs %}{% endblock %}
+{% block body %}<p>{% if tie.whole %}{{ sh.line }} has been on recipe <b>{{ tie.recipe }}</b> since {{ tie.at|clock }} or earlier.{% else %}{{ sh.line }} changed to recipe <b>{{ tie.recipe }}</b> at <b>{{ tie.at|clock }}</b>.{% endif %} That isn't {{ tie.old.part }}'s recipe, but <b>{{ tie.n|num }}</b> filters made since then were counted to MO {{ tie.old.floor_number }} · {{ tie.old.part }}.</p>
+  <p>Start MO {{ tie.new.floor_number }} · {{ tie.new.part }} at {{ tie.at|clock }} and count those {{ tie.n|num }} to it?</p>
+  <p class="note">QC checks, scrap, stops and roll tags since then move too. It's logged with your name.</p>{% endblock %}
+{% block foot %}<button type="button" class="btn" hx-post="/kiosk/do/coTie" hx-vals='{"yes": "0"}'>No, it starts now</button><button type="button" class="btn go" hx-post="/kiosk/do/coTie" hx-vals='{"yes": "1"}'>Yes, from {{ tie.at|clock }}</button>{% endblock %}

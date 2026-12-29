@@ -60,6 +60,19 @@ def recipe_wrong(part, line, loaded):
     return bool(want) and how == "set"
 
 
+def names_another(part, line, loaded, learned=True):
+    """True when the machine is on another filter's recipe: it's not the Recipe set for this part, or it is the part
+    number of a different filter in the catalog. Never for a name nobody knows. A recipe learned from the part's last
+    run counts as its own, unless learned=False (when that run is the one being questioned)."""
+    from plant import specs as on_file
+    if not part or not loaded or (learned and recipe_ok(part, line, loaded) is not False):
+        return False
+    if recipe_for(part, line)[1] == "set":
+        return recipe_wrong(part, line, loaded)
+    mine, other = on_file.find(part), on_file.find(str(loaded).strip())
+    return bool(mine and other and mine.pk != other.pk)
+
+
 def runs_on(part, line, recipe):
     """Is this known to be the recipe the filter runs on? In this order: a Recipe set for the filter decides (yes only
     when it's this one); the recipe is the filter's own number, or the base number it is made from (MG4127 on AQ1293);

@@ -41,8 +41,22 @@ SUP_MINUTES = 10   # a supervisor override ends after this long without a tap
 def screen(request):
     me, note = current_person(request)
     s = kscreen.Screen(request, me=me, lock=request.session.get("lock", ""), sup=supervisor(request))
+    if me and signed_out(request, s):
+        request.session.pop("pid", None)
+        s = kscreen.Screen(request, me=None, lock=request.session.get("lock", ""), sup=supervisor(request))
     s.note = note
     return s
+
+
+def signed_out(request, s):
+    """The person signed in here ran this line's shift before, which ended Rules › shiftLogout minutes ago, and didn't
+    say they're working into this one or log in again since: their screen signs out (engine.left_at_change)."""
+    sh, wait = s.shift, float(engine.rules().get("shiftLogout", 5) or 0)
+    if not wait or not sh or not engine.unattended(sh) or (s.t - sh.start).total_seconds() < wait * 60 \
+            or request.session.get("pid_at", 0) >= sh.start.timestamp():
+        return False
+    last = ShiftRun.objects.filter(machine=sh.machine, active=False, end__lte=sh.start).order_by("-end", "-id").first()
+    return bool(last and last.person_id == s.me.pk)
 
 
 def supervisor(request):
@@ -934,7 +948,7 @@ def a_sup_start(request, s, p):
         return err_in_modal(err)
     request.session["sup"] = {"id": u.pk, "until": now().timestamp() + SUP_MINUTES * 60}
     engine.audit(engine.Ctx(user=u), f"Supervisor override on {s.station or 'a screen'}" + (f" (logged in: {s.me.name})" if s.me else ""))
-    if p.get("next") in ("nomo", "como", "coforce"):   # the override was for one thing: go straight on to it
+    if p.get("next") in ("nomo", "como", "coforce", "inkverify"):   # the override was for one thing: go straight on to it
         resp = MODALS[p["next"]][0](request, screen(request))
         return thin.trigger(resp, toast=f"Supervisor override: {u.name}", changed=True)
     return thin.done(toast=f"Supervisor override: {u.name}. It ends after {SUP_MINUTES} minutes without a tap.", close=True)
@@ -1049,6 +1063,19 @@ def _co_next(request, s, r):
     return changeover_modal(request, screen(request))
 
 
+def _co_picked(request):
+    """The next MO is picked: ask first whether the line was already making it before End order was tapped."""
+    from .commands.changeover import tie_offer
+    s = screen(request)
+    tie = tie_offer(s.shift) if s.shift else None
+    if not tie:
+        return changeover_modal(request, s)
+    return modal_response(request, "hmi/k/m_cotie.html", **ctx_for(s, tie=tie, sh=s.shift))
+
+
+ACTIONS["coTie"] = simple("coTie", then=_co_next)
+
+
 ACTIONS["coCancel"] = simple("coCancel", toast=False, close=True)
 @action("coEnd")
 def a_co_end(request, s, p):
@@ -1142,7 +1169,7 @@ def a_co_pick_mo(request, s, p):
     r = run(request, s, "coPickMo", {k: p.get(k, "") for k in ("mo", "part", "qty", "why")})
     if not r["ok"]:
         return err_in_modal(r["error"])
-    return thin.trigger(changeover_modal(request, screen(request)), toast=r.get("msg"), changed=True)
+    return thin.trigger(_co_picked(request), toast=r.get("msg"), changed=True)
 
 
 @modal("attach", login=True)
@@ -1157,10 +1184,14 @@ def m_attach(request, s):
         made = sh.mo_count
     else:   # filters counted this shift that no MO has taken yet
         made = max(0, sh.count - (MoRun.objects.filter(shift=sh).aggregate(n=Sum("qty"))["n"] or 0))
+    last = MoRun.objects.filter(shift=sh).order_by("-end_time").values_list("end_time", flat=True).first()
+    rs = engine.recipe_since(sh, after=last) if not sh.mo else None
+    if rs and rs["made"] < made:   # another recipe ran before it: only what this one made is offered
+        made = rs["made"]
     from .stagework import queue as line_queue
     queue = list(line_queue(sh.machine, exclude=sh.mo_id))[:4]
     pick = request.GET.get("mo") or (str(queue[0].number) if queue else "")
-    return modal_response(request, "hmi/k/m_attach.html", **ctx_for(s, sh=sh, made=made, queue=queue, mo_pick=pick))
+    return modal_response(request, "hmi/k/m_attach.html", **ctx_for(s, sh=sh, made=made, queue=queue, mo_pick=pick, rs=rs))
 
 
 @action("moAttach")
@@ -1173,6 +1204,12 @@ def a_mo_attach(request, s, p):
     return thin.done(toast=r.get("msg"), close=True, changed=True)
 
 
+def _recipe_in_run(sh):
+    """The recipe the machine is on, when it was loaded after the run began (engine.recipe_since): else None."""
+    rs = engine.recipe_since(sh)
+    return rs if rs and rs["at"] > (sh.mo_start or sh.start) and rs["made"] else None
+
+
 @modal("mochange", login=True)
 def m_mochange(request, s):
     """The wrong MO was picked: change it, and say how much of the run is the right one's (engine moChange)."""
@@ -1181,18 +1218,18 @@ def m_mochange(request, s):
         return thin.refused("There's no running MO to change.")
     from .stagework import queue as line_queue
     return modal_response(request, "hmi/k/m_mochange.html", **ctx_for(s, sh=sh, made=sh.mo_count + engine.recipe_cut(sh)[1],
-                                                                      since=sh.mo_start or sh.start, queue=list(line_queue(sh.machine, exclude=sh.mo_id))[:6]))
+                                                                      since=sh.mo_start or sh.start, rs=_recipe_in_run(sh), queue=list(line_queue(sh.machine, exclude=sh.mo_id))[:6]))
 
 
 @action("moChange")
 def a_mo_change(request, s, p):
-    r = run(request, s, "moChange", {"mo": p.get("mo") or p.get("pick") or "", "all": p.get("much") == "all", "qty": p.get("qty", ""), "why": p.get("why", "")})
+    r = run(request, s, "moChange", {"mo": p.get("mo") or p.get("pick") or "", "all": p.get("much") == "all", "recipe": p.get("much") == "recipe", "qty": p.get("qty", ""), "why": p.get("why", "")})
     if not r["ok"]:
         return login_needed(request, s, r, "mochange") if r.get("login") else err_in_modal(r["error"])
     return thin.done(toast=r.get("msg"), close=True, changed=True)
 
 
-ACTIONS["coPick"] = simple("coPick", toast=False, then=_co_next)
+ACTIONS["coPick"] = simple("coPick", toast=False, then=lambda request, s, r: _co_picked(request))
 
 
 @modal("nomo")
@@ -1213,7 +1250,7 @@ def a_co_pick_part(request, s, p):
     r = run(request, s, "coPickPart", {k: p.get(k, "") for k in ("part", "qty", "why")})
     if not r["ok"]:
         return err_in_modal(r["error"])
-    return thin.trigger(changeover_modal(request, screen(request)), toast=r.get("msg"), changed=True)
+    return thin.trigger(_co_picked(request), toast=r.get("msg"), changed=True)
 ACTIONS["coReload"] = simple("coReload", toast=False, then=_co_next)
 ACTIONS["coFinish"] = simple("coFinish", close=True)
 @action("coPass")
@@ -1662,11 +1699,26 @@ def a_change_op(request, s, p):
     return _swap(request, s, p, "changeOperator")
 
 
+@modal("inkverify")
+def m_inkverify(request, s):
+    """The inkjet doesn't match the filter: a supervisor's PIN, then what doesn't match, to confirm it."""
+    if not s.can("floor.override"):
+        return modal_response(request, "hmi/k/m_login.html", **ctx_for(s, perm="floor.override", perm_label=_perm_label("floor.override"),
+                                                                       sup=True, next="inkverify", why="inkverify",
+                                                                       people=kscreen.people_for_login("floor.override")))
+    ink = s.inkjet() or {}
+    if not ink.get("problems"):
+        return thin.done(toast="The inkjet matches the filter now: nothing to confirm.", close=True)
+    return modal_response(request, "hmi/k/m_inkverify.html", **ctx_for(s, problems=ink["problems"], sh=s.shift))
+
+
 @action("inkjetVerify")
 def a_inkjet_verify(request, s, p):
-    """The operator checked the inkjet against the filter (automatic inkjet check)."""
+    """A supervisor confirms an inkjet that doesn't match the filter (automatic inkjet check)."""
     r = run(request, s, "inkjetVerify", {"line": s.station})
-    return thin.done(toast=r.get("msg") if r["ok"] else r["error"], changed=True)
+    if not r["ok"]:
+        return thin.refused(r["error"])
+    return thin.done(toast=r.get("msg"), close=True, changed=True)
 
 
 @action("setupVerify")

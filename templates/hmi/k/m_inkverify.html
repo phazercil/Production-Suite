@@ -1,0 +1,8 @@
+{% extends "hmi/k/m_base.html" %}
+{% block title %}Confirm the inkjet{% endblock %}
+{% block form_attrs %}hx-post="/kiosk/do/inkjetVerify"{% endblock %}
+{% block body %}<p>The inkjet on {{ station }} doesn't match the filter{% if sh.mo %} for MO {{ sh.mo.floor_number }} · {{ sh.mo.part }}{% endif %}:</p>
+  <ul>{% for x in problems %}<li><b>{{ x.what }}:</b> the inkjet has <b>{{ x.printed }}</b>, the filter says <b>{{ x.wanted }}</b></li>{% endfor %}</ul>
+  <p>Check the parts coming off the line. Confirm only if what's printed is right as it is.</p>
+  <p class="note">The check stays off until the MO or the print changes. It's logged with your name{% if sh.user_name %} and {{ sh.user_name }}'s{% endif %}. Supervisor: {% if S.sup %}{{ S.sup.name }}{% else %}{{ S.actor.name }}{% endif %}</p>{% endblock %}
+{% block foot %}<button type="button" class="btn ghost" data-close>Not right yet</button><button class="btn go" type="submit">It's right: confirm</button>{% endblock %}

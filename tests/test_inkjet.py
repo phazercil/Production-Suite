@@ -78,9 +78,12 @@ class InkjetTests(TestCase):
         self.assertIn("The inkjet doesn't match the filter", h)
         self.assertIn("AQ1042 12/08/26 MADE IN USA", h)
         self.assertIn("Makeup", h)
-        r = c.post("/kiosk/do/inkjetVerify")
-        self.assertEqual(r.status_code, 200)
-        self.assertTrue(AuditLog.objects.filter(what__contains="Inkjet check on Barbara verified").exists())
+        c.post("/kiosk/do/inkjetVerify")                                    # the operator can't
+        self.assertTrue(inkjet.needs_check("Barbara", engine.config(), sh.mo))
+        self.assertContains(c.get("/kiosk/m/inkverify"), "a supervisor has to confirm it")
+        self.assertContains(c.post("/kiosk/do/supStart", {"pin": "4444", "next": "inkverify"}), "It's right: confirm")
+        c.post("/kiosk/do/inkjetVerify")
+        self.assertTrue(AuditLog.objects.filter(what__startswith="Inkjet check on Barbara confirmed by S. Lead (operator: J. Ortiz)").exists())
         self.assertEqual(inkjet.needs_check("Barbara", engine.config(), sh.mo), [])   # verified: cleared
         h = c.get("/kiosk/v/controls").content.decode()
         self.assertNotIn("The inkjet doesn't match the filter", h)

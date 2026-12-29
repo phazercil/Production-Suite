@@ -1,7 +1,7 @@
 """Shift commands: starting and ending a shift, operator changes, pass-overs, notes, downtime reasons and notices."""
 import uuid
 from datetime import timedelta
-from django.db.models import Sum
+from django.db.models import Max, Sum
 
 from hmi.commands import changeover
 from hmi import engine, stagework
@@ -120,9 +120,10 @@ def start_shift(p, ctx):
                             f"Supervisor: check the earlier logs (Supervisor › MO runs) and move the parts to the right MO.")
                     audit(ctx, text)
                     notify(text, "co", lines=[m.name])
-            sh.mo, sh.mo_start, sh.mo_count = mo, sh.start, sh.count
-            if sh.count:
-                stagework.add_made(sh.machine, mo.pk, sh.count)
+            ran = MoRun.objects.filter(shift=sh).aggregate(n=Sum("qty"), t=Max("end_time")) if not sh.mo_id else {}   # already on an MO
+            sh.mo, sh.mo_start, sh.mo_count = mo, ran.get("t") or sh.start, max(0, sh.count - (ran.get("n") or 0))
+            if sh.mo_count:
+                stagework.add_made(sh.machine, mo.pk, sh.mo_count)
         sh.save()
         if mo:
             claim(mo, m, ctx.user.name, ctx.now)

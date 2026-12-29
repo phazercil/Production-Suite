@@ -1,7 +1,7 @@
 """The MO a machine runs, found from the schedule when nobody has picked one (called once a minute by engine.tick).
 
 An MO is only taken when the recipe the machine reports is that MO's filter's (recipes.runs_on). A machine that reports
-no recipe, or one that belongs to nothing scheduled on it, is left as it is. Three cases, never during a changeover:
+no recipe, or one that belongs to nothing scheduled on it, is left as it is. Four cases, never during a changeover:
 
 1. No MO on the machine: the first scheduled MO on that recipe is linked. What this shift made on the recipe with no MO
    goes to it, back to when the recipe was loaded.
@@ -10,6 +10,9 @@ no recipe, or one that belongs to nothing scheduled on it, is left as it is. Thr
 3. Nobody logged in and the next MO runs on the same recipe (an AQ and an MG number of one filter), so the recipe can't
    tell them apart. In this order: what the inkjet prints, when it is read for the line and names one of them (ink_watch);
    otherwise the quantity: once the MO running has all it was ordered for, the next one gets what is made after that.
+
+4. Nobody logged in and the machine is on another filter's recipe, with nothing scheduled on it: the MO is let go
+   (_free). It keeps what it made before the recipe changed; the rest is given to no MO until one is linked or picked.
 
 With someone logged in, going from one MO to the next stays the operator's changeover. "First" is the order on the
 Scheduler board; an MO that already has its full quantity is passed over. Every link is written to the audit log and
@@ -141,35 +144,60 @@ def link(sh, recipe, t, units):
     if cut:
         mos = scheduled(sh.machine, recipe, sh.mo_id)
         if not mos:
-            return False
+            return _free(sh, recipe)
         mo, how = _first(mos, _reading(sh.line))
         return _move(sh, mo, cut, held, f"when the machine changed to recipe {recipe}, from {how}")
+    if recipes.names_another(sh.mo.part, sh.line, recipe):   # it began on this recipe, so nothing changed since: it was never this MO
+        return _free(sh, recipe)
     if units <= 0:
         return False
     return _same_recipe(sh, recipe, t, units)
 
 
+def _confirmed(sh, recipe):
+    """The recipe has been on for RECIPE_CONFIRM minutes in a row."""
+    last = list(PpmReading.objects.filter(shift=sh).order_by("-t").values_list("recipe", flat=True)[:engine.RECIPE_CONFIRM])
+    return len(last) >= engine.RECIPE_CONFIRM and all(x == recipe for x in last)
+
+
+def _free(sh, recipe):
+    """Take the MO off the machine: nobody is running it and it's on another recipe, which nothing scheduled here uses.
+    The MO keeps what it made before the recipe changed (as an MO run) and stays on the schedule."""
+    if not _confirmed(sh, recipe) or recipes.recipe_ok(sh.mo.part, sh.line, recipe):
+        return False
+    old, start = sh.mo, sh.mo_start or sh.start
+    at, _ = engine.recipe_cut(sh)
+    if not at:   # it has been on this recipe since the MO began: what it was given on it isn't its own
+        since = engine.recipe_since(sh)
+        at = max(since["at"], start)
+        n = min(sh.mo_count, int(PpmReading.objects.filter(shift=sh, t__gt=at).aggregate(n=Sum("units"))["n"] or 0))
+        stagework.add_made(sh.machine, old.pk, -n)
+        sh.mo_count -= n
+    if sh.mo_count:
+        MoRun.objects.create(shift=sh, line=sh.line, mo=old.number, item=old.part, qty=sh.mo_count, start_time=start, end_time=at)
+    if stagework.is_stage(sh.machine):
+        stagework.end_job(sh.machine, old, False)
+    kept = sh.mo_count
+    sh.mo, sh.mo_start, sh.mo_count, sh.rx = None, None, 0, None
+    sh.save(update_fields=["mo", "mo_start", "mo_count", "rx"])
+    _tell(sh, f"{sh.line}: MO {old.number} ({old.part}) taken off the machine. Nobody is logged in and it's on recipe {recipe} since "
+              f"{engine.fmt_t(at)}, which isn't that filter's. MO {old.number} keeps the {kept:,} made before then and stays on the schedule.")
+    return True
+
+
 def _new(sh, recipe, t):
-    """No MO on the machine: the recipe has to be on for RECIPE_CONFIRM minutes in a row."""
-    log = PpmReading.objects.filter(shift=sh)
-    last = list(log.order_by("-t").values_list("recipe", flat=True)[:engine.RECIPE_CONFIRM])
-    if len(last) < engine.RECIPE_CONFIRM or any(x != recipe for x in last):
+    """No MO on the machine: link the first scheduled one on its recipe."""
+    if not _confirmed(sh, recipe):
         return False
     mos = scheduled(sh.machine, recipe)
     if not mos:
         return False
     mo, how = _first(mos, _reading(sh.line))
     ended = MoRun.objects.filter(shift=sh).order_by("-end_time").values_list("end_time", flat=True).first()
-    if ended:   # filters made before then belong to the MO that ended
-        log = log.filter(t__gt=ended)
-    other = log.exclude(recipe__in=("", recipe)).order_by("-t").values_list("t", flat=True).first()
-    if other:
-        log = log.filter(t__gt=other)
-    first = log.filter(recipe=recipe).order_by("t").values_list("t", flat=True).first()
-    if not first:
+    since = engine.recipe_since(sh, after=ended)   # filters made before then belong to the MO that ended
+    if not since:
         return False
-    made = int(log.filter(t__gte=first).aggregate(n=Sum("units"))["n"] or 0)
-    start = max(first - timedelta(minutes=1), sh.start)
+    made, start = since["made"], since["at"]
     engine.claim(mo, sh.machine, "the schedule", t)
     if made:
         stagework.add_made(sh.machine, mo.pk, made)
