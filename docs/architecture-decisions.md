@@ -215,3 +215,8 @@ Significant decisions, newest last. Don't reverse one silently: add a new entry 
 **S2K.** A run from before the day S2K first sent the MO is history only: the quantity sent was what was still open.
 **Limits.** In an emergency switch, the MO set aside also stays put until someone moves it forward.
 **AQ numbers.** `mofamily.pick_by_name()`: no HP at the end is the Particulate filter, when exactly one of those sharing the number is (the owner's rule, Dec 29).
+
+## AD-21 · The board's past holds only what could have happened (2026-12)
+**Decision.** `engine.free_place()`: a run left in the past takes only shift time no MO run on that line has; when others ran through all of its time it goes in the order ahead. With nothing running, the line's last run says what was gone past. `unassigned.runCrop` cuts a run to the time between two recipe changes by recording what was counted there, never by typing a quantity. `unassigned.fit_to_recipe()` (every 5 minutes, Rules › fitRecipe) gives an MO the unassigned stretch directly before it on its own recipe, from earlier shift logs only, once per stretch (`HistoryEdit` "Fitted to the recipe change").
+**Why.** The owner's requests, Dec 29: MOs drawn over each other, and a run that began the evening before its MO was picked.
+**Later stages.** `Job.wip_qty` counts against what's planned even when the stage was never started at a station or kiosk.

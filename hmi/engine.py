@@ -1179,7 +1179,7 @@ from .commands.changeover import nothing_scheduled, run_scrap  # noqa: E402,F401
 from .commands.connections import _which_db  # noqa: E402,F401
 from .commands.floor import machine_choices, qc_review, split_machine, ticket_note  # noqa: E402,F401
 from .commands.machines import machine_params, tag_param, tag_systems  # noqa: E402,F401
-from .commands.orders_people import apply_paycom, apply_people, import_mos, s2k_on, s2k_rows  # noqa: E402,F401
+from .commands.orders_people import apply_paycom, apply_people, import_mos, left_out, s2k_on, s2k_rows  # noqa: E402,F401
 from .commands.parts import _first_row, _spec_number, pull_drawing, refresh_part, specs_from_library  # noqa: E402,F401
 from .commands.shifts import handoffs  # noqa: E402,F401
 from . import pull  # noqa: E402,F401  (pullDone)

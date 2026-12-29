@@ -188,6 +188,155 @@ class Assign(Base):
         self.assertEqual(self.listed(), [])
 
 
+class Crop(Base):
+    """John Sr's case: planned for all of it, but the machine changed recipe after some."""
+    def setUp(self):
+        super().setUp()
+        self.mo = MO.objects.get(number="306855")
+        MO.objects.filter(pk=self.mo.pk).update(produced=0, scrap=0, qty=2000)
+        Job.objects.filter(mo=self.mo).delete()
+        Job.objects.filter(machine=self.m).delete()
+
+    def ran(self, m):
+        self.m = m
+        for i, rx in ((0, "RX0"), (30, "RX1"), (130, "RX2"), (200, "RX3")):
+            PpmReading.objects.bulk_create([PpmReading(machine=m, line=m.name, t=self.t0 + timedelta(minutes=i + k + 1), ppm=9, units=5, recipe=rx)
+                                            for k in range(30 if not i else 100 if i == 30 else 70 if i == 130 else 10)])
+        self.job = Job.objects.create(mo=self.mo, op=m.stage, machine=m, req_start=self.t0 + timedelta(minutes=30))
+
+    def crop(self, rest, **kw):
+        j = self.c.get(f"/api/scheduler/crop?key={self.job.key}").json()
+        self.assertTrue(j["ok"], j)
+        w = next(x for x in j["rows"] if x["recipe"] == "RX1")
+        self.assertEqual((w["free"], w["start"], w["end"]), (500, ms(self.t0 + timedelta(minutes=30)), ms(self.t0 + timedelta(minutes=130))))
+        self.assertNotIn("RX3", [x["recipe"] for x in j["rows"]])   # what it's on now isn't over
+        return self.c.post("/api/scheduler/ran/assign", json.dumps({"key": self.job.key, "start": w["start"], "rest": rest, **kw}), content_type="application/json").json()
+
+    def test_the_rest_goes_next(self):
+        self.ran(self.m)
+        r = self.crop("next")
+        self.assertTrue(r["ok"], r)
+        self.assertIn("1,500 are next", r["msg"])
+        run = MoRun.objects.get(line=self.m.name)
+        self.assertEqual((run.mo, run.qty, run.start_time, run.end_time),
+                         ("306855", 500, self.t0 + timedelta(minutes=30), self.t0 + timedelta(minutes=130)))
+        self.job.refresh_from_db()
+        self.assertGreater(self.job.req_start, now() - timedelta(minutes=2))
+        self.assertFalse(self.crop_again()["ok"])
+
+    def crop_again(self):
+        return self.c.post("/api/scheduler/ran/assign", json.dumps({"key": self.job.key, "start": ms(self.t0 + timedelta(minutes=30)), "rest": "next"}),
+                           content_type="application/json").json()
+
+    def test_the_rest_comes_off_the_board(self):
+        self.ran(self.m)
+        self.assertTrue(self.crop("hold")["ok"])
+        self.assertFalse(Job.objects.filter(mo=self.mo).exists())
+        self.mo.refresh_from_db()
+        self.assertEqual(self.mo.produced, 500)
+
+    def test_a_later_stage_keeps_its_count_and_its_rest_on_hold(self):
+        from scheduler.engine import compute, load_world
+        m = Machine.objects.filter(stage="eb").exclude(name="William").first()
+        PpmReading.objects.filter(line=m.name).delete()
+        ShiftRun.objects.filter(line=m.name).delete()
+        MO.objects.filter(pk=self.mo.pk).update(stage_qty={"eb": 2000}, ops={"s1": True, "eb": True})
+        self.ran(m)
+        r = self.crop("hold")
+        self.assertTrue(r["ok"], r)
+        self.assertIn("1,500 are on hold", r["msg"])
+        hold = self.c.get("/api/scheduler/state").json()["onHold"]
+        self.assertEqual([(h["moId"], h["left"]) for h in hold], [(self.mo.pk, 1500)])
+        self.assertNotIn(self.job.key, compute(load_world())["res"])   # nothing of it is planned
+        r = self.c.post("/api/scheduler/job/unpark", json.dumps({"key": self.job.key}), content_type="application/json").json()
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(compute(load_world())["res"][r["key"]]["qty"], 1500)
+        self.mo.refresh_from_db()
+        self.assertEqual(self.mo.produced, 0)   # end bands never count as pleated
+
+
+class FitToRecipe(Base):
+    """The machine changed to the MO's recipe the evening before and ran; the MO was picked the next morning."""
+    def setUp(self):
+        super().setUp()
+        self.mo = MO.objects.get(number="306855")   # MG3686
+        MO.objects.filter(pk=self.mo.pk).update(produced=0, scrap=0)
+        ShiftRun.objects.filter(active=True).exclude(line="Salvatore").delete()
+        self.a = self.log(0, 100)
+        self.make(self.a, 0, 40, "AQ9")
+        self.make(self.a, 40, 100, "MG3686")
+
+    def morning(self, recipe="MG3686", start=600):
+        sh = self.log(start, 0, mo=self.mo, active=True)
+        self.make(sh, start, start + 10, recipe)
+        return sh
+
+    def fit(self):
+        return unassigned.fit_to_recipe(now())
+
+    def made(self):
+        self.mo.refresh_from_db()
+        return self.mo.produced
+
+    def test_it_goes_to_the_mo_back_to_the_recipe_change(self):
+        self.morning()
+        self.assertEqual(self.fit(), 1)
+        run = MoRun.objects.get(line="Salvatore")
+        self.assertEqual((run.mo, run.qty, run.start_time), ("306855", 300, self.t0 + timedelta(minutes=40)))
+        self.assertEqual(self.made(), 300)
+        self.assertEqual([s["recipe"] for s in self.listed()], ["AQ9"])   # the other recipe's is still to assign
+        self.assertEqual(self.fit(), 0)
+
+    def test_deleted_by_a_person_it_isnt_put_back(self):
+        self.morning()
+        self.fit()
+        engine.execute("histDelete", {"kind": "morun", "id": MoRun.objects.get(line="Salvatore").pk}, engine.Ctx(user=self.lead))
+        self.assertEqual((self.fit(), self.made()), (0, 0))
+
+    def test_not_when_the_recipe_changed_in_between_or_is_another_filters(self):
+        b = self.log(100, 200)
+        self.make(b, 100, 103, "AQ7", units=1)
+        self.morning()
+        self.assertEqual(self.fit(), 0)
+        PpmReading.objects.filter(line="Salvatore").update(recipe="NOBODYKNOWS")
+        self.assertEqual(self.fit(), 0)
+
+    def test_not_what_was_left_out_on_the_mos_own_shift(self):
+        """The operator was asked how many of the filters made so far were the MO's."""
+        ShiftRun.objects.filter(pk=self.a.pk).update(active=True, end=None, mo=self.mo, mo_start=self.t0 + timedelta(minutes=80))
+        self.assertEqual(self.fit(), 0)
+
+    def test_not_when_the_rule_is_off(self):
+        self.morning()
+        from unittest import mock
+        with mock.patch.object(engine, "rules", return_value={"fitRecipe": 0}):
+            self.assertEqual(self.fit(), 0)
+
+
+class Details(Base):
+    def test_a_finished_run_opens(self):
+        mo = MO.objects.get(number="306855")
+        a = self.log(0, 100, user_name="J. Ortiz", shift_name="1st shift")
+        self.make(a, 0, 100, "RX")
+        run = MoRun.objects.create(shift=a, line="Salvatore", mo=mo.number, item=mo.part, qty=500, scrap=20, start_time=self.t0, end_time=self.t0 + timedelta(minutes=100))
+        QCCheck.objects.create(shift=a, line="Salvatore", mo=mo.number, item="X", by="x", t=self.t0 + timedelta(minutes=70), passed=False)
+        h = next(x for x in self.c.get(f"/api/scheduler/state?from={ms(self.t0)}&to={ms(now())}").json()["hist"] if x["key"] == f"run:{run.pk}")
+        j = self.c.get(f"/api/scheduler/ran/info?key={h['key']}").json()
+        self.assertEqual((j["made"], j["scrap"], j["good"], j["operator"], j["recipes"], j["qc"]), (500, 20, 480, "J. Ortiz", ["RX"], {"n": 1, "failed": 1}))
+        self.assertEqual(j["order"]["qty"], mo.qty)
+        self.assertIn(h["key"], [r["key"] for r in j["runs"]])
+        self.assertTrue(j["edit"])
+        self.assertEqual(Client().get(f"/api/scheduler/ran/info?key={h['key']}").json()["edit"], "")   # looking needs no login, correcting does
+
+    def test_one_running_now_and_one_thats_gone(self):
+        mo = MO.objects.get(number="306855")
+        sh = self.log(0, 0, mo=mo, active=True, mo_count=42)
+        j = self.c.get(f"/api/scheduler/ran/info?key=log:{sh.pk}").json()
+        self.assertEqual((j["live"], j["made"]), (True, 42))
+        for bad in ("run:999999", "x", "log:abc", ""):
+            self.assertFalse(self.c.get(f"/api/scheduler/ran/info?key={bad}").json()["ok"])
+
+
 class Board(Base):
     def test_recipe_lines(self):
         sh = self.log(0, 100)

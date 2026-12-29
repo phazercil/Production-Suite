@@ -120,7 +120,6 @@ def ran_assign(p, ctx):
     """Give a stretch the machine ran without an MO to an MO (see the top of this file). p: line, start (ms, as listed),
     mo, why. What the machine is making right now goes through the kiosk's own Pick MO, so the line runs that MO from
     here on."""
-    from supervisor.models import HistoryEdit
     machine = Machine.objects.filter(name=str(p.get("line") or "")).first()
     start = from_ms(p.get("start") or 0)
     need(machine and p.get("start"), "Pick a run from the list.")
@@ -132,17 +131,35 @@ def ran_assign(p, ctx):
     m = engine.open_mo(typed) or stagework.order_of(MO.objects.filter(number=typed).first())
     need(m, f"MO {typed} isn't on file. Check the number (import it or pull it from S2K first).")
     need(m.source != "floor", f"{m.number} is a run by filter number, not an MO from S2K. Type the real MO.")
-    from hmi.recipes import names_another, runs_on
-    rx = got["recipe"]
-    part, mine = fits(rx, machine.name, [m])
-    if rx and str(p.get("rxOk") or "") != "1" and (names_another(m.part, machine.name, rx) or part and not mine and not runs_on(m.part, machine.name, rx)):
-        raise engine.Confirm(f"{machine.name} ran recipe {got['recipe']} then, but MO {m.s2k_number} is {m.part}. Is this the right MO?",
-                             "rxOk", "Yes, it's the right MO")
+    _right_filter(p, m, machine, got["recipe"])
     m = MO.objects.select_for_update().get(pk=m.pk)
     why = str(p.get("why") or "").strip()[:200]
-    logs, now_made = list(got["logs"]), 0
+    made, old = _give(machine, m, got["logs"][:-1] if got["live"] else got["logs"], got["recipe"], ctx, why)
     if got["live"]:
-        now_made = logs.pop()["made"]
+        now_made = got["logs"][-1]["made"]
+        mo_attach({"line": machine.name, "mo": m.number, "qty": now_made, "rxOk": "1"}, ctx)
+        made += now_made
+    said = f"{made + old:,} on {machine.name} from {engine.fmt_t(got['start'])} given to MO {m.s2k_number}"
+    audit(ctx, f"{said} ({m.part}), recipe {got['recipe'] or 'not reported'}: it ran without an MO" + (f". {why}" if why else ""))
+    refresh_schedule("a run without an MO assigned")
+    return {"msg": said + "." + _before_s2k(old) + (f" {machine.name} runs it from here." if got["live"] else "")}
+
+
+def _before_s2k(old):
+    return f" {old:,} of them ran before S2K sent this MO, so they're in its history but don't change what's left to make." if old else ""
+
+
+def _right_filter(p, m, machine, rx):
+    """Ask when the recipe is another filter's than the MO's (p["rxOk"] = "1": asked already)."""
+    from hmi.recipes import names_another, runs_on
+    part, mine = fits(rx, machine.name, [m])
+    if rx and str(p.get("rxOk") or "") != "1" and (names_another(m.part, machine.name, rx) or part and not mine and not runs_on(m.part, machine.name, rx)):
+        raise engine.Confirm(f"{machine.name} ran recipe {rx} then, but MO {m.s2k_number} is {m.part}. Is this the right MO?", "rxOk", "Yes, it's the right MO")
+
+
+def _give(machine, m, logs, recipe, ctx, why):
+    """MO runs for these parts of shift logs, counted to the MO. Returns (filters counted to it, filters kept as history only)."""
+    from supervisor.models import HistoryEdit
     old = made = 0
     for g in logs:
         counts = not (m.source in ("s2k", "import") and local(g["end"]).date() < m.added)
@@ -158,15 +175,119 @@ def ran_assign(p, ctx):
         # "Added from …" marks a run that never added to its MO's count, so correcting it later doesn't either (supervisor.edit.snap)
         HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="morun", obj_id=run.pk, line=machine.name, old="", why=why,
                                    field="Assigned in the Scheduler" if counts else "Added from the Scheduler, before the MO came in",
-                                   new=f"MO {m.number} {m.part} {g['made']} pcs, recipe {got['recipe'] or 'not reported'}")
-    if got["live"]:
-        mo_attach({"line": machine.name, "mo": m.number, "qty": now_made, "rxOk": "1"}, ctx)
-        made += now_made
-    said = f"{made + old:,} on {machine.name} from {engine.fmt_t(got['start'])} given to MO {m.s2k_number}"
-    audit(ctx, f"{said} ({m.part}), recipe {got['recipe'] or 'not reported'}: it ran without an MO" + (f". {why}" if why else ""))
-    refresh_schedule("a run without an MO assigned")
-    return {"msg": said + "." + (f" {old:,} of them ran before S2K sent this MO, so they're in its history but don't change what's left to make." if old else "")
-                   + (f" {machine.name} runs it from here." if got["live"] else "")}
+                                   new=f"MO {m.number} {m.part} {g['made']} pcs, recipe {recipe or 'not reported'}")
+    return made, old
+
+
+FIT_DAYS = 3
+FITTED = "Fitted to the recipe change"
+
+
+def fit_to_recipe(t):
+    """Give each stretch with no MO to the MO that ran next on that line, when it's plain that it was the MO's already: the machine was
+    on the same recipe all the way from the stretch to the MO's run, the recipe is known to be that MO's filter's
+    (recipes.runs_on, the test an MO is linked by), nothing else ran between, and the stretch is all on earlier shift logs than
+    the MO's. (On the MO's own log the operator was asked how many were the MO's, and that answer stands.) Looks back FIT_DAYS. Done once per
+    stretch: a run a person deleted afterwards isn't put back. Returns how many were given."""
+    from hmi.recipes import recipe_changes, runs_on
+    from supervisor.models import HistoryEdit
+    if not engine.rules().get("fitRecipe", 1):
+        return 0
+    ctx, n = engine.Ctx(t=t), 0
+    a = t - timedelta(days=FIT_DAYS)
+    for sh in ShiftRun.objects.select_for_update().filter(active=True, machine__isnull=False).select_related("machine", "mo"):
+        line = sh.line
+        runs = [(r.start_time, r.mo, r.shift_id) for r in MoRun.objects.filter(line=line, end_time__gt=a).order_by("start_time")]
+        if sh.mo_id:
+            runs.append((sh.mo_start or sh.start, sh.mo.number, sh.pk))
+        for s in stretches(line, a - BACK, t)[0]:
+            nxt = min((r for r in runs if r[0] >= s["end"] - timedelta(minutes=1)), key=lambda r: r[0], default=None)
+            if s["live"] or s["end"] <= a or not s["recipe"] or not nxt or nxt[2] in {g["shift"] for g in s["logs"]}:
+                continue
+            m = MO.objects.filter(number=nxt[1]).exclude(source="floor").first()
+            if not m or not runs_on(m.part, line, s["recipe"]) or {rx for _, rx in recipe_changes(line, s["start"] + timedelta(seconds=1), nxt[0])} != {s["recipe"]}:
+                continue
+            between = PpmReading.objects.filter(line=line, t__gt=s["end"], t__lte=nxt[0] - timedelta(minutes=1)).aggregate(u=Sum("units"))["u"] or 0
+            if between >= SMALL:   # (another log's own MO, with no run on file)
+                continue
+            key = str(ms(s["start"]))
+            if HistoryEdit.objects.filter(line=line, field=FITTED, old=key).exists():
+                continue
+            m = MO.objects.select_for_update().get(pk=m.pk)
+            made, old = _give(sh.machine, m, s["logs"], s["recipe"], ctx, "It ran on this MO's recipe just before the MO")
+            HistoryEdit.objects.create(t=t, by=ctx.by, kind="log", obj_id=s["logs"][0]["shift"] or sh.pk, line=line, field=FITTED, old=key,
+                                       new=f"MO {m.number}: {made + old:,} from {engine.fmt_t(s['start'])}, recipe {s['recipe']}")
+            said = (f"{line}: {made + old:,} made on recipe {s['recipe']} from {engine.fmt_t(s['start'])} with no MO given to MO {m.s2k_number}, "
+                    "which ran next on it")
+            audit(ctx, said + "." + _before_s2k(old))
+            engine.notify(said + ".", "planner")
+            n += 1
+    if n:
+        refresh_schedule("what ran before an MO on its recipe")
+    return n
+
+
+def recipe_windows(line, start, end, t):
+    """The stretches between two recipe changes on a line that touch start…end and are over: [{"recipe", "start", "end", "free":
+    filters no MO has, "all": every filter counted}]. What the machine is on now isn't one yet."""
+    from hmi.recipes import recipe_changes
+    marks = recipe_changes(line, start - timedelta(days=3), t)
+    out, minute = [], timedelta(minutes=1)
+    for (s, rx), (e, _) in zip(marks, marks[1:]):
+        s, e = s - minute, e - minute   # (a reading is the minute before it)
+        if e <= start or s >= end:
+            continue
+        out.append({"recipe": rx, "start": s, "end": e, "free": sum(x["made"] for x in stretches(line, s, e)[0] if not x["live"]),
+                    "all": int(PpmReading.objects.filter(line=line, t__gt=s, t__lte=e).aggregate(n=Sum("units"))["n"] or 0)})
+    return out
+
+
+def crop_job(key):
+    from .models import Job
+    bits = str(key or "").split("__")
+    j = Job.objects.select_related("mo", "machine").filter(mo_id=bits[0], op=bits[1], part=1).first() if len(bits) == 2 and bits[0].isdigit() else None
+    need(j, "That run isn't on the board any more, or it's split. Reload the board.")
+    need(not j.split_mode, "This run is split. Undo the split first, then crop it.")
+    return j
+
+
+@cmd("runCrop", "schedule.edit")
+def run_crop(p, ctx):
+    """Crop a run on the board to the time between two recipe changes: what the machine made then, that no MO has, is the MO's (as
+    ranAssign), and the rest of the order goes next on the line (rest "next") or off the board (rest "hold").
+    p: key, start (ms, the first change), rest."""
+    from .engine import fmt_dt
+    from .models import Job
+    j = crop_job(p.get("key"))
+    machine, m, start = j.machine, MO.objects.select_for_update().get(pk=j.mo_id), from_ms(p.get("start") or 0)
+    need(p.get("rest") in ("next", "hold"), "Say what to do with the rest.")
+    ShiftRun.objects.select_for_update().filter(machine=machine, active=True).first()
+    w = next((x for x in recipe_windows(machine.name, start, start + timedelta(minutes=2), ctx.now) if abs(x["start"] - start) <= timedelta(minutes=1)), None)
+    need(w, "Those recipe changes aren't there any more. Reload the board.")
+    need(w["free"], f"{machine.name} made nothing without an MO between those two changes"
+                    + (f": all {w['all']:,} are on other MOs already (click what ran on the board to see which)." if w["all"] else "."))
+    _right_filter(p, m, machine, w["recipe"])
+    logs = [g for s in stretches(machine.name, w["start"], w["end"])[0] if not s["live"] for g in s["logs"]]
+    made, old = _give(machine, m, logs, w["recipe"], ctx, "Cropped to the recipe changes on the board")
+    j.refresh_from_db()
+    m.refresh_from_db()
+    left = max(0, stagework.total(machine, m) - (int(j.wip_qty or 0) if stagework.is_stage(machine) else max(0, m.produced - m.scrap)))
+    rest = ""
+    if left and p["rest"] == "next":
+        j.req_start, j.follow = ctx.now, True
+        j.save(update_fields=["req_start", "follow"])
+        rest = f" The other {left:,} are next on the line."
+    elif left and stagework.is_stage(machine) and j.wip_qty:   # its count lives on the job: the rest is parked, as Park the rest does
+        j.split_mode, j.split_qty, j.split_at, j.split_base = "qty", j.wip_qty, None, 0
+        j.save(update_fields=["split_mode", "split_qty", "split_at", "split_base"])
+        rest = f" The other {left:,} are on hold (Orders › On hold)."
+    elif left:
+        Job.objects.filter(pk=j.pk).delete()
+        rest = f" The other {left:,} are off the board (Not on board)."
+    said = f"MO {m.s2k_number} cropped to recipe {w['recipe']} on {machine.name}: {made + old:,} made from {fmt_dt(ms(w['start']))} to {fmt_dt(ms(w['end']))}"
+    audit(ctx, said + "." + rest)
+    refresh_schedule("a run cropped to its recipe")
+    return {"msg": said + "." + _before_s2k(old) + rest}
 
 
 def _records(run, mo, counts):

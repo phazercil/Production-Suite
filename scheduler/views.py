@@ -18,6 +18,7 @@ from plant.api import BadRequest, json_api, to_int
 
 from . import imports
 from . import changes
+from .engine import ms_from_date as ms_day
 from .engine import compute, config_sig, fmt_dt, fmt_n, load_world, rate_for, refresh_floor_queue, settle_starts, snap_to, start_for_end, unfollow_after
 from .models import Job, job_key
 
@@ -265,18 +266,23 @@ def put_job(request):
 def _behind_running(j, req):
     """Put in front of the MO its line is running now, what the board did with it: left there, before that MO began (a run the
     line went past, engine.passed_by), or put after it. "" when it's neither."""
-    from hmi.models import ShiftRun
-    if not ShiftRun.objects.filter(active=True, machine=j.machine, mo__isnull=False).exclude(mo=j.mo).exists():
+    if req >= now():
         return ""
     world = load_world()
     sch = compute(world)
     r = sch["res"].get(j.key)
     on = next((sch["res"][k] for k in sch["byM"].get(j.machine_id, []) if sch["res"][k]["running"]), None)
-    if not r or not on or ms(req) >= on["end"]:
+    if not r or r["running"]:
         return ""
+    moved = r["start"] - ms(req) > 5 * 60_000   # (put on top of something that ran: engine.free_place)
+    if r.get("behind") and moved:
+        return (f"Another MO really ran on {j.machine.name} then. MO {j.mo.s2k_number} is in the next free time after it, {fmt_dt(r['start'])}, "
+                f"with {fmt_n(r['qty'])} still to make.")
     if r.get("passed"):
-        return (f"MO {j.mo.s2k_number} stays at {fmt_dt(r['start'])}, before what {j.machine.name} is running now, with {fmt_n(r['qty'])} still to make. "
+        return (f"MO {j.mo.s2k_number} stays at {fmt_dt(r['start'])}, with {fmt_n(r['qty'])} still to make. "
                 "Click it to move it forward, or to give it what ran without an MO.")
+    if not on:
+        return f"Another MO really ran on {j.machine.name} then, so MO {j.mo.s2k_number} is planned from {fmt_dt(r['start'])}." if moved else ""
     return (f"{j.machine.name} is running MO {world['mos'][on['moId']]['mo']} now, so MO {j.mo.s2k_number} can only go after it: {fmt_dt(r['start'])}. "
             f"It still has {fmt_n(r['qty'])} to make. If some of those were already made, give them to it in Ran without an MO.")
 
@@ -444,7 +450,7 @@ def on_hold(world, sch):
         r1 = sch["res"].get(j.key)
         if not mo:
             continue
-        left = _stage_total(mo, j.op) - (r1["qty"] if r1 else 0)
+        left = _stage_total(mo, j.op) - (r1["qty"] if r1 else 0) - (float(j.wip_qty or 0) if j.op != "s1" else 0)
         out.append({"key": j.key, "moId": j.mo_id, "op": j.op, "mo": mo["mo"], "part": mo["part"], "machine": j.machine.name,
                     "left": max(0, round(left)), "after": r1["end"] if r1 else None})
     return sorted(out, key=lambda x: x["mo"])
@@ -523,6 +529,65 @@ def recipe_lines(request):
 
 @json_api
 @require_GET
+def crop_info(request):
+    """What a run could be cropped to: the times between two recipe changes on its line that it covers (unassigned.runCrop)."""
+    from hmi.engine import Need
+
+    from .unassigned import crop_job, recipe_windows
+    try:
+        j = crop_job(request.GET.get("key"))
+    except Need as e:
+        return fail(str(e))
+    r = compute(load_world())["res"].get(j.key)
+    if not r or r["start"] >= ms(now()):
+        return fail("Only a run planned in the past can be cropped to what the machine really ran.")
+    rows = recipe_windows(j.machine.name, from_ms(r["start"]), from_ms(r["end"]), now())
+    return ok(mo=j.mo.s2k_number, part=j.mo.part, line=j.machine.name, left=round(r["qty"]), start=r["start"],
+              rows=[{**w, "start": ms(w["start"]), "end": ms(w["end"])} for w in rows])
+
+
+@json_api
+@require_GET
+def ran_info(request):
+    """What one strip of the board's history is: the run (or the one going on now), its shift, stops and QC checks, and the
+    whole order with every run of it. `key`: as in the state's hist (scheduler/engine.py history)."""
+    from django.db.models import Sum
+
+    from hmi import scrapby
+    from hmi.models import Downtime, MoRun, PpmReading, QCCheck, ShiftRun
+    from plant import perms
+    kind, _, pk = str(request.GET.get("key") or "").partition(":")
+    x = {"run": MoRun, "log": ShiftRun}[kind].objects.filter(pk=int(pk)).first() if kind in ("run", "log") and pk.isdigit() else None
+    if not x or (kind == "log" and (not x.active or not x.mo_id)):
+        return fail("That run has changed. The board shows it as it is now.")
+    live = kind == "log"
+    sh = x if live else x.shift
+    number, a, b = (x.mo.number, x.mo_start or x.start, now()) if live else (x.mo, x.start_time, x.end_time)
+    mo = MO.objects.filter(number=number).first()
+    made = int((x.mo_count if live else x.qty) or 0)
+    scrap = int(QCCheck.objects.filter(shift=x, mo=number, t__gte=a).aggregate(s=Sum("scrap"))["s"] or 0) if live else int(x.scrap or 0)
+    checks = list(QCCheck.objects.filter(line=x.line, mo=number, t__gte=a, t__lte=b).values_list("passed", flat=True))
+    downs = [(max(d.start_time, a), min(d.end_time, b), d.reason) for d in Downtime.objects.filter(line=x.line, start_time__lt=b, end_time__gt=a)]
+    by = {}
+    for s, e, why in downs:
+        by[why or "Not entered"] = by.get(why or "Not entered", 0) + (e - s).total_seconds() / 60
+    recipes = list(PpmReading.objects.filter(line=x.line, t__gt=a, t__lte=b).exclude(recipe="").order_by("recipe").values_list("recipe", flat=True).distinct())
+    runs = [{"key": f"run:{r.pk}", "line": r.line, "start": ms(r.start_time), "end": ms(r.end_time), "made": r.qty, "scrap": r.scrap}
+            for r in MoRun.objects.filter(mo=number).order_by("-start_time")[:30]]
+    me, _ = current_person(request)
+    edit = perms.can(me, "history.edit")
+    return ok(key=request.GET["key"], line=x.line, live=live, mo=mo.s2k_number if mo else number, part=(mo.part if live else x.item) or "", start=ms(a), end=ms(b), made=made,
+              scrap=scrap, good=max(0, made - scrap), scrapBy=[] if live else sorted(scrapby.of_run(x).items(), key=lambda v: -v[1]),
+              rolls=None if live else x.rolls, operator=(sh.user_name if sh else "") or "", shift=(sh.shift_name if sh else "") or "",
+              recipes=recipes, qc={"n": len(checks), "failed": sum(1 for p in checks if not p)},
+              downs=[{"why": k, "min": round(v)} for k, v in sorted(by.items(), key=lambda v: -v[1])], runs=runs,
+              order={"id": mo.pk, "qty": mo.qty, "made": mo.produced, "scrap": mo.scrap, "due": ms_day(mo.due), "open": mo.status == "OPEN",
+                     "left": max(0, mo.qty - max(0, mo.produced - mo.scrap)) if mo.status == "OPEN" else 0} if mo else None,
+              log=f"/supervisor/log/{sh.pk}/" if sh else "", edit=f"/supervisor/edit/morun/{x.pk}/" if edit and not live else "")
+
+
+@json_api
+@require_GET
 def ran_without(request):
     """Scheduler › Ran without an MO: what the machines made with no MO on them, and runs entered by filter number or under
     an MO number S2K doesn't have, still waiting for the real one."""
@@ -538,7 +603,8 @@ def ran_without(request):
 @require_POST
 @json_api
 def ran_assign(request):
-    """Give one of those to its MO: a stretch with no MO (ranAssign), or a run entered under another number (floorAssign)."""
+    """Give one of those to its MO: a stretch with no MO (ranAssign), or a run entered under another number (floorAssign). With
+    a run's `key`: crop it to the time between two recipe changes (runCrop)."""
     from . import unassigned  # noqa: F401 - registers ranAssign
     me, note, engine = _close_ctx(request)
     if not me:
@@ -546,7 +612,8 @@ def ran_assign(request):
     p = body(request)
     if p.get("id") and p.get("rxOk"):   # (floorAssign asks why when the filter isn't the MO's: said yes to on the board)
         p["why"] = p.get("why") or "Confirmed in the Scheduler"
-    r = engine.execute("floorAssign" if p.get("id") else "ranAssign", {k: p.get(k) for k in ("id", "line", "start", "mo", "why", "rxOk")}, engine.Ctx(user=me))
+    r = engine.execute("runCrop" if p.get("key") else "floorAssign" if p.get("id") else "ranAssign",
+                       {k: p.get(k) for k in ("id", "line", "start", "mo", "why", "rxOk", "key", "rest")}, engine.Ctx(user=me))
     touch(request)
     return JsonResponse(r, status=200 if r.get("ok") or r.get("confirm") else 400)
 

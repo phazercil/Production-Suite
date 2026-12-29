@@ -207,9 +207,13 @@ def classify_on_file():
 
 
 @transaction.atomic
-def upsert(rows, source="s2k"):
+def upsert(rows, source="s2k", left=None):
     """Open MOs from S2K (or a spreadsheet of them): [{"mo", "item", "qty", "due", "pleats"?}]. New MOs are added
-    and merged into their orders; a newer revision of one on file updates it. Returns (added, updated, skipped)."""
+    and merged into their orders; a newer revision of one on file updates it. Returns (added, updated, skipped).
+    `left`: a dict that gets the rows left out, by why: "bad" (words: no item, no usable quantity…), "closed" (numbers of MOs
+    closed here) and "done" (numbers new to the suite with nothing left to make). Only "bad" is something to fix."""
+    left = {} if left is None else left
+    left.update(bad=[], closed=[], done=[])
     from hmi.engine import to_number, valid_date
     classify_on_file()   # (MOs from before orders went by stage: a new stage MO can then join them)
     cat = Catalog()
@@ -220,6 +224,9 @@ def upsert(rows, source="s2k"):
         number, part, qty = str(r["mo"]).strip(), str(r.get("item") or r.get("part") or "").strip(), to_number(r.get("qty"))
         if not number or not part or len(number) > 40 or len(part) > 40 or qty is None or qty < 0:
             skipped += 1
+            left["bad"].append(f"MO {number[:40] or '(blank)'}: " + ("no item number" if not part else "the MO number is too long" if len(number) > 40 else
+                               "the item number is too long" if len(part) > 40 else f"the quantity is {str(r.get('qty'))[:20]}"
+                               if str(r.get("qty") if r.get("qty") is not None else "").strip() else "no quantity"))
             continue
         base, rev = split_number(number)
         due = valid_date(str(r.get("due") or "")[:10] or None)
@@ -227,6 +234,7 @@ def upsert(rows, source="s2k"):
         if mo:
             if mo.status != "OPEN":
                 skipped += 1   # closed here: S2K can't reopen or change it
+                left["closed"].append(number)
                 continue
             if rev < mo.rev:
                 continue   # an older revision than the one on file
@@ -249,6 +257,7 @@ def upsert(rows, source="s2k"):
             continue
         if qty < 1:
             skipped += 1
+            left["done"].append(number)
             continue
         item = (cat.matches(part) or [None])[0]
         mo = MO.objects.create(number=number, part=part, qty=int(qty), remaining=int(qty), due=due, base=base, rev=rev,

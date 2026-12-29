@@ -404,7 +404,7 @@ function renderSchedule(){
         const l=X(Math.max(h.start,a),a,px),w=Math.max(3,X(Math.min(h.end,b),a,px)-l);
         const nums=h.net!=null?`Gross ${fmtN(h.gross)} · Net ${fmtN(h.net)} · Scrap ${fmtN(h.scrap)}`:`${fmtN(h.gross)} counted so far`;
         const tip=`${h.now?"Running now":"Ran"}: ${h.mo} · ${h.part}\n${fmtDT(h.start)} → ${h.now?"now":fmtDT(h.end)}\n${nums}${h.planMin!=null?`\nPlanned speed ${fmtDur(h.planMin)} for that many · took ${fmtDur(h.workMin)} of shift time · ${paceTxt(h.savedMin)}`:""}`;
-        return `<div class="hbar ${m.stage} ${h.now?"now":""}" style="left:${l}px;width:${w}px" title="${esc(tip)}"><b>${esc(h.mo)}</b><span>${fmtK(h.net!=null?h.net:h.gross)}${h.savedMin!=null&&w>=70?" "+paceBadge(h.savedMin):""}</span></div>`}).join("");
+        return `<div class="hbar ${m.stage} ${h.now?"now":""}" role="button" tabindex="0" data-ran="${esc(h.key)}" aria-label="MO ${esc(h.mo)}, ${fmtN(h.gross)} made: details" style="left:${l}px;width:${w}px" title="${esc(tip)}"><b>${esc(h.mo)}</b><span>${fmtK(h.net!=null?h.net:h.gross)}${h.savedMin!=null&&w>=70?" "+paceBadge(h.savedMin):""}</span></div>`}).join("");
       const tot=rs.reduce((s,r)=>s+qtyIn(r,a0,b0),0);
       const cells="";
       const U={ppm:"PPM",mms:"mm/s",pcs:"parts/min"}[m.unit]||"PPM";
@@ -545,18 +545,20 @@ function hidePop(){if(POP){POP.remove();POP=null}}
 function showPop(bEl){
   hidePop();if(PICK)return;const j=S.jobs[bEl.dataset.job],r=S.res[bEl.dataset.job];if(!j||!r)return;
   POP=document.createElement("div");POP.className="pop";POP.setAttribute("role","tooltip");
-  POP.innerHTML=`<pre></pre><div class="row" style="gap:6px;margin-top:6px">${r.passed&&!S.editLocked?'<button class="btn sm primary" data-pa="fwd">Move it forward</button><button class="btn sm" data-pa="ran">Give it what ran</button>':""}<button class="btn sm" data-pa="open">Inspect</button>${!S.editLocked&&(r.parts<2||r.part===1)&&!r.unplanned?'<button class="btn sm" data-pa="split">Split</button>':""}<button class="btn sm" data-pa="zoom">Zoom to day</button></div>`;
+  POP.innerHTML=`<pre></pre><div class="row" style="gap:6px;margin-top:6px">${r.passed&&!S.editLocked?'<button class="btn sm primary" data-pa="fwd">Move it forward</button><button class="btn sm" data-pa="ran">Give it what ran</button>':""}${canCrop(r)?'<button class="btn sm" data-pa="crop">Crop to recipe</button>':""}<button class="btn sm" data-pa="open">Inspect</button>${!S.editLocked&&(r.parts<2||r.part===1)&&!r.unplanned?'<button class="btn sm" data-pa="split">Split</button>':""}<button class="btn sm" data-pa="zoom">Zoom to day</button></div>`;
   POP.querySelector("pre").textContent=bEl.dataset.tip||"";
   document.body.appendChild(POP);
   const rc=bEl.getBoundingClientRect(),pw=POP.offsetWidth,ph=POP.offsetHeight;
   POP.style.left=Math.max(8,Math.min(innerWidth-pw-8,rc.left))+"px";POP.style.top=(rc.bottom+ph+8<innerHeight?rc.bottom+6:Math.max(8,rc.top-ph-6))+"px";
   POP.onclick=e=>{const a=e.target.closest("[data-pa]");if(!a)return;hidePop();
-    if(a.dataset.pa==="fwd")moveForward(r.id);else if(a.dataset.pa==="ran")openRan(0,r.id);
+    if(a.dataset.pa==="fwd")moveForward(r.id);else if(a.dataset.pa==="ran")openRan(0,r.id);else if(a.dataset.pa==="crop")openCrop(r.id);
     else if(a.dataset.pa==="open")openJobDialog(j.moId,j.op);else if(a.dataset.pa==="split")openSplitDialog(j.moId,j.op);
     else{S.view.scale="day";S.view.anchor=r.start;S.focus={t:r.start,f:.2};saveView();load(true)}};
   POP.onmouseleave=()=>{POPT=setTimeout(hidePop,250)};POP.onmouseenter=()=>clearTimeout(POPT);
 }
 let POPT=null;
+/* a run planned in the past, on a line that changed recipe after it began */
+const canCrop=r=>!S.editLocked&&!r.running&&!r.rest&&r.parts<2&&r.start<Date.now()&&(RX.marks[r.machineId]||[]).some(([t])=>t>r.start);
 /* A run the line went past: back into the plan, next after the MO running there now (or from now) */
 async function moveForward(k){
   const j=S.jobs[k],r=S.res[k];if(!j||!r)return;const on=resultsFor(r.machineId).find(x=>x.running),was=j.reqStart;
@@ -642,6 +644,7 @@ function wireSchedule(a,px){
   $$("[data-unpre]").forEach(b=>b.onclick=e=>{e.stopPropagation();delete PRE[b.dataset.unpre];render()});
   $$("[data-sugg]").forEach(b=>b.onclick=e=>{e.stopPropagation();openSuggest(+b.dataset.sugg)});
   wirePop();
+  $$(".hbar[data-ran]").forEach(h=>{const go=()=>openRanInfo(h.dataset.ran);h.onclick=go;h.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
   if($("#cfbtn"))$("#cfbtn").onclick=openConflicts;
   if($("#ranbtn"))$("#ranbtn").onclick=()=>openRan();
   if($("#latetog"))$("#latetog").onchange=e=>{S.view.lateOff=!e.target.checked;saveView();$(".gwrap")?.classList.toggle("nolate",S.view.lateOff)};
@@ -690,8 +693,18 @@ function wireSchedule(a,px){
       else{const prev=runs.filter(o=>o!==r&&o.end<=r.start).reduce((v,o)=>Math.max(v,o.end),0),floor=Math.max(prev,Date.now());
         t=du?Math.max(floor,startBefore(mid,r.start,mins)):r.start}
       end=du?endAfter(mid,t,mins):t}
+    /* no run beside it: its start catches on the time the machine changed recipe, and in the past it keeps clear of what really ran */
+    let rx=null;
+    if(!best){
+      const near=(RX.marks[mid]||[]).map(([k,n])=>({k,n,d:Math.abs(X(k,a,px)-left)})).sort((p,q)=>p.d-q.d)[0];
+      if(near&&near.d<=SNAP){rx=near.n;t=near.k;end=du?endAfter(mid,t,mins):t}
+      if(t<Date.now()){
+        const ran=(S.hist||[]).filter(h=>h.machineId===mid&&!h.now).sort((p,q)=>p.start-q.start);let hit=null;
+        for(const h of ran)if(h.end>t+5*MIN&&h.start<=t+5*MIN){t=h.end;hit=h}
+        if(hit){rx=null;end=du?endAfter(mid,t,mins):t}
+        const next=ran.find(h=>h.start>t);if(next&&end>next.start)end=next.start}}
     const pushed=du&&runs.find(r=>!r.running&&r.start>=t&&r.start<end-MIN);
-    return {t,end,du,near:best&&best.r,side:best&&best.side,pushed}};
+    return {t,end,du,near:best&&best.r,side:best&&best.side,pushed,rx}};
   /* at most one redraw a frame, and only when the pointer moved */
   const drawGhost=(tr,m)=>{const d=DRAG;if(!d||d.over!==tr)return;
     const x=d.x-(tr.getBoundingClientRect().left),p=d.at=place(m.id,d,x);
@@ -699,9 +712,9 @@ function wireSchedule(a,px){
     if(g.parentNode!==tr)tr.appendChild(g);
     const l=X(p.t,a,px),w=p.du?Math.max(4,X(p.end,a,px)-l):d.w||0;
     g.style.transform=`translateX(${l}px)`;g.style.width=(w?Math.max(2,w):2)+"px";
-    g.classList.toggle("box",!!w);g.classList.toggle("snapped",!!p.near);g.classList.toggle("before",p.side==="before");
+    g.classList.toggle("box",!!w);g.classList.toggle("snapped",!!(p.near||p.rx));g.classList.toggle("before",p.side==="before");
     const mo=p.near&&S.mos[p.near.moId];
-    g.firstChild.textContent=(p.du?`${fmtDT(p.t)} → ${fmtDT(p.end)}`:"Starts "+fmtDT(p.t))+(mo?` · ${p.side==="after"?"right after":"right before"} ${mo.mo}`:"")+(p.pushed?` · moves ${S.mos[p.pushed.moId]?.mo||"the next run"} later`:"")};
+    g.firstChild.textContent=(p.du?`${fmtDT(p.t)} → ${fmtDT(p.end)}`:"Starts "+fmtDT(p.t))+(mo?` · ${p.side==="after"?"right after":"right before"} ${mo.mo}`:"")+(p.rx?` · at recipe ${p.rx}`:"")+(p.pushed?` · moves ${S.mos[p.pushed.moId]?.mo||"the next run"} later`:"")};
   $$(".g-track[data-m]").forEach(tr=>{
     const m=machineById(+tr.dataset.m);
     tr.addEventListener("dragover",e=>{const d=DRAG;if(!d)return;const ok=m.stage===d.op;
@@ -807,7 +820,7 @@ function openJobDialog(moId,op,pre){
     ${(mo.filters||[]).length&&!S.editLocked?`<div class="fieldrow"><label>${esc(mo.ordered||mo.part)} is more than one filter. This order is for${filterPick(mo,"dfp")}</label></div>`:""}
     ${S.res[k]&&S.res[k].running?"":`<label class="check small" style="margin:2px 0 8px"><input type="checkbox" id="dhold" ${existing&&existing.follow===false?"checked":""}> Hold this start: don't move it up when the line gets ahead</label>`}
     <div id="dest"><div class="muted small">Working out the run…</div></div>
-    <div class="foot">${existing&&!S.editLocked?`<button class="btn danger" id="dun">Unschedule</button>`:""}${S.editLocked?"":`<button class="btn" id="dsplit" title="${existing?"Split this run in two":"Make only part of it now"}">✂ Split${existing?"":" first"}</button>`}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="dok">${S.editLocked?"Log in to ":""}${existing?(S.editLocked?"change":"Save"):(S.editLocked?"schedule":"Schedule")}</button></div>
+    <div class="foot">${existing&&!S.editLocked?`<button class="btn danger" id="dun">Unschedule</button>`:""}${S.editLocked?"":`<button class="btn" id="dsplit" title="${existing?"Split this run in two":"Make only part of it now"}">✂ Split${existing?"":" first"}</button>${S.res[k]&&canCrop(S.res[k])?`<button class="btn" id="dcrop" title="End it where the machine changed recipe, with what was really made">Crop to recipe</button>`:""}`}<span style="flex:1"></span><button class="btn" id="dc">Cancel</button><button class="btn primary" id="dok">${S.editLocked?"Log in to ":""}${existing?(S.editLocked?"change":"Save"):(S.editLocked?"schedule":"Schedule")}</button></div>
   </div></div>`;
   /* ticked: held. Unticked by hand: follows. Not touched: the server tells from where it's put */
   let holdSet=false;const hold=()=>{const h=$("#dhold");return h&&(h.checked||holdSet)?h.checked:undefined};
@@ -819,6 +832,7 @@ function openJobDialog(moId,op,pre){
   mode();
   if($("#dfwd"))$("#dfwd").onclick=()=>{closeDialog();moveForward(k)};
   if($("#dran"))$("#dran").onclick=()=>openRan(0,k);
+  if($("#dcrop"))$("#dcrop").onclick=()=>openCrop(k);
   let seq=0,estT=null;
   const est=()=>{clearTimeout(estT);estT=setTimeout(async()=>{
     const v=$("#ds").value;if(v&&st.by==="start")st.reqStart=fromInput(v);st.machineId=+$("#dm").value;
@@ -892,6 +906,51 @@ function startPick(kind,op,no,done){
   document.addEventListener("pointermove",move);document.addEventListener("click",click,true);document.addEventListener("keydown",key,true);document.addEventListener("dragstart",noDrag,true);
   bar.querySelector("button").onclick=()=>{stop();done(null)};
   PICK={stop};
+}
+
+/* ---------- crop a run to the time between two recipe changes (scheduler/unassigned.py runCrop) ---------- */
+async function openCrop(k){
+  const j=await api("/api/scheduler/crop?key="+encodeURIComponent(k));if(!j.ok)return;
+  const best=j.rows.reduce((b,w)=>{const o=Math.min(w.end,S.res[k]?.end||w.end)-Math.max(w.start,j.start);return w.free&&(!b||o>b.o)?{w,o}:b},null)?.w;
+  $("#layer").innerHTML=`<div class="scrim" id="scrim"><form class="dlg" id="cropf" role="dialog" aria-modal="true" aria-labelledby="crt" style="width:min(640px,100%)">
+    <div class="hd"><div><h2 id="crt">Crop MO ${esc(j.mo)} to a recipe</h2><div class="muted small">${esc(j.part)} on ${esc(j.line)} · ${fmtN(j.left)} still to make</div></div><button type="button" class="btn ghost" id="crx" aria-label="Close">✕</button></div>
+    ${j.rows.length?`<fieldset class="splitopts"><legend class="small muted">It ran between these changes</legend>${j.rows.map(w=>`<label class="opt"><input type="radio" name="w" value="${w.start}" ${w===best?"checked":""} ${w.free?"":"disabled"}><span><b>${esc(w.recipe)} · ${w.free?`${fmtN(w.free)} made`:"nothing without an MO"}</b><small>${fmtDT(w.start)} → ${fmtDT(w.end)}${w.all>w.free?` · ${fmtN(w.all-w.free)} more are on other MOs`:""}</small></span></label>`).join("")}</fieldset>
+      <fieldset class="splitopts"><legend class="small muted">The rest of the order</legend>
+        <label class="opt"><input type="radio" name="rest" value="next" checked><span><b>Next on ${esc(j.line)}</b><small>After what it's running now.</small></span></label>
+        <label class="opt"><input type="radio" name="rest" value="hold"><span><b>Off the board for now</b><small>Put it back when you're ready.</small></span></label></fieldset>
+      <p class="muted small" id="crsum"></p><div class="note lv-warning" id="crask" hidden></div>`:`<div class="empty"><b>No two recipe changes to crop it to</b>${esc(j.line)} has been on one recipe since then.</div>`}
+    <div class="foot"><span style="flex:1"></span><button type="button" class="btn" id="crc">Cancel</button>${best?`<button class="btn primary" id="crgo">Crop</button>`:""}</div></form></div>`;
+  $("#crx").onclick=$("#crc").onclick=closeDialog;const f=$("#cropf");let sure="";
+  const sum=()=>{const w=j.rows.find(x=>String(x.start)===f.w?.value);if(w&&$("#crsum"))$("#crsum").textContent=`${fmtN(w.free)} go to MO ${j.mo} as what ran. About ${fmtN(Math.max(0,j.left-w.free))} are left.`};
+  if(best){sum();f.onchange=()=>{sure="";$("#crask").hidden=true;$("#crgo").textContent="Crop";sum()}}
+  f.onsubmit=async e=>{e.preventDefault();if(!best)return;$("#crgo").disabled=true;
+    const x=await guard(api("/api/scheduler/ran/assign",{key:k,start:+f.w.value,rest:f.rest.value,rxOk:sure}));
+    if(x.ok){closeDialog();toast(x.msg);await load(true);return}
+    if(!$("#crgo"))return;$("#crgo").disabled=false;if(x.confirm){setSync(true);sure="1";$("#crgo").textContent=x.confirm.yes;$("#crask").textContent=x.error;$("#crask").hidden=false}};
+}
+
+/* ---------- what a finished run was ---------- */
+async function openRanInfo(key){
+  const j=await api("/api/scheduler/ran/info?key="+encodeURIComponent(key));if(!j.ok)return;
+  const o=j.order,row=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:"",mins=j.downs.reduce((s,d)=>s+d.min,0);
+  $("#layer").innerHTML=`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="rit" style="width:min(640px,100%)">
+    <div class="hd"><div><h2 id="rit">MO ${esc(j.mo)} on ${esc(j.line)}</h2><div class="muted small">${esc(j.part)} · ${j.live?"running now":"already ran"}</div></div><button type="button" class="btn ghost" id="rix" aria-label="Close">✕</button></div>
+    <dl>
+      ${row("When",`${fmtDT(j.start)} → ${j.live?"now":fmtDT(j.end)}`)}
+      ${row("Made",`<b>${fmtN(j.made)}</b> <span class="muted">(${fmtN(j.good)} good, ${fmtN(j.scrap)} scrap)</span>`)}
+      ${row("Scrap by reason",j.scrapBy.map(([k,n])=>`${esc(k)} ${fmtN(n)}`).join(" · "))}
+      ${row("Operator",esc(j.operator||"Nobody logged in")+(j.shift?` <span class="muted">· ${esc(j.shift)}</span>`:""))}
+      ${row("Recipe",j.recipes.length?j.recipes.map(esc).join(", "):`<span class="muted">not reported</span>`)}
+      ${row("Downtime",j.downs.length?`${fmtDur(mins)} <span class="muted">(${j.downs.slice(0,5).map(d=>`${esc(d.why)} ${fmtDur(d.min)}`).join(" · ")}${j.downs.length>5?" · …":""})</span>`:"none recorded")}
+      ${row("QC checks",j.qc.n?`${j.qc.n}${j.qc.failed?`, <span class="bad">${j.qc.failed} failed</span>`:", all passed"}`:"none")}
+      ${row("Rolls used",j.rolls!=null?String(j.rolls):"")}
+      ${o?row("Whole order",`${fmtN(o.qty)} ordered · ${fmtN(o.made)} made · ${o.open?`${fmtN(o.left)} left`:"closed"}${o.due?` · due ${fmtD(o.due)}`:""}`):row("Whole order",`<span class="muted">this MO isn't on file any more</span>`)}
+    </dl>
+    ${j.runs.length>1?`<h3>Every run of this MO</h3><div class="tablewrap" style="max-height:30vh;overflow:auto"><table><thead><tr><th>Line</th><th>When</th><th class="n">Made</th><th class="n">Scrap</th></tr></thead><tbody>
+      ${j.runs.map(r=>`<tr${r.key===j.key?' class="me"':""}><td>${esc(r.line)}</td><td>${fmtDT(r.start)} → ${fmtDT(r.end)}</td><td class="n">${fmtN(r.made)}</td><td class="n">${fmtN(r.scrap)}</td></tr>`).join("")}</tbody></table></div>`:""}
+    <div class="foot">${j.edit?`<a class="btn" href="${esc(j.edit)}">Correct this run</a>`:""}${j.log?`<a class="btn" href="${esc(j.log)}">Shift log</a>`:""}<span style="flex:1"></span>${o&&S.jobs[jobKey(o.id,"s1")]?`<button type="button" class="btn" id="rio">What's still planned</button>`:""}<button type="button" class="btn primary" id="ric">Close</button></div></div></div>`;
+  $("#rix").onclick=$("#ric").onclick=closeDialog;$("#scrim").onclick=e=>{if(e.target.id==="scrim")closeDialog()};
+  if($("#rio"))$("#rio").onclick=()=>openJobDialog(o.id,"s1");$("#ric").focus();
 }
 
 /* ---------- ran without an MO ---------- */
