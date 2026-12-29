@@ -43,16 +43,25 @@
   function setOnline(ok) {
     if (ok === online) return;
     online = ok;
+    if (ok) htmx.trigger(body, "suite:changed");   // connected again: parts of the page that failed to load meanwhile load now
     body.classList.toggle("offline", !ok);
     htmx.trigger(body, "suite:online", { ok });
   }
+  // One check at a time, given up after 10 seconds: a tablet or phone that slept (or changed access point) can leave a
+  // request that never gets an answer, and the screen would then say Server offline until someone refreshed it.
+  let asking = null;
   async function watch() {
     clearTimeout(timer);
+    if (asking) asking.abort();
+    const mine = asking = new AbortController(), limit = setTimeout(() => mine.abort(), 10000);
     try {
-      const r = await fetch(watchUrl, { cache: "no-store", credentials: "same-origin" });
+      const r = await fetch(watchUrl, { cache: "no-store", credentials: "same-origin", signal: mine.signal });
       if (r.status === 401) { location.reload(); return; }
       apply(await r.json());
-    } catch (e) { setOnline(false); }
+    } catch (e) { if (asking === mine) setOnline(false); }
+    clearTimeout(limit);
+    if (asking !== mine) return;   // a newer check has taken over
+    asking = null;
     timer = setTimeout(watch, every);
   }
   // Live updates (Admin › Network, off by default): the server sends a change the moment it happens; asking every
@@ -75,6 +84,11 @@
     return true;
   }
   if (watchUrl && !stream()) watch();
+  // back on the screen, or back on the network: ask now, and show what changed meanwhile
+  const back = () => { if (!watchUrl || document.visibilityState === "hidden") return; if (es) { es.close(); es = null; } if (!stream()) watch(); };
+  document.addEventListener("visibilitychange", back);
+  window.addEventListener("pageshow", e => { if (e.persisted) back(); });
+  window.addEventListener("online", back);
   // after any action of this screen, refresh straight away instead of waiting for the next check
   body.addEventListener("suite:changed-now", () => { data = null; htmx.trigger(body, "suite:changed"); watch(); });
 

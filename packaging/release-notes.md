@@ -9,6 +9,12 @@
 
 **The kiosk asks when an MO doesn't match the recipe loaded.** At the start of a shift, in Pick MO, in Wrong MO? Change it and at the end of a changeover: "Salvatore is on recipe AQ1126HP, but MO 315963 is MG4107HP. Is this the right MO?" Saying yes goes on, and it's logged. It asks when the recipe is another filter in the catalog, or isn't the Recipe set for the MO's filter. A recipe the filter last ran on isn't questioned.
 
+**Screens reconnect by themselves.** A tablet or phone that slept, or moved to another access point, could stay on "Server offline" until someone refreshed the page: it was waiting for an answer that never came. It now gives up after 10 seconds and asks again, and asks at once when the screen wakes or the network is back. Parts of the page that didn't load meanwhile load then.
+
+**Faster kiosk pages.**
+- **The inkjet's values** are looked for in the newest rows of the report table only. A value an inkjet never sends (Salvatore has no prints_as) made the database read the whole table when it has no index on the source column, every 30 seconds and while pages waited. It could also hold up the machine readings. On a 12 million row copy this went from 4 seconds to 0.04.
+- **The run screen** looked the filter up again for every minute of the shift, so it got slower as the shift went on. It's looked up once now.
+
 - No database change in this update.
 
 ## What's new in 1.9.86

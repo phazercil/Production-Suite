@@ -18,6 +18,12 @@ class TypingKept(SimpleTestCase):
     def test_sorted_connection_rows_are_left_where_they_are(self):
         self.assertIn("if (moved) body.appendChild(r);", (ROOT / "static/suite/ux.js").read_text())
 
+    def test_a_check_that_never_answers_is_given_up(self):
+        """A tablet that slept: the page asks again by itself instead of staying on Server offline until it's refreshed."""
+        s = (ROOT / "static/suite/thin.js").read_text()
+        for rule in ("signal: mine.signal", "setTimeout(() => mine.abort(), 10000)", 'addEventListener("visibilitychange", back)', 'addEventListener("online", back)'):
+            self.assertIn(rule, s)
+
     def test_a_refused_dialog_keeps_what_was_filled_in(self):
         """End order with the rolls left blank: the ticks and the reason were wiped by the next refresh."""
         self.assertIn(r'/\.err$/.test(d.xhr.getResponseHeader("HX-Retarget")', (ROOT / "static/suite/thin.js").read_text())

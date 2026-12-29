@@ -96,7 +96,8 @@ LISTS = {"reasons": [("reasons", "Downtime reasons", "The list operators pick fr
                       "reorder or remove reasons here; the order here is the order on the screen. Maintenance and shift leads can also type a "
                       "reason that isn't listed, or change a reason already entered. Removing a reason keeps it on stops already logged. "
                       "When the prompt appears is set in Rules.")],
-         "maintenance": [("issueTypes", "Issue types", "Choices on a maintenance ticket."),
+         "maintenance": [("pm", "Shift PM checklist", "Recorded at start of shift; not required to start."),
+                         ("issueTypes", "Issue types", "Choices on a maintenance ticket."),
                          ("equipment", "Other equipment", "Listed after the machines when someone opens a ticket."),
                          ("failureCodes", "Failure codes", "What failed, picked when a repair is worked (Maintenance › request › Work order). Repeats of the same failure on a machine lead to a corrective action."),
                          ("causeCodes", "Root causes", "Why it failed."),

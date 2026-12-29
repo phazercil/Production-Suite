@@ -22,6 +22,7 @@ def png():
 class WorkInstructions(TestCase):
     def setUp(self):
         seed_demo(reset=True)
+        Instruction.objects.all().delete()   # (the demo's starter checklists)
         self.admin = Person.objects.get(pin="9999")
         self.lead = Person.objects.filter(role="lead").first()
         self.bar = Machine.objects.get(name="Barbara")
