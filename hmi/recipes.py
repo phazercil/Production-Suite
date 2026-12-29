@@ -127,18 +127,23 @@ def part_for_recipe(recipe, line):
     return "", ""
 
 
+def recipe_changes(line, start, end):
+    """[(time, recipe)] between start and end: the first minute the machine reported a recipe, and each minute it reported
+    another one than the time before. A minute that reports none changes nothing. The database compares the minutes,
+    so a month of them isn't read."""
+    from django.db.models import F, Q, Window
+    from django.db.models.functions import Lag
+    rows = (PpmReading.objects.filter(line=line, t__gte=start, t__lte=end).exclude(recipe="")
+            .annotate(was=Window(Lag("recipe"), order_by=[F("t").asc(), F("id").asc()])))
+    return list(rows.filter(Q(was__isnull=True) | ~Q(was=F("recipe"))).order_by("t").values_list("t", "recipe"))
+
+
 def recipe_marks(line, start, end, starts=()):
     """The chart's recipe lines between start and end: [(time, recipe)] each time the machine's recipe changed, and
     at each shift start in `starts` the recipe it was running then (a shift carrying on with the same recipe)."""
     from datetime import timedelta
-    rows = list(PpmReading.objects.filter(line=line, t__gte=start - timedelta(hours=12), t__lte=end).exclude(recipe="")
-                .order_by("t").values_list("t", "recipe"))
-    out, prev = [], None
-    for t, rx in rows:
-        if rx != prev:
-            if prev is not None and t >= start:
-                out.append((t, rx))
-            prev = rx
+    rows = recipe_changes(line, start - timedelta(hours=12), end)
+    out = [(t, rx) for t, rx in rows[1:] if t >= start]
     for s in starts:   # the recipe running at a shift's start (the last one seen before it, or the first after)
         if not (start <= s <= end):
             continue
@@ -146,6 +151,6 @@ def recipe_marks(line, start, end, starts=()):
         rx = before[-1] if before else next((rx for t, rx in rows if t > s), None)
         if rx and not any(abs((t - s).total_seconds()) < 120 for t, _ in out):
             out.append((s, rx))
-    if rows and not starts and rows[0][0] >= start and not any(t == rows[0][0] for t, _ in out):
+    if rows and not starts and rows[0][0] >= start:
         out.append(rows[0])   # the first recipe seen, when no shift start marks it
     return sorted(out)

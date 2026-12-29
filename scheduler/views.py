@@ -18,7 +18,7 @@ from plant.api import BadRequest, json_api, to_int
 
 from . import imports
 from . import changes
-from .engine import compute, config_sig, fmt_dt, load_world, rate_for, refresh_floor_queue, settle_starts, snap_to, start_for_end, unfollow_after
+from .engine import compute, config_sig, fmt_dt, fmt_n, load_world, rate_for, refresh_floor_queue, settle_starts, snap_to, start_for_end, unfollow_after
 from .models import Job, job_key
 
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
@@ -258,7 +258,23 @@ def put_job(request):
         "machine": m, "req_start": req, "follow": None if p.get("hold") is None else not p["hold"]})   # (None: engine.decide_follow says)
     if split:
         return _presplit(j, mo, op, p)
-    return ok(note=snapped)
+    return ok(note=_behind_running(j, req) or snapped)
+
+
+def _behind_running(j, req):
+    """Put in front of the MO its line is running now: why it isn't there on the board, and what to do when it really
+    ran already ("" when that's not the case). What isn't made yet can't be planned before now."""
+    from hmi.models import ShiftRun
+    if not ShiftRun.objects.filter(active=True, machine=j.machine, mo__isnull=False).exclude(mo=j.mo).exists():
+        return ""
+    world = load_world()
+    sch = compute(world)
+    r = sch["res"].get(j.key)
+    on = next((sch["res"][k] for k in sch["byM"].get(j.machine_id, []) if sch["res"][k]["running"]), None)
+    if not r or not on or ms(req) >= on["end"]:
+        return ""
+    return (f"{j.machine.name} is running MO {world['mos'][on['moId']]['mo']} now, so MO {j.mo.s2k_number} can only go after it: {fmt_dt(r['start'])}. "
+            f"It still has {fmt_n(r['qty'])} to make. If some of those were already made, give them to it in Ran without an MO.")
 
 
 def _made(mo, op):
@@ -484,6 +500,55 @@ def preview(request):
 
 @json_api
 @require_GET
+def recipe_lines(request):
+    """When each machine changed recipe between two times, for the board's lines: {machine id: [[ms, recipe]]}. Asked for
+    after the board is drawn, so it never waits for it."""
+    from django.core.cache import cache
+
+    from hmi.recipes import recipe_changes
+    a, b = to_int(request.GET.get("from"), "start"), min(to_int(request.GET.get("to"), "end"), ms(now()))
+    if not 0 < a < b or b - a > 400 * 86_400_000:
+        return ok(marks={})
+    key = f"recipelines:{a}:{b // 60_000}"
+    marks = cache.get(key)
+    if marks is None:
+        marks = {m.pk: [[ms(t), rx] for t, rx in recipe_changes(m.name, from_ms(a), from_ms(b))] for m in Machine.objects.filter(active=True)}
+        cache.set(key, marks, 60)
+    return ok(marks=marks)
+
+
+@json_api
+@require_GET
+def ran_without(request):
+    """Scheduler › Ran without an MO: what the machines made with no MO on them, and runs entered by filter number or under
+    an MO number S2K doesn't have, still waiting for the real one."""
+    from supervisor.views import floor_runs
+
+    from .unassigned import listing
+    days = max(1, min(60, to_int(request.GET.get("days") or 7, "days")))
+    floor = [{"id": r["m"].pk, "number": r["m"].number, "part": r["m"].part, "line": r["line"], "live": r["live"], "made": r["made"],
+              "start": ms(r["start"]) if r["start"] else None, "end": ms(r["end"]) if r["end"] else None} for r in floor_runs()]
+    return ok(days=days, floor=floor, **listing(days, now()))
+
+
+@require_POST
+@json_api
+def ran_assign(request):
+    """Give one of those to its MO: a stretch with no MO (ranAssign), or a run entered under another number (floorAssign)."""
+    from . import unassigned  # noqa: F401 - registers ranAssign
+    me, note, engine = _close_ctx(request)
+    if not me:
+        return JsonResponse({"ok": False, "login": True, "error": note or "Log in as someone who can change the schedule."}, status=403)
+    p = body(request)
+    if p.get("id") and p.get("rxOk"):   # (floorAssign asks why when the filter isn't the MO's: said yes to on the board)
+        p["why"] = p.get("why") or "Confirmed in the Scheduler"
+    r = engine.execute("floorAssign" if p.get("id") else "ranAssign", {k: p.get(k) for k in ("id", "line", "start", "mo", "why", "rxOk")}, engine.Ctx(user=me))
+    touch(request)
+    return JsonResponse(r, status=200 if r.get("ok") or r.get("confirm") else 400)
+
+
+@json_api
+@require_GET
 def change_log(request):
     """Scheduler › Changes: who moved what, from where to where, newest first."""
     try:
@@ -611,6 +676,8 @@ def put_mo(request):
     mo = MO(number=number, part=part, ops=imports.default_ops(item), source="manual")
     _mo_fields(mo, {k: v for k, v in p.items() if k != "ops"})
     mo.save()
+    from plant.mofamily import pick_by_name
+    pick_by_name(mo)
     return ok(id=mo.id, matched=bool(item))
 
 
