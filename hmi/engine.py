@@ -409,12 +409,22 @@ def has_counter(machine, sample=None):
     return bool(machine.feed_count_field) or (sample or {}).get("count") not in (None, "")
 
 
+def lifetime_counter(machine):
+    """The machine's counter is its lifetime total, which operators can't clear: set so on the machine (The counter value
+    is), or, on the "running total" every machine starts with, the tag or column the count is read from says lifetime
+    (SALV_lifetime_count)."""
+    if not machine or machine.count_kind != "total":
+        return bool(machine) and machine.count_kind == "lifetime"
+    own = ((machine.feed_src or {}).get("slotWhere") or {}).get("count") or []
+    return "lifetime" in " ".join([machine.feed_count_field or ""] + [str(f.get("val") or "") for f in own]).lower()
+
+
 def counter_check(sh):
     """Changeover: has the machine's parts counter been cleared? None when it isn't checked: the rule is off or only
-    reminds, the machine's counter isn't a running total the suite reads, or there's no machine data right now.
+    reminds, the machine's counter isn't one operators can clear (a lifetime total) or isn't read, or there's no machine data right now.
     Otherwise {"cleared": True/False, "reads": what it read last}."""
     m = sh.machine if sh else None
-    if int(rules().get("coCounter", 2) or 0) < 2 or not m or not sh.co or not m.feed_count_field or m.count_kind != "total":
+    if int(rules().get("coCounter", 2) or 0) < 2 or not m or not sh.co or not m.feed_count_field or m.count_kind != "total" or lifetime_counter(m):
         return None
     ls = LineState.objects.filter(machine=m).first()
     if not ls or ls.gap or not ls.last_tick or (now() - ls.last_tick).total_seconds() > 180:

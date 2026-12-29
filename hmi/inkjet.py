@@ -132,6 +132,28 @@ def _read_tags(line, s):
             "lowMakeup": makeup is not None and makeup <= low}
 
 
+def from_wiring(m):
+    """The inkjet set-up that goes with a line's own machine wiring: the same table, with its tags' first word
+    (SALV_ppm → SALV_inkjet_). None when the line isn't wired by tags, its tags don't agree on that word, or no
+    inkjet has sent anything under it."""
+    from . import machinedata
+    s = m.feed_src or {}
+    if m.feed_type != "db" or not machinedata.tagged(m) or not s.get("table") or not s.get("orderCol"):
+        return None
+    tags = [(f.get("col"), str(f.get("val") or "")) for w in s["slotWhere"].values() for f in w if f.get("col")]
+    first = {(col, v.split("_")[0]) for col, v in tags if "_" in v}
+    if len(first) != 1 or not m.feed_ppm_field:
+        return None
+    (key, word), better = first.pop(), machinedata.by_id(m)
+    got = {"db": s.get("db", "machines"), "table": s["table"], "order": better[0] if better else s["orderCol"], "key": key,
+           "value": m.feed_ppm_field, "tags": f"{word}_inkjet_"}
+    try:
+        machinedata.latest_row(got["db"], got["table"], [got["value"]], got["order"], key, got["tags"] + TAGS["count"])
+    except Exception:  # noqa: BLE001 - no rows, or the database can't be reached now: nothing to offer
+        return None
+    return got
+
+
 def label_number(part):
     """What the plant prints for a part number: the number and the letters after it, without the letters in front
     (MG3047 → 3047, AQ1247C → 1247C, MG4062HP → 4062HP)."""

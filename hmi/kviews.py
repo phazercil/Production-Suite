@@ -458,7 +458,7 @@ def changeover_modal(request, s):
                  settingsRows=co.get("settings") or [], src=co.get("src"), cacheT=co.get("cacheT"),
                  wi=co.get("wi"), canReload=True, alsoRead=co.get("alsoRead") or [], skillWarn=co_skill_warning(s, sh, co),
                  override=" · ".join(f"{k} {v}" for k, v in (sh.override or {}).items()),
-                 counterRemind=int(engine.rules().get("coCounter", 2) or 0) > 0 and not (sh.machine and sh.machine.count_kind == "lifetime"), counter=engine.counter_check(sh))
+                 counterRemind=int(engine.rules().get("coCounter", 2) or 0) > 0 and not engine.lifetime_counter(sh.machine), counter=engine.counter_check(sh))
         from .commands.changeover import count_view
         c["count"] = count_view(sh, co, nmo)   # where the count switched (the tap and the machine's recipe), and the recipe check
     return modal_response(request, "hmi/k/m_changeover.html", **ctx_for(s, **c))
@@ -1171,6 +1171,27 @@ def a_mo_attach(request, s, p):
             return login_needed(request, s, r)
         return err_in_modal(r["error"])
     return thin.done(toast=r.get("msg"), close=True, changed=True)
+
+
+@modal("mochange", login=True)
+def m_mochange(request, s):
+    """The wrong MO was picked: change it, and say how much of the run is the right one's (engine moChange)."""
+    sh = s.shift
+    if not s.shift_on or not sh or not sh.mo or sh.mo.source == "floor" or (sh.co and sh.co.get("step") != 1):
+        return thin.refused("There's no running MO to change.")
+    from .stagework import queue as line_queue
+    return modal_response(request, "hmi/k/m_mochange.html", **ctx_for(s, sh=sh, made=sh.mo_count + engine.recipe_cut(sh)[1],
+                                                                      since=sh.mo_start or sh.start, queue=list(line_queue(sh.machine, exclude=sh.mo_id))[:6]))
+
+
+@action("moChange")
+def a_mo_change(request, s, p):
+    r = run(request, s, "moChange", {"mo": p.get("mo") or p.get("pick") or "", "all": p.get("much") == "all", "qty": p.get("qty", ""), "why": p.get("why", "")})
+    if not r["ok"]:
+        return login_needed(request, s, r, "mochange") if r.get("login") else err_in_modal(r["error"])
+    return thin.done(toast=r.get("msg"), close=True, changed=True)
+
+
 ACTIONS["coPick"] = simple("coPick", toast=False, then=_co_next)
 
 

@@ -1,5 +1,6 @@
 """The plant's report table (one value per row, read only): what a silent logger, a network outage, a late burst of rows,
 an offline inkjet and a code shared by two lines do to the records. Through the ticker, as on the server."""
+import json
 from datetime import timedelta
 from unittest import mock
 
@@ -260,14 +261,34 @@ class InkjetTagTests(Report):
         with mock.patch("time.time", return_value=time.time() + 400):
             self.assertIn("sent nothing for", self.read()["err"])
 
-    def test_the_button_fills_it_in_from_the_process_code(self):
+    def test_the_button_uses_the_lines_own_tags(self):
+        import re
+        from html import unescape
         engine.execute("inkjetSet", {"m": "Barbara", "off": "1"}, self.ctx)
+        Machine.objects.filter(pk=self.pk).update(code="STAGE1")   # (an S2K code isn't a tag: two lines can share it)
         c = Client()
         c.post("/api/hmi/login", '{"pin": "9999"}', content_type="application/json")
-        with mock.patch("hmi.machinedata.tables", return_value=[]):
-            self.assertNotIn("from report</button>", c.get("/kiosk/v/setup?tab=machines", HTTP_HX_REQUEST="true").content.decode())
-        with mock.patch("hmi.machinedata.tables", return_value=[{"name": "report", "columns": []}]):
-            self.assertIn("Read BARB_inkjet_… from report</button>", c.get("/kiosk/v/setup?tab=machines", HTTP_HX_REQUEST="true").content.decode())
+        page = lambda: c.get("/kiosk/v/setup?tab=machines", HTTP_HX_REQUEST="true").content.decode()   # noqa: E731
+        html = page()
+        self.assertIn("Read BARB_inkjet_… from report</button>", html)
+        self.assertNotIn("STAGE1_inkjet", html)
+        sent = json.loads(re.search(r"hx-vals='([^']*inkjetSet[^']*BARB_inkjet_[^']*)'", html)[1].replace("\\u005F", "_"))
+        self.assertNotIn("error", engine.execute("inkjetSet", {k: unescape(v) for k, v in sent.items() if k != "c"}, self.ctx))
+        self.assertEqual(self.read()["v"]["job"], "3047")
+        self.assertNotIn("from report</button>", page())           # set up now: no button
+
+    def test_no_button_without_a_tag_or_an_inkjet(self):
+        m = self.m
+        self.assertEqual(inkjet.from_wiring(m)["tags"], "BARB_inkjet_")
+        m.feed_src["slotWhere"]["count"][0]["val"] = "TONE_filter_count"   # its tags don't agree
+        self.assertIsNone(inkjet.from_wiring(m))
+        m = self.m
+        for f in m.feed_src["slotWhere"].values():
+            f[0]["val"] = f[0]["val"].replace("BARB", "JSR")               # no inkjet on this line
+        self.assertIsNone(inkjet.from_wiring(m))
+        m = self.m
+        m.feed_src["slotWhere"] = {}
+        self.assertIsNone(inkjet.from_wiring(m))
 
     def test_set_up_rules(self):
         r = engine.execute("inkjetSet", {"m": "Barbara", "table": "report", "order": "id", "tags": "X_"}, self.ctx)

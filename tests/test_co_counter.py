@@ -72,6 +72,15 @@ class CounterTests(TestCase):
         self.assertIsNone(engine.counter_check(self.sh))
         self.assertTrue(self.finish()["ok"])
 
+    def test_a_lifetime_tag_is_known_by_its_name(self):
+        """Salvatore's count is read from SALV_lifetime_count, but the machine was never set to a lifetime total."""
+        def wired(tag):
+            Machine.objects.filter(pk=self.m.pk).update(count_kind="total", feed_src={"slotWhere": {"count": [{"col": "source", "val": tag}]}})
+            return ShiftRun.objects.get(pk=self.sh.pk)
+        self.assertFalse(engine.counter_check(wired("SALV_batch_count"))["cleared"])   # one they can clear: still checked
+        self.assertIsNone(engine.counter_check(wired("SALV_lifetime_count")))
+        self.assertTrue(self.finish()["ok"])
+
     def test_lifetime_counter_screen_has_no_clear_step(self):
         from django.test import Client
         Machine.objects.filter(pk=self.m.pk).update(count_kind="lifetime")

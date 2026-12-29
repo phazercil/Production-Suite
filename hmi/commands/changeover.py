@@ -1,6 +1,7 @@
 """Changeover and order commands: End order, picking the next MO or part, the changeover steps, closing and reopening orders."""
 import re
 import uuid
+from datetime import timedelta
 from django.db.models import F, Sum
 from django.db.models.functions import Greatest
 
@@ -476,6 +477,92 @@ def mo_attach(p, ctx):
     audit(ctx, f"{sh.line} now running MO {m.number} ({m.part})" + (f" in place of {old.number}" if old else "") + f", {q:,} already made")
     refresh_schedule("an MO picked at the kiosk")
     return {"msg": f"Running MO {m.number} · {m.part}" + (f" · {q:,} already made counted to it" if q else "")}
+
+
+@cmd("moChange")
+def mo_change(p, ctx):
+    """The wrong MO was picked: the line runs another one, with no changeover. What the run counted goes to the MO it's
+    really for: all of it, or only the last `qty` made (the line switched part way; the rest stays on the old MO as a
+    finished run). QC checks (with their scrap), stops, roll tags and quality issues from then on follow. The old MO
+    stays open on the schedule. Only this shift's log changes. Pallet tags are printed, so they're left and counted."""
+    from packkiosk.models import PalletTag
+    from hmi.models import AutoQC, QualityIssue
+    from supervisor.models import HistoryEdit
+    sh = shift_of(p, ctx)
+    need(sh.mo_id, f"{sh.line} isn't running an MO. Use Pick MO.")
+    need(sh.mo.source != "floor", f"{sh.line} is running by filter number. A supervisor assigns its MO in Supervisor › MO runs.")
+    need(not sh.co or sh.co.get("step") == 1, "A changeover is under way. Use Back in the changeover to pick another MO.")
+    m = pick_order(sh.machine, str(p.get("mo") or "").strip())
+    need(m, "That MO is not open. Check the number. If it isn't in the suite yet, a supervisor can add it in End order: changeover.")
+    need(m.pk != sh.mo_id, f"{sh.line} is already running MO {m.number}.")
+    need(not running_elsewhere(m, sh.machine), f"MO {m.number} is already running on another machine.")
+    need(not queued_elsewhere(m, sh.machine) or (ctx.user and perms.can(ctx.user, "runs.nomo")),
+         f"MO {m.number} is scheduled on {m.line.name if m.line else ''}. A supervisor can move it here (Supervisor button).")
+    why = re.sub(r"\s+", " ", str(p.get("why") or "")).strip()[:200]
+    need(why, "Say why (e.g. the wrong MO was scanned at the start of the shift).")
+    old, since, held = sh.mo, sh.mo_start or sh.start, recipe_cut(sh)[1]
+    total = sh.mo_count + held   # held: made since the machine changed recipe, on no MO yet
+    if p.get("all"):
+        q = total
+    else:
+        n = to_number(p.get("qty")) if str(p.get("qty") or "").strip() else None
+        need(n is not None and n == int(n) and 0 <= n <= total, f"How many of the {total:,} made are MO {m.number}? (a whole number, up to {total:,})")
+        q = int(n)
+    stays = total - q
+    at = since if not stays else made_since(sh, since, q, ctx.now)
+    from_then = dict(shift=sh, mo=old.number)
+    checks = QCCheck.objects.filter(**from_then, t__gte=at)
+    x = checks.aggregate(s=Sum("scrap"), d=Sum("scrapped"))
+    scrap = int(x["s"] or 0) + int(x["d"] or 0)
+    left = max(0, run_scrap(sh, old) - scrap)
+    stagework.add_made(sh.machine, old.pk, stays - sh.mo_count)
+    stagework.add_made(sh.machine, m.pk, q)
+    MO.objects.filter(pk=old.pk).update(scrap=Greatest(F("scrap") - scrap, 0))
+    MO.objects.filter(pk=m.pk).update(scrap=F("scrap") + scrap)
+    checks.update(mo=m.number, item=m.part)
+    AutoQC.objects.filter(**from_then, t__gte=at).update(mo=m.number, item=m.part)
+    QualityIssue.objects.filter(**from_then, t__gte=at).update(mo=m.number, part=m.part)
+    RollTag.objects.filter(**from_then, t__gte=at).update(mo=m.number)
+    Downtime.objects.filter(**from_then, start_time__gte=at).update(mo=m.number)
+    if stays:
+        MoRun.objects.create(shift=sh, line=sh.line, mo=old.number, item=old.part, qty=stays, scrap=left, machine_qty=stays, start_time=since, end_time=at)
+    else:
+        ChangeoverPiece.objects.filter(shift=sh, new_mo=old.number, end__gte=since).update(new_mo=m.number)
+    if stagework.is_stage(sh.machine):
+        stagework.end_job(sh.machine, old, False, ctx.now)
+    sh.mo, sh.mo_count, sh.mo_start = m, q, at
+    sh.co, sh.rx, sh.override, sh.qc_after_co, sh.qc_due_at = None, None, None, True, None
+    sh.save()
+    if stagework.is_stage(sh.machine):
+        claim(m, sh.machine, ctx.by, ctx.now)
+    else:
+        from scheduler.engine import place_on_line
+        place_on_line(m, sh.machine, ctx.now)
+        claim(m, sh.machine, ctx.by, ctx.now)
+    HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="log", obj_id=sh.pk, line=sh.line, field="MO running",
+                               old=f"MO {old.number} ({old.part}), {total:,} made", why=why,
+                               new=f"MO {m.number} ({m.part}), {q:,} made" + (f"; {stays:,} stay on MO {old.number}" if stays else ""))
+    said = f"{sh.line}: MO {old.number} ({old.part}) changed to MO {m.number} ({m.part}) by {ctx.by}, {q:,} made moved to it" \
+           + (f", {stays:,} stay on MO {old.number}" if stays else "") + f". {why}"
+    audit(ctx, said)
+    notify(said, "planner")
+    refresh_schedule("an MO corrected at the kiosk")
+    tags = PalletTag.objects.filter(line=sh.line, mo=old.number, t__gte=at, voided=False).count()
+    return {"msg": f"Running MO {m.number} · {m.part}. {q:,} made moved to it."
+                   + (f" {tags} pallet tag{'' if tags == 1 else 's'} printed with MO {old.number}: void and print again." if tags else "")}
+
+
+def made_since(sh, since, q, t):
+    """When the last q filters of this run began, from the machine's minute readings; t when q is 0, and `since` when
+    the readings don't add up to q."""
+    if not q:
+        return t
+    n = 0
+    for r_t, units in PpmReading.objects.filter(shift=sh, t__gt=since).order_by("-t").values_list("t", "units"):
+        n += units or 0
+        if n >= q:
+            return max(since, r_t - timedelta(minutes=1))
+    return since
 
 
 @cmd("coReload")

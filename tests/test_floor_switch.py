@@ -66,6 +66,18 @@ class FloorSwitchTests(TestCase):
         self.end_order(checks=ALL, scrap=str(logged + 3))         # the run's total: 3 more than was logged
         self.assertEqual(MO.objects.get(pk=mo.pk).scrap, before + 3)
 
+    def test_the_changeover_button_stays_in_view(self):
+        """It has its own place that stays above the action bar (.corow), not the end of the long Up next column."""
+        c = Client(HTTP_HX_REQUEST="true")
+        c.post("/kiosk/do/station", {"line": "Barbara"})
+        c.post("/kiosk/do/login", {"pin": "1111"})
+        page = c.get("/kiosk/v/controls").content.decode()
+        bar = page.split('<div class="corow">')[1].split('<div class="actions">')[0]
+        self.assertIn("End order: changeover", bar)
+        self.assertNotIn("/kiosk/m/changeover", page.split('<div class="corow">')[0])
+        ShiftRun.objects.filter(pk=self.sh.pk).update(person=None, user_name="")   # nobody has started the shift
+        self.assertNotIn('class="corow"', c.get("/kiosk/v/controls").content.decode())
+
     def test_kiosk_end_order_then_changeover(self):
         c = Client(HTTP_HX_REQUEST="true")
         c.post("/kiosk/do/station", {"line": "Barbara"})

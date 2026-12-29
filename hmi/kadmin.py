@@ -1696,7 +1696,7 @@ def inkjet_rows(s, lines):
     """Maintenance › Machines › Inkjet: each line's set-up, the tables of its database and the columns of its table (to pick
     from), and what it reads now."""
     from . import inkjet, machinedata
-    codes = dict(Machine.objects.values_list("name", "code"))
+    machines = {m.name: m for m in Machine.objects.all()}
     tables, out = {}, []
     for line in lines:
         st = inkjet.setting(s.cfg, line)
@@ -1711,7 +1711,7 @@ def inkjet_rows(s, lines):
         except Exception:  # noqa: BLE001
             cols = []
         on = inkjet.configured(s.cfg, line)
-        out.append({"line": line, "report": bool(codes.get(line)) and "report" in tables[db], "code": codes.get(line, ""), "s": st, "on": on, "tables": tables[db], "cols": cols, "read": inkjet.read(line, s.cfg) if on else None,
+        out.append({"line": line, "wired": inkjet.from_wiring(machines[line]) if line in machines and not on else None, "s": st, "on": on, "tables": tables[db], "cols": cols, "read": inkjet.read(line, s.cfg) if on else None,
                     "fields": [(k, label, st["cols"].get(k, "")) for k, label in inkjet.FIELDS]})
     return out
 
