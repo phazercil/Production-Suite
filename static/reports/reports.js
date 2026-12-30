@@ -112,7 +112,7 @@
       const h = b.future ? 0 : Math.max(1, (b.units || 0) / max * 100);
       const tip = b.future ? `${b.label}: still to come` : `${b.label}: ${n0(b.units)} filters · uptime ${pct(b.uptime)} · ${hrs(b.down)} down${b.qcFail ? ` · ${b.qcFail} QC fails` : ''}`;
       return `<div class="col ${b.key && !b.future ? 'drill' : ''} ${b.future ? 'future' : ''}" ${b.key && !b.future ? `data-period="${esc(b.key)}"` : ''} title="${esc(tip)}">
-        <div class="plot"><b class="v">${b.future || !b.units ? '' : short(b.units)}</b><div class="bar" style="height:${h}%"></div></div><label>${esc(b.label)}</label><span class="up ${b.future || b.uptime == null ? '' : level(b.uptime)}">${b.future ? '' : b.uptime == null ? '—' : pct(b.uptime)}</span></div>`;
+        <div class="plot"><b class="v">${b.future || !b.units ? '' : short(b.units)}</b><div class="bar" style="height:${h}%"></div></div><label>${esc(b.label)}</label><span class="up ${b.future || b.uptime == null ? '' : level(b.uptime)}">${b.future ? '' : b.uptime == null ? '—' : `${Math.round(b.uptime)}%`}</span></div>`;
     }).join('')}</div><div class="legend"><span><i style="background:var(--s-accent)"></i>Filters made (number on the bar)</span><span>Under each: uptime, <b class="ok">85% or more</b>, <b class="warn">70 to 84%</b>, <b class="bad">under 70%</b></span>${avg ? `<span>Average ${n0(avg)}, where any were made</span>` : ''}${R.drill.buckets ? '<span>Click a bar to look closer</span>' : ''}</div></div>`;
     // table
     const childName = byOp ? 'Operator' : { plant: 'Line', line: 'Shift', shift: 'MO' }[R.scope.level];
