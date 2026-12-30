@@ -80,7 +80,8 @@
     $('#scopeCrumbs').innerHTML = crumbs(R.scope.crumbs, 'scope') + (W != null ? ` <span class="rp-who">Operator: <b>${esc(W)}</b> <button type="button" class="btn ghost" data-nowho title="Back to everyone">✕</button></span>` : '');
     // the quick button for the period on screen shows as picked (Today only when it is today)
     document.querySelectorAll('.seg [data-q]').forEach(b => b.setAttribute('aria-pressed', String(quick(b.dataset.q) === state().period)));
-    if (!$('#rp-range').contains(document.activeElement)) { $('#rp-from').value = R.period.from; $('#rp-to').value = R.period.to; }
+    const box = $('#rp-range');   // (dates being typed stay when the figures refresh)
+    if (box.dataset.shown !== R.period.key) { box.dataset.shown = R.period.key; $('#rp-from').value = R.period.from; $('#rp-to').value = R.period.to; }
     $('#periodCrumbs').innerHTML = crumbs(R.period.crumbs, 'period') + (R.period.week && R.period.kind === 'day' ? ` <a href="#" data-period="${esc(R.period.week)}" style="font-size:13px">(week)</a>` : '');
     const isMo = R.scope.level === 'mo';
     // by stage (reports/engine.py by_stage): one line each when the scope has more than one stage

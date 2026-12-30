@@ -69,6 +69,13 @@ class OldRecords(TestCase):
         self.assertIn("OLD-1", words("/supervisor/"))
         self.assertEqual(self.report()["total"]["units"], before)
 
+    def test_it_can_be_set_from_the_rules_page(self):
+        c = Client()
+        login(c, "9999")
+        d = (self.today - timedelta(days=3)).isoformat()
+        c.post("/kiosk/do/run", {"c": "hideBefore", "d": d}, HTTP_X_CSRFTOKEN=c.cookies["csrftoken"].value)
+        self.assertEqual(engine.config()["hideBefore"], d)
+
     def test_a_period_that_is_all_hidden_is_empty(self):
         self.hide((self.today - timedelta(days=3)).isoformat())
         r = reports.report("plant", f"day:{self.today - timedelta(days=4)}")
