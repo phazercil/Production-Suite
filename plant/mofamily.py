@@ -302,12 +302,13 @@ def shown(number, part, stage, known=None):
     the order's stays as recorded. `known`: a dict kept by a caller with many records."""
     known = {} if known is None else known
     if number not in known:
-        known[number] = find_mo(number)
-    m = known[number]
+        m = find_mo(number)
+        known[number] = m, _members(m.parent or m) if m else []
+    m, family = known[number]
     if not m:
         return number, part
     o, st = m.parent or m, STAGE_MO.get(stage, stage) or "s1"
-    x = next((y for y in _members(o) if y.stage == st), None)
+    x = next((y for y in family if y.stage == st), None)
     if not x:
         return (o.s2k_number if m.number == number else number), part
     return x.s2k_number, x.asked if not part or part_key(part) in {part_key(o.part), part_key(o.asked), part_key(x.part)} else part

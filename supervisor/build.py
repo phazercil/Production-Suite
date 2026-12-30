@@ -327,10 +327,10 @@ def missing(sh):
     gone = silent(sh)
     if len(gone) < 10:
         return None
-    win = engine.planned_windows(sh)
+    win = engine.planned_windows(sh) + list(Downtime.objects.filter(shift=sh).values_list("start_time", "end_time"))   # (in a stop: it's known)
     off = lambda t: any(a < t <= b for a, b in win)
     n = sum(1 for t in gone if not off(t))
-    total = n + sum(1 for t in PpmReading.objects.filter(shift=sh).values_list("t", flat=True) if not off(t))
+    total = n + engine.shift_stats(sh)["mins"]
     return {"mins": n, "of": total, "most": n * 2 > total} if n >= 10 else None
 
 
@@ -434,6 +434,36 @@ def log_not_scheduled(p, ctx):
     audit(ctx, f"{sh.line} log #{sh.pk} {fmt_t(sh.start)} – {fmt_t(sh.end)} marked {label.lower()}" + (f" ({why})" if why else ""))
     replan(sh)
     return {"msg": f"Marked {label.lower()}." + (f" {gone} stop{'s' if gone != 1 else ''} in it removed (kept in the history)." if gone else "")}
+
+
+@cmd("logDown", PERM)
+def log_down(p, ctx):
+    """The machine was meant to run this whole finished log and didn't (nobody to run it): all its working time is downtime with that reason, also
+    after it was switched off and sent nothing. Its stops with no reason yet get the reason, and the time no stop covers becomes stops of
+    its own (breaks out). A reason someone gave stays. p: {id, reason, why}"""
+    from .edit import follow, snap
+    sh = ShiftRun.objects.select_related("machine").filter(pk=p.get("id")).first()
+    need(sh, "That shift log is no longer on file.")
+    need(not sh.active and sh.end, "That log is still running: it can be marked once its shift has ended.")
+    need(not sh.count and not MoRun.objects.filter(shift=sh).exists(), "Something was made on this log, so it wasn't down all shift. Enter its stops under Downtime.")
+    need(not not_scheduled(sh), "It's marked as not scheduled to run. Take that back first.")
+    said = str(p.get("reason") or "").strip()[:120]
+    reason = next((r for r in engine.config().get("reasons") or [] if r.lower() == said.lower()), said)
+    need(reason, "Pick the reason.")
+    why = str(p.get("why") or "").strip()
+    stops = list(Downtime.objects.filter(shift=sh))
+    for d in stops:
+        if not d.reason:
+            kept(ctx, "downtime", d, "Reason", "", reason, why)
+            d.reason = reason
+            d.save(update_fields=["reason"])
+    for a, b in engine.minus_planned(sh.start, sh.end, [*engine.planned_windows(sh), *((d.start_time, d.end_time) for d in stops)]):
+        d = Downtime.objects.create(shift=sh, line=sh.line, start_time=a, end_time=b, minutes=max(1, round((b - a).total_seconds() / 60)), reason=reason, by=ctx.by)
+        follow("downtime", None, snap("downtime", d))
+        kept(ctx, "downtime", d, "Added", "", summary("downtime", d), why)
+    restat(sh)
+    audit(ctx, f"{sh.line} log #{sh.pk} {fmt_t(sh.start)} – {fmt_t(sh.end)}: down all shift, {reason}" + (f" ({why})" if why else ""))
+    return {"msg": f"The whole shift is downtime now: {reason}."}
 
 
 @cmd("logScheduled", PERM)
@@ -555,7 +585,7 @@ def mo_choices(sh):
     out = []
     for m in (MO.objects.filter(Q(status="OPEN") | Q(updated__gte=sh.start), parent__isnull=True)
               .prefetch_related("stage_mos").order_by("due", "number")):
-        no, part = shown(m.number, m.part, stage, {m.number: m})
+        no, part = shown(m.number, m.part, stage, {m.number: (m, [m, *m.stage_mos.all()])})
         out.append({"no": no, "part": part, "key": part_key(m.part), "qty": m.qty, "due": m.due, "closed": m.status != "OPEN",
                     "new": m.added if m.added and m.added > local(end).date() else None})
     return sorted(out, key=lambda x: bool(x["new"]))

@@ -803,14 +803,14 @@ def build_not_scheduled(request, pk):
 
 @require_http_methods(["POST"])
 def build_do(request, pk, what):
-    """Two corrections to a whole log, from its page: another operator took over at a time (handover), and the minutes the machine sent nothing
-    for filled in from its MO runs and stops (gap)."""
+    """Corrections to a whole log, from its page: another operator took over at a time (handover), the minutes the machine sent nothing for
+    filled in from its MO runs and stops (gap), and the whole shift down for one reason (down)."""
     from hmi import engine
     me, denied = _gate(request)
     if denied:
         return denied
-    r = engine.execute({"handover": "histHandover", "gap": "histFillGap"}[what],
-                       {"id": pk, **{k: request.POST.get(k, "") for k in ("at", "who", "why")}}, engine.Ctx(user=me))
+    r = engine.execute({"handover": "histHandover", "gap": "histFillGap", "down": "logDown"}[what],
+                       {"id": pk, **{k: request.POST.get(k, "") for k in ("at", "who", "why", "reason")}}, engine.Ctx(user=me))
     return _to_builder(f"/supervisor/build/{pk}/", r)
 
 
@@ -1025,7 +1025,8 @@ def build_fill(request, pk):
             q |= Q(kind=k, obj_id__in=v)
     here = f"/supervisor/build/{sh.pk}/"
     ctx = _builder_ctx(me, rows, request.GET.get("msg", "")[:200], err, offer)
-    ctx.update({"missing": missing(sh), "atLocal": _local_input(sh.start), "endLocal": _local_input(sh.end), "sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
+    ctx.update({"idle": not (sh.active or sh.user_name or sh.count or recs["morun"]) and not all(d.reason for d in recs["downtime"] or [Downtime()]),
+                "missing": missing(sh), "atLocal": _local_input(sh.start), "endLocal": _local_input(sh.end), "sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
                 "newForms": _new_forms(sh, add_runs=sh.active), "hasRuns": bool(recs["morun"]), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
                 "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL,

@@ -19,6 +19,8 @@ from plant.models import Machine
 # at: the start of its stretch of time. n: readings (minutes); units: filters made; speed: the readings' speeds added up
 Cell = namedtuple("Cell", "at line shift__shift_name shift__user_name pleats run planned startup recipe n units speed")
 Run = namedtuple("Run", "line part start end scrap")
+# a changeover, on the shift and operator it ended with. mins: its Changeover downtime or kiosk time, scheduled breaks out
+Changeover = namedtuple("Changeover", "line mo end mins shift__shift_name shift__user_name")
 
 
 KEEP_DAYS = 1100   # days of cells kept (about 40 KB each)
@@ -77,7 +79,7 @@ class Facts:
             "line", "mo", "item", "qty", "scrap", "start_time", "end_time", "shift__shift_name", "shift__user_name"))
         self.stops = list(Downtime.objects.filter(start_time__lt=b, end_time__gt=a, **g).values(
             "line", "mo", "reason", "start_time", "end_time", "shift__shift_name", "shift__user_name"))
-        self._live = self._cells = self._specs = None
+        self._live = self._cells = self._specs = self._cos = None
         self._checks = {}
 
     # ---- the MO runs under way
@@ -100,6 +102,39 @@ class Facts:
                for r in self.mo_runs if r["start_time"] < b and r["end_time"] > a]
         upto = min(b, self.now)
         return out + [Run(sh.line, sh.mo.part, sh.mo_start or sh.start, upto, scrap) for sh, scrap in self.live if (sh.mo_start or sh.start) < upto]
+
+    # ---- changeovers
+    @property
+    def changeovers(self):
+        """Every changeover that ended in the period, in the scope. Counted once, where it ended, however many shifts or people worked on it:
+        - one done at the kiosk is all the pieces with its id (ChangeoverPiece);
+        - one nobody pressed is the Changeover stops outside any kiosk changeover (the machine came back on another recipe, or a
+          supervisor gave that reason). Stops on a line with no filters made between them are one changeover: a break, or the end of a
+          shift, only cut it in two."""
+        if self._cos is None:
+            from hmi.models import ChangeoverPiece
+            early, line = self.a - timedelta(days=2), {k: v for k, v in self.g.items() if k == "line"}   # (one that began before the period)
+            keys = ("line", "end", "minutes", "shift__shift_name", "shift__user_name")
+            pieces = list(ChangeoverPiece.objects.filter(end__gt=early, start__lt=self.b, **line).order_by("start").values(*keys, "co_id", "start", "new_mo"))
+            by_id, out = {}, []
+            for p in pieces:
+                by_id.setdefault(p["co_id"], []).append(p)
+            for ps in by_id.values():
+                z = max(ps, key=lambda p: p["end"])
+                out.append(Changeover(z["line"], z["new_mo"], z["end"], sum(p["minutes"] or 0 for p in ps), z["shift__shift_name"], z["shift__user_name"]))
+            last = {}
+            for d in (Downtime.objects.filter(reason="Changeover", end_time__gt=early, start_time__lt=self.b, **line).order_by("start_time")
+                      .values("line", "mo", "minutes", "start_time", "end_time", "shift__shift_name", "shift__user_name")):
+                if any(p["line"] == d["line"] and p["start"] < d["end_time"] and p["end"] > d["start_time"] for p in pieces):
+                    continue
+                was = last.get(d["line"])
+                if was is not None and not PpmReading.objects.filter(line=d["line"], t__gt=out[was].end, t__lte=d["start_time"], units__gt=0).exists():
+                    out[was] = Changeover(d["line"], d["mo"], d["end_time"], out[was].mins + (d["minutes"] or 0), d["shift__shift_name"], d["shift__user_name"])
+                else:
+                    last[d["line"]] = len(out)
+                    out.append(Changeover(d["line"], d["mo"], d["end_time"], d["minutes"] or 0, d["shift__shift_name"], d["shift__user_name"]))
+            self._cos = [c for c in out if self.a <= c.end < self.b and all((getattr(c, k) or "") == v for k, v in self.g.items())]
+        return self._cos
 
     # ---- machine readings
     def _read(self):

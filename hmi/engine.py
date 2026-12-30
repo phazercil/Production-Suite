@@ -1011,10 +1011,23 @@ def close_stop(sh, t):
 
 
 def shift_stats(sh):
+    """A log's minutes, running and stopped, from the machine's minute readings (planned stops out). On a finished log a minute with no reading
+    in a logged stop counts as stopped too: a machine switched off for the rest of the shift sends nothing, but it was down."""
     if not sh:
         return {"mins": 0, "run": 0, "down": 0, "uptime": 100}
     win = planned_windows(sh)
     n = r = 0
+    if not sh.active and sh.end:
+        stops = [(max(a, sh.start), min(b, sh.end)) for a, b in Downtime.objects.filter(shift=sh).values_list("start_time", "end_time") if b]
+        have = {t.replace(second=0, microsecond=0) for t in PpmReading.objects.filter(shift=sh).values_list("t", flat=True)} if stops else ()
+        off = set()
+        for a, b in stops:
+            t = a.replace(second=0, microsecond=0) + timedelta(minutes=1)
+            while t <= b:
+                if t not in have and not any(x < t <= y for x, y in win):
+                    off.add(t)
+                t += timedelta(minutes=1)
+        n = len(off)
     for t, running in PpmReading.objects.filter(shift=sh).values_list("t", "run"):
         if not running and any(a < t <= b for a, b in win):
             continue  # stopped for a planned break or start-up: not downtime

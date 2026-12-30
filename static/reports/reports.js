@@ -81,9 +81,9 @@
     const stageWords = (S, f) => S && S.length > 1 ? S.map(x => `${esc(x.label)}: ${f(x)}`).join('<br>') : '';
     const stageTput = S => {
       const ok = (S || []).filter(x => x.perHr != null);
-      if (!ok.length) return kpi('Machine throughput', '—', 'filters per running hour');
-      if (ok.length === 1) return kpi('Machine throughput', `${n0(ok[0].perHr)}/hr`, `filters per running hour · ${esc(ok[0].label)}`);
-      return kpi('Machine throughput', 'by stage', ok.map(x => `${esc(x.label)}: <b>${n0(x.perHr)}/hr</b>`).join('<br>') + '<br>filters per running hour');
+      if (!ok.length) return kpi('Machine throughput', '—', 'filters per machine, per hour it was running');
+      if (ok.length === 1) return kpi('Machine throughput', `${n0(ok[0].perHr)}/hr`, `filters per machine, per hour it was running · ${esc(ok[0].label)}`);
+      return kpi('Machine throughput', 'by stage', ok.map(x => `${esc(x.label)}: <b>${n0(x.perHr)}/hr</b>`).join('<br>') + '<br>filters per machine, per hour it was running');
     };
     const kpi = (label, val, sub = '') => `<div class="kpi"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
     const kpis = [
@@ -93,6 +93,7 @@
               `${hrs(T.runPlan)} running of ${hrs(T.planned)} planned` + (T.runOut ? ` · ${hrs(T.runOut)} more running outside it (between shifts, breaks${T.runStart ? `, ${n0(T.runStart)} min of it in start-up` : ''})` : '') + (T.lowCoverage ? ` · <span class="bad" title="Minutes with no readings from the line: the figures may be off">readings for only ${pct(T.coverage)} of it</span>` : ''))
         : kpi('Uptime', `<span class="${T.uptime == null ? '' : T.uptime >= 85 ? 'ok' : T.uptime >= 70 ? 'warn' : 'bad'}">${pct(T.uptime)}</span>`, `${hrs(T.run)} running of ${hrs(T.obs)} observed`),
       kpi('Downtime', hrs(T.down), T.reasons[0] ? `Top: ${esc(T.reasons[0].reason)}` : ''),
+      isMo ? '' : kpi('Changeovers', n0(T.cos), T.cos ? `${hrs(T.coMin)} in all · ${n0(T.coMin / T.cos)} min each` : ''),
       isMo ? '' : kpi('OEE', `<span class="${T.oeeLevel || ''}">${pct(T.oee)}</span>`, `${T.availBasis === 'planned' ? 'availability ' + pct(T.avail) : 'uptime (observed) ' + pct(T.uptime)} × ${T.oeeBasis === 'throughput' ? 'throughput ' + pct(T.tput) + ' (speed ' + pct(T.perf) + ')' : 'speed ' + pct(T.perf) + ' (no throughput: needs a counter and each part\'s pleat count)'} × good ${pct(T.quality)}` + (T.lowCoverage ? ' · incomplete readings' : '')),
       isMo ? '' : kpi('Speed loss', T.speedLossMin == null ? '—' : hrs(T.speedLossMin), T.perf == null ? 'set each line\'s rated speed in Maintenance › Machines' : `running at ${pct(T.perf)} of rated speed`),
       isMo ? '' : stageTput(T.byStage),
@@ -113,9 +114,9 @@
     const childName = byOp ? 'Operator' : { plant: 'Line', line: 'Shift', shift: 'MO' }[R.scope.level];
     const cols = byOp ? [['Filters', r => n0(r.units)], ['Running', r => hrs(r.run)], ['Avg speed', r => r.ppmAvg == null ? '—' : `${n1(r.ppmAvg)} ${esc(r.speedUnit)}`],
       ['Uptime', r => pct(r.uptime)], ['Speed', r => pct(r.perf)], ['Throughput', r => pct(r.tput)], ['Filters/min', r => r.fpm == null ? '—' : r.fpm.toFixed(1)], ['Down', r => hrs(r.down)], ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'],
-      ['Scrap', r => n0(r.scrap)], ['QC pass', r => pct(r.qcPass)], ['MOs done', r => n0(r.mos)]]
+      ['Changeovers', r => n0(r.cos)], ['Scrap', r => n0(r.scrap)], ['QC pass', r => pct(r.qcPass)], ['MOs done', r => n0(r.mos)]]
       : [['Filters', r => n0(r.units)], ...(R.scope.level === 'shift' ? [['Run time', r => hrs(r.obs)]] : [['OEE', r => `<span class="${r.oeeLevel || ''}">${pct(r.oee)}</span>` + (r.lowCoverage ? ` <span class="rp-warn" tabindex="0" title="${esc(covNote(r))}" aria-label="${esc(covNote(r))}">⚠</span>` : '')], [R.scope.level === 'plant' ? 'Availability' : 'Uptime', r => pct(r.avail != null ? r.avail : r.uptime)], ['Speed', r => pct(r.perf)], ['Good', r => pct(r.quality)], ['Running', r => hrs(r.run)], ['Avg speed', r => r.ppmAvg == null ? `<span class="muted" title="${R.rows.length > 1 ? 'Lines run in different units (P/m, mm/s): no one average' : ''}">—</span>` : `${n1(r.ppmAvg)} <small class="muted">${esc(r.speedUnit)}</small>`], ['Filters/hr', r => r.fph == null ? '—' : n0(r.fph)]]),
-      ['Down', r => hrs(r.down)], ...(T.runStart ? [['Ran in start-up', r => r.runStart ? `${n0(r.runStart)} min` : '—']] : []), ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'], ['QC pass', r => pct(r.qcPass)],
+      ['Down', r => hrs(r.down)], ['Changeovers', r => n0(r.cos)], ...(T.runStart ? [['Ran in start-up', r => r.runStart ? `${n0(r.runStart)} min` : '—']] : []), ['Top reason', r => r.reasons && r.reasons[0] ? esc(r.reasons[0].reason) : '—'], ['QC pass', r => pct(r.qcPass)],
       ...(T.aq ? [['Vision pass', r => pct(r.aqPass)]] : []), ['MOs done', r => n0(r.mos)], ...(L ? [['Wages', r => money(r.laborCost, 0)], ['$ / filter', r => money(r.laborPerUnit, 4)]] : [])];
     const table = R.rows.length ? `<div class="card"><h2>By ${childName.toLowerCase()}</h2><div class="tw"><table class="rt"><thead><tr><th>${childName}</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
       <tbody>${R.rows.map(r => `<tr class="${R.drill.rows ? 'drill' : ''}" data-scope="${esc(r.key)}" ${r.who != null ? `data-who="${esc(r.who)}"` : ''} tabindex="0"><td>${esc(r.label)}</td>${cols.map(c => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody>
@@ -127,6 +128,9 @@
     const D = R.downtime || { pareto: [], repeats: [] };
     const pareto = D.pareto.length ? `<div class="card"><h2>Downtime Pareto</h2><table class="rt pareto"><thead><tr><th>Reason</th><th>Stops</th><th>Time</th><th>Share</th><th>Running share</th></tr></thead><tbody>${D.pareto.map(x => `<tr class="${x.cum - x.pct < 80 ? 'vital' : ''}"><td>${esc(x.reason)}</td><td>${n0(x.n)}</td><td>${hrs(x.min)}</td><td><i class="pb" style="width:${x.pct}%"></i> ${n1(x.pct)}%</td><td>${n1(x.cum)}%</td></tr>`).join('')}</tbody></table>
       <p class="muted" style="font-size:13px;margin:8px 0 0">Bold rows are the few reasons that make up the first 80% of the downtime. The stops cost about <b>${n0(D.lostFilters)}</b> filters (each line's own filters per running minute × its downtime)${D.wages != null ? `, and <b>${money(D.wages, 0)}</b> of crew wages paid while stopped` : ''}.${T.lostSpeed > 0 ? ` Running below the target speed cost about <b>${n0(T.lostSpeed)}</b> more.` : ''}</p></div>` : '';
+    const CG = T.coGrid || { rows: [] };   // changeovers by machine and shift (reports/engine.py co_grid)
+    const coCard = CG.rows.length ? `<div class="card"><h2>Changeovers by machine and shift</h2><div class="tw"><table class="rt"><thead><tr><th>Line</th>${CG.shifts.map(s => `<th>${esc(s)}</th>`).join('')}<th>All</th><th>Time</th><th>Each</th></tr></thead><tbody>${CG.rows.map(r => `<tr><td>${esc(r.line)}</td>${r.n.map(n => `<td>${n0(n)}</td>`).join('')}<td><b>${n0(r.total)}</b></td><td>${hrs(r.mins)}</td><td>${n0(r.mins / r.total)} min</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">Each changeover counts once, on the shift it finished in. The ones nobody pressed at the kiosk are counted when the machine came back on another recipe.</p></div>` : '';
     // where the line's machine data is missing (reports/engine.py missing_data): planned time with no readings
     const gaps = T.gaps && T.gaps.length ? `<div class="card"><h2>Where the machine data is missing</h2><table class="rt"><thead><tr><th>No readings</th><th>For</th></tr></thead><tbody>${T.gaps.map(g => `<tr><td>${esc(g.label)}</td><td>${hrs(g.min)}</td></tr>`).join('')}</tbody></table>
       <p class="muted" style="font-size:13px;margin:8px 0 0">Planned production time with no minute readings from the line for 5 minutes or more${T.gapsMore ? ` (the longest ${T.gaps.length}; ${n0(T.gapsMore)} shorter ones not listed)` : ''}. Those minutes count as not running. Check the machine data connection (Admin › Connections) and the line's data Pi for those times.</p></div>` : '';
@@ -150,7 +154,7 @@
       ${A.top.length ? `<h3 style="margin:12px 0 6px">Most frequent</h3><table class="rt"><thead><tr><th>Code</th><th>Description</th><th>Times</th><th>Lines</th></tr></thead><tbody>${A.top.map(t => `<tr><td class="mono">${esc(t.code)}</td><td>${esc(t.text || '—')}</td><td>${n0(t.n)}</td><td>${esc(t.lines.join(', '))}</td></tr>`).join('')}</tbody></table>` : ''}
       <p class="muted" style="font-size:13px;margin:8px 0 0">Codes are the PLC's alarm word × 100 + bit (0 is a real alarm). Time in alarm can be while running too: it isn't downtime. Each downtime shows the alarms during it in its record. Maintenance › Error log has every alarm in time order.</p></div>` : '';
     const asOf = R.asOf ? `<p class="rp-asof">Figures as of ${esc(R.asOf)}${updating ? ' · updating…' : ''}</p>` : '';
-    $('#rp-body').innerHTML = `${asOf}<div class="kpis">${kpis}</div>${opsBar}${gaps}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${pareto}${slow}${parts}${recipes}${alarms}${gsec}`;
+    $('#rp-body').innerHTML = `${asOf}<div class="kpis">${kpis}</div>${opsBar}${gaps}${chart}${table}<div class="grid2">${reasons}${repeats}</div>${coCard}${pareto}${slow}${parts}${recipes}${alarms}${gsec}`;
     if (gp) drawGrafana();
   }
 
@@ -202,8 +206,8 @@
   }
   function csv() {
     if (!R) return;
-    const head = ['Name', 'Filters', 'OEE %', 'Availability %', 'Uptime %', 'Speed %', 'Throughput %', 'Filters per running min', 'Quality %', 'Speed loss min', 'Running min', 'Observed min', 'Avg speed', 'Speed unit', 'Filters per running hour', 'Down min', 'Top reason', 'QC checks', 'QC fails', 'Vision measured', 'Vision fails', 'MOs done', ...(R.labor && R.lead ? ['Crew wages', '$ per filter'] : [])];
-    const line = r => [r.label, r.units, r.oee, r.avail, r.uptime, r.perf, r.tput, r.fpm, r.quality, r.speedLossMin, r.run, r.obs, r.ppmAvg, r.speedUnit, r.fph, r.down, r.reasons && r.reasons[0] ? r.reasons[0].reason : '', r.qc, r.qcFail, r.aq, r.aqFail, r.mos,
+    const head = ['Name', 'Filters', 'OEE %', 'Availability %', 'Uptime %', 'Speed %', 'Throughput %', 'Filters per running min', 'Quality %', 'Speed loss min', 'Running min', 'Observed min', 'Avg speed', 'Speed unit', 'Filters per running hour', 'Down min', 'Changeovers', 'Changeover min', 'Top reason', 'QC checks', 'QC fails', 'Vision measured', 'Vision fails', 'MOs done', ...(R.labor && R.lead ? ['Crew wages', '$ per filter'] : [])];
+    const line = r => [r.label, r.units, r.oee, r.avail, r.uptime, r.perf, r.tput, r.fpm, r.quality, r.speedLossMin, r.run, r.obs, r.ppmAvg, r.speedUnit, r.fph, r.down, r.cos, r.coMin, r.reasons && r.reasons[0] ? r.reasons[0].reason : '', r.qc, r.qcFail, r.aq, r.aqFail, r.mos,
       ...(R.labor && R.lead ? [r.laborCost, r.laborPerUnit] : [])];
     const rows = [head, ...R.rows.map(line), line({ ...R.total, label: 'Total' })];
     const text = rows.map(r => r.map(v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\r\n');

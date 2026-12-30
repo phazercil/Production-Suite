@@ -14,7 +14,7 @@ from supervisor.build import to_fill
 from supervisor.models import HistoryEdit
 
 
-class HistoryBuilderTests(TestCase):
+class BuilderCase(TestCase):
     def setUp(self):
         seed_demo(reset=True)
         self.lead = engine.Ctx(user=Person.objects.get(name="S. Lead"))
@@ -36,6 +36,8 @@ class HistoryBuilderTests(TestCase):
     def fill(self, rows, ctx=None, **kw):
         return engine.execute("histFill", {"id": self.sh.pk, "rows": rows, **kw}, ctx or self.lead)
 
+
+class HistoryBuilderTests(BuilderCase):
     def test_operators_cannot_fill(self):
         self.assertFalse(self.fill([{"who": "J. Ortiz", "from": "06:00", "to": "14:00"}], self.op)["ok"])
 
@@ -209,7 +211,7 @@ class RecipeSummary(HistoryBuilderTests):
         self.assertIn("has no recipe for this log", c.get(f"/supervisor/build/{self.sh.pk}/").content.decode())
 
 
-class StageNumbers(HistoryBuilderTests):
+class StageNumbers(BuilderCase):
     """An S2K order's pleating goes by its 1MG… MO (315522), not the finished part's (315523): shown so, and kept as one order's."""
     def setUp(self):
         super().setUp()
@@ -262,7 +264,7 @@ class StageNumbers(HistoryBuilderTests):
         self.assertEqual((last["no"], last["new"]), ("999001", self.day + timedelta(days=3)))
 
 
-class HandOver(HistoryBuilderTests):
+class HandOver(BuilderCase):
     def test_a_row_is_split_at_the_time_its_to_was_moved_to(self):
         from supervisor.build import split_row
         rows = [{"who": "J. Ortiz", "from": "06:00", "to": "08:00", "mo": "999001", "item": "MG4062HP", "qty": "1440"}]
@@ -287,7 +289,7 @@ class HandOver(HistoryBuilderTests):
         self.assertFalse(engine.execute("histHandover", {"id": a.pk, "at": "2020-01-01T00:00", "who": "K. Patel"}, self.lead)["ok"])
 
 
-class SilentMachine(HistoryBuilderTests):
+class SilentMachine(BuilderCase):
     """Tone, December 23: the machine sent 10 minutes of data and 1,689 were made: uptime showed 0%."""
     def test_filled_in_from_the_runs_and_stops(self):
         from supervisor.build import missing
@@ -310,7 +312,7 @@ class SilentMachine(HistoryBuilderTests):
         self.assertIn("nothing to fill in", do()["error"])
 
 
-class ChangeoverOverAShiftChange(HistoryBuilderTests):
+class ChangeoverOverAShiftChange(BuilderCase):
     def test_both_shifts_parts_of_the_stop_are_changeover(self):
         PpmReading.objects.filter(shift=self.sh).update(recipe="AQ1")
         cut = Downtime.objects.create(shift=self.sh, line="Salvatore", start_time=self.t1 - timedelta(minutes=20), end_time=self.t1, minutes=20)
@@ -327,3 +329,42 @@ class ChangeoverOverAShiftChange(HistoryBuilderTests):
         engine.changeover_before(new, self.t1, "x")   # a reason someone gave stays
         cut.refresh_from_db()
         self.assertEqual(cut.reason, "Jam")
+
+
+class DownAllShift(BuilderCase):
+    """Tone, December 28: no operator, the machine switched off after 42 minutes."""
+    def setUp(self):
+        super().setUp()
+        PpmReading.objects.filter(shift=self.sh, t__gt=self.t0 + timedelta(minutes=42)).delete()
+        PpmReading.objects.filter(shift=self.sh).update(units=0, run=False)
+        ShiftRun.objects.filter(pk=self.sh.pk).update(count=0)
+        self.down.delete()
+        self.down = Downtime.objects.create(shift=self.sh, line="Salvatore", start_time=self.t0, end_time=self.t0 + timedelta(minutes=42), minutes=42)
+
+    def test_a_stop_counts_after_the_machine_was_switched_off(self):
+        from supervisor.build import missing
+        self.sh.refresh_from_db()
+        before = engine.shift_stats(self.sh)["down"]
+        self.assertLessEqual(before, 42)
+        Downtime.objects.filter(pk=self.down.pk).update(end_time=self.t1, minutes=480, reason="No operator")
+        st = engine.shift_stats(self.sh)
+        self.assertGreater(st["down"], 400)   # all of it but the breaks
+        self.assertEqual((st["run"], st["uptime"]), (0, 0))
+        self.assertIsNone(missing(self.sh))
+
+    def test_no_operator_in_one_click(self):
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        url = f"/supervisor/build/{self.sh.pk}/"
+        self.assertContains(c.get(url), "Why was the machine down?")
+        r = c.post(url + "down", {"reason": "No operator"}, follow=True)
+        self.assertContains(r, "The whole shift is downtime now: No operator.")
+        self.assertNotContains(r, "Why was the machine down?")
+        self.assertEqual(set(Downtime.objects.filter(shift=self.sh).values_list("reason", flat=True)), {"No operator"})
+        self.sh.refresh_from_db()
+        self.assertGreater(self.sh.down_mins, 400)
+        self.assertEqual(self.sh.uptime, 0)
+
+    def test_not_when_something_was_made(self):
+        ShiftRun.objects.filter(pk=self.sh.pk).update(count=5)
+        self.assertFalse(engine.execute("logDown", {"id": self.sh.pk, "reason": "No operator"}, self.lead)["ok"])
