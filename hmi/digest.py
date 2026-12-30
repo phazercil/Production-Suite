@@ -7,6 +7,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from plant.models import PlantSettings
+from plant.oldrecords import since
 from plant.util import strf
 
 # key, what Admin calls it, what it holds (in the order they appear in the email)
@@ -110,7 +111,7 @@ def attention(now):
     shs = {x.machine_id: x for x in ShiftRun.objects.filter(active=True)}
     quiet = [m.name for m in Machine.objects.filter(Machine.kiosk_q(), active=True)
              if health.machine_state(m, lss.get(m.pk), shs.get(m.pk), now)[0] == "not reporting"]
-    return [("Failed QC checks waiting for a supervisor", QCCheck.objects.filter(passed=False, review="pending").count(), []),
+    return [("Failed QC checks waiting for a supervisor", QCCheck.objects.filter(passed=False, review="pending", t__gte=since(timezone.now() - timedelta(days=3650))).count(), []),
             ("High-priority maintenance requests open", len(high), [f"#{t.pk} {t.machine}: {t.type}" for t in high]),
             ("Planned maintenance due or overdue", len(overdue), [f"{t.machine}: {t.title}" for t in overdue[:10]]),
             ("Parts at or below their reorder point", len(low), [f"{i.name} ({i.part_no or 'no part #'}): {i.qty:g} on hand, reorder at {i.min_qty:g}" for i in low[:15]]),

@@ -989,7 +989,8 @@ def history(world, cal, a, b):
     from django.utils import timezone as tz
     by_name = {m["name"]: m for m in world["cfg"]["machines"]}
     t_now = world["now"]
-    A, B = from_ms(a), from_ms(b)
+    from plant.oldrecords import since
+    A, B = since(from_ms(a)), from_ms(b)
     rows = [(r.line, r.mo, r.item, r.qty, r.scrap, ms(r.start_time), ms(r.end_time), False, f"run:{r.pk}")
             for r in MoRun.objects.filter(end_time__gt=A, start_time__lt=B).order_by("start_time")]
     for sh in ShiftRun.objects.filter(active=True, mo__isnull=False).select_related("mo"):

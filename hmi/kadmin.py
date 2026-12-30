@@ -211,7 +211,7 @@ def tab_data(s, tab, request):
         from .targets import MODES, average_fpm, setting
         targets = [{"m": m.name, **setting(s.cfg, m.name), "avg": average_fpm(m.name, s.t), "rated": m.ppm, "unit": m.speed_unit}
                    for m in Machine.objects.filter(active=True, stage="s1").order_by("sort", "id")]
-        return {"groups": rule_groups(r, s.settings), "targets": targets, "targetModes": MODES}
+        return {"groups": rule_groups(r, s.settings), "targets": targets, "targetModes": MODES, "hideBefore": s.cfg.get("hideBefore") or ""}
     if tab == "backup":
         from .snapshot import build
         snap = build(s.me)

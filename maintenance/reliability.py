@@ -28,7 +28,8 @@ def done(t):
     return t.closed_at or (t.updated if t.status == "Closed" else None)
 
 def build(now, days=90, machine=""):
-    a = now - timedelta(days=days)
+    from plant.oldrecords import since
+    a = since(now - timedelta(days=days))
     reps = Ticket.objects.filter(t__gte=a, pm__isnull=True)
     if machine:
         reps = reps.filter(machine=machine)

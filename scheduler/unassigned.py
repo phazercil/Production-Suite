@@ -138,7 +138,8 @@ def fits(recipe, line, orders):
 
 def listing(days, t):
     """The page: every stretch with no MO in the last `days` days, newest first, with the orders that fit its recipe."""
-    a = t - timedelta(days=days)
+    from plant.oldrecords import since
+    a = since(t - timedelta(days=days))
     rows, small, small_made, wrong, held = [], 0, 0, [], []
     orders = list(MO.objects.filter(status="OPEN", parent__isnull=True).exclude(source="floor").order_by("due", "number"))
     seen = {}

@@ -64,6 +64,7 @@ def _day(v, default):
 
 
 def filters(q):
+    from plant.oldrecords import day, since
     today = timezone.localdate()
     b = _day(q.get("to"), today)
     a = _day(q.get("from"), b - timedelta(days=6))
@@ -75,10 +76,12 @@ def filters(q):
         pg = max(1, int(q.get("page") or 1))
     except ValueError:
         pg = 1
+    first = timezone.make_aware(datetime(a.year, a.month, a.day))
+    A = since(first)   # (records from before Supervisor › Rules › Old records are left out)
     return {"tab": tab, "line": str(q.get("line") or "")[:60], "from": a, "to": b, "who": str(q.get("who") or "").strip()[:60],
             "mo": str(q.get("mo") or "").strip()[:40], "result": str(q.get("result") or "")[:12], "empty": q.get("empty") == "1", "page": pg,
             "kind": str(q.get("kind") or "")[:12], "q": str(q.get("q") or "").strip()[:80],
-            "A": timezone.make_aware(datetime(a.year, a.month, a.day)), "B": timezone.make_aware(datetime(b.year, b.month, b.day)) + timedelta(days=1)}
+            "A": A, "hidden": day() if A > first else None, "B": timezone.make_aware(datetime(b.year, b.month, b.day)) + timedelta(days=1)}
 
 
 def _query(f, **change):
@@ -346,8 +349,9 @@ def line_status():
            "Made this shift": sum(c["sh"].count for c in cards if c["sh"])}
     if not tot["No machine data"]:
         del tot["No machine data"]
+    from plant.oldrecords import since
     # what needs someone now, plant-wide (only shown when there is any)
-    need_ = {"Failed QC waiting": QCCheck.objects.filter(passed=False, review="pending").count(),
+    need_ = {"Failed QC waiting": QCCheck.objects.filter(passed=False, review="pending", t__gte=since(timezone.make_aware(datetime(2000, 1, 1)))).count(),
              "High-priority requests": Ticket.objects.exclude(status="Closed").filter(priority="High").count()}
     try:
         from sensors.models import SensorAlarm
@@ -861,7 +865,8 @@ def _builder_ctx(me, rows, msg="", err="", offer=None):
 
 def _build_logs(line, want, empty, needs):
     """The logs the History builder lists for these filters, whatever the dates. `needs`: {log id: what it's missing}, for want operator or parts."""
-    qs = ShiftRun.objects.all()
+    from plant.oldrecords import since
+    qs = ShiftRun.objects.filter(start__gte=since(timezone.make_aware(datetime(2000, 1, 1))))
     if line:
         qs = qs.filter(line=line)
     if not empty:   # as in History: time between shifts with nobody on and nothing made isn't listed
@@ -880,7 +885,8 @@ def _build_beside(request, sh):
     from .build import fill_logs
     x = request.session.get("build.list") or {}
     want, line = x.get("need") or "", x.get("line") or ""
-    lo, hi = sh.start - timedelta(days=60), sh.start + timedelta(days=60)
+    from plant.oldrecords import since
+    lo, hi = since(sh.start - timedelta(days=60)), sh.start + timedelta(days=60)
     if want in ("operator", "parts"):   # (asked for the two beside it only, not worked out for every log in the 120 days)
         qs = fill_logs(line, lo, hi).filter(user_name="") if want == "operator" else fill_logs(line, lo, hi).exclude(user_name="")
     else:
@@ -1100,7 +1106,8 @@ def recipes_page(request):
             return HttpResponseRedirect("/supervisor/recipes/?" + urlencode({"msg": r["msg"]}))
         err = r.get("error") or "That didn't save."
     line = request.GET.get("line", "")[:60]
-    qs = PpmReading.objects.exclude(recipe="")
+    from plant.oldrecords import since
+    qs = PpmReading.objects.filter(t__gte=since(timezone.make_aware(datetime(2000, 1, 1)))).exclude(recipe="")
     rows = (qs.filter(line=line) if line else qs).order_by().values("line", "recipe").annotate(n=Count("id"), made=Sum("units"), a=Min("t"), b=Max("t")).order_by("line", "-b")
     return render(request, "supervisor/recipes.html", {
         "mode": "supervisor", "me": me, "can": can, "err": err, "msg": request.GET.get("msg", "")[:300], "rows": list(rows[:500]), "line": line,

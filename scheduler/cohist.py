@@ -22,6 +22,8 @@ MIN_N, DAYS = 3, 180
 def changeovers(a, b, line=""):
     """One row per changeover started in [a, b): line, from MO/part, to MO/part, start, end, minutes, wait, pieces, people."""
     from hmi.models import ChangeoverPiece
+    from plant.oldrecords import since
+    a = since(a)
     from plant.models import MO
     qs = ChangeoverPiece.objects.filter(start__gte=a - timedelta(days=2), start__lt=b)
     if line:

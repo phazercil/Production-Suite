@@ -49,6 +49,7 @@ def _family(key):
 
 def _work_out(keys, now):
     from hmi.models import MoRun, PpmReading
+    from plant.oldrecords import since
     from plant import units
     from plant.models import Machine
     from plant.models import part_key
@@ -56,7 +57,7 @@ def _work_out(keys, now):
     runs, names = defaultdict(list), defaultdict(set)
     of = {}
     wanted = {_family(k) for k in keys}
-    for r in (MoRun.objects.filter(end_time__gte=now - timedelta(days=DAYS), end_time__lte=now, qty__gt=0, line__in=list(lines))
+    for r in (MoRun.objects.filter(end_time__gte=since(now - timedelta(days=DAYS)), end_time__lte=now, qty__gt=0, line__in=list(lines))
               .exclude(start_time=None).order_by("-end_time")[:5000]):
         k = part_key(r.item)
         if k not in of:

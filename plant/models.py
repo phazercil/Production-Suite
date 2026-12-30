@@ -420,6 +420,7 @@ def part_key(item):
 
 
 DEFAULT_CONFIG = {
+    "hideBefore": "",   # records from before this day are left out (plant/oldrecords.py)
     "reasons": ["Material / media change", "Jam or misfeed", "Changeover", "Maintenance", "Break / lunch", "Quality hold", "No operator",
                 "Glue system", "Waiting on schedule", "Other"],
     "safety": ["Guards in place, E-stop tested", "Glue pot at temperature", "Blade and score wheels inspected", "Work area clear, floor dry",

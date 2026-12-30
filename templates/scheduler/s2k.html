@@ -8,6 +8,7 @@
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   <h1 style="margin:14px 0 4px">S2K posting</h1>
   <p class="note" style="margin:0 0 10px">Each entry goes to the S2K MO of its own stage: a pleater's runs to the order's 1MG… MO, End Band and Glue Bead work to its 2MG… MO, pallets to the finished-part MO. S2K is read-only to the suite: nothing is sent to it. Download the rows not posted yet, key them in or import them in S2K, then tick them and mark them as posted so they don't go in twice.</p>
+  {% include "suite/_hidden.html" %}
   <form class="sv-filter" method="get" action="/scheduler/s2k/">
     <label>Line<select name="line"><option value="">All lines</option>{% for l in lines %}<option {% if l == f.line %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
     <label>From<input type="date" name="from" value="{{ f.from|date:'Y-m-d' }}"></label>

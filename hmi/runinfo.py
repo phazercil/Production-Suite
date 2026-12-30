@@ -174,7 +174,8 @@ def averages(part, line, t=None):
     hit = _avg_cache.get(ck)
     if hit and time.time() - hit[0] < AVG_TTL:
         return hit[1]
-    since = t - timedelta(days=AVG_DAYS)
+    from plant.oldrecords import since as shown_from
+    since = shown_from(t - timedelta(days=AVG_DAYS))
     cand = list(MoRun.objects.filter(end_time__gte=since).filter(Q(item__iexact=part) | Q(item__icontains=key)).order_by("-end_time")[:AVG_RUNS * 6])
     mine = [r for r in cand if part_key(r.item) == key]
     out = {"here": _scope_stats([r for r in mine if r.line == line][:AVG_RUNS]), "all": _scope_stats(mine[:AVG_RUNS]), "days": AVG_DAYS}

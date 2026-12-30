@@ -108,7 +108,7 @@
     const short = v => v >= 99950 ? `${Math.round(v / 1000)}k` : v >= 1000 && B.length > 14 ? `${(v / 1000).toFixed(1).replace('.0', '')}k` : n0(v);
     const made = B.filter(b => !b.future && b.units > 0), avg = made.length > 1 ? made.reduce((a, b) => a + b.units, 0) / made.length : null;
     const level = u => u >= 85 ? 'ok' : u >= 70 ? 'warn' : 'bad';
-    const chart = `<div class="card"><h2>Filters made · ${esc(R.period.label)}</h2><div class="chart">${B.map(b => {
+    const chart = `<div class="card"><h2>Filters made · ${esc(R.period.label)}</h2>${R.period.hidden ? `<p class="muted" style="margin:0 0 6px;font-size:13px">Records from before ${esc(R.period.hidden.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$2/$3/$1'))} are hidden (Supervisor › Rules).</p>` : ''}<div class="chart">${B.map(b => {
       const h = b.future ? 0 : Math.max(1, (b.units || 0) / max * 100);
       const tip = b.future ? `${b.label}: still to come` : `${b.label}: ${n0(b.units)} filters · uptime ${pct(b.uptime)} · ${hrs(b.down)} down${b.qcFail ? ` · ${b.qcFail} QC fails` : ''}`;
       return `<div class="col ${b.key && !b.future ? 'drill' : ''} ${b.future ? 'future' : ''}" ${b.key && !b.future ? `data-period="${esc(b.key)}"` : ''} title="${esc(tip)}">

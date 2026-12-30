@@ -629,7 +629,8 @@ def report(scope, period, lead=False, by=None, who=None):
     person's records (both need the "See operators' numbers" permission, checked by the view)."""
     _kept.windows.clear()   # planned time read fresh for each report (the schedule may have changed)
     _kept.machines.clear()
-    sc, per = parse_scope(scope), parse_period(period)
+    from plant import oldrecords
+    sc, per = parse_scope(scope), oldrecords.clip(parse_period(period))   # (days before Supervisor › Rules › Old records are left out)
     if by == "operator":
         sc["by"] = "operator"
     if who is not None:
@@ -685,7 +686,7 @@ def report(scope, period, lead=False, by=None, who=None):
         di.pop("wages", None)
     return {"downtime": di, "alarms": alarm_intel(sc, per["start"], min(per["end"], now)), "scope": {"key": sc["key"], "level": sc["level"], "label": sc["label"], "crumbs": scope_crumbs(sc),
                                       "by": sc.get("by") or "", "who": sc.get("who")},
-            "period": {"key": per["key"], "kind": per["kind"], "label": per["label"], "crumbs": period_crumbs(per),
+            "period": {"key": per["key"], "hidden": per["hidden"].isoformat() if per.get("hidden") else "", "kind": per["kind"], "label": per["label"], "crumbs": period_crumbs(per),
                        "week": per.get("week") or (f"week:{per['start'].date().isoformat()}" if per["kind"] == "day" else None),
                        "start": per["start"].isoformat(), "end": per["end"].isoformat()},
             "total": total, "rows": out_rows, "buckets": buckets, "labor": bool(labor), "stopPpm": stop,

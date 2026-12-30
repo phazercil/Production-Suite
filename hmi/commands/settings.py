@@ -125,6 +125,27 @@ def rule_set(p, ctx):
     audit(ctx, f"Rule {p['k']} set to {v:g}")
 
 
+@cmd("hideBefore", "lists.edit")
+def hide_before(p, ctx):
+    """Leave records from before a day out of lists, totals and averages (plant/oldrecords.py). p: {d: "YYYY-MM-DD", blank shows everything}"""
+    from datetime import date
+
+    from hmi.runinfo import _avg_cache
+    from plant.util import local
+    raw = str(p.get("d") or "").strip()
+    try:
+        d = date.fromisoformat(raw) if raw else None
+    except ValueError:
+        raise Need("Pick a date, or clear it to show everything.")
+    need(not d or d <= local(ctx.now).date(), "Pick today or a day in the past.")
+    st = settings_obj()
+    st.config["hideBefore"] = d.isoformat() if d else ""
+    st.save(update_fields=["config"])
+    _avg_cache.clear()
+    audit(ctx, f"Records from before {d.isoformat()} hidden" if d else "Every record shown again")
+    return {"msg": f"Records from before {d.month}/{d.day}/{d.year} are hidden. Nothing was deleted." if d else "Every record is shown."}
+
+
 SETTINGS = {"autoQC": "b", "dimsMm": "b", "wiLang": "s", "qcEvery": "n", "s2kUrl": "s", "s2kSource": "s", "s2kEvery": "n", "peopleUrl": "s", "peopleEvery": "n", "assetsEvery": "n", "influxEvery": "n", "webhook": "s", "useDb": "b", "specsFrom": "s",
             "grafana.on": "b", "grafana.url": "s", "grafana.uid": "s", "grafana.slug": "s", "grafana.org": "n", "grafana.ppm": "n",
             "grafana.uptime": "n", "grafana.count": "n", "grafana.refresh": "s", "grafana.lineVar": "s",

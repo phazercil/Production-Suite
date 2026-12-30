@@ -19,8 +19,10 @@ def setting(cfg, line):
 def average_fpm(line, now):
     """Filters per scheduled minute over the last 30 days (breaks left out, stops and slow running in): what the line
     usually makes. None with no readings."""
+    from plant.oldrecords import since
+
     from .engine import NO_SHIFT
-    a = (PpmReading.objects.filter(line=line, planned=False, shift__isnull=False, t__gte=now - timedelta(days=AVG_DAYS), t__lt=now)
+    a = (PpmReading.objects.filter(line=line, planned=False, shift__isnull=False, t__gte=since(now - timedelta(days=AVG_DAYS)), t__lt=now)
          .exclude(shift__shift_name=NO_SHIFT).aggregate(u=Sum("units"), n=Count("id")))
     return round(a["u"] / a["n"], 2) if a["n"] and a["u"] else None
 

@@ -7,6 +7,7 @@
   {% include "suite/_tabgroups.html" with aria="What to look at" %}
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   {% if not can %}<div class="flash">You can look but not change anything: filling in history needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
+  {% include "suite/_hidden.html" %}
   <form class="sv-filter" method="get">
     <label>Line<select name="line"><option value="">All lines</option>{% for l in lines %}<option {% if l == f.line %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
     <label>From<input type="date" name="from" value="{{ f.from|date:'Y-m-d' }}"></label>

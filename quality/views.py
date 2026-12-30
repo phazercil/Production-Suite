@@ -68,16 +68,19 @@ def _day(v, default):
 
 
 def filters(q):
+    from plant.oldrecords import day, since
     today = timezone.localdate()
     b = _day(q.get("to"), today)
     a = _day(q.get("from"), b - timedelta(days=6))
     if a > b:
         a, b = b, a
     a = max(a, b - timedelta(days=366))
+    first = timezone.make_aware(datetime(a.year, a.month, a.day))
+    A = since(first)   # (records from before Supervisor › Rules › Old records are left out)
     return {"tab": q.get("tab") if q.get("tab") in dict(TABS) else "report", "line": str(q.get("line") or "")[:60], "q": str(q.get("q") or "").strip()[:80],
             "kind": q.get("kind") if q.get("kind") in dict(KINDS) else "", "part": str(q.get("part") or "").strip()[:40],
             "m": str(q.get("m") or "len")[:12],
-            "from": a, "to": b, "A": timezone.make_aware(datetime(a.year, a.month, a.day)),
+            "from": a, "to": b, "A": A, "hidden": day() if A > first else None,
             "B": timezone.make_aware(datetime(b.year, b.month, b.day)) + timedelta(days=1)}
 
 

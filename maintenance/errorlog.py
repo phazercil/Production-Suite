@@ -2,6 +2,7 @@
 was found and how it was fixed. A code that comes back shows those fixes as the suggestion for fixing it."""
 from datetime import timedelta
 
+from plant.oldrecords import since
 from hmi.machineerrors import HIDDEN, hide_off, off_codes
 from hmi.engine import Need, audit, cmd, need
 from hmi.models import ErrorFix, MachineError
@@ -24,7 +25,7 @@ def key(e):
 
 def in_order(now, days=30, machine="", q=""):
     """The log in time order, newest first: every alarm and error with its line, code, description and how long."""
-    qs = hide_off(MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source__in=HIDDEN)).order_by("-start", "-id")
+    qs = hide_off(MachineError.objects.filter(start__gte=since(now - timedelta(days=days))).exclude(source__in=HIDDEN)).order_by("-start", "-id")
     if machine:
         qs = qs.filter(line=machine)
     q = (q or "").strip().lower()
@@ -47,7 +48,7 @@ def _mins(e, now):
 def codes(now, days=30, machine="", q=""):
     """One row per line and code in the period (the same code can mean something else on another line): times, last seen,
     minutes showing, still showing now, replies on file for it (that line's, and those for no one line)."""
-    qs = hide_off(MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source__in=HIDDEN))
+    qs = hide_off(MachineError.objects.filter(start__gte=since(now - timedelta(days=days))).exclude(source__in=HIDDEN))
     if machine:
         qs = qs.filter(line=machine)
     rows = {}
@@ -79,7 +80,7 @@ def detail(code, now, days=30, machine=""):
     that line only; replies about the same code on other lines are kept apart ("other"): it can mean something else there."""
     replies = list(ErrorFix.objects.filter(code=code).select_related("error"))
     mine = [f for f in replies if not machine or f.line in ("", machine)]
-    qs = MachineError.objects.filter(start__gte=now - timedelta(days=days)).exclude(source__in=HIDDEN).order_by("-start")
+    qs = MachineError.objects.filter(start__gte=since(now - timedelta(days=days))).exclude(source__in=HIDDEN).order_by("-start")
     if machine:
         qs = qs.filter(line=machine)
     seen = [{"e": e, "mins": round(_mins(e, now)), "fixes": list(e.fixes.all())} for e in qs[:2000] if key(e) == code][:200]
