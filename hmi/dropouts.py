@@ -11,8 +11,9 @@ imported it, when and why is in HistoryEdit (kind "dropout").
 
 Importing (load) the CSV the Pi makes with `local_log.py missing`. The report table is read-only and stays so: the values go into the
 suite's own minute readings, and only into minutes that have none. So a file can be loaded any number of times, and a value aps.dev
-has after all can't be counted twice. Filters come from the counter's steps inside the file. When the line came back in the same shift
-log, the counter's jump was already counted in the first minute back: what the file places earlier is taken off that minute."""
+has after all can't be counted twice. Each value goes to the shift log it was read in, not the one it's loaded in; a shift with no log gets
+one. Filters come from the counter's steps inside the file. When the line came back in the same shift log, the counter's jump was already
+counted in the first minute back: what the file places earlier is taken off that minute."""
 import csv
 import io
 import json
@@ -32,6 +33,8 @@ from .models import LineState, MachineError, MoRun, PpmReading, ShiftRun
 SOURCE = "dropout"
 PERM = "history.edit"
 COMMAND = "cd ~/plc && python3 local_log.py missing"
+EXPORT = 'cd ~/plc && python3 local_log.py export "{}" "{}"'
+AROUND = timedelta(minutes=5)                                   # added before and after a dropout when exporting everything from it
 KEPT_SINCE = datetime(2026, 12, 30, 17, 52, tzinfo=dt_tz.utc)   # 12:52 pm Eastern: the Pis kept no record of their own before this
 KEPT_DAYS = 45                                                  # how long a value stays in the Pi's file
 TOGETHER = timedelta(minutes=3)                                 # lines that stopped this close to each other stopped together
@@ -120,7 +123,8 @@ def listed(days=KEPT_DAYS, open_only=False):
         with_it = {x.line for x in every if abs(x.start - d.start) <= TOGETHER}
         n = max(1, round(((d.end or now) - d.start).total_seconds() / 60))
         a, b = engine.to_number(e.get("before")), engine.to_number(e.get("after"))
-        out.append({"d": d, "code": codes.get(d.line, ""), "mins": n, "long": f"{n // 60} h {n % 60} min" if n >= 60 else f"{n} min", "down": d.end is None,
+        stamp = lambda t: local(t).strftime("%Y-%m-%d %H:%M")
+        out.append({"d": d, "export": EXPORT.format(stamp(d.start - AROUND), stamp(d.end + AROUND + timedelta(seconds=59))) if d.end else "", "code": codes.get(d.line, ""), "mins": n, "long": f"{n // 60} h {n % 60} min" if n >= 60 else f"{n} min", "down": d.end is None,
                     "ink": bool(e.get("ink")), "all": len(codes) > 1 and with_it >= set(codes), "edit": edits.get(d.pk),
                     "before": a, "after": b, "made": int(b - a) if a is not None and b is not None and b >= a else None,
                     "lost": d.end is not None and (d.end <= KEPT_SINCE or d.end < now - timedelta(days=KEPT_DAYS)),
@@ -223,7 +227,7 @@ def _slots(m):
 
 
 def minutes(m, rows):
-    """The file's values as minutes: {minute: {"ppm", "run", "recipe", "pleats", "units"}}, and the alarms in it [(time, code, text)]. A minute
+    """The file's values as minutes: {minute: {"ppm", "run", "recipe", "pleats", "units", "rows"}}, and the alarms in it [(time, code, text)]. A minute
     with none of the line's values isn't there; a value not sent in a minute is the last one before it in the file. units: the
     counter's steps (a counter that went down was reset, so it counts from there), from the second value in the file on."""
     from .alarms import split
@@ -233,7 +237,8 @@ def minutes(m, rows):
             now, cnt = {}, None
         last = t
         slots = tags.get(tag.upper(), [])
-        x = out.setdefault(_minute(t), {"units": 0})
+        x = out.setdefault(_minute(t), {"units": 0, "rows": 0})
+        x["rows"] += 1
         for slot in slots:
             if slot == "count":
                 n = engine.to_number(v)
@@ -256,14 +261,15 @@ def minutes(m, rows):
 def drop_import(p, ctx):
     """Load the CSV a Pi made with `local_log.py missing`. p: {text, trust: also the values read while the Pi's clock wasn't sure}"""
     by_line, notes, said = parse(p.get("text"), trust=bool(p.get("trust")))
-    words, total = [], 0
+    words, total, shifts = [], 0, []
     for m in lines().values():
         if m.name in by_line:
-            n, w = _load(m, by_line[m.name], ctx)
+            n, w, into = _load(m, by_line[m.name], ctx)
             total += n
             words.append(w)
+            shifts += into
     if not words and not notes and not said:
-        return {"msg": "The file is empty: the Pi has nothing aps.dev doesn't.", "data": {"notes": [], "events": []}}
+        return {"msg": "The file is empty: the Pi has nothing aps.dev doesn't.", "data": {"notes": [], "events": [], "shifts": []}}
     say = {"there": "were already in aps.dev, so they were left out", "unknown": "are for a line that isn't set up here",
            "time": "have a time that can't be right, so they were left out",
            "clock": "were read while the Pi wasn't sure of its clock, so they were left out. If the times look right, load the file again with the box ticked"}
@@ -274,7 +280,7 @@ def drop_import(p, ctx):
     if total:
         engine.refresh_schedule("a Pi's missing data")
     return {"msg": " ".join(words) or "Nothing in the file could be used.",
-            "data": {"notes": out, "events": [f"{local(t):%m/%d} {engine.fmt_t(t)} · {ln}: {v}" for t, ln, v in said[-50:]]}}
+            "data": {"notes": out, "shifts": shifts, "events": [f"{local(t):%m/%d} {engine.fmt_t(t)} · {ln}: {v}" for t, ln, v in said[-50:]]}}
 
 
 def _load(m, rows, ctx):
@@ -285,19 +291,12 @@ def _load(m, rows, ctx):
     from supervisor.rejoin import stops_from_readings
     got, alarms = minutes(m, rows)
     if not got:
-        return 0, f"{m.name}: no speed in the file, so nothing could be filled in."
+        return 0, f"{m.name}: no speed in the file, so nothing could be filled in.", []
     lo, hi = min(got), max(got)
     have = {t.replace(second=0, microsecond=0) for t in PpmReading.objects.filter(line=m.name, t__gte=lo - MIN, t__lte=hi + MIN).values_list("t", flat=True)}
     logs = list(ShiftRun.objects.select_for_update().filter(line=m.name, start__lte=hi).filter(Q(end__isnull=True) | Q(end__gte=lo)).order_by("start"))
     log_at = lambda t: next((s for s in logs if s.start < t and (s.end is None or t <= s.end)), None)
-    free, no_log = [], 0
-    for t in sorted(got):
-        if t in have:
-            continue
-        if log_at(t):
-            free.append(t)
-        else:
-            no_log += 1
+    free = [t for t in sorted(got) if t not in have]
     # stretches with no reading, each between two readings the suite has
     gaps = []
     for t in free:
@@ -305,56 +304,56 @@ def _load(m, rows, ctx):
             gaps[-1]["t"].append(t)
         else:
             gaps.append({"t": [t], "next": PpmReading.objects.filter(line=m.name, t__gt=t).order_by("t").first()})
-    moved = defaultdict(int)
-    win, new, ran_in, waiting, filters, unsure = {}, [], defaultdict(list), 0, 0, 0
-    stop = engine.rules()["stopPpm"]
+    new, rows_in, made_in, waiting, filters = [], defaultdict(int), defaultdict(list), 0, 0
+    stop, win = engine.rules()["stopPpm"], {}
     for g in gaps:
         if g["next"] is None:
             waiting += len(g["t"])   # still down: its counter's jump isn't in yet, and would count these again
             continue
         before = PpmReading.objects.filter(line=m.name, t__lt=g["t"][0]).order_by("-t").first()
         x, top = sum(got[t]["units"] for t in g["t"]), max(got[t]["units"] for t in g["t"])
-        after = list(PpmReading.objects.filter(line=m.name, t__gte=g["next"].t).order_by("t")[:5])
-        same = bool(before and before.shift_id and before.shift_id == g["next"].shift_id)
-        jump = next((r for r in after if r.units >= x and (same or r.units > 3 * max(top, 1))), None) if x else None
-        keep = True
-        if jump and same:   # counted already, all in the first minute back: moved to when they were made
-            jump.units -= x
-            jump.save(update_fields=["units"])
-            moved[jump.shift_id] += x
-        elif jump:
-            keep, unsure = False, unsure + x
+        # What was made meanwhile is already counted when the counter went on in the same log: all of it in the first minute back. It's moved to
+        # the minutes it was made in. (In a new log counting starts afresh, so there it only is when the log was cut in two later.)
+        for r in PpmReading.objects.filter(line=m.name, t__gte=g["next"].t).order_by("t")[:5] if x else []:
+            if r.units >= x and r.shift_id and (before and before.shift_id == r.shift_id or r.units > 3 * max(top, 1)):
+                PpmReading.objects.filter(pk=r.pk).update(units=r.units - x)
+                made_in[r.shift_id].append((r.t, -x))
+                break
         for t in g["t"]:
-            sh, v = log_at(t), got[t]
+            v = got[t]
+            sh = log_at(t) or _log_for(m, t, g["t"], logs, ctx)
             if sh.pk not in win:
                 win[sh.pk] = engine.planned_windows(sh)
             ppm = max(0, round(engine.to_number(v["ppm"])))
             on = machinedata.signal(v.get("run"))
             up = (on if on is not None else ppm > stop) and machinedata.signal(v.get("run2")) is not False
             pl = engine.to_number(v.get("pleats"))
-            n = v["units"] if keep else 0
-            new.append(PpmReading(machine=m, line=m.name, shift=sh, t=t, ppm=ppm, units=n, run=up, planned=any(a < t <= b for a, b in win[sh.pk]),
+            new.append(PpmReading(machine=m, line=m.name, shift=sh, t=t, ppm=ppm, units=v["units"], run=up, planned=any(a < t <= b for a, b in win[sh.pk]),
                                   recipe=str(v.get("recipe") or "")[:80], pleats=pl if pl and 0 < pl < 10000 else None))
-            ran_in[sh.pk].append((t, 0 if jump else n))
-            filters += n
-    sums = {pk: PpmReading.objects.filter(shift_id=pk).aggregate(n=Sum("units"))["n"] or 0 for pk in ran_in}
+            made_in[sh.pk].append((t, v["units"]))
+            rows_in[sh.pk] += v["rows"]
+            filters += v["units"]
     PpmReading.objects.bulk_create(new, batch_size=500)
-    by_hand = 0
-    for sh in logs:
-        if sh.pk not in ran_in:
-            continue
-        ts, add = ran_in[sh.pk], sum(n for _, n in ran_in[sh.pk])
+    by_hand, out = 0, []
+    for sh in ShiftRun.objects.select_for_update().filter(pk__in=list(made_in)).order_by("start"):
+        ts, net = sorted(made_in[sh.pk]), sum(n for _, n in made_in[sh.pk])
         by_hand += _credit(m, sh, ts)
-        stops_from_readings(sh, ts[0][0] - MIN, ts[-1][0])
+        mine = [r for r in new if r.shift_id == sh.pk]
+        if mine:
+            stops_from_readings(sh, mine[0].t - MIN, mine[-1].t)
+        typed = False
         if sh.active:
-            if add:
-                ShiftRun.objects.filter(pk=sh.pk).update(count=sh.count + add)
-        elif sums[sh.pk] + moved[sh.pk] == sh.count:   # (a log whose count someone typed keeps it)
-            refigure(sh)
+            ShiftRun.objects.filter(pk=sh.pk).update(count=sh.count + net)
         else:
-            restat(sh)
-        HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="log", obj_id=sh.pk, line=m.name, field="Pi data imported", old="",
-                                   new=f"{len(ts)} min from {engine.fmt_t(ts[0][0] - MIN)} to {engine.fmt_t(ts[-1][0])}, {add:,} filters added", why="Pi dropout")
+            sh.refresh_from_db()
+            typed = (PpmReading.objects.filter(shift=sh).aggregate(n=Sum("units"))["n"] or 0) - net != sh.count   # a count someone corrected stays
+            restat(sh) if typed else refigure(sh)
+        if mine:
+            n = sum(r.units for r in mine)
+            out.append({"line": m.name, "id": sh.pk, "shift": sh.shift_name or engine.NO_SHIFT, "start": sh.start, "rows": rows_in[sh.pk], "mins": len(mine),
+                        "made": n, "typed": typed})
+            HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="log", obj_id=sh.pk, line=m.name, field="Pi data imported", old="", why="Pi dropout",
+                                       new=f"{len(mine)} min from {engine.fmt_t(mine[0].t - MIN)} to {engine.fmt_t(mine[-1].t)}, {n:,} filters in them")
     for t, code, text in alarms:
         if not MachineError.objects.filter(line=m.name, source="log", code=code[:80], start__gte=t - timedelta(seconds=15), start__lte=t + timedelta(seconds=15)).exists():
             MachineError.objects.create(machine=m, line=m.name, start=t, end=t, code=code[:80], text=text[:300], source="log")
@@ -369,13 +368,25 @@ def _load(m, rows, ctx):
     w = f"{m.name}: {len(new):,} minutes filled in, {filters:,} filters in them." if new else f"{m.name}: nothing new, those minutes have their data already."
     if by_hand:
         w += f" {by_hand:,} of them are in MO runs typed in by hand, so those runs were left as they are."
-    if unsure:
-        w += f" {unsure:,} filters may be counted in the shift after it already, so they weren't added: check that log."
     if waiting:
         w += f" {waiting:,} minutes are waiting: load the file again once {m.name} is reporting."
-    if no_log:
-        w += f" {no_log:,} minutes have no shift log here, so they weren't used."
-    return len(new), w
+    return len(new), w, out
+
+
+def _log_for(m, t, ts, logs, ctx):
+    """The log for a minute no shift log covers: a shift that was missed whole gets one of its own, with nobody on it, from the first to the last of
+    its minutes in the file (up to the logs around it)."""
+    from supervisor.models import HistoryEdit
+    w = engine.machine_window(m, t - timedelta(seconds=30))
+    end = min([w["e"]] + [s.start for s in logs if s.start >= t])
+    last = max(x for x in ts if x <= end)
+    sh = ShiftRun.objects.create(machine=m, line=m.name, shift_name=w["name"], start=t - MIN, end=last, active=False, state="idle", person=None, user_name="", qc_last=t - MIN)
+    HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="log", obj_id=sh.pk, line=m.name, field="Added from the Pi's file", old="",
+                               new=f"{w['name']} {engine.fmt_t(sh.start)} – {engine.fmt_t(last)}", why="Pi dropout")
+    logs.append(sh)
+    logs.sort(key=lambda s: s.start)
+    return sh
+
 
 
 def _credit(m, sh, ts):

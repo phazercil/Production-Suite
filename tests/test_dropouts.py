@@ -178,6 +178,10 @@ class Watching(Dropouts):
             self.beat(5)
             s = c.get("/supervisor/dropouts/").content.decode()
             self.assertIn("On the BARB Pi, paste this", s)
+            d, = self.drops()
+            w = lambda t: timezone.localtime(t).strftime("%Y-%m-%d %H:%M")
+            self.assertIn(f'local_log.py export &quot;{w(d.start - timedelta(minutes=5))}&quot; &quot;{w(d.end + timedelta(minutes=5))}&quot;', s)
+            self.assertEqual(s.count("data-copy="), 2)
             self.assertIn("Paste the scp line", s)
             with mock.patch.object(dropouts, "KEPT_SINCE", self.t):   # before the Pis kept a record
                 s = c.get("/supervisor/dropouts/").content.decode()
@@ -280,3 +284,55 @@ class Importing(Dropouts):
         sh.refresh_from_db()
         self.assertEqual((sh.count, n), (80, 80))
         self.assertTrue(HistoryEdit.objects.filter(kind="log", obj_id=sh.pk, field="Pi data imported").exists())
+
+    def test_each_value_goes_to_the_shift_it_was_read_in(self):
+        """The dropout runs over a shift change, and a whole shift passes with no log: loaded later, each part lands in its own shift."""
+        a = self.gap(n=0)
+        old = self.run_()
+        PpmReading.objects.filter(t__gt=a).delete()
+        engine.ShiftRun.objects.filter(pk=old.pk).update(count=20, active=False, end=a + timedelta(minutes=3), state="idle")
+        cut = a + timedelta(minutes=6)
+        new = engine.ShiftRun.objects.create(machine=self.m, line="Barbara", shift_name="3rd shift", start=cut, active=True, state="running", count=0)
+        PpmReading.objects.create(machine=self.m, line="Barbara", shift=new, t=a + timedelta(minutes=10), ppm=300, units=0, run=True)
+        names = lambda m, t: {"name": "1st shift" if t < a + timedelta(minutes=3) else "2nd shift" if t < cut else "3rd shift",
+                              "s": a - timedelta(hours=1), "e": cut if t < cut else cut + timedelta(hours=8), "noShift": False}
+        with mock.patch.object(engine, "machine_window", side_effect=names):
+            r = self.do("dropImport", text=self.csv(self.kept(a, 9, 1020)))
+        self.assertTrue(r["ok"], r)
+        got = [(x["shift"], x["mins"], x["rows"], x["made"]) for x in r["data"]["shifts"]]
+        self.assertEqual([x[1:] for x in got], [(3, 30, 30), (3, 30, 30), (3, 30, 30)])
+        self.assertEqual([x[0] for x in got][1:], ["2nd shift", "3rd shift"])
+        counts = {x.pk: x.count for x in engine.ShiftRun.objects.filter(pk__in=[y["id"] for y in r["data"]["shifts"]])}
+        self.assertEqual([counts[x["id"]] for x in r["data"]["shifts"]], [50, 30, 30])
+
+    def test_a_jump_counted_in_a_later_piece_of_the_log_moves_back(self):
+        a = self.gap()
+        old = self.run_()
+        back = a + timedelta(minutes=5)
+        engine.ShiftRun.objects.filter(pk=old.pk).update(count=20, active=False, end=back, state="idle")
+        new = engine.ShiftRun.objects.create(machine=self.m, line="Barbara", shift_name="2nd shift", start=back, active=True, state="running", count=60)
+        PpmReading.objects.filter(t__gt=back).update(shift=new)
+        self.do("dropImport", text=self.csv(self.kept(a, 5, 1020)))
+        old.refresh_from_db()
+        new.refresh_from_db()
+        self.assertEqual((old.count, new.count), (70, 10))
+
+    def test_an_mo_run_gets_what_was_made_in_its_time(self):
+        from hmi.models import MoRun
+        a = self.gap(jump=False)
+        sh = self.run_()
+        engine.close_log(sh, self.t)
+        MoRun.objects.filter(shift=sh).delete()
+        r = MoRun.objects.create(shift=sh, line="Barbara", mo="X1", item="P", qty=20, start_time=sh.start, end_time=a + timedelta(minutes=2))
+        self.do("dropImport", text=self.csv(self.kept(a, 5, 1020)))
+        r.refresh_from_db()
+        self.assertEqual(r.qty, 40)
+
+    def test_a_count_corrected_by_hand_stays(self):
+        a = self.gap()
+        sh = self.run_()
+        engine.close_log(sh, self.t)
+        engine.ShiftRun.objects.filter(pk=sh.pk).update(count=95)
+        r = self.do("dropImport", text=self.csv(self.kept(a, 5, 1020)))
+        sh.refresh_from_db()
+        self.assertEqual((sh.count, r["data"]["shifts"][0]["typed"]), (95, True))
