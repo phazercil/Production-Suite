@@ -103,13 +103,17 @@
       L ? kpi('Crew wages', money(T.laborCost, 0), T.laborPerUnit != null ? `${money(T.laborPerUnit, 4)} per filter` : '') : ''
     ].join('');
     // chart
+    // chart: each bar has its number on top and its uptime written underneath, so nothing needs hovering to be read
     const B = R.buckets, max = Math.max(1, ...B.map(b => b.units || 0));
+    const short = v => v >= 99950 ? `${Math.round(v / 1000)}k` : v >= 1000 && B.length > 14 ? `${(v / 1000).toFixed(1).replace('.0', '')}k` : n0(v);
+    const made = B.filter(b => !b.future && b.units > 0), avg = made.length > 1 ? made.reduce((a, b) => a + b.units, 0) / made.length : null;
+    const level = u => u >= 85 ? 'ok' : u >= 70 ? 'warn' : 'bad';
     const chart = `<div class="card"><h2>Filters made · ${esc(R.period.label)}</h2><div class="chart">${B.map(b => {
       const h = b.future ? 0 : Math.max(1, (b.units || 0) / max * 100);
       const tip = b.future ? `${b.label}: still to come` : `${b.label}: ${n0(b.units)} filters · uptime ${pct(b.uptime)} · ${hrs(b.down)} down${b.qcFail ? ` · ${b.qcFail} QC fails` : ''}`;
       return `<div class="col ${b.key && !b.future ? 'drill' : ''} ${b.future ? 'future' : ''}" ${b.key && !b.future ? `data-period="${esc(b.key)}"` : ''} title="${esc(tip)}">
-        <div class="bar" style="height:${h}%"></div>${b.uptime != null ? `<div class="up" style="bottom:calc(${b.uptime}% * .82 + 18px)"></div>` : ''}<label>${esc(b.label)}</label></div>`;
-    }).join('')}</div><div class="legend"><span><i style="background:var(--s-accent)"></i>Filters made</span><span><i style="background:#e3b341;border-radius:50%"></i>Uptime %</span>${R.drill.buckets ? '<span>Click a bar to look closer</span>' : ''}</div></div>`;
+        <div class="plot"><b class="v">${b.future || !b.units ? '' : short(b.units)}</b><div class="bar" style="height:${h}%"></div></div><label>${esc(b.label)}</label><span class="up ${b.future || b.uptime == null ? '' : level(b.uptime)}">${b.future ? '' : b.uptime == null ? '—' : `${Math.round(b.uptime)}%`}</span></div>`;
+    }).join('')}</div><div class="legend"><span><i style="background:var(--s-accent)"></i>Filters made (number on the bar)</span><span>Under each: uptime, <b class="ok">85% or more</b>, <b class="warn">70 to 84%</b>, <b class="bad">under 70%</b></span>${avg ? `<span>Average ${n0(avg)}, where any were made</span>` : ''}${R.drill.buckets ? '<span>Click a bar to look closer</span>' : ''}</div></div>`;
     // table
     const childName = byOp ? 'Operator' : { plant: 'Line', line: 'Shift', shift: 'MO' }[R.scope.level];
     const cols = byOp ? [['Filters', r => n0(r.units)], ['Running', r => hrs(r.run)], ['Avg speed', r => r.ppmAvg == null ? '—' : `${n1(r.ppmAvg)} ${esc(r.speedUnit)}`],

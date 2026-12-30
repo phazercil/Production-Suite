@@ -154,6 +154,7 @@ urlpatterns = [
     path("supervisor/log/<int:pk>/", supervisor.log, name="supervisor-log"),
     path("supervisor/edit/<str:kind>/<int:pk>/", supervisor.edit, name="supervisor-edit"),
     path("supervisor/recipes/", supervisor.recipes_page, name="supervisor-recipes"),
+    path("supervisor/dropouts/", supervisor.dropouts_page, name="supervisor-dropouts"),
     path("supervisor/raci/", supervisor.raci_page, name="supervisor-raci"),
     path("supervisor/build/", supervisor.build_list, name="supervisor-build"),
     path("supervisor/build/new/", supervisor.build_add, name="supervisor-build-add"),

@@ -24,10 +24,10 @@ def stops_for(sh):
 
 def codes_between(line, a, b):
     """The machine error codes that showed on the line at some time between a and b (codes switched off left out)."""
-    from .machineerrors import hide_off
+    from .machineerrors import HIDDEN, hide_off
     from .models import MachineError
     from django.db.models import Q
-    qs = hide_off(MachineError.objects.filter(line=line, start__lt=b).filter(Q(end__isnull=True) | Q(end__gt=a)).exclude(code=""))
+    qs = hide_off(MachineError.objects.filter(line=line, start__lt=b).filter(Q(end__isnull=True) | Q(end__gt=a)).exclude(code="").exclude(source__in=HIDDEN))
     return list(dict.fromkeys(qs.order_by("start").values_list("code", flat=True)))
 
 

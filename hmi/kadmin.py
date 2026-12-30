@@ -1624,6 +1624,7 @@ RULE_GROUPS = [
     ("Downtime", "When the line counts as stopped and when operators are asked why.", [
         ("stopPpm", "Stopped at or below", "Speed readings at or below this count as downtime, unless the machine has a run signal (Admin › Connections › Machine data).", 0, "P/m", None),
         ("minDown", "Log a stop as downtime after", "Shorter stops still count against uptime but need no reason.", 1, "min", None),
+        ("dropoutMin", "A Pi has dropped out after", "A line whose Pi has sent nothing for this long is listed in Supervisor › Pi dropouts. It sends its run time about every 10 seconds, also while the machine is idle.", 1, "min", None),
         ("reasonAfter", "Ask for a reason once unexplained stops add up to", "Stops without a reason are collected until they reach this; then the operator must pick a reason. 0 asks at every stop.", 0, "min", None),
         ("fitRecipe", "Give an MO what ran just before it on its recipe", "When a machine changed to an MO's recipe on an earlier shift and ran with no MO on it, those filters "
          "go to the MO that's picked there next, as long as it's that recipe's filter and nothing else ran in between. The planner is told. A run you delete isn't added again.", 0, "", "bool"),

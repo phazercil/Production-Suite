@@ -264,3 +264,5 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .sv-cut{border-top:1px dashed var(--s-rule);margin-top:4px}.sv-cut p{margin:0}
 .sv-unsaved{outline:2px solid var(--warn,#e3b341);outline-offset:1px}
 .s2k-bar,.sv .flash .row{display:flex;gap:10px;align-items:center}
+.sv-cmd{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sv-cmd pre{flex:1 1 320px;margin:0;padding:10px 12px;border:1px solid var(--line,#444);border-radius:8px;overflow:auto;user-select:all}

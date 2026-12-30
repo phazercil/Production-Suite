@@ -324,10 +324,12 @@ def silent(sh):
 def missing(sh):
     """What the log's page says when the machine sent no data for part of it: {"mins", "of", "most"} of its working minutes (breaks out), or
     None under 10 minutes. most: over half, so the uptime worked out from the rest means nothing."""
+    from hmi.dropouts import ignored
     gone = silent(sh)
     if len(gone) < 10:
         return None
     win = engine.planned_windows(sh) + list(Downtime.objects.filter(shift=sh).values_list("start_time", "end_time"))   # (in a stop: it's known)
+    win += ignored(sh.line, sh.start, sh.end)
     off = lambda t: any(a < t <= b for a, b in win)
     n = sum(1 for t in gone if not off(t))
     total = n + engine.shift_stats(sh)["mins"]

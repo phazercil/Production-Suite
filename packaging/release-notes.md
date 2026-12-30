@@ -1,3 +1,15 @@
+## What's new in 1.9.91
+
+**Pi dropouts** (Supervisor › Pi dropouts). A line whose Pi sends nothing for 2 minutes is listed with when it stopped, when it came back and how long it was. The limit is in Supervisor › Rules. Each line is watched by itself. If all of them stop together, the page points at aps.dev or the network. If Tone's or Salvatore's inkjet keeps counting, it says the machine is probably off. The Line status page shows a notice while one is down.
+
+- **Once the line is back**, each dropout has two commands with Copy buttons: "Get the missing values", and "See everything from this dropout" with its times filled in (5 minutes added at each end).
+- **Import CSV** loads the file the Pi makes. Only minutes with no data are filled in, so loading a file twice adds nothing. Each value goes to the shift it was read in, and that shift's units, uptime, downtime and MO runs are worked out again. A shift that has no log gets one. The page lists how many rows went to each shift.
+- **Filters aren't counted twice.** When a line comes back, its counter's whole jump is counted in the first minute. Importing moves those filters to the minutes they were made in.
+- **Ignore**, with a reason, for a machine that was switched off. Its shift log no longer asks for that time.
+- The Pis kept no record before 12:52 pm on 12/30/2026, so earlier dropouts can't be recovered this way.
+
+**The Filters made chart in Reports is easier to read.** Each bar has its number on top and its uptime written underneath, so nothing needs hovering.
+
 ## What's new in 1.9.90
 
 **Unscheduling an end-band run that's partly made keeps its count.** Taking one off the board threw away what the machine or station had made, so the whole order came back as still to make. The same went for Arts & Crafts and Glue Bead. Now what's made stays, and the rest goes to Orders › On hold. Put back on the board, or scheduled again, it makes only the rest. If all of it was made, the stage is completed.

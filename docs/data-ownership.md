@@ -48,6 +48,7 @@ changes it only through its owner's own path (see `docs/engineering-checklist.md
 |---|---|---|---|---|
 | Orders (MO number, part, qty, due) | S2K where connected; else workbook import or the Scheduler's order form | `MO` | `plant.mofamily.upsert()` | Scheduler, kiosk, Reports |
 | What was made (counts) | Machine counter; operator and supervisor corrections | `ShiftRun.count`, `MoRun`, `MO.produced` | `hmi.engine`, `supervisor.build` | Reports, S2K posting |
+| Pi dropouts (when a line's logger stopped), and what's loaded from its file | `<LINE>_run_seconds` in the report table; the Pi's CSV | `MachineError` source "dropout" (not an error: `machineerrors.HIDDEN`); the values: `PpmReading`, only in minutes with none | `hmi.dropouts`, commands `dropImport`, `dropIgnore` | Supervisor › Pi dropouts, Line status |
 | What was made with no MO | Machine minute readings no MO run or log has | not stored; assigned: `MoRun` + `MO.produced` + `HistoryEdit` | `scheduler.unassigned.stretches()`, command `ranAssign` | Scheduler › Ran without an MO |
 | Corrections to history | Supervisor › History builder / edits | `HistoryEdit` (who, when, why, before/after) | `supervisor.edit` | Reports |
 | People, PINs, roles | Paycom import (identity), Team page (roles, PINs) | `Person` | `apply_paycom()`, `apply_people()` | Everything |
