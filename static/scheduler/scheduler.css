@@ -407,7 +407,7 @@ tr.me td{background:var(--accent-soft)}
 .small.bad{color:var(--bad)}
 
 /* time gained or lost, under the block it's for */
-.hpace{position:absolute;top:45px;z-index:2;pointer-events:none;white-space:nowrap}.hpace.l1{top:60px}
+.hpace{position:absolute;top:45px;margin-left:4px;z-index:2;pointer-events:none;white-space:nowrap}.hpace.l1{top:60px}
 /* the Schedule Board viewer: the board alone, as big as the screen, to look at only */
 .planner.view .rail,.planner.view .kpis,.planner.view .latetog,.planner.view #prev,.planner.view #next,.planner.view #today,.planner.view #jump,.planner.view .splitbtn{display:none}
 .planner.view .board{grid-template-columns:minmax(0,1fr)}

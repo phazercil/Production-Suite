@@ -6,6 +6,14 @@
 
 **A machine that was switched off isn't "missing data".** Where a shift log says the machine sent no data, and on Pi dropouts, there are two more choices: "Log it as downtime" with a reason (No operator, for one), or Ignore with why. Either one clears the warning on the log and the ⚠ in Reports. Downtime is added for the missing minutes only, breaks left out. Ignore logs nothing, and the time still counts as not running.
 
+**Schedule Board viewer** (Scheduler › Board viewer, `/scheduler/viewer/`). The board by itself, for a TV or a kiosk: no menus, no orders list, and nothing on it can be changed. It keeps to the current time and refreshes every minute. Scroll it to look around; it goes back to now after two minutes. Add `?scale=day` to open on today instead of the week. It needs no login.
+
+**Time gained or lost is under the "ran" blocks on the board**, so it isn't cut off on narrow ones. When two are close together the second goes on a line below. If there's still no room, hover over the block to see it.
+
+**A shift log shows what was made with no MO.** It's under MO runs and counts, with the recipe, how many and when, and a box to give it to an MO. The On MO runs figure says how many have none.
+
+**OEE and scrap rate on the shift log page**, worked out the same way as on the Shift logs list.
+
 ## What's new in 1.9.91
 
 **Pi dropouts** (Supervisor › Pi dropouts). A line whose Pi sends nothing for 2 minutes is listed with when it stopped, when it came back and how long it was. The limit is in Supervisor › Rules. Each line is watched by itself. If all of them stop together, the page points at aps.dev or the network. If Tone's or Salvatore's inkjet keeps counting, it says the machine is probably off. The Line status page shows a notice while one is down.
