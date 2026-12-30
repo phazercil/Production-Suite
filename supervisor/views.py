@@ -559,7 +559,7 @@ def _local_input(dt):
     return local(dt).strftime("%Y-%m-%dT%H:%M") if dt else ""
 
 
-def _fields(kind, x):
+def _fields(kind, x, known=None):
     """The form for a record: [{name, label, type, value, options?, help?}]."""
     from hmi import engine
 
@@ -572,7 +572,7 @@ def _fields(kind, x):
                 {"name": "end", "label": "End", "type": "datetime-local", "value": _local_input(x.end_time)},
                 {"name": "reason", "label": "Reason", "type": "select", "value": x.reason or "", "options": [("", "Not entered")] + [(r, r) for r in reasons]},
                 {"name": "notes", "label": "Notes", "type": "textarea", "value": x.notes},
-                {"name": "mo", "label": "MO", "type": "text", "value": x.mo}]
+                {"name": "mo", "label": "MO", "type": "text", "value": _mo(x, known), "list": "mo-0"}]
     if kind == "log":
         from plant.models import Person
         names = list(Person.objects.order_by("name").values_list("name", flat=True))
@@ -594,7 +594,7 @@ def _fields(kind, x):
         vals = x.recorded()
         items = qc.items_for_part(x.shift.machine.stage if x.shift and x.shift.machine else "s1", x.item, vals=vals)
         out = [{"name": "t", "label": "Time", "type": "datetime-local", "value": _local_input(x.t)},
-               {"name": "mo", "label": "MO", "type": "text", "value": x.mo}]
+               {"name": "mo", "label": "MO", "type": "text", "value": _mo(x, known), "list": "mo-0"}]
         reasons = engine.config().get("scrapReasons") or []
         for it in items:
             if it["key"] == "scrap" and reasons:   # scrap by reason: one box each, the scrap is their total
@@ -628,7 +628,7 @@ def _fields(kind, x):
     if kind == "roll":
         return [{"name": "roll", "label": "Roll", "type": "text", "value": x.roll}, {"name": "material", "label": "Material", "type": "text", "value": x.material},
                 {"name": "lot", "label": "Lot", "type": "text", "value": x.lot}, {"name": "feet", "label": "Feet", "type": "number", "value": "" if x.feet is None else x.feet},
-                {"name": "mo", "label": "MO", "type": "text", "value": x.mo}, {"name": "by", "label": "Loaded by", "type": "text", "value": x.by},
+                {"name": "mo", "label": "MO", "type": "text", "value": _mo(x, known), "list": "mo-0"}, {"name": "by", "label": "Loaded by", "type": "text", "value": x.by},
                 {"name": "t", "label": "Loaded", "type": "datetime-local", "value": _local_input(x.t)},
                 {"name": "off_t", "label": "Taken off", "type": "datetime-local", "value": _local_input(x.off_t), "help": "Blank: on until the next roll."}]
     from hmi import scrapby
@@ -642,7 +642,9 @@ def _fields(kind, x):
             scrap[-1]["help"] = (scrap[-1].get("help", "") + f" The run's scrap is {x.scrap}: {x.scrap - sum(by.get(r, 0) for r in rs)} of it has no reason.").strip()
     else:
         scrap = [{"name": "scrap", "label": "Scrap", "type": "number", "value": x.scrap}]
-    return [{"name": "mo", "label": "MO", "type": "text", "value": x.mo}, {"name": "item", "label": "Item", "type": "text", "value": x.item,
+    from .edit import seen
+    no, part = seen(x, known)
+    return [{"name": "mo", "label": "MO", "type": "text", "value": no, "list": "mo-0"}, {"name": "item", "label": "Item", "type": "text", "value": part,
              "help": "Blank: the MO's part."},
             {"name": "qty", "label": "Qty", "type": "number", "value": x.qty}, *scrap,
             {"name": "start", "label": "Start", "type": "datetime-local", "value": _local_input(x.start_time)},
@@ -800,6 +802,19 @@ def build_not_scheduled(request, pk):
 
 
 @require_http_methods(["POST"])
+def build_do(request, pk, what):
+    """Two corrections to a whole log, from its page: another operator took over at a time (handover), and the minutes the machine sent nothing
+    for filled in from its MO runs and stops (gap)."""
+    from hmi import engine
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    r = engine.execute({"handover": "histHandover", "gap": "histFillGap"}[what],
+                       {"id": pk, **{k: request.POST.get(k, "") for k in ("at", "who", "why")}}, engine.Ctx(user=me))
+    return _to_builder(f"/supervisor/build/{pk}/", r)
+
+
+@require_http_methods(["POST"])
 def build_rejoin(request, pk):
     """Join the log after this one onto it, up to the shift's real end (supervisor/rejoin.py)."""
     from hmi import engine
@@ -827,7 +842,7 @@ def _rows_posted(post):
     return [{k: post.get(f"{k}_{i}", "") for k in keys} for i in range(MAX_ROWS)]
 
 
-def _builder_ctx(me, rows, msg="", err=""):
+def _builder_ctx(me, rows, msg="", err="", offer=None):
     from plant.models import Person
 
     from .build import MAX_ROWS
@@ -838,7 +853,8 @@ def _builder_ctx(me, rows, msg="", err=""):
     rs = reasons()   # scrap by reason: one box each in every row, the scrap is their total
     return {"mode": "supervisor", "me": me, "can": perms.can(me, EDIT_PERM), "msg": msg, "err": err, "nobody": NOBODY,
             "people": list(Person.objects.order_by("name").values_list("name", flat=True)), "scrapReasons": rs,
-            "rows": [{"i": i, "r": r, "hide": i >= shown, "by": [(j, x, r.get(f"scrapBy{j}", "")) for j, x in enumerate(rs)]}
+            "choices": [{"i": i, "mos": offer["mo"][rx][:400], "parts": offer["part"][rx]} for i, rx in enumerate(offer["mo"])] if offer else [],
+            "rows": [{"i": i, "r": r, "hide": i >= shown, "list": list(offer["mo"]).index(r.get("recipe") or "") if offer else None, "by": [(j, x, r.get(f"scrapBy{j}", "")) for j, x in enumerate(rs)]}
                      for i, r in enumerate(rows[:MAX_ROWS])]}
 
 
@@ -860,12 +876,15 @@ def _build_logs(line, want, empty, needs):
 def _build_beside(request, sh):
     """(the log before this one, the one after it, the list to go back to), by start time, among those the History builder last listed for
     this person (its line and Needs). With no list opened yet: every line's. Looks 60 days either way."""
-    from .build import to_fill
+    from .build import fill_logs
     x = request.session.get("build.list") or {}
     want, line = x.get("need") or "", x.get("line") or ""
     lo, hi = sh.start - timedelta(days=60), sh.start + timedelta(days=60)
-    needs = {r.pk: r.need for r in to_fill(line, lo, hi)} if want in ("operator", "parts") else {}
-    qs = _build_logs(line, want, x.get("empty"), needs).filter(start__gte=lo, start__lte=hi).exclude(pk=sh.pk)
+    if want in ("operator", "parts"):   # (asked for the two beside it only, not worked out for every log in the 120 days)
+        qs = fill_logs(line, lo, hi).filter(user_name="") if want == "operator" else fill_logs(line, lo, hi).exclude(user_name="")
+    else:
+        qs = _build_logs(line, want, x.get("empty"), {}).filter(start__gte=lo, start__lte=hi)
+    qs = qs.exclude(pk=sh.pk)
     before = qs.filter(Q(start__lt=sh.start) | Q(start=sh.start, pk__lt=sh.pk)).order_by("-start", "-pk").first()
     after = qs.filter(Q(start__gt=sh.start) | Q(start=sh.start, pk__gt=sh.pk)).order_by("start", "pk").first()
     return before, after, "/supervisor/build/" + (f"?{x['q']}" if x.get("q") else "")
@@ -899,12 +918,18 @@ def build_list(request):
         "msg": request.GET.get("msg", "")[:200]})
 
 
+def _mo(x, known=None):
+    """A record's MO number as people see it (edit.seen)."""
+    from .edit import seen
+    return seen(x, known)[0]
+
+
 def _span(a, b):
     from suite.templatetags.suite import clock
     return f"{clock(a)} – {clock(b)}" if b else f"{clock(a)} – running"
 
 
-def _cols(kind, x):
+def _cols(kind, x, known=None):
     """The one-line summary of a record on a log's page: [(text, style)], style "" | "warn" | "ok" | "bad" | "muted"."""
     from suite.templatetags.suite import clock, num
     if kind == "downtime":
@@ -912,12 +937,15 @@ def _cols(kind, x):
     if kind == "morun":
         from hmi import scrapby
         by = scrapby.of_run(x) if scrapby.reasons() else {}
-        return [(f"MO {x.mo}", ""), (x.item, ""), (f"{num(x.qty)} made", ""),
+        from .edit import seen
+        no, part = seen(x, known)
+        return [(f"MO {no}", ""), (part, ""), (f"{num(x.qty)} made", ""),
                 (f"{num(x.scrap)} scrap" + (" (" + ", ".join(f"{k} {v}" for k, v in by.items()) + ")" if by else ""), ""), (_span(x.start_time, x.end_time), "muted")]
     if kind == "qc":
-        return [(clock(x.t), ""), (f"{x.mo} · {x.item}", ""), (x.by, ""), ("Pass" if x.passed else "Fail", "ok" if x.passed else "bad"), (f"{num(x.scrap)} scrap", "")]
+        from .edit import seen
+        return [(clock(x.t), ""), (f"{seen(x, known)[0]} · {x.item}", ""), (x.by, ""), ("Pass" if x.passed else "Fail", "ok" if x.passed else "bad"), (f"{num(x.scrap)} scrap", "")]
     if kind == "roll":
-        return [(f"Roll {x.roll}", ""), (x.material, ""), (f"Lot {x.lot}" if x.lot else "", ""), (f"MO {x.mo}" if x.mo else "", ""),
+        return [(f"Roll {x.roll}", ""), (x.material, ""), (f"Lot {x.lot}" if x.lot else "", ""), (f"MO {_mo(x, known)}" if x.mo else "", ""),
                 (f"loaded {clock(x.t)}" + (f", off {clock(x.off_t)}" if x.off_t else ""), "muted")]
     return [(x.by or NOBODY, "" if x.by else "muted"), (_span(x.start, x.end), ""), (f"{x.minutes} min", ""), (x.ended, "muted")]
 
@@ -983,9 +1011,12 @@ def build_fill(request, pk):
     recs = {"morun": MoRun.objects.filter(shift=sh).order_by("start_time"), "downtime": Downtime.objects.filter(shift=sh).order_by("start_time"),
             "qc": QCCheck.objects.filter(shift=sh).order_by("t"), "roll": RollTag.objects.filter(shift=sh).order_by("t"),
             "co": ChangeoverPiece.objects.filter(shift=sh).order_by("start")}
-    sections = []
+    recs = {k: list(v) for k, v in recs.items()}
+    from .build import choices, missing
+    offer = choices(sh, [r.get("recipe") or "" for r in rows]) if perms.can(me, EDIT_PERM) else None
+    sections, known = [], {}
     for kind, title in (("morun", "MO runs and counts"), ("downtime", "Downtime"), ("qc", "QC checks and scrap"), ("roll", "Roll tags"), ("co", "Changeovers")):
-        items = [{"x": x, "kind": kind, "cols": _cols(kind, x), "fields": _fields(kind, x), "split": kind == "downtime", "move": kind == "morun"} for x in recs[kind]]
+        items = [{"x": x, "kind": kind, "cols": _cols(kind, x, known), "fields": _fields(kind, x, known), "split": kind == "downtime", "move": kind == "morun"} for x in recs[kind]]
         sections.append({"kind": kind, "title": title, "items": items, "label": LABEL[kind].lower()})
     ids = {k: [x.pk for x in v] for k, v in recs.items()}
     q = Q(kind="log", obj_id=sh.pk)
@@ -993,8 +1024,8 @@ def build_fill(request, pk):
         if v:
             q |= Q(kind=k, obj_id__in=v)
     here = f"/supervisor/build/{sh.pk}/"
-    ctx = _builder_ctx(me, rows, request.GET.get("msg", "")[:200], err)
-    ctx.update({"sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
+    ctx = _builder_ctx(me, rows, request.GET.get("msg", "")[:200], err, offer)
+    ctx.update({"missing": missing(sh), "atLocal": _local_input(sh.start), "endLocal": _local_input(sh.end), "sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
                 "newForms": _new_forms(sh, add_runs=sh.active), "hasRuns": bool(recs["morun"]), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
                 "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL,

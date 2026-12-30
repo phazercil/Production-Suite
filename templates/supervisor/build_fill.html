@@ -16,20 +16,26 @@
   {% if not can %}<div class="flash">You can look but not change anything: correcting history needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
   {% if notScheduled %}<div class="flash" role="status"><b>{{ notScheduled.label }}.</b> The whole log is planned time, not downtime: uptime, OEE, the reports and Grafana leave it out. Marked by {{ notScheduled.by }}{% if notScheduled.t %} {{ notScheduled.t|day }} {{ notScheduled.t|clock }}{% endif %}.
     {% if can %}<form method="post" action="/supervisor/build/{{ sh.pk }}/not-scheduled" style="display:inline">{% csrf_token %}<input type="hidden" name="undo" value="1"><button class="btn sm ghost">Take it back</button></form>{% endif %}</div>{% endif %}
+  {% if missing and not notScheduled %}<div class="flash" role="status"><b>The machine sent no data for {{ missing.mins }} of this log's {{ missing.of }} working minutes{% if missing.most %}, so its uptime can't be told{% endif %}.</b>
+    {% if can and hasRuns %}If it ran then, check the MO runs and stops below, then fill the time in from them: minutes in an MO run count as running, minutes in a stop as stopped, and the filters the machine didn't count are added. The minutes it did send stay as they are.
+    <form method="post" action="/supervisor/build/{{ sh.pk }}/gap" class="row" style="margin-top:8px">{% csrf_token %}<input type="text" name="why" placeholder="Why (kept with the change)" aria-label="Why"><button class="btn">Fill in the missing time</button></form>
+    {% elif can %}Enter what was made in the Machine operator log first. Then the missing time can be filled in from it.{% endif %}</div>{% endif %}
   <div class="sv-kpis">
     <div class="kpi"><span>Units made</span><b>{{ sh.count|num }}</b></div>
     <div class="kpi"><span>On MO runs</span><b>{{ units|num }}</b></div>
-    <div class="kpi"><span>Uptime</span><b>{% if st.mins %}{{ st.uptime }}%{% else %}—{% endif %}</b></div>
+    <div class="kpi"><span>Uptime</span><b>{% if missing.most %}—{% elif st.mins %}{{ st.uptime }}%{% else %}—{% endif %}</b>{% if missing.most %}<small>no machine data</small>{% endif %}</div>
     <div class="kpi"><span>Downtime</span><b>{% if st.mins %}{{ st.down }} min{% else %}—{% endif %}</b></div>
     <div class="kpi"><span>Scrap on QC checks</span><b>{{ scrap|num }}</b></div>
   </div>
 
   {% if not sh.active %}<details class="card sv-grp" id="paper" {% if paperOpen %}open{% endif %}><summary><b>Machine operator log</b><span class="muted">{% if hasRuns %}this log's MO runs are in: correct them under MO runs and counts{% else %}by the recipe loaded in the machine: check the MO, add scrap, Save{% endif %}</span></summary>
-    {% if hasRuns %}<p class="muted" style="margin:8px 16px">This log already has its MO runs (from the kiosk, or saved here). To change an MO, a quantity, scrap or times, open the run under <a href="#sec-morun">MO runs and counts</a> below. To enter them again from the paper log, delete them there first, so nothing is counted twice.</p>
-    {% else %}<form method="post" class="sv-form">{% csrf_token %}
+    {% if hasRuns %}{% include "supervisor/_choices.html" %}<p class="muted" style="margin:8px 16px">This log already has its MO runs (from the kiosk, or saved here). To change an MO, a quantity, scrap or times, open the run under <a href="#sec-morun">MO runs and counts</a> below. To enter them again from the paper log, delete them there first, so nothing is counted twice.</p>
+    {% else %}<form method="post" class="sv-form" {% if request.method == "POST" %}data-posted="1"{% endif %}>{% csrf_token %}
     <p class="muted">One row per operator and part. A new operator splits the log at the time their row starts, so each person gets their own units, uptime and downtime. Leave Qty blank to use what the machine counted in that time. Leave Operator blank for time nobody was on it.</p>
     {% if not byRecipe %}<p class="muted">{{ sh.line }}'s machine data has no recipe for this log, so the rows can't start by recipe: one row for the whole log. The recipe is read when it's wired in Admin › Connections › Machine data.</p>{% endif %}
     {% if rows.0.r.recipe %}<p class="muted">The rows start as one per recipe the machine had loaded, with the filter that recipe is for and what the machine counted. <b>Two parts on the same recipe</b> (no changeover pressed): enter the first part's quantity in its row's Qty and press <b>Split</b>. The row ends at the minute the machine's count reached that quantity, and a new row takes the rest for the second part. Enter its part, then Save.</p>{% endif %}
+    <p class="muted"><b>Another operator took over:</b> change the row's To to that time and press <b>Split</b>. A new row takes the time after it, with what the machine counted then. Enter who took over, then Save.</p>
+    {% include "supervisor/_choices.html" %}
     {% if can %}<button type="submit" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px">Save</button>{% endif %}{# Enter in a box saves, not the first row's Split #}
     {% include "supervisor/_build_rows.html" with qtyhint="counted" split=True %}
     {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why" value="{{ request.POST.why|default:'' }}" placeholder="e.g. From the 1st shift paper log"></label>
@@ -42,6 +48,14 @@
       <div class="row"><button class="btn go" name="action" value="save">Save</button></div>{% endif %}
     </form></details>
 
+  {% if can and not sh.active %}<details class="card sv-grp" id="handover"><summary><b>Another operator took over</b><span class="muted">split this log at the time they started</span></summary>
+    <p class="muted" style="margin:8px 16px">Everything after that time becomes the new operator's own log: units, uptime, stops and checks. An MO run going on then is split too, by what the machine counted before and after. Its scrap stays with the first operator. The MO's total doesn't change.</p>
+    <form method="post" action="/supervisor/build/{{ sh.pk }}/handover" class="sv-form sv-recform">{% csrf_token %}
+      <label class="fld"><span>Took over at</span><input type="datetime-local" name="at" min="{{ atLocal }}" max="{{ endLocal }}" value="{{ atLocal }}" required></label>
+      <label class="fld"><span>Who took over</span><select name="who" required><option value="">Pick who</option>{% for n in people %}{% if n != sh.user_name %}<option>{{ n }}</option>{% endif %}{% endfor %}</select></label>
+      <label class="fld"><span>Why (kept with the change)</span><input type="text" name="why" placeholder="e.g. First shift stayed until 6"></label>
+      <div class="row"><button class="btn go">Split the log</button></div></form></details>{% endif %}
+
   {% for sec in sections %}<details class="card sv-grp" id="sec-{{ sec.kind }}" {% if sec.items or sec.kind == "morun" or sec.kind == "downtime" %}open{% endif %}>
     <summary><b>{{ sec.title }}</b><span>{{ sec.items|length }}</span></summary>
     <div class="sv-recs">
@@ -51,8 +65,19 @@
         {% if can %}<label class="fld"><span>Why (kept with the change)</span><input type="text" name="why"></label>
         <div class="row"><button class="btn go" name="action" value="save">Save</button><span class="grow"></span>
           <label class="chk"><input type="checkbox" name="sure" value="1"> Yes, delete it</label><button class="btn bad" name="action" value="delete">Delete</button></div>{% endif %}
-        <p class="note"><a href="/supervisor/edit/{{ r.kind }}/{{ r.x.pk }}/?back={{ here|urlencode }}">{% if r.split %}Split this stop, or see {% elif r.move %}Move part of this run to another MO, or see {% else %}See {% endif %}every change to it</a></p>
-      </form></details>
+        <p class="note"><a href="/supervisor/edit/{{ r.kind }}/{{ r.x.pk }}/?back={{ here|urlencode }}">See every change to it</a></p>
+      </form>
+      {% if can and r.split and r.x.minutes > 1 %}<form method="post" action="/supervisor/edit/downtime/{{ r.x.pk }}/" class="sv-form sv-recform sv-cut">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}#sec-downtime">
+        <p><b>Split this stop</b> <span class="muted">in two at a time. Each part can have its own reason.</span></p>
+        <label class="fld"><span>Split at</span><input type="datetime-local" name="at" value="{{ r.x.start_time|date:'Y-m-d\TH:i' }}" required></label><label class="fld"><span>Why</span><input type="text" name="why"></label>
+        <div class="row"><button class="btn" name="action" value="split">Split stop</button></div></form>{% endif %}
+      {% if can and r.move and r.x.qty > 1 %}<form method="post" action="/supervisor/edit/morun/{{ r.x.pk }}/" class="sv-form sv-recform sv-cut">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}#sec-morun">
+        <p><b>Split this run</b> <span class="muted">two MOs ran in it. Enter the other MO, and how many of the last filters were its, or the time it changed over. For another operator, use <a href="#handover">Another operator took over</a>.</span></p>
+        <label class="fld"><span>The other MO</span><input type="text" name="mo" list="mo-0" autocomplete="off" required maxlength="40"></label>
+        <label class="fld"><span>How many were its</span><input type="number" name="qty" min="1" step="1"></label>
+        <label class="fld"><span>or from (time)</span><input type="datetime-local" name="at"></label>
+        <label class="fld"><span>Why</span><input type="text" name="why"></label>
+        <div class="row"><button class="btn" name="action" value="move">Split run</button></div></form>{% endif %}</details>
     {% empty %}<p class="muted sv-none">None on this log.{% if sec.kind == "morun" and not sh.active %} Enter them in the <a href="#paper">Machine operator log</a> above.{% endif %}</p>{% endfor %}
     {% if can and sec.kind in newForms %}<details class="sv-rec sv-new"><summary><em>+ Add {% if sec.kind == "downtime" %}a stop{% elif sec.kind == "morun" %}an MO run{% elif sec.kind == "qc" %}a QC check{% else %}a roll tag{% endif %}</em></summary>
       <form method="post" action="/supervisor/build/{{ sh.pk }}/add/{{ sec.kind }}" class="sv-form sv-recform">{% csrf_token %}

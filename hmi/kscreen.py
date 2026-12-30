@@ -1144,6 +1144,12 @@ def report_for(sh, need_reason=0):
            for r in MoRun.objects.filter(shift=sh).order_by("start_time")]
     if sh.active and sh.mo_id:
         mos.append({"mo": sh.mo.number, "item": sh.mo.part, "qty": sh.mo_count, "scrap": 0, "start": sh.mo_start, "end": None})
+    from plant.mofamily import shown   # the S2K MO of this machine's stage (1MG…), the one to post against; records keep the order's
+    stage, known = sh.machine.stage if sh.machine else "s1", {}
+    for m in mos:
+        m["mo"], m["item"] = shown(m["mo"], m["item"], stage, known)
+    for x in (*downs, *qc, *rolls):   # (only as shown: none of these is saved from here)
+        x.mo = shown(x.mo, "", stage, known)[0]
     by = Counter()
     for d in downs:
         by[d.reason or "Not entered"] += d.minutes or 0
@@ -1155,7 +1161,7 @@ def report_for(sh, need_reason=0):
     cos = []
     for cid in ids:   # every changeover this shift worked on, with each person's and shift's part of it
         ps = list(ChangeoverPiece.objects.filter(co_id=cid).order_by("start"))
-        cos.append({"new": ps[-1].new_mo, "old": ps[0].old_mo, "mins": sum(x.minutes for x in ps), "pieces": ps,
+        cos.append({"new": shown(ps[-1].new_mo, "", stage, known)[0], "old": shown(ps[0].old_mo, "", stage, known)[0], "mins": sum(x.minutes for x in ps), "pieces": ps,
                     "finished": any(x.ended == "finished" for x in ps)})
     # every planned stretch in the shift: the shift's own lunch and breaks, start-up, and breaks added from Schedule a break
     from plant.util import extra_breaks

@@ -1,0 +1,3 @@
+{% load suite %}{# What the MO and Part boxes offer on a log's page (supervisor/build.py choices): choices #}
+{% for c in choices %}<datalist id="mo-{{ c.i }}">{% for m in c.mos %}<option value="{{ m.no }}" data-part="{{ m.part }}">{{ m.part }} · {{ m.qty|num }}{% if m.due %} · due {{ m.due|date:"n/j/y" }}{% endif %}{% if m.closed %} · closed{% endif %}{% if m.new %} · added {{ m.new|date:"n/j" }}{% endif %}</option>{% endfor %}</datalist>
+<datalist id="part-{{ c.i }}">{% for no, name in c.parts %}<option value="{{ no }}">{{ name }}</option>{% endfor %}</datalist>{% endfor %}

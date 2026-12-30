@@ -174,6 +174,33 @@ def note(ctx, kind, x, changes, why):
               + (f" ({why})" if why else ""))
 
 
+def seen(x, known=None):
+    """(MO number, part) of a record as people see them: the S2K MO of its machine's stage (plant.mofamily.shown). `known`: a dict kept by a
+    page with many records."""
+    from plant.models import Machine
+    from plant.mofamily import shown
+    known = {} if known is None else known
+    k = ("stage of", x.line)
+    if k not in known:
+        known[k] = Machine.objects.filter(name=x.line).values_list("stage", flat=True).first() if x.line else ""
+    return shown(x.mo, getattr(x, "item", "") or "", known[k] or "s1", known)
+
+
+def mo_typed(v, old):
+    """The MO number to keep for one typed as any of its order's numbers. Another number of the order it's on already isn't a change."""
+    from plant.mofamily import order_number
+    new = order_number(v)[:40]
+    return old if old and new and new == order_number(old) else new
+
+
+def item_typed(v, mo, old):
+    """The part to keep, likewise: 1MG3047 is the order's MG3047, and the part it has already isn't a change."""
+    from plant.models import part_key
+    from plant.mofamily import order_part
+    v = str(v or "").strip()[:40]
+    return old if old and v and part_key(v) == part_key(old) else order_part(mo, v)
+
+
 def setf(x, changes, attr, label, new):
     old = getattr(x, attr)
     same = (old or "") == (new or "") if isinstance(new, str) or new is None else old == new
@@ -187,7 +214,7 @@ def edit_downtime(x, p, ch):
     reason = str(p.get("reason") or "").strip()[:120]
     setf(x, ch, "reason", "Reason", reason or None)
     setf(x, ch, "notes", "Notes", str(p.get("notes") or "").strip())
-    setf(x, ch, "mo", "MO", str(p.get("mo") or "").strip()[:40])
+    setf(x, ch, "mo", "MO", mo_typed(p.get("mo"), x.mo))
     a, b = keep(p.get("start"), x.start_time, "start"), keep(p.get("end"), x.end_time, "end")
     need(b >= a, "The end is before the start.")
     moved = (a, b) != (x.start_time, x.end_time)
@@ -270,7 +297,7 @@ def edit_qc(x, p, ch):
     if "t" in p:
         setf(x, ch, "t", "Time", keep(p.get("t"), x.t, "check"))
     if "mo" in p:
-        setf(x, ch, "mo", "MO", str(p.get("mo") or "").strip()[:40])
+        setf(x, ch, "mo", "MO", mo_typed(p.get("mo"), x.mo))
     item = re.sub(r"\s+", "", str(p.get("item") if p.get("item") is not None else x.item)).upper()[:40]
     need(item, "Enter the part (filter number) the check was for: it's judged against that part's drawing.")
     setf(x, ch, "item", "Part", item)
@@ -315,9 +342,10 @@ def edit_co(x, p, ch):
 
 def edit_morun(x, p, ch):
     from .build import part_of
-    mo = str(p.get("mo") or "").strip()[:40]
+    was = x.mo
+    mo = mo_typed(p.get("mo"), x.mo)
     setf(x, ch, "mo", "MO", mo)
-    setf(x, ch, "item", "Item", str(p.get("item") or "").strip()[:40] or part_of(mo))
+    setf(x, ch, "item", "Item", item_typed(p.get("item"), mo, x.item if mo == was else "") or part_of(mo))
     from hmi import scrapby
     by, by_total = scrapby.from_post(p.get, "scrapBy", "")
     for f, lbl in (("qty", "Qty"), ("scrap", "Scrap")):
@@ -344,7 +372,8 @@ def edit_roll(x, p, ch):
     roll = str(p.get("roll") or "").strip()[:80]
     need(roll, "Enter the roll number from the tag.")
     setf(x, ch, "roll", "Roll", roll)
-    for f, lbl, n in (("material", "Material", 120), ("lot", "Lot", 80), ("mo", "MO", 40), ("by", "Loaded by", 120)):
+    setf(x, ch, "mo", "MO", mo_typed(p.get("mo"), x.mo))
+    for f, lbl, n in (("material", "Material", 120), ("lot", "Lot", 80), ("by", "Loaded by", 120)):
         setf(x, ch, f, lbl, str(p.get(f) or "").strip()[:n])
     setf(x, ch, "feet", "Feet", whole(p.get("feet"), "feet", blank=True))
     a = keep(p.get("t"), x.t, "loaded")
@@ -501,9 +530,12 @@ def run_move(p, ctx):
     from plant.models import MO, Machine
     x = MoRun.objects.select_for_update().filter(pk=p.get("id")).first()
     need(x, "That record is no longer on file.")
-    m = MO.objects.filter(number=str(p.get("mo") or "").strip()).first()
+    from plant.mofamily import find_mo
+    m = find_mo(p.get("mo"))
     need(m, f"MO {p.get('mo') or ''} isn't on file. Check the number.")
-    need(m.number != x.mo, "That's the MO this run is already on.")
+    m = m.parent or m
+    now_on = find_mo(x.mo)
+    need(m.number != x.mo and (not now_on or (now_on.parent or now_on).pk != m.pk), "That's the MO this run is already on.")
     n = whole(p.get("qty"), "how many to move", blank=True)
     at = parse_dt(p.get("at"), "changed over") if str(p.get("at") or "").strip() else None
     need(n or at, "Enter how many to move, or the time it changed over.")
@@ -572,4 +604,5 @@ def summary(kind, x):
         return f"{x.by or 'nobody'} {show(x.start)} – {show(x.end)}, {x.minutes} min"
     if kind == "roll":
         return f"Roll {x.roll} {x.material} lot {x.lot or '—'} loaded {show(x.t)}" + (f", off {show(x.off_t)}" if x.off_t else "")
-    return f"MO {x.mo} {x.item} {x.qty} pcs {show(x.start_time)} – {show(x.end_time)}"
+    no, part = seen(x)
+    return f"MO {no} {part} {x.qty} pcs {show(x.start_time)} – {show(x.end_time)}"

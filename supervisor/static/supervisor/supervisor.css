@@ -260,3 +260,6 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .s2k-head th{text-align:left;padding-top:16px;font-size:15px}
 .s2k-one{cursor:pointer;display:inline-flex;gap:6px;align-items:center}
 .s2k-tbl input[type=checkbox]{width:18px;height:18px;margin:0;cursor:pointer}
+
+.sv-cut{border-top:1px dashed var(--s-rule);margin-top:4px}.sv-cut p{margin:0}
+.sv-unsaved{outline:2px solid var(--warn,#e3b341);outline-offset:1px}

@@ -790,6 +790,8 @@ def tick(machine, sample, t):
                 if d:
                     Downtime.objects.filter(shift=sh, start_time__gte=sh.stop_start, end_time__lte=end, reason="Changeover").update(
                         notes=f"Recipe {was} → {recipe} while stopped", by="Machine data")
+                if sh.stop_start <= sh.start + timedelta(minutes=1):
+                    changeover_before(sh, sh.start, f"Recipe {was} → {recipe} while stopped")
             elif (end - sh.stop_start).total_seconds() / 60 >= r["minDown"]:
                 add_down(sh, sh.stop_start, end)
             from .ticketstops import stop_ended
@@ -975,8 +977,27 @@ def check_recipe(p, machine, mo, ctx):
 
 
 def recipe_before(sh, t):
-    """The last recipe the machine reported at or before t on this log ("" when it reported none)."""
-    return (PpmReading.objects.filter(shift=sh, t__lte=t).exclude(recipe="").order_by("-t").values_list("recipe", flat=True).first() or "")
+    """The last recipe the machine reported at or before t on this log ("" when it reported none). A stop carried on from the log before (it
+    began as this one did): the last one on that line before it, up to a day back."""
+    was = PpmReading.objects.filter(shift=sh, t__lte=t).exclude(recipe="").order_by("-t").values_list("recipe", flat=True).first()
+    if not was and t <= sh.start + timedelta(minutes=1):
+        was = (PpmReading.objects.filter(line=sh.line, t__lte=t, t__gt=t - timedelta(days=1)).exclude(recipe="").order_by("-t")
+               .values_list("recipe", flat=True).first())
+    return was or ""
+
+
+def changeover_before(sh, start, notes):
+    """A stop that turned out to be a changeover had begun on the log before: that log's part of it, cut at the shift change with no reason
+    yet, is Changeover too (and the part before that, when it ran over two). A reason someone gave stays."""
+    at = start
+    while True:
+        d = (Downtime.objects.filter(line=sh.line, end_time__gte=at - timedelta(minutes=1), end_time__lte=at + timedelta(minutes=1), start_time__lt=at)
+             .exclude(shift=sh).order_by("-end_time").first())
+        if not d or d.reason:
+            return
+        d.reason, d.by, d.notes = "Changeover", "Machine data", " · ".join(x for x in (d.notes, notes) if x)
+        d.save(update_fields=["reason", "by", "notes"])
+        at = d.start_time
 
 
 def close_stop(sh, t):

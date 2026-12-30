@@ -266,3 +266,48 @@ def upsert(rows, source="s2k", left=None):
         group(mo, cat)
         added += 1
     return added, updated, skipped
+
+
+# ------------------------------------------------------------------ the number a machine's work goes by
+# Records keep the order's number (MO.number, the finished part's MO), so everything made for one order adds up. What people see and post
+# against is the S2K MO of the machine's own stage: 315522 (1MG3047) on a pleater, not 315523 (MG3047). End bands and foam glue beads
+# post to the 2MG… MO (supervisor/s2k.py POSTS_TO).
+STAGE_MO = {"gb": "eb"}
+
+
+def find_mo(number):
+    """The MO a number typed or kept on a record means, with or without its revision (None: not on file)."""
+    n = re.sub(r"\s+", "", str(number or ""))
+    if not n:
+        return None
+    return (MO.objects.filter(number=n).select_related("parent").first()
+            or MO.objects.filter(base=split_number(n)[0]).select_related("parent").order_by("-rev").first())
+
+
+def order_number(number):
+    """The number records keep for an MO typed as any of its order's numbers; as typed when it isn't on file."""
+    m = find_mo(number)
+    return (m.parent or m).number if m else re.sub(r"\s+", "", str(number or ""))
+
+
+def order_part(number, part):
+    """The part records keep for a part typed as a stage's (1MG3047): the order's own when it's the same filter, else as typed."""
+    m = find_mo(number)
+    o = (m.parent or m) if m else None
+    return o.part if o and part_key(part) in {part_key(o.part), part_key(o.asked)} else part
+
+
+def shown(number, part, stage, known=None):
+    """(MO number, part) as people see a record made on a machine of this stage: its stage's S2K MO when the order has one. A part that isn't
+    the order's stays as recorded. `known`: a dict kept by a caller with many records."""
+    known = {} if known is None else known
+    if number not in known:
+        known[number] = find_mo(number)
+    m = known[number]
+    if not m:
+        return number, part
+    o, st = m.parent or m, STAGE_MO.get(stage, stage) or "s1"
+    x = next((y for y in _members(o) if y.stage == st), None)
+    if not x:
+        return (o.s2k_number if m.number == number else number), part
+    return x.s2k_number, x.asked if not part or part_key(part) in {part_key(o.part), part_key(o.asked), part_key(x.part)} else part
