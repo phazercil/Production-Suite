@@ -277,8 +277,8 @@ class Screen:
             return []
         sh = self.shift if line == self.station else ShiftRun.objects.filter(machine=m, active=True).first()
         since = (sh.stop_start - timedelta(minutes=2)) if sh and sh.stop_start else self.t - timedelta(minutes=10)
-        from .machineerrors import hide_off
-        return list(hide_off(MachineError.objects.filter(line=line).exclude(source="rate")).filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
+        from .machineerrors import HIDDEN, hide_off
+        return list(hide_off(MachineError.objects.filter(line=line).exclude(source__in=HIDDEN)).filter(Q(end__isnull=True) | Q(end__gte=since)).order_by("-start")[:12])
 
     def wi_alerts(self):
         """Work instructions to point the operator to now (Quality › Work instructions): one on a timer that's due, and one

@@ -343,6 +343,15 @@ def timed_pulls(state, t):
             from .models import RollTagPhoto
             RollTagPhoto.objects.filter(roll__isnull=True, kind="", t__lt=t - timedelta(days=1)).delete()
         run("rollphotos", purge_roll_photos)
+    # Has every line's Pi reported this minute? (Supervisor › Pi dropouts)
+    if due("dropouts", 1):
+        def pi_dropouts():
+            from . import dropouts
+            try:
+                dropouts.watch(t)
+            except integrations.ConnError as e:   # the table can't be read: the machines' own readings say so already
+                log.info("Pi dropouts not looked at: %s", e)
+        run("Pi dropouts", pi_dropouts)
     # What ran on an MO's recipe with no MO on it, on the shifts before the MO was picked, is the MO's (Rules › fitRecipe)
     if due("fitrecipe", 5):
         def fit_recipe():

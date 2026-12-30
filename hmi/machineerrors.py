@@ -27,6 +27,9 @@ def off_codes():
     return {k: list(v) for k, v in (config().get("errorsOff") or {}).items() if v}
 
 
+HIDDEN = ("rate", "dropout")   # kept in the machine errors table but not errors: a belt line's goal rate, a Pi that stopped reporting (dropouts.py)
+
+
 def hide_off(qs):
     """A machine errors query without the codes switched off."""
     for line, codes in off_codes().items():
@@ -203,7 +206,7 @@ def for_downtime(downs, limit=20):
     if not downs:
         return {}
     lo, hi = min(d.start_time for d in downs) - SLACK, max(d.end_time for d in downs)
-    errs = list(hide_off(MachineError.objects.filter(line__in={d.line for d in downs}, start__lte=hi).exclude(source="rate"))
+    errs = list(hide_off(MachineError.objects.filter(line__in={d.line for d in downs}, start__lte=hi).exclude(source__in=HIDDEN))
                 .exclude(end__lt=lo).order_by("start")[:5000])
     out = {}
     for d in downs:

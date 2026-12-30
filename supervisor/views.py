@@ -24,7 +24,7 @@ EDIT_PERM = "history.edit"   # Correct history: change, split or delete past rec
 PER_PAGE = 100
 TABS = [("status", "Line status"), ("review", "Review & approve"), ("flags", "Red flags"), ("logs", "Shift logs"), ("qc", "QC records"), ("down", "Downtime"), ("co", "Changeovers"), ("morun", "MO runs"),
         ("events", "Timeline")]
-TAB_GROUPS = [("Now", ["status", "review", "flags", "events"]), ("Shift history", ["logs", "qc", "down", "co", "morun", "recipes", "build"]),
+TAB_GROUPS = [("Now", ["status", "review", "flags", "events"]), ("Shift history", ["logs", "qc", "down", "co", "morun", "recipes", "build", "dropouts"]),
               ("Setup", ["reasons", "rules", "raci"])]
 HOSTED = [("reasons", "Downtime reasons"), ("rules", "Rules")]   # plant setup kept here, not in Admin (suite/hosted.py)
 NOBODY = "Nobody logged in"
@@ -43,8 +43,8 @@ def sv_tabgroups(current, tabq=None):
     from suite.nav import tab_groups
     tabq = tabq or {k: f"tab={k}" for k, _ in TABS}
     hosted = dict(HOSTED)
-    return tab_groups(TAB_GROUPS, TABS + [("build", "History builder"), ("raci", "RACI"), ("recipes", "Recipe names")] + HOSTED, current,
-                      lambda k: "/supervisor/build/" if k == "build" else f"/supervisor/{k}/" if k in hosted or k in ("raci", "recipes") else ("/supervisor/?" + tabq[k]))
+    return tab_groups(TAB_GROUPS, TABS + [("build", "History builder"), ("raci", "RACI"), ("recipes", "Recipe names"), ("dropouts", "Pi dropouts")] + HOSTED, current,
+                      lambda k: "/supervisor/build/" if k == "build" else f"/supervisor/{k}/" if k in hosted or k in ("raci", "recipes", "dropouts") else ("/supervisor/?" + tabq[k]))
 
 
 def _gate(request):
@@ -386,9 +386,10 @@ def page(request):
         return HttpResponseRedirect("/scheduler/s2k/" + (f"?{q.urlencode()}" if q else ""))
     f = filters(request.GET)
     if f["tab"] == "status":
+        from hmi import dropouts
         cards, totals = line_status()
         return render(request, "supervisor/page.html", {
-            "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "cards": cards, "totals": totals, "now": timezone.now(), "openCo": open_changeovers(),
+            "mode": "supervisor", "me": me, "f": f, "tabs": TABS, "piDown": dropouts.listed(open_only=True), "cards": cards, "totals": totals, "now": timezone.now(), "openCo": open_changeovers(),
             **_tabs(f), "nobody": NOBODY, "msg": request.GET.get("msg", "")[:200]})
     if f["tab"] == "events":
         from . import timeline
@@ -1105,6 +1106,39 @@ def recipes_page(request):
         "mode": "supervisor", "me": me, "can": can, "err": err, "msg": request.GET.get("msg", "")[:300], "rows": list(rows[:500]), "line": line,
         "lines": list(Machine.objects.values_list("name", flat=True)), "p": request.POST if err else {},
         "edits": HistoryEdit.objects.filter(kind="recipe")[:30], "tabgroups": sv_tabgroups("recipes")})
+
+
+def dropouts_page(request):
+    """Supervisor › Pi dropouts: when a line's Pi stopped reporting, loading what it kept, and ignoring one (hmi/dropouts.py).
+    Anyone in Supervisor sees it; Correct history changes it."""
+    from hmi import dropouts, engine
+    me, denied = _gate(request)
+    if denied:
+        return denied
+    err, done = "", None
+    if request.method == "POST":
+        f, p = request.FILES.get("file"), {}
+        if request.POST.get("do") == "ignore":
+            name, p = "dropIgnore", {k: request.POST.get(k, "") for k in ("id", "why", "undo")}
+        else:
+            name = "dropImport"
+            if not f:
+                err = "Pick the CSV file you copied from the Pi."
+            elif f.size > 60_000_000:
+                err = "That file is over 60 MB. Export a shorter period on the Pi."
+            else:
+                p = {"text": f.read().decode("utf-8", "replace"), "trust": request.POST.get("trust") == "1"}
+        r = None if err else engine.execute(name, p, engine.Ctx(user=me))
+        if r and r.get("ok"):
+            if name == "dropIgnore":
+                return HttpResponseRedirect("/supervisor/dropouts/?" + urlencode({"msg": r["msg"]}))
+            done = {"msg": r["msg"], **r["data"]}
+        elif r:
+            err = r.get("error") or "That didn't save."
+    return render(request, "supervisor/dropouts.html", {
+        "mode": "supervisor", "me": me, "can": perms.can(me, EDIT_PERM), "err": err, "done": done, "msg": request.GET.get("msg", "")[:300],
+        "rows": dropouts.listed(), "command": dropouts.COMMAND, "watched": dropouts.lines(), "limit": engine.rules().get("dropoutMin", 2),
+        "tabgroups": sv_tabgroups("dropouts")})
 
 
 def raci_page(request):

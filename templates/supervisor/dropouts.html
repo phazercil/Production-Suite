@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load static suite l10n %}
+{% block title %}Pi dropouts · Supervisor{% endblock %}
+{% block body_class %}scroll{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
+{% block content %}<div class="sv">
+  <div class="sv-head"><h1>Pi dropouts</h1><span class="muted">When a line's Pi stopped sending its machine's data, and getting back what it kept</span><span class="grow"></span><span class="who">{{ me.name }}</span></div>
+  {% include "suite/_tabgroups.html" with aria="What to look at" %}
+  {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
+  {% if err %}<div class="flash bad" role="alert">{{ err }}</div>{% endif %}
+  {% if done %}<div class="flash ok" role="status"><b>{{ done.msg }}</b>{% for n in done.notes %}<br>{{ n }}{% endfor %}</div>
+    {% if done.events %}<details class="card"><summary>What the logger said ({{ done.events|length }})</summary><ul>{% for e in done.events %}<li>{{ e }}</li>{% endfor %}</ul></details>{% endif %}{% endif %}
+  {% if can %}<form method="post" enctype="multipart/form-data" class="card sv-form" id="import">{% csrf_token %}<h2>Import CSV</h2>
+    <p class="muted">The file a Pi makes with <code>{{ command }}</code>. Only minutes with no data are filled in, so the same file can be loaded twice without counting anything twice. The line is read from the file.</p>
+    <label class="fld"><span>CSV file</span><input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label class="chk"><input type="checkbox" name="trust" value="1"> Also use values read while the Pi wasn't sure of its clock (their times may be wrong)</label>
+    <div class="row"><button class="btn go">Import CSV</button></div></form>
+  {% else %}<div class="flash">You can look but not change it: that needs the <b>Correct history</b> permission (Admin › Permissions).</div>{% endif %}
+  {% for x in rows %}<section class="card" style="margin-top:12px" id="d{{ x.d.pk|unlocalize }}">
+    <div class="sv-head" style="margin:0"><h2 style="margin:0">{{ x.d.line }}</h2>
+      <span>{{ x.d.start|day }} {{ x.d.start|clock }} – {% if x.down %}<b class="warn">still down</b>{% else %}{{ x.d.end|day }} {{ x.d.end|clock }}{% endif %}</span><span class="muted">{{ x.long }}</span><span class="grow"></span>
+      {% if x.d.code == "ignored" %}<span class="pill">Ignored</span>{% elif x.d.code == "imported" %}<span class="pill ok">Imported</span>{% endif %}</div>
+    {% if x.edit %}<p class="muted">{{ x.edit.field }}{% if x.edit.new and x.edit.field != "Ignored" %}: {{ x.edit.new }}{% elif x.edit.new != "Yes" %}: {{ x.edit.new|lower }}{% endif %} by {{ x.edit.by }}, {{ x.edit.t|day }} {{ x.edit.t|clock }}{% if x.edit.why %}: {{ x.edit.why }}{% endif %}</p>{% endif %}
+    {% if x.d.code != "ignored" %}
+    {% if x.all %}<p><b>Every line stopped together.</b> Suspect aps.dev or the network rather than one Pi.</p>{% endif %}
+    {% if x.ink %}<p>The inkjet's count kept arriving, so the Pi and the network are fine: <b>the machine is probably switched off</b>.</p>{% endif %}
+    {% if x.down %}<p>Check the Pi's power and network, and whether the machine is on.</p>
+    {% elif x.d.code != "imported" %}
+      {% if x.lost %}<p>This can't be recovered from the Pi: it doesn't have a record of this time. Use <b>Fill in the missing time</b> on the shift log in the History builder.</p>
+      {% else %}{% if x.partly %}<p class="muted">The Pi only kept a record from 12:52 pm on 12/30/2026, so the time before that can't be recovered.</p>{% endif %}
+      <p>On the {{ x.code|default:x.d.line }} Pi, paste this:</p>
+      <pre style="user-select:all;overflow:auto;padding:10px;border:1px solid var(--line,#444);border-radius:8px">{{ command }}</pre>
+      <p>Paste the scp line it prints into PowerShell on your laptop, and import the CSV here.</p>
+      <p class="muted">If the Pi says nothing is missing, its values may have arrived late all at once, or the Pi was off or couldn't read the machine.</p>{% endif %}
+    {% endif %}
+    {% if x.made is not None and not x.down %}<p>Filters made meanwhile, by the machine's own counter: <b>{{ x.made|num }}</b> <span class="muted">({{ x.before|num }} before, {{ x.after|num }} after)</span></p>{% endif %}
+    {% endif %}
+    {% if can %}<div class="row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+      {% if x.d.code == "" and not x.down and not x.lost %}<a class="btn go" href="#import">Import CSV</a>{% endif %}
+      {% if x.d.code != "imported" %}<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{% csrf_token %}<input type="hidden" name="do" value="ignore"><input type="hidden" name="id" value="{{ x.d.pk|unlocalize }}">
+        {% if x.d.code == "ignored" %}<input type="hidden" name="undo" value="1"><button class="btn">Don't ignore</button>
+        {% else %}<label class="fld"><span>Reason</span><input name="why" required maxlength="200" list="dropwhy" placeholder="e.g. Machine off"></label><button class="btn">Ignore</button>{% endif %}</form>{% endif %}</div>{% endif %}
+  </section>{% empty %}<p class="muted" style="margin-top:12px">{% if watched %}No dropouts in the last 45 days. Watching {% for c in watched %}{{ c }}{% if not forloop.last %}, {% endif %}{% endfor %}: a line is listed after {{ limit }} minutes with nothing from its Pi (Rules).{% else %}No line reads its data from the Pis' report table, so there's nothing to watch.{% endif %}</p>{% endfor %}
+  <datalist id="dropwhy"><option value="Machine off"><option value="Maintenance"><option value="Plant closed"></datalist>
+</div>{% endblock %}
