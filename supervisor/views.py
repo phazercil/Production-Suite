@@ -1025,7 +1025,7 @@ def build_fill(request, pk):
             q |= Q(kind=k, obj_id__in=v)
     here = f"/supervisor/build/{sh.pk}/"
     ctx = _builder_ctx(me, rows, request.GET.get("msg", "")[:200], err, offer)
-    ctx.update({"idle": not (sh.active or sh.user_name or sh.count or recs["morun"]) and not all(d.reason for d in recs["downtime"] or [Downtime()]),
+    ctx.update({"charts": shift_charts(sh), "idle": not (sh.active or sh.user_name or sh.count or recs["morun"]) and not all(d.reason for d in recs["downtime"] or [Downtime()]),
                 "missing": missing(sh), "atLocal": _local_input(sh.start), "endLocal": _local_input(sh.end), "sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
                 "newForms": _new_forms(sh, add_runs=sh.active), "hasRuns": bool(recs["morun"]), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),

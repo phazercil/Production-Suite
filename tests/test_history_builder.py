@@ -365,6 +365,15 @@ class DownAllShift(BuilderCase):
         self.assertGreater(self.sh.down_mins, 400)
         self.assertEqual(self.sh.uptime, 0)
 
+    def test_the_shifts_graphs_are_on_the_page(self):
+        c = Client()
+        c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        for url in (f"/supervisor/build/{self.sh.pk}/", f"/supervisor/log/{self.sh.pk}/"):
+            r = c.get(url)
+            self.assertContains(r, "Line rate")
+            self.assertContains(r, "Filters made")
+            self.assertContains(r, 'class="chartbox')
+
     def test_not_when_something_was_made(self):
         ShiftRun.objects.filter(pk=self.sh.pk).update(count=5)
         self.assertFalse(engine.execute("logDown", {"id": self.sh.pk, "reason": "No operator"}, self.lead)["ok"])

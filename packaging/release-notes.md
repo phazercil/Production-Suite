@@ -19,6 +19,7 @@
 - **No machine data for part of a shift.** The page says how much is missing instead of showing 0% uptime. "Fill in the missing time" works it out from the log's MO runs and stops, and the history says so.
 - **No operator / Planned shutdown** buttons on a log where nothing was made. No operator makes the whole shift unplanned downtime with that reason. Planned shutdown marks it as not scheduled to run.
 - **A stop counts in full when the machine was switched off.** A 480 minute stop showed as 42 min of downtime, because only the minutes the machine sent were counted.
+- **The shift's graphs are on the log's page**, above the operator log: speed against the rated speed with the stops and recipe changes, and filters made against the goal.
 - Logs open faster.
 
 **Reports count changeovers**, by line, shift and operator, with a table by machine and shift, and in the CSV. Each counts once, on the shift it finished in.
