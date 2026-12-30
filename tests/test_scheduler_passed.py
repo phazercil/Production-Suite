@@ -127,3 +127,38 @@ class Passed(Base):
         r = self.sch()[1]["a"]
         self.assertTrue(r["passed"])
         self.assertEqual(r["start"], engine.ms(self.ago(200)))
+
+    def ran(self, mo, a, b):
+        MoRun.objects.create(line=self.m.name, mo=mo.number, item=mo.part, qty=5, start_time=self.ago(a), end_time=self.ago(b))
+
+    def test_never_on_top_of_what_really_ran(self):
+        """B really ran 60 to 40 hours ago. A, planned 61 hours ago, has the hour before it and no more."""
+        self.job(self.a, self.ago(61))
+        self.job(self.c_, self.ago(1))
+        self.ran(self.b, 60, 40)
+        self.on(self.c_, self.ago(2))
+        r = self.sch()[1]["a"]
+        self.assertTrue(r["passed"])
+        self.assertEqual((r["start"], r["end"]), (engine.ms(self.ago(61)), engine.ms(self.ago(60))))
+
+    def test_when_others_ran_through_all_its_time_it_goes_forward(self):
+        self.job(self.a, self.ago(55))
+        self.job(self.c_, self.ago(1))
+        self.ran(self.b, 60, 3)
+        self.on(self.c_, self.ago(2))
+        r = self.sch()[1]
+        self.assertFalse(r["a"]["passed"])
+        self.assertAlmostEqual(r["a"]["start"], r["c"]["end"], delta=60_000)
+
+    def test_with_nothing_running_the_next_one_isnt_drawn_over_the_last(self):
+        self.job(self.c_, self.ago(5), follow=True)
+        self.ran(self.b, 10, 1)
+        self.assertGreaterEqual(self.sch()[1]["c"]["start"], engine.ms(self.ago(1)))
+
+    def test_two_left_behind_dont_overlap(self):
+        self.job(self.a, self.ago(80))
+        self.job(self.b, self.ago(80))
+        self.on(self.c_, self.ago(2))
+        r = self.sch()[1]
+        first, second = sorted((r["a"], r["b"]), key=lambda x: x["start"])
+        self.assertLessEqual(first["end"], second["start"])

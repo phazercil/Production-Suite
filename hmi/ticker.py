@@ -310,7 +310,8 @@ def timed_pulls(state, t):
 
     if engine.s2k_on(s) and due("s2k", s.get("s2kEvery")):
         def s2k():
-            integrations.set_conn("s2k", True, f"automatic pull · {engine.import_mos(ctx, engine.s2k_rows())} new")
+            n = engine.import_mos(ctx, engine.s2k_rows())
+            integrations.set_conn("s2k", True, f"automatic pull · {n} new" + engine.left_out(ctx))
         run("s2k", s2k)
     if s.get("peopleUrl") and due("people", s.get("peopleEvery")):
         run("people", lambda: integrations.set_conn("people", True, engine.apply_people(ctx, integrations.get_json(s["peopleUrl"]))))
@@ -342,6 +343,12 @@ def timed_pulls(state, t):
             from .models import RollTagPhoto
             RollTagPhoto.objects.filter(roll__isnull=True, kind="", t__lt=t - timedelta(days=1)).delete()
         run("rollphotos", purge_roll_photos)
+    # What ran on an MO's recipe with no MO on it, on the shifts before the MO was picked, is the MO's (Rules › fitRecipe)
+    if due("fitrecipe", 5):
+        def fit_recipe():
+            from scheduler.unassigned import fit_to_recipe
+            fit_to_recipe(t)
+        run("fit to recipe", fit_recipe)
     # The planned times on the kiosk's Up next and MO list follow the live plan (a running MO ahead or behind moves them)
     if due("plantimes", 5):
         def plan_times():

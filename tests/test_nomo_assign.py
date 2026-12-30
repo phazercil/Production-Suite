@@ -1,5 +1,6 @@
 """Nothing on the schedule: the operator runs by filter number; a supervisor assigns the real MO to it later."""
 import json
+from datetime import timedelta
 
 from django.core.cache import cache
 from django.test import Client, TestCase
@@ -85,3 +86,48 @@ class RunWithoutAnMO(TestCase):
         r = c.post("/supervisor/floor-assign", {"id": sh.mo.pk, "mo": "306855"})
         self.assertIn("msg=", r["Location"])
         self.assertEqual(ShiftRun.objects.get(pk=sh.pk).mo.number, "306855")
+
+    def test_a_supervisor_clears_one_nobody_will_match(self):
+        sh = self.start_nomo()
+        f = sh.mo
+        MO.objects.filter(pk=f.pk).update(produced=3)
+        run = MoRun.objects.create(shift=sh, line="Salvatore", mo=f.number, item=f.part, qty=3, start_time=timezone.now(), end_time=timezone.now())
+        r = self.cmd("floorClear", {"id": f.pk}, self.lead)
+        self.assertIn("is running", r["error"])
+        ShiftRun.objects.filter(pk=sh.pk).update(active=False, mo=None, active_machine=None)
+        self.assertFalse(self.cmd("floorClear", {"id": f.pk}, self.op)["ok"])   # a supervisor's job
+        self.assertTrue(self.cmd("floorClear", {"id": f.pk}, self.lead)["ok"])
+        from supervisor.views import floor_runs
+        self.assertNotIn(f.pk, [x["m"].pk for x in floor_runs()])
+        self.assertTrue(MoRun.objects.filter(pk=run.pk, mo=f.number, qty=3).exists())   # the history stays
+        self.assertFalse(self.cmd("floorClear", {"id": f.pk}, self.lead)["ok"])
+
+
+class BesideInTheHistoryBuilder(TestCase):
+    """Previous and Next on a shift log's page, by time, within what the list showed."""
+    def setUp(self):
+        cache.clear()
+        seed_demo(reset=True)
+        self.c = Client()
+        self.c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        t = timezone.now() - timedelta(days=5)
+        ShiftRun.objects.all().delete()
+        m = {n: Machine.objects.get(name=n) for n in ("Barbara", "Salvatore")}
+        self.logs = [ShiftRun.objects.create(machine=m[n], line=n, shift_name="1st shift", start=t + timedelta(hours=10 * i),
+                                             end=t + timedelta(hours=10 * i + 8), active=False, state="idle", count=5)
+                     for i, n in enumerate(("Barbara", "Salvatore", "Barbara", "Barbara"))]
+
+    def beside(self, x):
+        r = self.c.get(f"/supervisor/build/{x.pk}/")
+        return [getattr(r.context[k], "pk", None) for k in ("before", "after")]
+
+    def test_by_time_and_within_the_filters(self):
+        a, b, c, d = self.logs
+        self.assertEqual(self.beside(b), [a.pk, c.pk])
+        self.assertEqual((self.beside(a)[0], self.beside(d)[1]), (None, None))
+        self.c.get("/supervisor/build/?line=Barbara&need=approve")
+        self.assertEqual(self.beside(c), [a.pk, d.pk])
+        ShiftRun.objects.filter(pk=c.pk).update(approved_at=timezone.now())   # off the list now, still between them
+        self.assertEqual(self.beside(c), [a.pk, d.pk])
+        self.assertEqual(self.beside(a), [None, d.pk])
+        self.assertContains(self.c.get(f"/supervisor/build/{c.pk}/"), "/supervisor/build/?line=Barbara&amp;need=approve")

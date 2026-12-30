@@ -1,3 +1,50 @@
+## What's new in 1.9.89
+
+**"MO import skipped 1 rows" no longer fills Server errors.** The S2K pull runs every few minutes and logged the same row each time, with a message to the planner each time too, which pushed real messages off the list.
+- An MO closed here that S2K still lists isn't an error, and neither is one with nothing left to make. Both are left out quietly. Admin › Overview › Connections names them beside S2K ("closed here, still open in S2K: 306556-003").
+- A row that really is wrong (no item, no usable quantity) is logged once, with its MO number and what's wrong. It's logged again only when the bad rows change.
+
+**Scheduler: nothing planned sits on top of what really ran.** A machine makes one thing at a time.
+- A run left in the past only takes time nothing else had. Dropped on something that ran, it goes to the next free time after it, and the board says so.
+- When other MOs really ran through all of a run's planned time, it didn't run then, so it goes after what's planned next. Two runs left in the past don't overlap either.
+
+**Crop to recipe.** On a run planned in the past (point at it, or click it), pick the two recipe changes it ran between. What the machine made then, that no other MO has, becomes that MO's run. The rest of the order goes next on the line, or off the board until you want it.
+
+**Runs snap to recipe changes.** Dragging a run near a recipe line starts it exactly there.
+
+**An MO gets what ran just before it on its recipe, by itself.** When a machine changed to an MO's recipe on an earlier shift and ran with no MO, those filters go to that MO once it's picked there. Its run on the board then starts at the recipe change.
+- Only when the recipe is known to be that MO's filter's and nothing else ran in between. It looks back 3 days, and the planner is told each time.
+- What was left out on the MO's own shift isn't touched: the operator was asked about it then.
+- Delete the run in Supervisor and it isn't added again. To turn it off: Supervisor › Rules › Give an MO what ran just before it on its recipe.
+
+**The board goes by part number.** Blocks, order cards, what ran, due dates and windows show the part number first with its AQ number small after it, MG4128 (AQ1290), then the MO. An order placed by AQ number shows AQ1290 (Particulate). The search finds MO, part and AQ numbers.
+
+**A small run never disappears.** One too short for its label was drawn empty, so it looked as if it wasn't scheduled. It now shows its part number up its side, in front of the block after it.
+
+**An MO taken off the schedule stays off.** On a machine running it with nobody logged in, the next filter counted put it back. Now the machine lets go of it too, and it keeps only what it made on its own recipe. With an operator logged in on a later-stage machine, the board says to end the order at the kiosk first.
+- An MO on a machine that's running another filter's recipe is let go when the recipe is an AQ number several filters share too (MG4107HP on AQ1251). The scheduled MO for that recipe takes over.
+
+**A slow start no longer pushes the finish out by days.** The rest of a running MO was planned at its real speed after 20 minutes. Now the real speed counts for as much of the plan as the share of the run that's behind it: an hour into a 30 hour run it hardly moves the finish, halfway through it counts for half. Point at the block to see both speeds and what it's planned at.
+
+**S2K's smaller quantity comes off what's on hold.** When S2K has less open for an order than the suite has left to make, the difference comes off the rest that's on hold. If that uses up what's on hold, the split goes and part 1 makes what's left. A higher quantity changes nothing. The planner is told each time.
+
+**The board stays where you scrolled it.** Near the end of what's loaded it loads more, and when that finished it went back to where it had been. It no longer does.
+
+**Drag near either end of the board to scroll it.** The closer to the edge, the faster.
+
+**Ran without an MO lists more.**
+- What was counted to an MO while the machine was on another filter's recipe. Assign moves that part of the count, with its QC checks, scrap, stops and roll tags, to the right MO.
+- What's waiting for the next MO to be picked at the kiosk, to look at only.
+- Supervisor › MO runs shows the same list, for the last 14 days.
+- **Clear** takes a run by filter number (NOMO-…) off the list without an MO. Its records stay in the history and it counts to no order.
+
+**Previous and Next on a shift log in the History builder.** They go by time, within the line and Needs you picked in the list, and say which log each one is. The way back keeps the list's filters.
+
+**Click a finished run on the board to see it**: when, how many, scrap and reasons, operator, recipe, downtime, QC checks, the whole order, and every other run of the MO. With permission to correct history there's a button to correct it.
+
+- Recipe lines no longer get in the way of clicking or dragging a run under them.
+- What's on hold for a later-stage MO no longer counts what its machine has made.
+
 ## What's new in 1.9.88
 
 **The Scheduler's piece totals no longer flicker.** Clicking All, Not on board or On the board made the totals under the lines and stages jump to another number for a moment, then back. The other number was the total for everything loaded, off screen included. The totals now show the part on screen from the start. Nothing about the schedule itself changed.

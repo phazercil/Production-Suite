@@ -30,14 +30,16 @@ from .models import MoRun, PpmReading
 
 
 def scheduled(machine, recipe, exclude=None):
-    """The MOs on the board for this machine that run on this recipe and still need filters, in the board's order."""
-    known, out = {}, []
+    """The MOs on the board for this machine that run on this recipe and still need filters, in the board's order. One whose only claim to
+    it is its own last run, when the recipe is another filter's by name, is given only when there's no other."""
+    known, out, doubt = {}, [], []
     for mo in stagework.queue(machine, exclude):
         if mo.part not in known:
             known[mo.part] = recipes.runs_on(mo.part, machine.name, recipe)
         if known[mo.part] and not _full(machine, mo) and not engine.running_elsewhere(mo, machine):
-            out.append(mo)
-    return out
+            # known only from its own last run, on what is another filter's recipe: that run may have been a mistake
+            (doubt if recipes.names_another(mo.part, machine.name, recipe, learned=False) else out).append(mo)
+    return out or doubt
 
 
 def _full(machine, mo):
@@ -147,8 +149,11 @@ def link(sh, recipe, t, units):
             return _free(sh, recipe)
         mo, how = _first(mos, _reading(sh.line))
         return _move(sh, mo, cut, held, f"when the machine changed to recipe {recipe}, from {how}")
-    if recipes.names_another(sh.mo.part, sh.line, recipe):   # it began on this recipe, so nothing changed since: it was never this MO
-        return _free(sh, recipe)
+    # It began on this recipe, so nothing changed since: it was never this MO. A recipe only learned from the MO's last run doesn't
+    # speak for it when another MO scheduled here is known to run on it: that run may have been this same mistake.
+    if recipes.names_another(sh.mo.part, sh.line, recipe) or \
+            recipes.names_another(sh.mo.part, sh.line, recipe, learned=False) and scheduled(sh.machine, recipe, sh.mo_id):
+        return _free(sh, recipe, sure=True)
     if units <= 0:
         return False
     return _same_recipe(sh, recipe, t, units)
@@ -160,14 +165,34 @@ def _confirmed(sh, recipe):
     return len(last) >= engine.RECIPE_CONFIRM and all(x == recipe for x in last)
 
 
-def _free(sh, recipe):
+def _free(sh, recipe, sure=False):
     """Take the MO off the machine: nobody is running it and it's on another recipe, which nothing scheduled here uses.
     The MO keeps what it made before the recipe changed (as an MO run) and stays on the schedule."""
-    if not _confirmed(sh, recipe) or recipes.recipe_ok(sh.mo.part, sh.line, recipe):
+    if not _confirmed(sh, recipe) or not sure and recipes.recipe_ok(sh.mo.part, sh.line, recipe):
         return False
+    old, at, kept = _let_go(sh)
+    _tell(sh, f"{sh.line}: MO {old.number} ({old.part}) taken off the machine. Nobody is logged in and it's on recipe {recipe} since "
+              f"{engine.fmt_t(at)}, which isn't that filter's. MO {old.number} keeps the {kept:,} made before then and stays on the schedule.")
+    return True
+
+
+def unscheduled(sh, t, by):
+    """The planner took the MO off the board while nobody is logged in: the machine lets go of it too, or its next minute would put it
+    back. What it made on its own recipe stays the MO's."""
+    recipe = (engine.recipe_since(sh) or {}).get("recipe") or ""
+    own = not (recipe and recipes.names_another(sh.mo.part, sh.line, recipe, learned=False))
+    old, at, kept = _let_go(sh, None if not own or engine.recipe_cut(sh)[0] else t)
+    _tell(sh, f"{sh.line}: MO {old.number} ({old.part}) taken off the machine at {engine.fmt_t(at)}: {by} took it off the schedule and nobody is "
+              f"logged in. MO {old.number} keeps the {kept:,} made.")
+
+
+def _let_go(sh, at=None):
+    """The machine runs no MO from `at` on; without it, from when the recipe changed (or was loaded). Returns (the MO, when, what it keeps)."""
     old, start = sh.mo, sh.mo_start or sh.start
-    at, _ = engine.recipe_cut(sh)
-    if not at:   # it has been on this recipe since the MO began: what it was given on it isn't its own
+    given = at is not None
+    if not given:
+        at, _ = engine.recipe_cut(sh)
+    if not given and not at:   # it has been on this recipe since the MO began: what it was given on it isn't its own
         since = engine.recipe_since(sh)
         at = max(since["at"], start)
         n = min(sh.mo_count, int(PpmReading.objects.filter(shift=sh, t__gt=at).aggregate(n=Sum("units"))["n"] or 0))
@@ -180,9 +205,7 @@ def _free(sh, recipe):
     kept = sh.mo_count
     sh.mo, sh.mo_start, sh.mo_count, sh.rx = None, None, 0, None
     sh.save(update_fields=["mo", "mo_start", "mo_count", "rx"])
-    _tell(sh, f"{sh.line}: MO {old.number} ({old.part}) taken off the machine. Nobody is logged in and it's on recipe {recipe} since "
-              f"{engine.fmt_t(at)}, which isn't that filter's. MO {old.number} keeps the {kept:,} made before then and stays on the schedule.")
-    return True
+    return old, at, kept
 
 
 def _new(sh, recipe, t):

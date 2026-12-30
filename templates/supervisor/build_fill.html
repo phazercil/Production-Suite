@@ -3,7 +3,9 @@
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
 {% block content %}<div class="sv">
-  <div class="sv-head"><a class="btn ghost" href="/supervisor/build/">‹ History builder</a><a class="btn ghost" href="/supervisor/log/{{ sh.pk }}/">Shift report</a><span class="grow"></span>
+  <div class="sv-head"><a class="btn ghost" href="{{ listUrl }}">‹ History builder</a><a class="btn ghost" href="/supervisor/log/{{ sh.pk }}/">Shift report</a><span class="grow"></span>
+    <nav class="sv-beside" aria-label="Other shift logs">{% if before %}<a class="btn ghost" href="/supervisor/build/{{ before.pk }}/" rel="prev"><b>‹ Previous</b><small>{{ before.line }} · {{ before.shift_name }} · {{ before.start|day }}</small></a>{% else %}<span class="btn ghost off" aria-disabled="true"><b>‹ Previous</b><small>none before it</small></span>{% endif %}
+      {% if after %}<a class="btn ghost" href="/supervisor/build/{{ after.pk }}/" rel="next"><b>Next ›</b><small>{{ after.line }} · {{ after.shift_name }} · {{ after.start|day }}</small></a>{% else %}<span class="btn ghost off" aria-disabled="true"><b>Next ›</b><small>none after it</small></span>{% endif %}</nav>
     {% if can and not sh.active %}<form method="post" action="/supervisor/build/{{ sh.pk }}/approve">{% csrf_token %}{% if sh.approved_at %}<input type="hidden" name="undo" value="1"><button class="btn ghost">Take approval back</button>{% else %}<button class="btn go">Approve this log</button>{% endif %}</form>{% endif %}
     <span class="who">{{ me.name }}</span></div>
   <h1>{{ sh.line }} · {{ sh.shift_name }}</h1>

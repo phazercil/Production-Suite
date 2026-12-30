@@ -56,7 +56,9 @@ class PaceTests(TestCase):
             r = compute(load_world())["res"][self.key()]
         self.assertIsNotNone(r["pace"])
         self.assertAlmostEqual(r["pace"]["eff"] / eff, 2, delta=0.05)
-        self.assertAlmostEqual(r["runMin"], r["gross"] / (eff * 2) * 60, delta=1)
+        # the rest is planned between the plan's speed and the real one, by how much of the run is behind it
+        self.assertAlmostEqual(r["pace"]["planAt"], eff + eff * r["pace"]["share"] / 100, delta=eff * 0.05)
+        self.assertAlmostEqual(r["runMin"], r["gross"] / r["pace"]["planAt"] * 60, delta=1)
         self.assertGreater(r["pace"]["savedMin"], 110)                                        # ~2 hours saved
         self.assertGreater(r["pace"]["finishMin"], 0)                                         # finishes sooner
         with all_work():

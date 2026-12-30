@@ -12,9 +12,15 @@ from plant.util import ms
 
 def import_mos(ctx, rows, source="s2k"):
     """Open MOs from S2K: new ones added and merged into their orders (one MO per stage, plant/mofamily.py), a
-    newer revision of one on file updates it. A bad row is skipped; the rest still come in."""
+    newer revision of one on file updates it. A bad row is skipped; the rest still come in. The pull runs every few
+    minutes, so the planner is told about a bad row once, and again only when the bad rows change. An MO closed here that S2K
+    still lists, or one with nothing left to make, is left out without a warning (left_out says so on the connection)."""
+    from django.core.cache import cache
+
     from plant import mofamily
-    added, updated, skipped = mofamily.upsert(rows, source)
+    left = {}
+    added, updated, _ = mofamily.upsert(rows, source, left)
+    ctx.left = left
     if updated:
         log.info("MO import updated %s MOs to S2K's latest revision", updated)
     if added:
@@ -23,10 +29,28 @@ def import_mos(ctx, rows, source="s2k"):
     if added:
         from hmi.commands import pending
         pending.tell_planner()
-    if skipped:
-        log.warning("MO import skipped %s rows without a usable MO number, item or quantity", skipped)
-        notify(f"{skipped} MO row{'s' if skipped > 1 else ''} from S2K skipped: missing MO number, item or quantity", "planner")
+    if source == "s2k":   # what S2K cut from an order comes off the rest that's on hold
+        from scheduler.onhold import follow_s2k
+        if follow_s2k(ctx):
+            refresh_schedule("a smaller quantity from S2K")
+    bad, key = left["bad"], f"moimport:bad:{source}"
+    if bad and (source != "s2k" or cache.get(key) != bad):
+        words = _some(bad, "; ")
+        log.warning("MO import skipped %s row%s: %s", len(bad), "" if len(bad) == 1 else "s", words)
+        notify(f"{len(bad)} MO row{'s' if len(bad) > 1 else ''} from S2K skipped. {words}", "planner")
+    cache.set(key, bad, None)
     return added
+
+
+def _some(items, sep=", "):
+    return sep.join(items[:5]) + (f" and {len(items) - 5} more" if len(items) > 5 else "")
+
+
+def left_out(ctx):
+    """What the last import left out, for the S2K connection's detail ("" when nothing)."""
+    x = getattr(ctx, "left", None) or {}
+    return "".join(f" · {text}: {_some(x[k], sep)}" for k, text, sep in (("bad", "skipped", "; "), ("closed", "closed here, still open in S2K", ", "),
+                                                                         ("done", "nothing left to make", ", ")) if x.get(k))
 
 
 @cmd("importMOs", "schedule.edit")
@@ -68,7 +92,7 @@ def s2k_pull(p, ctx):
     except engine.integrations.ConnError as e:
         raise Need(str(e))
     n = import_mos(ctx, rows)
-    engine.integrations.set_conn("s2k", True, f"{len(rows)} rows · {n} new")
+    engine.integrations.set_conn("s2k", True, f"{len(rows)} rows · {n} new" + left_out(ctx))
     return {"msg": f"{n} new MOs from S2K" if n else "No new MOs in S2K"}
 
 

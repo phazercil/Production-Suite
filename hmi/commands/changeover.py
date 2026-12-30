@@ -368,6 +368,24 @@ def floor_assign(p, ctx):
     return {"msg": f"{f.number} is MO {m.number} now: {n:,} made moved to it" + (f", and {', '.join(lines)} runs it from here" if lines else "") + "."}
 
 
+@cmd("floorClear", "runs.nomo")
+def floor_clear(p, ctx):
+    """Clear a run by filter number off the lists that wait for its MO: a test, or one nobody will match any more. Its MO runs, QC checks and stops
+    stay in the history under its own number; it counts to no order. Not while a line is on it."""
+    from scheduler.models import Job
+    f = MO.objects.select_for_update().filter(pk=to_number(p.get("id")) or 0, source="floor").first()
+    need(f and (f.status == "OPEN" or f.produced), "That run was already assigned or cleared. Reload the page.")
+    sh = ShiftRun.objects.filter(active=True, mo=f).first()
+    need(not sh, f"{sh.line if sh else ''} is running {f.number} now. Clear it once that run ends, or assign its MO.")
+    need(not any((x.co or {}).get("newMo") == f.pk for x in ShiftRun.objects.filter(active=True).exclude(co=None)), f"A line is changing over to {f.number} now.")
+    n = f.produced
+    MO.objects.filter(pk=f.pk).update(status="CLOSE", line=None, seq=0, produced=0, scrap=0, rolls_used=0)
+    Job.objects.filter(mo=f).delete()
+    audit(ctx, f"{f.number} ({f.part}) cleared without an MO: its {n:,} made count to no order")
+    refresh_schedule("a run without an MO cleared")
+    return {"msg": f"{f.number} cleared." + (f" Its {n:,} made count to no order; its records stay in the history." if n else "")}
+
+
 @cmd("coBack")
 def co_back(p, ctx):
     """Set up › Back: pick the next MO again (a filter number typed wrong, the wrong MO scanned). A run-by-filter-number

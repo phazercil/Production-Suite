@@ -309,7 +309,11 @@ td input[type=text]{width:140px}
 .kpis button.kpi{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line-2,#3a4552);background:none}
 .kpis button.kpi[aria-pressed="true"]{background:var(--accent,#5B9BD5);color:#0b0f14;border-color:transparent}
 .bar.dim{opacity:.22}
-.bar.narrow .run,.bar.narrow .co span,.bar.narrow .flag{display:none}
+.bar.narrow .co span,.bar.narrow .flag,.bar.narrow .run span,.bar.narrow .aq{display:none}
+/* too short for its label: its number up the side, in front of the run after it, so a small order never disappears */
+.bar.narrow{z-index:3;box-shadow:0 0 0 1px var(--bg)}
+.bar.narrow .run{padding:2px 0;align-items:center;justify-content:center;min-width:14px}
+.gwrap .bar.narrow .run>b{position:static;align-self:center;max-width:none;writing-mode:vertical-rl;font-size:11px;line-height:1;text-overflow:clip;max-height:100%}
 .bar.hl{outline:3px solid var(--warn,#d29922);outline-offset:1px}
 .bar.flash{animation:hlflash 1.2s ease 3}
 @keyframes hlflash{50%{outline-color:transparent}}
@@ -355,7 +359,8 @@ td input[type=text]{width:140px}
 
 /* when the machine changed recipe */
 .rxmark{position:absolute;top:0;bottom:0;width:0;border-left:2px solid #35d0ba;z-index:3;pointer-events:none}
-.rxmark::before{content:"";position:absolute;top:0;bottom:0;left:-5px;width:9px;pointer-events:auto}
+.rxmark::before{content:"";position:absolute;top:0;bottom:0;left:-5px;width:9px;pointer-events:none}
+.rxmark:not(:has(span))::before{pointer-events:auto}
 .rxmark span{position:absolute;bottom:1px;left:1px;font:600 10px var(--f-mono);line-height:14px;color:#0b0f14;background:#35d0ba;padding:0 4px;border-radius:0 3px 3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
 .legend i.rxkey{width:3px;height:13px;border-radius:1px;background:#35d0ba}
 
@@ -379,3 +384,11 @@ table.ran td{vertical-align:top}
 .bar.passed{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c,var(--st1)) 34%,var(--surface)) 0 8px,color-mix(in srgb,var(--c,var(--st1)) 22%,var(--surface)) 8px 16px)!important;border:2px dashed var(--warn);color:var(--fg);box-shadow:none;outline:none;z-index:0}
 .bar.passed .run{background:none}.bar.passed .run b,.bar.passed .run span{color:var(--fg)}
 .passbox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.passbox span{flex:1 1 220px}
+
+/* what ran opens its details */
+.hbar[data-ran]{cursor:pointer}.hbar[data-ran]:hover,.hbar[data-ran]:focus-visible{border-color:var(--c);filter:brightness(1.18)}
+tr.me td{background:var(--accent-soft)}
+.dlg a.btn{text-decoration:none;color:var(--fg)}
+.aq{font-size:.78em;font-weight:500;opacity:.75}
+.mo-id b{font-weight:700;font-size:14px}.mo-no{color:var(--muted);font-size:12px;margin-left:4px}
+.small.bad{color:var(--bad)}

@@ -946,7 +946,7 @@ def line_blocks(s, m, sh, t_ms):
         for key in sch["byM"].get(m.pk, []):
             r = sch["res"][key]
             mo = mos.get(r["moId"])
-            if not mo or r.get("rest") or r.get("running") or r.get("passed") or (sh and sh.mo_id == mo.pk and sh.state != "changeover"):
+            if not mo or r.get("rest") or r.get("running") or r.get("behind") or (sh and sh.mo_id == mo.pk and sh.state != "changeover"):
                 continue
             if live and live["new"] and mo.pk == live["new"].pk:
                 out.append({"kind": "mo", "m": mo, "start": live["end"], "end": live["end"] + max(r["end"] - r["runStart"], 60000), "running": False})

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load static suite %}
+{% extends "base.html" %}{% load static suite l10n %}
 {% block title %}Supervisor · {% if f.tab == "status" %}Line status{% else %}History{% endif %}{% endblock %}
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
@@ -130,7 +130,16 @@
       {% for r in floor %}<tr><td class="nw"><b>{{ r.m.number }}</b>{% if r.live %} <span class="sbadge sbadge-running"><i aria-hidden="true">▶</i>RUNNING</span>{% endif %}</td><td>{{ r.m.part }}</td><td>{{ r.line }}</td><td class="n">{{ r.made|num }}</td>
         <td class="nw">{% if r.start %}{{ r.start|day }} {{ r.start|clock }}{% if r.end %} – {{ r.end|clock }}{% else %} – now{% endif %}{% endif %}</td>
         <td>{% if canAssign %}<form method="post" action="/supervisor/floor-assign" class="sv-filter" style="margin:0">{% csrf_token %}<input type="hidden" name="id" value="{{ r.m.pk }}">
-          <label>MO<input type="text" name="mo" required maxlength="40" placeholder="MO number" style="width:140px"></label><label>Why <span class="muted">(if a different filter)</span><input type="text" name="why" maxlength="200" style="width:180px"></label><button class="btn go">Assign</button></form>{% else %}<span class="muted">Needs "Run without an MO"</span>{% endif %}</td></tr>{% endfor %}
+          <label>MO<input type="text" name="mo" required maxlength="40" placeholder="MO number" style="width:140px"></label><label>Why <span class="muted">(if a different filter)</span><input type="text" name="why" maxlength="200" style="width:180px"></label><button class="btn go">Assign</button>
+          <button class="btn ghost" name="clear" value="1" formnovalidate title="Take it off this list without an MO. Its records stay in the history; it counts to no order." onclick="if(!this.dataset.sure){this.dataset.sure=1;this.textContent='Clear it: sure?';return false}">Clear</button></form>{% else %}<span class="muted">Needs "Run without an MO"</span>{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>{% endif %}
+    {% if ran %}<div class="card floor-runs"><h2>Made with no MO, or on the wrong one <span class="muted">· {{ ran|length }}</span></h2>
+      <p class="muted">From the machines' own records, the last 14 days: what was made with no MO on the machine, and what was counted to an MO while the machine was on another filter's recipe. Assign each to its MO: it becomes that MO's run. The Scheduler lists the same under Ran without an MO.</p>
+      <table class="st"><thead><tr><th>Line</th><th>Recipe</th><th>Filter</th><th class="n">Made</th><th>When</th><th>Assign the MO</th></tr></thead><tbody>
+      {% for r in ran %}<tr><td>{{ r.line }}</td><td class="nw"><b>{{ r.recipe|default:"not reported" }}</b></td><td>{{ r.part|default:"—" }}{% if r.mo %}<div class="note">Counted to <b>{{ r.moPart }}</b> · MO {{ r.mo }}</div>{% endif %}</td><td class="n">{{ r.made|num }}</td>
+        <td class="nw">{{ r.at|day }} {{ r.at|clock }} – {% if r.live or r.wait %}now{% else %}{{ r.till|day }} {{ r.till|clock }}{% endif %}</td>
+        <td>{% if r.wait %}<span class="muted">Waiting for the next MO to be picked on the kiosk</span>{% elif r.mo and r.live %}<span class="muted">Running now: Wrong MO? Change it, on the kiosk</span>{% elif canRan %}<form method="post" action="/supervisor/floor-assign" class="sv-filter" style="margin:0">{% csrf_token %}<input type="hidden" name="line" value="{{ r.line }}"><input type="hidden" name="start" value="{{ r.start|unlocalize }}"><input type="hidden" name="from" value="{{ r.src }}">
+          <label>MO<input type="text" name="mo" required maxlength="40" placeholder="MO number" value="{{ r.guess }}" style="width:140px"></label><label>Why <span class="muted">(if a different filter)</span><input type="text" name="why" maxlength="200" style="width:180px"></label><button class="btn go">Assign</button></form>{% else %}<span class="muted">Needs "Change the schedule"</span>{% endif %}</td></tr>{% endfor %}
       </tbody></table></div>{% endif %}
     <table class="st"><thead><tr><th>Line</th><th>MO · item</th><th class="n">Qty</th><th class="n">Scrap</th><th>Start</th><th>End</th><th>Operator</th><th></th></tr></thead><tbody>
     {% for r in rows %}<tr><td>{{ r.line }}</td><td class="nw">{{ r.mo }} · {{ r.item }}</td><td class="n">{{ r.qty|num }}</td><td class="n">{{ r.scrap }}</td>

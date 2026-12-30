@@ -102,6 +102,8 @@ urlpatterns = [
     path("api/scheduler/recipes", sch.recipe_lines),
     path("api/scheduler/ran", sch.ran_without),
     path("api/scheduler/ran/assign", sch.ran_assign),
+    path("api/scheduler/ran/info", sch.ran_info),
+    path("api/scheduler/crop", sch.crop_info),
     path("api/scheduler/suggest", sch.suggest),
     path("api/scheduler/suggest/apply", sch.suggest_apply),
     path("api/scheduler/mo", sch.put_mo),
