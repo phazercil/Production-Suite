@@ -11,7 +11,7 @@ from hmi.models import MoRun, PpmReading, QCCheck, ShiftRun
 from plant.demo import seed_demo
 from plant.models import MO, FilterModel3D, Machine, Person
 from plant.mofamily import pick_open_by_name, upsert
-from plant.util import ms, now
+from plant.util import local, ms, now
 from scheduler import unassigned
 from scheduler.models import Job
 from supervisor.models import HistoryEdit
@@ -45,6 +45,14 @@ class Base(TestCase):
 
     def assign(self, s, mo, **kw):
         return engine.execute("ranAssign", {"line": "Salvatore", "start": ms(s["start"]), "mo": mo, **kw}, engine.Ctx(user=self.lead))
+
+
+def weekday_morning():
+    """10:00 on the last weekday before today: the demo plant is open then for hours, whatever time the tests run."""
+    t = local(now()).replace(hour=10, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    while t.weekday() > 4:
+        t -= timedelta(days=1)
+    return t
 
 
 class Stretches(Base):
@@ -192,6 +200,7 @@ class Crop(Base):
     """John Sr's case: planned for all of it, but the machine changed recipe after some."""
     def setUp(self):
         super().setUp()
+        self.t0 = weekday_morning()
         self.mo = MO.objects.get(number="306855")
         MO.objects.filter(pk=self.mo.pk).update(produced=0, scrap=0, qty=2000)
         Job.objects.filter(mo=self.mo).delete()
@@ -251,8 +260,159 @@ class Crop(Base):
         r = self.c.post("/api/scheduler/job/unpark", json.dumps({"key": self.job.key}), content_type="application/json").json()
         self.assertTrue(r["ok"], r)
         self.assertEqual(compute(load_world())["res"][r["key"]]["qty"], 1500)
+        from hmi import stagework
+        stagework.add_made(m, self.mo.pk, 100)   # what it makes next comes off the rest
+        self.assertEqual(compute(load_world())["res"][r["key"]]["qty"], 1400)
         self.mo.refresh_from_db()
         self.assertEqual(self.mo.produced, 0)   # end bands never count as pleated
+
+
+class KeepsItsCount(Base):
+    """JSR, December 30: 2,411 of an end-band run made, 819 left, and the machine changed to another recipe."""
+    def setUp(self):
+        super().setUp()
+        self.t0 = weekday_morning()
+        self.m = Machine.objects.filter(stage="eb").exclude(name="William").first()
+        for x in (PpmReading, ShiftRun, MoRun):
+            x.objects.filter(line=self.m.name).delete()
+        Job.objects.filter(machine=self.m).delete()
+        self.mo = MO.objects.get(number="306855")
+        Job.objects.filter(mo=self.mo).delete()
+        MO.objects.filter(pk=self.mo.pk).update(stage_qty={"eb": 3230}, ops={"s1": True, "eb": True})
+        self.job = Job.objects.create(mo=self.mo, op="eb", machine=self.m, req_start=self.t0, wip_qty=2411, wip_started=self.t0)
+        MoRun.objects.create(line=self.m.name, mo=self.mo.number, item=self.mo.part, qty=2411, start_time=self.t0, end_time=self.t0 + timedelta(minutes=100))
+        for i, rx in ((0, "AQ1251"), (100, "AQ1261")):
+            PpmReading.objects.bulk_create([PpmReading(machine=self.m, line=self.m.name, t=self.t0 + timedelta(minutes=i + k + 1), ppm=9, units=0 if i else 24, recipe=rx)
+                                            for k in range(100)])
+
+    def post(self, url, **p):
+        return self.c.post(f"/api/scheduler/{url}", json.dumps({"key": self.job.key, **p}), content_type="application/json").json()
+
+    def qty(self):
+        from scheduler.engine import compute, load_world
+        return [r["qty"] for r in compute(load_world())["res"].values() if r["moId"] == self.mo.pk]
+
+    def hold(self):
+        return [h["left"] for h in self.c.get("/api/scheduler/state").json()["onHold"] if h["moId"] == self.mo.pk]
+
+    def test_nothing_to_crop_still_settles_the_rest(self):
+        j = self.c.get(f"/api/scheduler/crop?key={self.job.key}").json()
+        self.assertEqual((j["left"], j["on"], [w for w in j["rows"] if w["free"]]), (819, "AQ1261", []))
+        r = self.post("ran/assign", rest="next")
+        self.assertIn("819 are next", r["msg"])
+        self.job.refresh_from_db()
+        self.assertGreater(self.job.req_start, now() - timedelta(minutes=2))
+        r = self.post("ran/assign", rest="hold")
+        self.assertIn("819 are on hold", r["msg"])
+        self.assertEqual((self.qty(), self.hold()), ([], [819]))
+
+    def test_unscheduled_it_keeps_what_was_made(self):
+        from hmi import stagework
+        r = self.post("job/delete")
+        self.assertTrue(r["ok"], r)
+        self.assertIn("2,411 are made already, so the 819 left are on hold", r["note"])
+        self.assertEqual((self.qty(), self.hold()), ([], [819]))
+        self.assertNotIn(self.mo.pk, [m.pk for m in stagework.queue(self.m)])
+        self.assertTrue(self.post("job/unpark")["ok"])
+        self.assertEqual((self.qty(), self.hold()), ([819], []))
+        self.assertIn(self.mo.pk, [m.pk for m in stagework.queue(self.m)])
+
+    def test_scheduled_again_it_makes_only_the_rest(self):
+        self.post("job/delete")
+        r = self.post("job", moId=self.mo.pk, op="eb", machineId=self.m.pk, reqStart=ms(now()))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual((self.qty(), self.hold()), ([819], []))
+
+    def test_on_hold_it_isnt_under_way_and_running_it_takes_it_off_hold(self):
+        from hmi import stagework
+        self.post("job/delete")
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.wip_started, self.job.wip_lane), (None, None))   # (else the station could start nothing else)
+        stagework.start_job(self.m, self.mo, "Ana")
+        self.assertEqual((self.qty(), self.hold()), ([819], []))
+
+    def test_all_of_it_made_completes_the_stage(self):
+        Job.objects.filter(pk=self.job.pk).update(wip_qty=3230)
+        self.assertIn("completed", self.post("job/delete")["note"])
+        self.job.refresh_from_db()
+        self.assertTrue(self.job.wip_done)
+        self.assertEqual(self.qty(), [])
+
+    def test_with_nothing_made_it_just_comes_off(self):
+        Job.objects.filter(pk=self.job.pk).update(wip_qty=0, wip_started=None)
+        self.assertTrue(self.post("job/delete")["ok"])
+        self.assertFalse(Job.objects.filter(mo=self.mo).exists())
+
+
+class AlreadyMade(Base):
+    """A stage that ran before and isn't going on the schedule."""
+    def setUp(self):
+        super().setUp()
+        self.mo = MO.objects.get(number="306855")
+        Job.objects.filter(mo=self.mo).delete()
+        MO.objects.filter(pk=self.mo.pk).update(produced=0, scrap=0, qty=1440, stage_qty={"s1": 1440, "eb": 1440, "pk": 720}, ops={"s1": True, "eb": True, "pk": True})
+        self.runs = MoRun.objects.count()
+
+    def made(self, op, qty, **kw):
+        m = Machine.objects.filter(stage=op).first()
+        return self.c.post("/api/scheduler/job/made", json.dumps({"moId": self.mo.pk, "op": op, "qty": qty, "machineId": m and m.pk, **kw}),
+                           content_type="application/json").json()
+
+    def tag(self, op):
+        s = self.c.get("/api/scheduler/state").json()
+        self.assertFalse([r for r in s["res"].values() if r["moId"] == self.mo.pk])   # nothing of it is planned
+        return next(t["state"] for t in s["stageTags"][str(self.mo.pk)] if t["st"] == op)
+
+    def test_stage_1_all_of_it_and_taken_back(self):
+        from hmi.models import AuditLog
+        r = self.made("s1", 1440)
+        self.assertIn("the stage is finished", r["msg"])
+        self.assertEqual(self.tag("s1"), "done")
+        self.assertEqual(MoRun.objects.count(), self.runs)
+        self.assertTrue(AuditLog.objects.filter(what__contains="1,440 marked as already made").exists())
+        self.assertTrue(self.made("s1", 1440, undo=1)["ok"])
+        self.mo.refresh_from_db()
+        self.assertEqual((self.mo.produced, self.tag("s1")), (0, "open"))
+        self.assertFalse(self.made("s1", 1440, undo=1)["ok"])   # not twice
+
+    def test_stage_1_part_of_it_leaves_the_rest_to_schedule(self):
+        self.assertIn("440 are left to schedule", self.made("s1", 1000)["msg"])
+        self.assertEqual(self.tag("s1"), "open")
+
+    def test_later_stages_are_finished_and_can_be_taken_back(self):
+        for op, n in (("eb", 1440), ("pk", 720)):
+            if not Machine.objects.filter(stage=op).exists():
+                Machine.objects.create(name=f"Line {op}", stage=op)
+            self.assertIn("the stage is finished", self.made(op, n)["msg"])
+            self.assertEqual(self.tag(op), "done")
+            self.assertFalse(self.made(op, n)["ok"])   # not twice
+            self.assertTrue(self.made(op, n, undo=1)["ok"])
+            self.assertEqual(self.tag(op), "open")
+        self.mo.refresh_from_db()
+        self.assertEqual(self.mo.produced, 0)
+
+    def test_part_of_a_later_stage_puts_the_rest_on_hold(self):
+        self.assertIn("440 are left, on hold", self.made("eb", 1000)["msg"])
+        self.assertEqual([h["left"] for h in self.c.get("/api/scheduler/state").json()["onHold"] if h["moId"] == self.mo.pk], [440])
+
+    def test_what_isnt_right_is_refused(self):
+        self.assertFalse(self.made("s1", 0)["ok"])
+        self.assertFalse(self.made("gb", 5)["ok"])
+        Job.objects.create(mo=self.mo, op="s1", machine=self.m, req_start=now())
+        self.assertIn("already on the board", self.made("s1", 10)["error"])
+
+
+class Counted(Base):
+    """The totals at the top of the board: every filter the machines counted, by day and by hour."""
+    def test_by_day_and_by_hour(self):
+        PpmReading.objects.all().delete()
+        t = weekday_morning()
+        for i in (0, 1, 60, 61):   # 10:00 is the minute before it: the hour from 9:00
+            PpmReading.objects.create(machine=self.m, line="Salvatore", t=t + timedelta(minutes=i), ppm=9, units=5)
+        day = t.replace(hour=0)
+        ask = lambda by: self.c.get(f"/api/scheduler/counted?from={ms(day)}&to={ms(day + timedelta(days=1))}&by={by}").json()["made"][str(self.m.pk)]
+        self.assertEqual(ask("day"), {str(ms(day)): 20})
+        self.assertEqual(ask("hour"), {str(ms(t - timedelta(hours=1))): 5, str(ms(t)): 10, str(ms(t + timedelta(hours=1))): 5})
 
 
 class FitToRecipe(Base):

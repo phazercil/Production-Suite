@@ -1,7 +1,7 @@
 import json
 import math
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -20,7 +20,7 @@ from . import imports
 from . import changes
 from .engine import ms_from_date as ms_day
 from .engine import compute, config_sig, fmt_dt, fmt_n, load_world, rate_for, refresh_floor_queue, settle_starts, snap_to, start_for_end, unfollow_after
-from .models import Job, job_key
+from .models import Job, job_key, keep_made, off_hold
 
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
 
@@ -273,6 +273,8 @@ def put_job(request):
         for k, t in hold.items():
             o = world["jobs"][k]
             Job.objects.filter(mo_id=o["moId"], op=o["op"], part=o["part"]).update(req_start=from_ms(t))
+    if part == 1:   # its rest was on hold: scheduling it puts that back (its count stays on the job)
+        off_hold(mo.pk, op)
     j, _ = Job.objects.update_or_create(mo=mo, op=op, part=part, defaults={
         "machine": m, "req_start": req, "follow": None if p.get("hold") is None else not p["hold"]})   # (None: engine.decide_follow says)
     if split:
@@ -428,6 +430,58 @@ def merge_job(request):
 
 @json_api
 @mutate
+def already_made(request):
+    """A stage that ran before and was never put on the schedule: its count goes on the order, with no run on the board. All of it finishes
+    the stage; fewer leave the rest (Stage 1: still to schedule; a later stage: on hold). No run is recorded: it isn't in any machine's
+    history or a shift's count. `undo` takes one back. {moId, op, qty, machineId (later stages: the line it ran on), undo}"""
+    from hmi import engine as hmi_engine
+
+    p = body(request)
+    mo = MO.objects.select_for_update().filter(pk=to_int(p.get("moId"), "order")).first()
+    op, name = p.get("op"), dict(STAGES).get(p.get("op"))
+    if not mo or not name:
+        return fail("That order no longer exists. Reload the board.")
+    me, _ = current_person(request)
+    qty, undo = to_int(p.get("qty"), "quantity"), bool(p.get("undo"))
+    if not 0 < qty <= 10_000_000:
+        return fail("Enter how many were made, 1 or more.")
+    jobs = Job.objects.select_for_update().filter(mo=mo, op=op)
+    if op == "s1" and mo.status != "OPEN":
+        return fail(f"MO {mo.s2k_number} is closed, so its Stage 1 is finished.")
+    if undo:
+        if op == "s1":
+            if qty > mo.produced:
+                return fail(f"Only {fmt_n(mo.produced)} are counted on this order now, so {fmt_n(qty)} can't be taken back.")
+            MO.objects.filter(pk=mo.pk).update(produced=mo.produced - qty)
+        else:
+            j = jobs.first()
+            if not j or jobs.count() > 1 or j.wip_started or j.wip_qty != qty:
+                return fail("This stage has changed since it was marked, so it can't be taken back here.")
+            jobs.delete()
+        said = f"MO {mo.s2k_number} {name}: the {fmt_n(qty)} marked as already made were taken back"
+    else:
+        if not (mo.ops or {"s1": True}).get(op):
+            return fail(f"This order has no {name}.")
+        if jobs.exists():
+            return fail(f"{name} is already on the board or on hold for this order. Reload the board.")
+        if op == "s1":
+            MO.objects.filter(pk=mo.pk).update(produced=mo.produced + qty)
+            left = max(0, mo.qty - max(0, mo.produced + qty - mo.scrap))
+            rest = f"{fmt_n(left)} are left to schedule" if left else "the stage is finished"
+        else:
+            m = Machine.objects.filter(pk=to_int(p.get("machineId"), "line"), stage=op).first()
+            if not m:
+                return fail(f"Pick the {name} line it ran on.")
+            Job.objects.create(mo=mo, op=op, machine=m, req_start=now(), wip_qty=qty, wip_by=me.name if me else "")
+            left = keep_made(mo, op)
+            rest = f"{fmt_n(left)} are left, on hold (Orders › On hold)" if left else "the stage is finished"
+        said = f"MO {mo.s2k_number} {name}: {fmt_n(qty)} marked as already made, {rest}"
+    hmi_engine.audit(hmi_engine.Ctx(user=me), said)
+    return ok(msg=said + ".")
+
+
+@json_api
+@mutate
 def park_rest(request):
     """Park the rest of a split: part 2 comes off the board into Scheduler › On hold. Part 1 still stops where it was
     split; nothing of the rest is planned or queued until it is put back."""
@@ -450,6 +504,9 @@ def unpark_rest(request):
     j = Job.objects.select_for_update().filter(mo_id=mo_id, op=op, part=1).exclude(split_mode="").first()
     if not j or Job.objects.filter(mo_id=mo_id, op=op, part=2).exists():
         return fail("That rest isn't on hold any more. Reload the board.")
+    if off_hold(mo_id, op):
+        Job.objects.filter(pk=j.pk).update(req_start=now(), follow=True)
+        return ok(key=j.key)
     r1 = compute(load_world())["res"].get(j.key)
     Job.objects.create(mo_id=mo_id, op=op, part=2, machine_id=j.machine_id, req_start=from_ms(r1["end"]) if r1 else j.req_start)
     return ok(key=job_key(mo_id, op, 2))
@@ -499,8 +556,19 @@ def del_job(request):
             continue
         me, _ = current_person(request)
         autolink.unscheduled(sh, now(), me.name if me else "The planner")
+    notes = []
+    for mo in MO.objects.filter(pk=mo_id):
+        for st in sorted(stages - {"s1"}):   # a later stage's count is on its job: deleting it would plan the whole order again
+            made = sum(Job.objects.filter(mo=mo, op=st).values_list("wip_qty", flat=True))
+            left = keep_made(mo, st)
+            if left is None:
+                continue
+            qs = qs.exclude(op=st)
+            name = dict(STAGES)[st]
+            notes.append(f"{name}: {fmt_n(made)} are made already, so the {fmt_n(left)} left are on hold (Orders › On hold)." if left
+                         else f"{name}: all {fmt_n(made)} were made, so the stage is completed.")
     qs.delete()
-    return ok()
+    return ok(note=" ".join(notes))
 
 
 @json_api
@@ -559,6 +627,43 @@ def recipe_lines(request):
 
 @json_api
 @require_GET
+def counted(request):
+    """What the machines counted, for the totals at the top of the board: {machine id: {start of the day or hour, ms: filters}}. Every
+    filter counted, with an MO or without. `by`: "hour" (day view) or "day". A machine that sends no counts isn't in it."""
+    from datetime import datetime
+
+    from django.core.cache import cache
+    from django.db.models import Q, Sum
+    from django.utils import timezone
+
+    from hmi.models import PpmReading
+    from plant.util import local
+    a, b = to_int(request.GET.get("from"), "start"), min(to_int(request.GET.get("to"), "end"), ms(now()))
+    by = "hour" if request.GET.get("by") == "hour" else "day"
+    if not 0 < a < b or b - a > 400 * 86_400_000:
+        return ok(made={})
+    ids, out = dict(Machine.objects.values_list("name", "pk")), {}
+    d, today = local(from_ms(a)).date(), local(now()).date()
+    while d <= local(from_ms(b)).date():
+        key = f"counted:{d}:{by}"
+        got = cache.get(key)
+        if got is None:
+            t0, t1 = (timezone.make_aware(datetime.combine(x, datetime.min.time())) for x in (d, d + timedelta(days=1)))
+            edges = list(range(ms(t0), ms(t1), 3_600_000)) if by == "hour" else [ms(t0)]
+            ends = edges[1:] + [ms(t1)]   # (a reading is the minute before its time)
+            sums = {f"n{i}": Sum("units", filter=Q(t__gt=from_ms(x), t__lte=from_ms(y))) for i, (x, y) in enumerate(zip(edges, ends))}
+            got = [[r["line"], x, int(r[f"n{i}"])] for r in PpmReading.objects.filter(t__gt=t0, t__lte=t1).order_by().values("line").annotate(**sums)
+                   for i, x in enumerate(edges) if r[f"n{i}"]]
+            cache.set(key, got, 60 if d >= today else 3600)
+        for line, x, n in got:
+            if line in ids:
+                out.setdefault(ids[line], {})[x] = n
+        d += timedelta(days=1)
+    return ok(made=out)
+
+
+@json_api
+@require_GET
 def crop_info(request):
     """What a run could be cropped to: the times between two recipe changes on its line that it covers (unassigned.runCrop)."""
     from hmi.engine import Need
@@ -572,7 +677,9 @@ def crop_info(request):
     if not r or r["start"] >= ms(now()):
         return fail("Only a run planned in the past can be cropped to what the machine really ran.")
     rows = recipe_windows(j.machine.name, from_ms(r["start"]), from_ms(r["end"]), now())
-    return ok(mo=j.mo.s2k_number, part=j.mo.part, line=j.machine.name, left=round(r["qty"]), start=r["start"],
+    from hmi.recipes import recipe_changes
+    on = recipe_changes(j.machine.name, from_ms(r["start"]) - timedelta(days=3), now())
+    return ok(on=on[-1][1] if on else "", mo=j.mo.s2k_number, part=j.mo.part, line=j.machine.name, left=round(r["qty"]), start=r["start"],
               rows=[{**w, "start": ms(w["start"]), "end": ms(w["end"])} for w in rows])
 
 

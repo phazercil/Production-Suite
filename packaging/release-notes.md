@@ -1,3 +1,17 @@
+## What's new in 1.9.90
+
+**Unscheduling an end-band run that's partly made keeps its count.** Taking one off the board threw away what the machine or station had made, so the whole order came back as still to make. The same went for Arts & Crafts and Glue Bead. Now what's made stays, and the rest goes to Orders › On hold. Put back on the board, or scheduled again, it makes only the rest. If all of it was made, the stage is completed.
+
+**Crop to recipe has an answer when the run already ends at the recipe change.** It said there was nothing to crop to. Now it asks what to do with the rest: next on the line, or off the board for now.
+
+**Already made.** Each order card that isn't on the board has a new button for a stage that ran before. Enter how many were made and they count on the order, with no run added to the schedule. If that's all of them, the stage is finished. If it's fewer, the rest of a Stage 1 stays to be scheduled, and the rest of a later stage goes on hold. Undo is offered right after. It doesn't add a run to the machine's history or to any shift's count.
+
+**The totals at the top of each stage show what really ran.** They read "8.4k / 28k": what the machines counted, of that plus what's still planned for that day. Day view shows it by the hour. Every filter counted is in it, with an MO or without.
+
+- A later stage that's finished no longer counts the order as "need scheduling".
+- What's on hold for an end-band order no longer shows in the kiosk's Up next or at the station.
+- What's made after an end-band rest is put back comes off that rest.
+
 ## What's new in 1.9.89
 
 **"MO import skipped 1 rows" no longer fills Server errors.** The S2K pull runs every few minutes and logged the same row each time, with a message to the planner each time too, which pushed real messages off the list.

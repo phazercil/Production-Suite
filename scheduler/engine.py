@@ -630,7 +630,7 @@ def _compute(world, jobs, cuts):
                 src = []
                 rate, basis = rate_for(m, item, mo, src)
                 qty, rest = _part_qty(j, mo, st, parts, cuts)
-                wip = j.get("wip") if st in ("eb", "ac", "gb") else None   # checked in at the stage's station (/stations/)
+                wip = j.get("wip") if st != "s1" else None   # checked in at the stage's station (/stations/), or marked as already made
                 if wip and wip.get("done"):
                     continue   # the station completed this stage: off the board (packaging follows Stage 1 from here)
                 if wip and (wip.get("started") or wip.get("qty")):   # (made with no MO on the machine and given to it later: not started)

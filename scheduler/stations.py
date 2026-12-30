@@ -21,7 +21,7 @@ from plant import perms
 from plant.models import STAGES, Machine
 
 from .engine import refresh_floor_queue
-from .models import Job
+from .models import Job, made_up
 
 PERM = "section.stations"
 MID = ("eb", "ac", "gb")
@@ -40,7 +40,8 @@ def _gate(request):
 
 def queue(m):
     from .engine import compute, load_world
-    jobs = list(Job.objects.filter(machine=m, op=m.stage, wip_done__isnull=True).select_related("mo").order_by("req_start", "id"))
+    jobs = [j for j in Job.objects.filter(machine=m, op=m.stage, wip_done__isnull=True).select_related("mo").order_by("req_start", "id")
+            if j.wip_lane or not made_up(j.op, j.split_mode, j.split_qty, j.wip_qty)]   # (what's left of those is on hold)
     try:
         res = compute(load_world())["res"]
     except Exception:  # noqa: BLE001 - the list still shows without the planned times
