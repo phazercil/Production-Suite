@@ -133,7 +133,8 @@ def _filters(sc):
 
 def _blank():
     return {"planned": 0.0, "obs": 0, "run": 0, "runPlan": 0, "runStart": 0, "units": 0, "ppmAvg": None, "down": 0.0, "qc": 0, "qcFail": 0, "aq": 0, "aqFail": 0, "mos": 0, "moQty": 0,
-            "moMin": 0.0, "laborCost": None, "reasons": {}, "speedSum": 0.0, "ratedSum": 0.0, "scrap": 0, "tpUnits": 0, "tpIdeal": 0.0}
+            "moMin": 0.0, "laborCost": None, "reasons": {}, "speedSum": 0.0, "ratedSum": 0.0, "scrap": 0, "tpUnits": 0, "tpIdeal": 0.0,
+            "cos": 0, "coMin": 0}
 
 
 COVERAGE_MIN = 90   # % of planned production time with minute readings, below which availability is flagged
@@ -439,6 +440,14 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None, facts=None):
             x = row(d[grp])
             x["down"] += m
             x["reasons"][reason] = x["reasons"].get(reason, 0) + m
+    # changeovers, where each one ended (facts.changeovers)
+    for c in facts.changeovers:
+        if a <= c.end < b:
+            for x in [total] + ([row(getattr(c, grp))] if grp else []):
+                x["cos"] += 1
+                x["coMin"] += c.mins
+    if with_rows and sc["level"] in ("plant", "line"):
+        total["coGrid"] = co_grid(facts, a, b)
     # operator QC checks and machine vision measurements
     for model, n_key, f_key in ((QCCheck, "qc", "qcFail"), (AutoQC, "aq", "aqFail")):
         for k, n, fails in facts.checks(model, grp, a, b):
@@ -652,8 +661,10 @@ def report(scope, period, lead=False, by=None, who=None):
         for k in sorted(rows, key=lambda k: (order.get(k, 99), k)):
             out_rows.append({"key": f"shift:{sc['line']}|{k}", "label": k, **rows[k]})
     elif sc["level"] == "shift":
+        from plant.mofamily import shown   # (by the S2K MO of the machine's stage; the records keep the order's)
+        m, known = facts.machines.get(sc["line"]), {}
         for k in sorted(rows):
-            out_rows.append({"key": f"mo:{sc['line']}|{sc['shift']}|{k}", "label": f"MO {k}", **rows[k]})
+            out_rows.append({"key": f"mo:{sc['line']}|{sc['shift']}|{k}", "label": f"MO {shown(k, '', m.stage if m else 's1', known)[0]}", **rows[k]})
     # chart: the scope's totals in each part of the period
     buckets = []
     now = timezone.now()
@@ -679,6 +690,17 @@ def report(scope, period, lead=False, by=None, who=None):
                        "start": per["start"].isoformat(), "end": per["end"].isoformat()},
             "total": total, "rows": out_rows, "buckets": buckets, "labor": bool(labor), "stopPpm": stop,
             "drill": {"rows": sc["level"] != "mo" or sc.get("by") == "operator", "buckets": per["kind"] != "day"}}
+
+
+def co_grid(facts, a, b):
+    """How many changeovers each machine had on each shift: {"shifts": [names], "rows": [{"line", "n": [one per shift], "total", "mins"}]}."""
+    got = [c for c in facts.changeovers if a <= c.end < b]
+    names = [s.name for s in Shift.objects.all()]
+    of = lambda c: c.shift__shift_name or "No shift"
+    names = [n for n in names if any(of(c) == n for c in got)] + sorted({of(c) for c in got} - set(names))
+    return {"shifts": names, "rows": [{"line": ln, "n": [sum(1 for c in got if c.line == ln and of(c) == n) for n in names],
+                                       "total": sum(1 for c in got if c.line == ln), "mins": sum(c.mins for c in got if c.line == ln)}
+                                      for ln in sorted({c.line for c in got})]}
 
 
 def by_stage(facts, cells):

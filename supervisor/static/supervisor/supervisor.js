@@ -103,3 +103,89 @@
   for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
   if (el) el.scrollIntoView({block: "center"});
 })();
+
+(function () {   // S2K posting: tick entries one by one, a whole MO at once, or everything shown (Shift-click a range)
+  var f = document.getElementById("s2kmark"), go = document.getElementById("s2kgo");
+  if (!f || !go) return;
+  var all = document.getElementById("s2kall"), n = document.getElementById("s2kn"), last = null;
+  function ones(el) { return [].slice.call(el.querySelectorAll('input[name="e"]')); }
+  function state(box, list) {
+    var k = list.filter(function (b) { return b.checked; }).length;
+    if (box) { box.checked = !!k && k === list.length; box.indeterminate = !!k && k < list.length; }
+    return k;
+  }
+  function upd() {
+    f.querySelectorAll(".s2k-row").forEach(function (r) { state(r, ones(r.closest("tr"))); });
+    var k = state(all, ones(f));
+    go.disabled = !k; go.textContent = k ? "Mark " + k + " as posted" : "Mark ticked as posted";
+    n.textContent = k ? "only once they're in S2K" : "Tick what you've entered in S2K";
+  }
+  f.addEventListener("click", function (e) {
+    var b = e.target;
+    if (b.matches && b.matches('input[name="e"]')) {
+      if (e.shiftKey && last) {
+        var l = ones(f), a = l.indexOf(last), c = l.indexOf(b);
+        l.slice(Math.min(a, c), Math.max(a, c) + 1).forEach(function (x) { x.checked = b.checked; });
+      }
+      last = b;
+    }
+  });
+  f.addEventListener("change", function (e) {
+    var b = e.target;
+    if (b === all) ones(f).forEach(function (x) { x.checked = all.checked; });
+    else if (b.classList.contains("s2k-row")) ones(b.closest("tr")).forEach(function (x) { x.checked = b.checked; });
+    upd();
+  });
+  upd();
+})();
+
+(function () {   // History builder: an MO picked from the list brings its part
+  document.addEventListener("change", function (e) {
+    var b = e.target, l = b.matches && b.matches('input[list^="mo-"]') && b.list;
+    if (!l) return;
+    var o = [].slice.call(l.options).find(function (x) { return x.value === b.value.trim(); });
+    var f = b.form, part = f && f.querySelector('input[name="' + b.name.replace(/^mo/, "item") + '"]');
+    if (o && part && o.dataset.part) { part.value = o.dataset.part; part.dispatchEvent(new Event("input", { bubbles: true })); }
+  });
+})();
+(function () {   // History builder › a log's page: one form is saved at a time, so what's typed in the others is kept and put back
+  if (!/^\/supervisor\/build\/\d+\/$/.test(location.pathname)) return;
+  var KEY = "sv-draft:" + location.pathname, forms = [].slice.call(document.querySelectorAll("form.sv-form"));
+  function id(f) { var a = f.getAttribute("action") || "paper", x = f.querySelector("[name=action]"); return a + "|" + (x && f.classList.contains("sv-cut") ? x.value : ""); }
+  function boxes(f) { return [].slice.call(f.elements).filter(function (b) { return b.name && (b.type !== "hidden" || /^recipe_/.test(b.name)) && b.type !== "submit" && b.tagName !== "BUTTON"; }); }
+  function val(b) { return b.type === "checkbox" ? (b.checked ? "1" : "") : b.value; }
+  function was(b) { return b.type === "checkbox" ? (b.defaultChecked ? "1" : "") : b.tagName === "SELECT" ? ([].slice.call(b.options).find(function (o) { return o.defaultSelected; }) || b.options[0] || { value: "" }).value : b.defaultValue; }
+  function changed(f) { var o = {}; boxes(f).forEach(function (b) { if (val(b) !== was(b) || f.dataset.posted && val(b)) o[b.name] = val(b); }); return o; }
+  var sent = null, skip = null;
+  try { var kept = JSON.parse(sessionStorage.getItem(KEY) || "null"); sessionStorage.removeItem(KEY); } catch (e) { kept = null; }
+  if (kept) {
+    var n = 0;
+    forms.forEach(function (f) {
+      var o = kept[id(f)];
+      if (!o) return;
+      boxes(f).forEach(function (b) {
+        if (!(b.name in o) || val(b) === o[b.name]) return;
+        if (b.type === "checkbox") b.checked = !!o[b.name]; else b.value = o[b.name];
+        if (b.type !== "hidden") b.classList.add("sv-unsaved"); n++;
+        var tr = b.closest("tr[hidden]"); if (tr) tr.hidden = false;
+        for (var d = b; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
+      });
+    });
+    if (n) {
+      var p = document.createElement("div"); p.className = "flash"; p.setAttribute("role", "status");
+      p.textContent = "What you had typed in the other boxes is still here (outlined). It isn't saved until you press Save there.";
+      var h = document.querySelector(".sv-kpis"); h.parentNode.insertBefore(p, h);
+    }
+  }
+  document.addEventListener("submit", function (e) {
+    var o = {};
+    sent = e.target; skip = id(sent);
+    forms.forEach(function (f) { if (f !== sent) { var c = changed(f); if (Object.keys(c).length) o[id(f)] = c; } });
+    // the operator log's own Split and a refused Save come back with its rows as typed (the server sends them)
+    try { if (Object.keys(o).length) sessionStorage.setItem(KEY, JSON.stringify(o)); else sessionStorage.removeItem(KEY); } catch (x) { /* no storage: as before */ }
+  });
+  window.addEventListener("beforeunload", function (e) {   // leaving the page any other way with something typed: ask first
+    if (sent) return;
+    if (forms.some(function (f) { return Object.keys(changed(f)).length; })) { e.preventDefault(); e.returnValue = ""; }
+  });
+})();

@@ -78,6 +78,24 @@ def _family_numbers(m):
     return {x.number for x in [o, *o.stage_mos.all()]} if o else set()
 
 
+def station_qty(j):
+    """What a completed later-stage job adds to post: what was typed at its station. What the machine's kiosk counted is on the
+    same job but is posted as its MO runs, so it's taken off here; a stage marked as already made (never started) ran before the
+    suite and isn't posted by it."""
+    if not j.wip_done or not j.wip_started:
+        return 0
+    from scheduler.models import Job
+    o = _order(j.mo)
+    ran = sum(MoRun.objects.filter(mo__in=[x.number for x in [o, *o.stage_mos.all()]], line__in=Machine.objects.filter(stage=j.op).values("name"))
+              .values_list("qty", flat=True))
+    for x in Job.objects.filter(mo_id=j.mo_id, op=j.op).order_by("part"):   # (a split's parts, in order)
+        took = min(ran, int(x.wip_qty or 0))
+        ran -= took
+        if x.pk == j.pk:
+            return int(x.wip_qty or 0) - took
+    return 0
+
+
 def floor_total(target, stage, look):
     """What the floor has done for this stage MO so far (all dates): good filters made on it, or packed on it."""
     nums = _family_numbers(target)
@@ -86,7 +104,7 @@ def floor_total(target, stage, look):
     tot = sum(r.qty - r.scrap for r in MoRun.objects.filter(mo__in=nums) if look.run_target(r.mo, r.line)[0] == target)
     if stage == "eb":
         from scheduler.models import Job
-        tot += sum(int(j.wip_qty or 0) for j in Job.objects.filter(mo__number__in=nums, op__in=("eb", "gb"), wip_done__isnull=False))
+        tot += sum(station_qty(j) for j in Job.objects.filter(mo__number__in=nums, op__in=("eb", "gb"), wip_done__isnull=False).select_related("mo"))
     return tot
 
 
@@ -111,7 +129,7 @@ def _now_qty(kind, ref):
         p = PalletTag.objects.filter(pk=ref).first()
         return ((0 if p.voided else p.qty), p.line, p.t, p.mo) if p else (0, "", None, "")
     j = Job.objects.select_related("machine", "mo").filter(pk=ref).first()
-    return ((int(j.wip_qty or 0) if j.wip_done else 0), j.machine.name, j.wip_done or j.updated, j.mo.number) if j else (0, "", None, "")
+    return (station_qty(j), j.machine.name, j.wip_done or j.updated, j.mo.number) if j else (0, "", None, "")
 
 
 def rows(a, b, line="", only_open=False):
@@ -161,9 +179,12 @@ def rows(a, b, line="", only_open=False):
         seen.add(("run", r.pk))
         add(group(target, r.mo, r.item, stage, m), "run", "MO run", r.pk, r.line, r.end_time, r.qty - r.scrap, r.scrap, typed=r.mo)
     for j in jobs.order_by("wip_done"):
+        n = station_qty(j)
+        if not n and ("eb", j.pk) not in posted:
+            continue
         seen.add(("eb", j.pk))
         add(group(_stage_mo(j.mo, "eb"), j.mo.number, j.mo.part, "eb", j.mo), "eb", "Glue bead" if j.op == "gb" else "End bands",
-            j.pk, j.machine.name, j.wip_done, int(j.wip_qty), typed=j.mo.number)
+            j.pk, j.machine.name, j.wip_done, n, typed=j.mo.number)
     for p in pallets.order_by("t"):
         seen.add(("pallet", p.pk))
         add(group(look.pallet_target(p.mo), p.mo, p.part, "pk", look.mo(p.mo)), "pallet", "Pallet", p.pk, p.line, p.t, p.qty, no=p.pallet_no, typed=p.mo)
@@ -216,6 +237,9 @@ def rows(a, b, line="", only_open=False):
                 flags.append(f"pallet tags say MO {', '.join(odd)}: posted here, to the packaging MO")
         x["flags"] = flags
         x["unposted"] = sum(1 for e in x["entries"] if not e["posted"])
+        for e in x["entries"]:   # what its tick box sends back (none: nothing of it to mark)
+            e["key"] = entry_key(e) if _to_mark(x, e) else ""
+        x["markable"] = any(e["key"] for e in x["entries"])
         if only_open and not x["unposted"]:
             continue
         out.append(x)
@@ -247,11 +271,41 @@ def shown(R):
     return [entry_key(e) for x in R for e in x["entries"] if _to_mark(x, e)]
 
 
-def mark(R, by, now, sent=None):
+def find(R, words):
+    """The rows whose MO number (any stage's of the order), part or line has every word typed."""
+    want = str(words or "").upper().split()
+    if not want:
+        return R
+    def text(x):
+        fam = [] if not x["m"] else [_order(x["m"]), *_order(x["m"]).stage_mos.all()]
+        return " ".join([str(x["mo"]), str(x["part"]), *(e["line"] or "" for e in x["entries"]), *(f"{y.s2k_number} {y.number} {y.part} {y.asked}" for y in fam)]).upper()
+    return [x for x in R if all(w in text(x) for w in want)]
+
+
+def sections(R, by):
+    """The rows under headings, for the page. by "part": one heading for each order (its part), its stages under it in stage order.
+    Otherwise one for each stage. [{"title", "sub", "rows", "unposted"}]"""
+    order, out = list(STAGE_LABEL), {}
+    for x in sorted(R, key=lambda x: order.index(x["stage"]) if x["stage"] in order else 9):
+        o = _order(x["m"])
+        if by == "part":
+            k = ("o", o.pk) if o else ("t", x["mo"])
+            title, sub = (o.part, f"Order {o.s2k_number}") if o else (x["part"] or "Part not known", f"MO {x['mo']}")
+        else:
+            k = title = x["stageLabel"] or "Stage not known"
+            sub = ""
+        s = out.setdefault(k, {"title": title, "sub": sub, "rows": [], "unposted": 0})
+        s["rows"].append(x)
+        s["unposted"] += x["unposted"]
+    return sorted(out.values(), key=lambda s: (s["title"], s["sub"])) if by == "part" else list(out.values())
+
+
+def mark(R, by, now, sent=None, seen=None):
     """Record each entry in the CSV as posted: its first posting, or a correction/reversal for the difference.
     sent: the entries the screen showed (shown()). Only those are marked, and only while their quantity is still
     the one shown: a pallet tagged, a run ended or a quantity changed since then wasn't in the CSV, so it stays
-    to post. Returns how many were marked (and, with sent, how many still to post were left alone)."""
+    to post. seen: every entry the screen showed, when only some of them were ticked (sent): the ones not ticked aren't counted as
+    left alone. Returns how many were marked (and, with sent, how many still to post were left alone)."""
     from django.db import IntegrityError, transaction
     from django.db.models import Max
     n = left = 0
@@ -262,7 +316,7 @@ def mark(R, by, now, sent=None):
             if not _to_mark(x, e):
                 continue
             if sent is not None and entry_key(e) not in sent:
-                left += 1
+                left += seen is None or entry_key(e) not in seen
                 continue
             try:
                 with transaction.atomic():

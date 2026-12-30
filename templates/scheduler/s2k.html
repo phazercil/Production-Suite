@@ -7,24 +7,29 @@
 <main class="wrap s2k-page">
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   <h1 style="margin:14px 0 4px">S2K posting</h1>
-  <p class="note" style="margin:0 0 10px">Each entry goes to the S2K MO of its own stage: a pleater's runs to the order's 1MG… MO, End Band and Glue Bead work to its 2MG… MO, pallets to the finished-part MO. S2K is read-only to the suite: nothing is sent to it. Download the rows not posted yet, key them in or import them in S2K, then mark them as posted so they don't go in twice.</p>
+  <p class="note" style="margin:0 0 10px">Each entry goes to the S2K MO of its own stage: a pleater's runs to the order's 1MG… MO, End Band and Glue Bead work to its 2MG… MO, pallets to the finished-part MO. S2K is read-only to the suite: nothing is sent to it. Download the rows not posted yet, key them in or import them in S2K, then tick them and mark them as posted so they don't go in twice.</p>
   <form class="sv-filter" method="get" action="/scheduler/s2k/">
     <label>Line<select name="line"><option value="">All lines</option>{% for l in lines %}<option {% if l == f.line %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
     <label>From<input type="date" name="from" value="{{ f.from|date:'Y-m-d' }}"></label>
     <label>To<input type="date" name="to" value="{{ f.to|date:'Y-m-d' }}"></label>
     <label>Show<select name="result"><option value="">Every MO</option><option value="open" {% if f.result == "open" %}selected{% endif %}>Only with rows to post</option></select></label>
+    <label>Search<input type="search" name="q" value="{{ f.q }}" placeholder="MO, part or line"></label>
+    {% if by %}<input type="hidden" name="by" value="{{ by }}">{% endif %}
     <button class="btn go" type="submit">Show</button>
+    <a class="btn" href="?{{ toggle }}" title="{% if by %}Group the MOs by stage{% else %}Group each order's stages together{% endif %}">Toggle By Part/Stage</a>
     <a class="btn ghost" href="?{{ csv }}">Download CSV</a>
   </form>
   <div class="sv-kpis">{% for k, v in totals.items %}<div class="kpi"><span>{{ k }}</span><b>{{ v|num }}</b></div>{% endfor %}<div class="kpi"><span>Dates</span><b class="sm">{{ f.from|date:"M j" }} – {{ f.to|date:"M j, Y" }}</b></div></div>
-  {% if canPost %}<form method="post" action="/scheduler/s2k/mark" class="row" style="margin:8px 0">{% csrf_token %}<input type="hidden" name="line" value="{{ f.line }}"><input type="hidden" name="from" value="{{ f.from|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ f.to|date:'Y-m-d' }}">{% for k in shown %}<input type="hidden" name="e" value="{{ k }}">{% endfor %}
-    <button class="btn" type="submit">Mark these as posted</button><span class="note">after they're in S2K</span></form>{% endif %}
-  <table class="st"><thead><tr><th>S2K MO</th><th>Part</th><th>Stage</th><th class="n">S2K qty</th><th class="n">S2K still to make</th><th class="n">Floor so far</th><th class="n">In these dates</th><th class="n">To post</th><th>Doesn't agree</th></tr></thead><tbody>
-  {% for x in S2K %}<tr><td class="nw"><b>{{ x.mo }}</b>{% if x.m %} <span class="note">{{ x.m.status }}</span>{% endif %}</td><td>{{ x.part }}</td><td>{{ x.stageLabel|default:"—" }}</td>
+  <form method="post" action="/scheduler/s2k/mark" id="s2kmark">{% csrf_token %}<input type="hidden" name="line" value="{{ f.line }}"><input type="hidden" name="from" value="{{ f.from|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ f.to|date:'Y-m-d' }}"><input type="hidden" name="result" value="{{ f.result }}"><input type="hidden" name="q" value="{{ f.q }}"><input type="hidden" name="by" value="{{ by }}">{% for k in shown %}<input type="hidden" name="seen" value="{{ k }}">{% endfor %}
+  {% if canPost and shown %}<div class="row s2k-bar"><button class="btn go" type="submit" id="s2kgo">Mark ticked as posted</button><span class="muted" id="s2kn">Tick what you've entered in S2K</span></div>{% endif %}
+  <table class="st s2k-tbl"><thead><tr>{% if canPost %}<th>{% if shown %}<input type="checkbox" id="s2kall" aria-label="Tick everything shown">{% endif %}</th>{% endif %}<th>S2K MO</th><th>Part</th><th>Stage</th><th class="n">S2K qty</th><th class="n">S2K still to make</th><th class="n">Floor so far</th><th class="n">In these dates</th><th class="n">To post</th><th>Doesn't agree</th></tr></thead>
+  {% for s in sections %}<tbody><tr class="s2k-head">{% if canPost %}<td></td>{% endif %}<th colspan="9" scope="rowgroup">{{ s.title }}{% if s.sub %} <span class="muted">{{ s.sub }}</span>{% endif %} <span class="muted">· {% if s.unposted %}{{ s.unposted }} to post{% else %}all posted{% endif %}</span></th></tr>
+  {% for x in s.rows %}<tr>{% if canPost %}<td>{% if x.markable %}<input type="checkbox" class="s2k-row" aria-label="Tick everything on MO {{ x.mo }}">{% endif %}</td>{% endif %}<td class="nw"><b>{{ x.mo }}</b>{% if x.m %} <span class="note">{{ x.m.status }}</span>{% endif %}</td><td>{{ x.part }}</td><td>{{ x.stageLabel|default:"—" }}</td>
     <td class="n">{% if x.m %}{{ x.own|num }}{% else %}—{% endif %}</td><td class="n">{% if x.m.remaining is not None %}{{ x.m.remaining|num }}{% else %}—{% endif %}</td>
     <td class="n">{% if x.floor is not None %}{{ x.floor|num }}{% else %}—{% endif %}</td>
-    <td class="n">{{ x.inDates|num }}{% if x.scrapSum %} <span class="s2k-sub">+ {{ x.scrapSum|num }} scrap</span>{% endif %}<div class="s2k-sub">{% for e in x.entries %}{{ e.label }}{% if e.no %} #{{ e.no }}{% endif %} {{ e.qty|num }}{% if e.posted %} ✓{% endif %}{% if e.note and not e.posted %} ({{ e.note }}){% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</div></td>
+    <td class="n">{{ x.inDates|num }}{% if x.scrapSum %} <span class="s2k-sub">+ {{ x.scrapSum|num }} scrap</span>{% endif %}{% for e in x.entries %}<div class="s2k-sub">{% if canPost and e.key %}<label class="s2k-one"><input type="checkbox" name="e" value="{{ e.key }}"> {% endif %}{% if e.t %}{{ e.t|date:"n/j" }} {{ e.t|clock }} · {% endif %}{{ e.line }} · {{ e.label }}{% if e.no %} #{{ e.no }}{% endif %} <b>{{ e.qty|num }}</b>{% if e.posted %} ✓ posted{% endif %}{% if e.note and not e.posted %} ({{ e.note }}){% endif %}{% if canPost and e.key %}</label>{% endif %}</div>{% endfor %}</td>
     <td class="n">{% if x.unposted %}<b>{{ x.unposted }}</b>{% else %}<span class="pill ok">POSTED</span>{% endif %}</td>
-    <td>{% for fl in x.flags %}<div class="note bad">{{ fl }}</div>{% empty %}<span class="muted">—</span>{% endfor %}</td></tr>
-  {% empty %}<tr><td colspan="9" class="empty">No MO runs finished, end bands completed or pallets packed in these dates.</td></tr>{% endfor %}</tbody></table>
+    <td>{% for fl in x.flags %}<div class="note bad">{{ fl }}</div>{% empty %}<span class="muted">—</span>{% endfor %}</td></tr>{% endfor %}</tbody>
+  {% empty %}<tbody><tr><td colspan="10" class="empty">{% if f.q %}Nothing here matches “{{ f.q }}”.{% else %}No MO runs finished, end bands completed or pallets packed in these dates.{% endif %}</td></tr></tbody>{% endfor %}</table></form>
 </main></div>{% endblock %}
+{% block scripts %}<script src="{% static 'supervisor/supervisor.js' %}"></script>{% endblock %}

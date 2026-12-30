@@ -2,7 +2,7 @@
 
 Set: the filter's Recipe in the 3D filter builder's info sheet (Quality › 3D viewer; a customer part number uses its
 base filter's). Learned: otherwise, the recipe the machine ran most on the filter's last run on that line."""
-from django.db.models import Count, Exists, OuterRef
+from django.db.models import Count
 
 from plant.models import part_key
 
@@ -123,11 +123,34 @@ def part_for_recipe(recipe, line):
     for y in FilterModel3D.designs.all().only("part", "data"):
         if str((((y.data or {}).get("info") or {}).get("recipe")) or "").strip().upper() == up and y.part:
             return on_file.label(y), "set"
-    ran = PpmReading.objects.filter(line=line, recipe=rx, t__gt=OuterRef("start_time"), t__lte=OuterRef("end_time"))
-    run = MoRun.objects.filter(line=line).exclude(item="").filter(Exists(ran)).order_by("-end_time").first()
-    if run:
-        return run.item.upper(), "learned"
+    # the last run on this line that had it loaded: back from the recipe's last minute, one run at a time (asking it of every run ever made
+    # is what made a log slow to open)
+    t = PpmReading.objects.filter(line=line, recipe=rx).order_by("-t").values_list("t", flat=True).first()
+    while t:
+        run = MoRun.objects.filter(line=line, start_time__lt=t).exclude(item="").order_by("-end_time").first()
+        if not run or run.end_time >= t:
+            return (run.item.upper(), "learned") if run else ("", "")
+        t = PpmReading.objects.filter(line=line, recipe=rx, t__lte=run.end_time).order_by("-t").values_list("t", flat=True).first()
     return "", ""
+
+
+def parts_for_recipe(recipe):
+    """Every filter in the Filter catalog that runs on a recipe, by the numbers MOs have them under: [(number, which filter)]. The filter named
+    by it, every filter sharing it as a base number, and the ones whose Recipe on the information sheet is this one."""
+    from plant import specs as on_file
+    rx = part_key(recipe)
+    if not rx:
+        return []
+    found = {}
+    x = on_file.find(rx)
+    every = [x] if x else []
+    every += on_file.shared(rx)
+    every += [s.x for s in {id(s.x): s for s in on_file.all().values() if not s.no_design}.values()
+              if part_key(str((((s.x.data or {}).get("info") or {}).get("recipe")) or "")) == rx]
+    for y in every:
+        for n in on_file.customers(y) or [on_file.label(y)]:
+            found.setdefault(part_key(n), y.part)
+    return sorted(found.items())
 
 
 def recipe_changes(line, start, end):

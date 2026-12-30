@@ -397,36 +397,39 @@ def crop_job(key):
 def run_crop(p, ctx):
     """Crop a run on the board to the time between two recipe changes: what the machine made then, that no MO has, is the MO's (as
     ranAssign), and the rest of the order goes next on the line (rest "next") or off the board (rest "hold").
-    p: key, start (ms, the first change), rest."""
+    p: key, rest, and start (ms, the first change). Without start, what it ran is on it already and only the rest is decided."""
     from .engine import fmt_dt
-    from .models import Job
+    from .models import Job, keep_made
     j = crop_job(p.get("key"))
-    machine, m, start = j.machine, MO.objects.select_for_update().get(pk=j.mo_id), from_ms(p.get("start") or 0)
+    machine, m = j.machine, MO.objects.select_for_update().get(pk=j.mo_id)
     need(p.get("rest") in ("next", "hold"), "Say what to do with the rest.")
     ShiftRun.objects.select_for_update().filter(machine=machine, active=True).first()
-    w = next((x for x in recipe_windows(machine.name, start, start + timedelta(minutes=2), ctx.now) if abs(x["start"] - start) <= timedelta(minutes=1)), None)
-    need(w, "Those recipe changes aren't there any more. Reload the board.")
-    need(w["free"], f"{machine.name} made nothing without an MO between those two changes"
-                    + (f": all {w['all']:,} are on other MOs already (click what ran on the board to see which)." if w["all"] else "."))
-    _right_filter(p, m, machine, w["recipe"])
-    logs = [g for s in stretches(machine.name, w["start"], w["end"])[0] if not s["live"] for g in s["logs"]]
-    made, old = _give(machine, m, logs, w["recipe"], ctx, "Cropped to the recipe changes on the board")
-    j.refresh_from_db()
-    m.refresh_from_db()
+    old = 0
+    if p.get("start"):
+        start = from_ms(p["start"])
+        w = next((x for x in recipe_windows(machine.name, start, start + timedelta(minutes=2), ctx.now) if abs(x["start"] - start) <= timedelta(minutes=1)), None)
+        need(w, "Those recipe changes aren't there any more. Reload the board.")
+        need(w["free"], f"{machine.name} made nothing without an MO between those two changes"
+                        + (f": all {w['all']:,} are on other MOs already (click what ran on the board to see which)." if w["all"] else "."))
+        _right_filter(p, m, machine, w["recipe"])
+        logs = [g for s in stretches(machine.name, w["start"], w["end"])[0] if not s["live"] for g in s["logs"]]
+        made, old = _give(machine, m, logs, w["recipe"], ctx, "Cropped to the recipe changes on the board")
+        j.refresh_from_db()
+        m.refresh_from_db()
+        said = f"MO {m.s2k_number} cropped to recipe {w['recipe']} on {machine.name}: {made + old:,} made from {fmt_dt(ms(w['start']))} to {fmt_dt(ms(w['end']))}"
+    else:   # what it ran is on it already: only the rest is decided
+        said = f"MO {m.s2k_number} ends at the recipe change on {machine.name}"
     left = max(0, stagework.total(machine, m) - (int(j.wip_qty or 0) if stagework.is_stage(machine) else max(0, m.produced - m.scrap)))
     rest = ""
     if left and p["rest"] == "next":
         j.req_start, j.follow = ctx.now, True
         j.save(update_fields=["req_start", "follow"])
         rest = f" The other {left:,} are next on the line."
-    elif left and stagework.is_stage(machine) and j.wip_qty:   # its count lives on the job: the rest is parked, as Park the rest does
-        j.split_mode, j.split_qty, j.split_at, j.split_base = "qty", j.wip_qty, None, 0
-        j.save(update_fields=["split_mode", "split_qty", "split_at", "split_base"])
+    elif left and keep_made(m, j.op) is not None:   # (a later stage with some made: its count lives on the job)
         rest = f" The other {left:,} are on hold (Orders › On hold)."
     elif left:
         Job.objects.filter(pk=j.pk).delete()
         rest = f" The other {left:,} are off the board (Not on board)."
-    said = f"MO {m.s2k_number} cropped to recipe {w['recipe']} on {machine.name}: {made + old:,} made from {fmt_dt(ms(w['start']))} to {fmt_dt(ms(w['end']))}"
     audit(ctx, said + "." + rest)
     refresh_schedule("a run cropped to its recipe")
     return {"msg": said + "." + _before_s2k(old) + rest}

@@ -42,6 +42,46 @@ class Job(models.Model):
         return job_key(self.mo_id, self.op, self.part)
 
 
+def made_up(op, mode, split_qty, made):
+    """A later-stage job kept only for its count: its part 1 is what's made already, and the rest is on hold (keep_made)."""
+    return op != "s1" and mode == "qty" and bool(made) and (made or 0) >= (split_qty or 0)
+
+
+def keep_made(mo, op):
+    """Take a later stage that's partly made off the board without losing its count, which lives on the job (wip_qty): what's made stays as
+    part 1 and the rest goes on hold. Returns how many are left (0: all were made, and the stage is completed), or None when nothing is made
+    yet, so the jobs can simply be deleted."""
+    from django.utils import timezone
+
+    from .engine import _stage_total
+    jobs = list(Job.objects.select_for_update().filter(mo=mo, op=op).order_by("part"))
+    made = sum(j.wip_qty or 0 for j in jobs)
+    if op == "s1" or made <= 0 or all(j.wip_done for j in jobs):
+        return None
+    left = max(0, round(_stage_total({"stageQty": dict(mo.stage_qty or {}), "qty": mo.qty, "net": 0}, op) - made))
+    for x in jobs[1:]:
+        x.delete()
+    j = jobs[0]
+    if j.part != 1:
+        j.part = 1
+    j.wip_qty, j.wip_lane, j.wip_done = made, None, None if left else timezone.now()
+    j.split_mode, j.split_qty, j.split_at, j.split_base = ("qty", made, None, 0) if left else ("", None, None, None)
+    if left:   # not under way any more: a started one would keep the station from starting another
+        j.wip_started = None
+    j.save()
+    return left
+
+
+def off_hold(mo_id, op):
+    """A later stage kept for its count with the rest on hold (keep_made) is one run again. True when it was one."""
+    j = Job.objects.select_for_update().filter(mo_id=mo_id, op=op, part=1).first()
+    if not j or not made_up(op, j.split_mode, j.split_qty, j.wip_qty) or Job.objects.filter(mo_id=mo_id, op=op, part=2).exists():
+        return False
+    j.split_mode, j.split_qty, j.split_at, j.split_base = "", None, None, None
+    j.save(update_fields=["split_mode", "split_qty", "split_at", "split_base"])
+    return True
+
+
 def job_key(mo_id, op, part=1):
     return f"{mo_id}__{op}" if int(part or 1) == 1 else f"{mo_id}__{op}__{part}"
 

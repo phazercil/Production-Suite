@@ -50,11 +50,12 @@ def stage_job(machine, mo, create=True, now=None):
 
 def start_job(machine, mo, by, now=None):
     """The kiosk starts running this order on the machine: its job is started and holds the machine's lane."""
-    from scheduler.models import Job
+    from scheduler.models import Job, off_hold
     now = now or timezone.now()
     j = stage_job(machine, mo, now=now)
     if not j:
         return None
+    off_hold(j.mo_id, j.op)   # (its rest was on hold: running it is making that)
     Job.objects.filter(wip_lane=lane(machine)).exclude(pk=j.pk).update(wip_lane=None)   # (the order run before, paused)
     fields = {"machine": machine, "wip_lane": lane(machine)}
     if not j.wip_started:
@@ -117,9 +118,11 @@ def queue(machine, exclude=None):
         if exclude:
             qs = qs.exclude(pk=exclude)
         return qs
-    from scheduler.models import Job
+    from scheduler.models import Job, made_up
     seen, out = set(), []
     for j in Job.objects.filter(machine=machine, op=machine.stage, wip_done__isnull=True).select_related("mo").order_by("req_start", "id"):
+        if made_up(j.op, j.split_mode, j.split_qty, j.wip_qty):   # what's left of it is on hold
+            continue
         if j.mo_id not in seen and j.mo_id != exclude:
             seen.add(j.mo_id)
             out.append(j.mo)

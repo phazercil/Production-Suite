@@ -43,6 +43,25 @@ class PaceTests(TestCase):
         self.assertEqual(p["savedMin"], -30)                                                  # half as fast: 30 min lost
         self.assertIsNone(actual_pace(_AllWork(), {}, {"made": 100, "spans": [(0, 10 * MIN)]}, eff=300))   # too soon to say
 
+    def test_a_log_left_open_over_a_closed_night_isnt_hours_of_work(self):
+        """MG4132, December 30: about 12 hours of work showed as 18h 26m, and 9h behind."""
+        from hmi.models import PpmReading
+        from scheduler.engine import worked_min
+
+        class Closed:
+            def between(self, m, a, b):
+                return []
+        t = ms(now().replace(second=0, microsecond=0) - timedelta(days=40))
+        ask = lambda: worked_min(Closed(), {"name": "Barbara"}, t, t + 420 * MIN)
+        self.assertEqual(ask(), 420)   # no readings then: all that's known is the time
+        m = Machine.objects.get(name="Barbara")
+        PpmReading.objects.bulk_create([PpmReading(machine=m, line="Barbara", t=engine.from_ms(t + i * MIN), ppm=0, units=5 if i > 412 else 0) for i in range(1, 421)])
+        self.assertEqual(ask(), 8)
+
+    def test_time_on_two_records_counts_once(self):
+        p = actual_pace(_AllWork(), {}, {"made": 300, "spans": [(0, 60 * MIN), (30 * MIN, 60 * MIN)]}, eff=300)
+        self.assertEqual((p["workMin"], p["savedMin"]), (60, 0))
+
     def key(self):
         return f"{self.run.id}__s1"
 

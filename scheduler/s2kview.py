@@ -40,7 +40,8 @@ def page(request):
     if denied:
         return denied
     f = filters(request.GET)
-    R = s2k.rows(f["A"], f["B"], f["line"], only_open=f["result"] == "open")
+    by = "part" if request.GET.get("by") == "part" else ""
+    R = s2k.find(s2k.rows(f["A"], f["B"], f["line"], only_open=f["result"] == "open"), f["q"])
     if request.GET.get("csv") == "1":
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = f'attachment; filename="s2k-to-post-{f["from"]}-to-{f["to"]}.csv"'
@@ -52,24 +53,26 @@ def page(request):
     return render(request, "scheduler/s2k.html", {
         "mode": "scheduler", "me": me, "f": f, "S2K": R, "lines": lines,
         "totals": {"MOs": len(R), "To post": sum(x["unposted"] for x in R), "Don't agree": sum(1 for x in R if x["flags"])},
-        "csv": _q(f, csv="1"), "canPost": _can(me, POST), "shown": s2k.shown(R), "msg": request.GET.get("msg", "")[:200]})
+        "by": by, "sections": s2k.sections(R, by), "toggle": _q(f, by="" if by else "part"), "csv": _q(f, csv="1"), "canPost": _can(me, POST), "shown": s2k.shown(R), "msg": request.GET.get("msg", "")[:200]})
 
 
 @require_http_methods(["POST"])
 def mark(request):
-    """Mark these as posted: the rows the CSV holds for these filters."""
+    """Mark as posted: the entries ticked on the page (`e`), out of the ones it showed (`seen`)."""
     me, denied = _gate(request)
     if denied:
         return denied
     f = filters(request.POST)
+    by = "part" if request.POST.get("by") == "part" else ""
     if not _can(me, POST):
-        return HttpResponseRedirect("/scheduler/s2k/?" + _q(f, msg="Marking as posted needs permission to change the schedule or correct history."))
+        return HttpResponseRedirect("/scheduler/s2k/?" + _q(f, by=by, msg="Marking as posted needs permission to change the schedule or correct history."))
     from hmi.engine import Ctx, audit
     # only the entries the screen showed, at the quantity it showed: anything new or changed since then wasn't in the CSV
-    n, left = s2k.mark(s2k.rows(f["A"], f["B"], f["line"]), me.name, timezone.now(), sent=set(request.POST.getlist("e")))
+    sent, seen = set(request.POST.getlist("e")), set(request.POST.getlist("seen"))
+    n, left = s2k.mark(s2k.find(s2k.rows(f["A"], f["B"], f["line"]), f["q"]), me.name, timezone.now(), sent=sent, seen=seen | sent)
     audit(Ctx(user=me), f"S2K posting: marked {n} rows as posted ({f['from']} – {f['to']}{', ' + f['line'] if f['line'] else ''})")
-    msg = f"{n} rows marked as posted in S2K."
+    msg = f"{n} {'entry' if n == 1 else 'entries'} marked as posted in S2K." if n or sent else "Tick what you've entered in S2K first."
     if left:
         msg += (f" {left} {'row was' if left == 1 else 'rows were'} added or changed after this page loaded, so "
                 f"{'it was' if left == 1 else 'they were'} left to post: download the CSV again.")
-    return HttpResponseRedirect("/scheduler/s2k/?" + _q(f, msg=msg))
+    return HttpResponseRedirect("/scheduler/s2k/?" + _q(f, by=by, msg=msg))

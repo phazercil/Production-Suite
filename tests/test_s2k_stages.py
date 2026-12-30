@@ -103,3 +103,73 @@ class StageMOs(TestCase):
         self.assertIn("has no Stage 2 MO", R[0]["blocked"])
         self.assertEqual(list(s2k.csv_rows(R))[1:], [])
         self.assertEqual(s2k.mark(R, "me", now), 0)
+
+    def eb_done(self, made, runs=0, started=True):
+        """An end-band order completed: `made` on its job, `runs` of them counted at the machine's kiosk."""
+        from plant.models import Machine
+        from scheduler.models import Job
+        now = timezone.now()
+        jsr = Machine.objects.create(name="JSR2", stage="eb")
+        self.job = Job.objects.create(mo=self.order, op="eb", machine=jsr, req_start=now, wip_qty=made, wip_done=now - timedelta(hours=1),
+                                      wip_started=now - timedelta(hours=4) if started else None)
+        if runs:
+            MoRun.objects.create(line="JSR2", mo=self.order.number, item=self.order.part, qty=runs, start_time=now - timedelta(hours=4),
+                                 end_time=now - timedelta(hours=1))
+        self.win = (now - timedelta(days=1), now + timedelta(minutes=1))
+        return [(x["mo"], x["floor"], [(e["label"], e["qty"]) for e in x["entries"]]) for x in s2k.rows(*self.win)]
+
+    def test_what_the_kiosk_counted_is_posted_once(self):
+        self.assertEqual(self.eb_done(500, runs=500), [("312152-030", 500, [("MO run", 500)])])
+
+    def test_what_a_station_added_to_the_kiosks_count_is_posted_too(self):
+        self.assertEqual(self.eb_done(700, runs=500), [("312152-030", 700, [("MO run", 500), ("End bands", 200)])])
+
+    def test_marked_as_already_made_isnt_posted(self):
+        self.assertEqual(self.eb_done(500, started=False), [])
+
+    def test_posted_twice_before_owes_the_second_one_back(self):
+        from supervisor.models import S2KPost
+        self.eb_done(500, runs=500)
+        S2KPost.objects.create(kind="eb", ref=self.job.pk, mo="312152-030", qty=500, t=timezone.now(), by="x")
+        self.assertEqual([(e["label"], e["qty"]) for x in s2k.rows(*self.win) for e in x["entries"]], [("MO run", 500), ("End bands · correction", -500)])
+
+
+class Page(TestCase):
+    """The S2K posting page: search, group by part or stage, and mark only what's ticked."""
+    def setUp(self):
+        StageMOs.setUp(self)
+        import json
+
+        from django.test import Client
+        self.c = Client()
+        self.c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        now = timezone.now()
+        s2k_mo("400001", "1MG3045", 900, 900)
+        for no, line, qty in (("312153-030", "Barbara", 100), ("312153-030", "Barbara", 200), ("400001", "Salvatore", 300)):
+            MoRun.objects.create(line=line, mo=no, item="x", qty=qty, start_time=now - timedelta(hours=3), end_time=now - timedelta(minutes=qty))
+
+    def get(self, **q):
+        return self.c.get("/scheduler/s2k/", q)
+
+    def test_only_what_is_ticked_is_marked(self):
+        from supervisor.models import S2KPost
+        shown = self.get().context["shown"]
+        self.assertEqual(len(shown), 3)
+        one = next(k for k in shown if k.endswith(":200"))
+        r = self.c.post("/scheduler/s2k/mark", {"e": [one], "seen": shown}, follow=True)
+        self.assertContains(r, "1 entry marked as posted in S2K.")
+        self.assertNotContains(r, "added or changed")
+        self.assertEqual(list(S2KPost.objects.values_list("qty", flat=True)), [200])
+        self.assertEqual(len(r.context["shown"]), 2)
+        self.assertContains(self.c.post("/scheduler/s2k/mark", {"seen": shown}, follow=True), "Tick what you&#x27;ve entered")
+
+    def test_search_finds_any_stage_of_the_order_and_the_csv_follows(self):
+        for q, want in (("312151", ["312151-030"]), ("2MG4107HP", ["312151-030"]), ("salvatore", ["400001"]), ("nothing", [])):
+            self.assertEqual([x["mo"] for x in self.get(q=q).context["S2K"]], want, q)
+        self.assertNotIn("400001", self.get(q="312153", csv=1).content.decode())
+
+    def test_toggle_by_part_or_stage(self):
+        PalletTag.objects.create(part="MG4107HP", mo="312153-030", line="Barbara", pallet_no=1, qty=50, t=timezone.now() - timedelta(minutes=5), packed_by="x")
+        by = lambda **q: [(s["title"], [x["mo"] for x in s["rows"]]) for s in self.get(**q).context["sections"]]
+        self.assertEqual(by(), [("Stage 1", ["312151-030", "400001"]), ("Packaging", ["312153-030"])])
+        self.assertEqual(by(by="part"), [("1MG3045", ["400001"]), ("MG4107HP", ["312151-030", "312153-030"])])

@@ -202,6 +202,18 @@ def passed_by(j, on, since, slot_end):
 ACT_MIN = 20   # minutes of run time before the real speed replaces the planned one
 
 
+def worked_min(cal, m, s, e):
+    """Minutes a line worked between s and e (ms): its shift time, breaks out. All of it off shift is overtime: then only the minutes it
+    made something count, so a log left open over a closed night (a few filters at start-up) isn't hours of work. All of the
+    time counts when the line has no readings then."""
+    from hmi.models import PpmReading
+    w = sum(b - a for a, b in cal.between(m, s, e)) / MIN
+    if w > 0 or e - s < 10 * MIN:
+        return w
+    rows = PpmReading.objects.filter(line=m.get("name") or "", t__gt=from_ms(s), t__lte=from_ms(e))
+    return float(rows.filter(units__gt=0).count()) if rows.exists() else (e - s) / MIN
+
+
 def actual_pace(cal, m, act, eff):
     """The running MO's real pace against the plan: {"eff": real filters/hr (downtime included), "planEff",
     "workMin": shift minutes it has run, "made", "savedMin": time saved so far (negative: lost)}; None until it has
@@ -209,10 +221,12 @@ def actual_pace(cal, m, act, eff):
     if not act or not eff:
         return None
     work = 0.0
-    for s, e in act["spans"]:
-        segs = cal.between(m, s, e)
-        w = sum(b - a for a, b in segs) / MIN
-        work += w if w > 0 or e - s < 10 * MIN else (e - s) / MIN   # ran off shift (overtime): count the time it ran
+    done = 0
+    for s, e in sorted(act["spans"]):
+        s = max(s, done)   # (two records of the same time are one)
+        if e > s:
+            work += worked_min(cal, m, s, e)
+            done = e
     made = act["made"]
     if work < ACT_MIN or made <= 0:
         return None
@@ -630,7 +644,7 @@ def _compute(world, jobs, cuts):
                 src = []
                 rate, basis = rate_for(m, item, mo, src)
                 qty, rest = _part_qty(j, mo, st, parts, cuts)
-                wip = j.get("wip") if st in ("eb", "ac", "gb") else None   # checked in at the stage's station (/stations/)
+                wip = j.get("wip") if st != "s1" else None   # checked in at the stage's station (/stations/), or marked as already made
                 if wip and wip.get("done"):
                     continue   # the station completed this stage: off the board (packaging follows Stage 1 from here)
                 if wip and (wip.get("started") or wip.get("qty")):   # (made with no MO on the machine and given to it later: not started)
@@ -996,7 +1010,7 @@ def history(world, cal, a, b):
         rate, basis = rate_for(m, item, mo_d)
         dt = min(.95, max(0, float(m["downtime"] or 0) / 100))
         eff = rate * (1 - dt)
-        work = sum(y - x for x, y in cal.between(m, s, e)) / MIN or (e - s) / MIN
+        work = worked_min(cal, m, s, e) or (e - s) / MIN
         plan_min = made / eff * 60 if eff and made else None
         h = {"key": key, "machineId": m["id"], "mo": number, "part": item_no, "start": s, "end": e, "now": now_, "gross": int(made or 0),
              "workMin": round(work), "planMin": round(plan_min) if plan_min is not None else None,

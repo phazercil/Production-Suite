@@ -1,0 +1,4 @@
+{% load suite %}{# A shift's two graphs (supervisor/views.py shift_charts): the line's speed and the filters made. sh, charts #}
+  <div class="card sv-charts sv-charts2"><div><h2>Line rate</h2><p class="note">{{ sh.line }} · this shift · against the rated speed</p>{{ charts.speed|safe }}</div>
+    <div><h2>Filters made</h2><p class="note">against the goal (target speed ÷ pleats per filter)</p>{% if charts.count %}{{ charts.count|safe }}{% if charts.lost %}<p class="note">{{ charts.lost }}.</p>{% endif %}{% else %}<p class="muted">{{ charts.countWhy }}</p>{% endif %}
+    {% if charts.startup %}<p class="note">{{ charts.startup }}</p>{% endif %}</div></div>

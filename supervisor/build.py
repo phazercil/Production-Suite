@@ -20,9 +20,10 @@ from hmi.models import (AutoQC, ChangeoverPiece, Downtime, MoRun, PlannedTime, P
                         ShiftNote, ShiftRun, Ticket)
 from instructions.models import Capture, TsRun
 from plant.models import MO, Machine, Person, part_key
+from plant.mofamily import order_number, order_part, shown
 from plant.util import local
 
-from .edit import PERM, restat, show, summary
+from .edit import PERM, restat, seen, show, summary
 from .models import HistoryEdit
 
 MAX_ROWS = 20
@@ -69,14 +70,10 @@ def number(v, what):
 
 
 def part_of(mo):
-    from plant.mofamily import split_number
-    if not mo:
-        return ""
-    x = MO.objects.filter(number=mo).first()
-    if not x:
-        base, _ = split_number(mo)
-        x = MO.objects.filter(number=base).first()
-    return x.part if x else ""
+    """The part an MO typed as any of its order's numbers is for."""
+    from plant.mofamily import find_mo
+    x = find_mo(mo)
+    return (x.parent or x).part if x else ""
 
 
 def clean_rows(raw, a, b):
@@ -94,8 +91,8 @@ def clean_rows(raw, a, b):
         need(s >= a - slack and e <= b + slack, f"Row {n} ({fmt_t(s)} – {fmt_t(e)}) is outside this log ({fmt_t(a)} – {fmt_t(b)}).")
         s, e = max(s, a), min(e, b)
         need(e > s, f"Row {n} is outside this log ({fmt_t(a)} – {fmt_t(b)}).")
-        mo = re.sub(r"\s+", "", str(r.get("mo") or ""))[:40]
-        item = re.sub(r"\s+", "", str(r.get("item") or "")).upper()[:40] or part_of(mo)
+        mo = order_number(r.get("mo"))[:40]   # (typed as the stage's own S2K MO, 1MG…: kept as the order's, shown as the stage's)
+        item = order_part(mo, re.sub(r"\s+", "", str(r.get("item") or "")).upper()[:40]) or part_of(mo)
         qty, scrap = number(r.get("qty"), f"row {n} qty"), number(r.get("scrap"), f"row {n} scrap")
         from hmi.scrapby import from_post
         by, by_total = from_post(r.get, "scrapBy", f"Row {n}")   # scrap by reason: the scrap is their total
@@ -218,7 +215,7 @@ def fill(sh, rows, ctx, why, units_by_hand=False):
             qty = r["qty"] if r["qty"] is not None else counted(piece, r["s"], r["e"])
             run = MoRun.objects.create(shift=piece, line=piece.line, mo=r["mo"], item=r["item"], qty=qty, scrap=r["scrap"],
                                        scrap_by=r.get("scrapBy") or {}, start_time=r["s"], end_time=r["e"])
-            kept(ctx, "morun", run, f"Added from {SOURCE.lower()}", None, f"MO {run.mo} {run.item} {qty} pcs {fmt_t(run.start_time)} – "
+            kept(ctx, "morun", run, f"Added from {SOURCE.lower()}", None, f"MO {' '.join(seen(run))} {qty} pcs {fmt_t(run.start_time)} – "
                                                                            f"{fmt_t(run.end_time)}" + (f", {run.scrap} scrap" if run.scrap else ""), why)
             made += 1
         refigure(piece, sum(r["qty"] or 0 for r in rs) if units_by_hand else None)
@@ -271,6 +268,115 @@ def hist_add(p, ctx):
     pieces, made = fill(sh, rows, ctx, why, units_by_hand=True)
     return {"msg": f"Log added for {m.name}" + (f" ({len(pieces)} operators)" if len(pieces) > 1 else "") + f": {made} MO run"
                    f"{'s' if made != 1 else ''}.", "data": {"ids": [x.pk for x in pieces]}}
+
+
+# ------------------------------------------------------------------ a hand-over nobody logged
+@cmd("histHandover", PERM)
+def hist_handover(p, ctx):
+    """Another operator took over during a finished log: cut it at that time. The time from then on is a log of its own under the new operator,
+    with its own units, stops, checks and uptime. An MO run going on at that time is cut too, by what the machine counted before and
+    after it (by time when it sent no count); its scrap stays on the first part. The MO's total doesn't change. p: {id, at, who, why}"""
+    from .edit import parse_dt
+    sh = ShiftRun.objects.select_for_update().filter(pk=p.get("id")).first()
+    need(sh, "That shift log is no longer on file.")
+    need(not sh.active and sh.end, "That log is still running: the next operator logs in at the kiosk.")
+    at = parse_dt(p.get("at"), "hand-over")
+    need(sh.start < at < sh.end, f"Pick a time inside this log: {fmt_t(sh.start)} – {fmt_t(sh.end)}.")
+    who = str(p.get("who") or "").strip()[:120]
+    need(who != (sh.user_name or ""), f"{who or 'Nobody'} is already on this log. Pick who took over.")
+    why = str(p.get("why") or "").strip()
+    for r in MoRun.objects.select_for_update().filter(shift=sh, start_time__lt=at, end_time__gt=at):
+        a, b = (counted(sh, *x) for x in ((r.start_time, at), (at, r.end_time)))
+        first = a / (a + b) if a + b else (at - r.start_time) / (r.end_time - r.start_time)
+        keep, end, had = round(r.qty * first), r.end_time, r.qty
+        y = MoRun.objects.create(shift=sh, line=r.line, mo=r.mo, item=r.item, qty=had - keep, scrap=0, start_time=at, end_time=end)
+        r.qty, r.end_time = keep, at
+        r.save(update_fields=["qty", "end_time"])
+        kept(ctx, "morun", r, "Cut at the hand-over", f"{had} pcs to {fmt_t(end)}", f"{keep} pcs to {fmt_t(at)}", why)
+        paper = HistoryEdit.objects.filter(kind="morun", obj_id=r.pk, field__startswith="Added from").exists()   # (edit.snap: what the MO counts)
+        kept(ctx, "morun", y, f"Added from {SOURCE.lower()}" if paper else "Cut from", None if paper else f"#{r.pk}",
+             f"{y.qty} pcs {fmt_t(at)} – {fmt_t(end)}", why)
+    new = split_log(sh, [at])[1]
+    new.user_name, new.person = who, Person.objects.filter(name=who).first() if who else None
+    new.save(update_fields=["user_name", "person"])
+    kept(ctx, "log", sh, "Split at", None, fmt_t(at), why)
+    kept(ctx, "log", new, "Split from", f"#{sh.pk}", f"{who or 'nobody'} {fmt_t(new.start)} – {fmt_t(new.end)}", why)
+    for x in (sh, new):
+        refigure(x, MoRun.objects.filter(shift=x).aggregate(n=Sum("qty"))["n"] or 0)
+    audit(ctx, f"{sh.line} log #{sh.pk} handed over at {fmt_t(at)} from {sh.user_name or 'nobody'} to {who or 'nobody'}" + (f" ({why})" if why else ""))
+    return {"msg": f"{sh.user_name or 'Nobody'} until {fmt_t(at)}, then {who or 'nobody'}: two logs now.", "data": {"id": new.pk}}
+
+
+# ------------------------------------------------------------------ minutes the machine sent nothing for
+def silent(sh):
+    """The minutes of a finished log with no reading from the machine, as the time each one ends."""
+    if sh.active or not sh.end:
+        return []
+    have = {t.replace(second=0, microsecond=0) for t in PpmReading.objects.filter(shift=sh).values_list("t", flat=True)}
+    t, out = sh.start.replace(second=0, microsecond=0) + timedelta(minutes=1), []
+    while t <= sh.end:
+        if t not in have:
+            out.append(t)
+        t += timedelta(minutes=1)
+    return out
+
+
+def missing(sh):
+    """What the log's page says when the machine sent no data for part of it: {"mins", "of", "most"} of its working minutes (breaks out), or
+    None under 10 minutes. most: over half, so the uptime worked out from the rest means nothing."""
+    gone = silent(sh)
+    if len(gone) < 10:
+        return None
+    win = engine.planned_windows(sh) + list(Downtime.objects.filter(shift=sh).values_list("start_time", "end_time"))   # (in a stop: it's known)
+    off = lambda t: any(a < t <= b for a, b in win)
+    n = sum(1 for t in gone if not off(t))
+    total = n + engine.shift_stats(sh)["mins"]
+    return {"mins": n, "of": total, "most": n * 2 > total} if n >= 10 else None
+
+
+@cmd("histFillGap", PERM)
+def hist_fill_gap(p, ctx):
+    """The machine sent no data for part of a finished log, but it ran: a supervisor fills those minutes in from what the log says. In an MO
+    run's time a missing minute counts as running, unless it's in a stop or a planned break. The run's filters the machine didn't count are
+    spread over those running minutes, at the speed that takes. A minute outside every MO run stays missing: nothing says what the machine did.
+    Minutes it did send are never changed. Kept in the history, so it's plain which time came from the log."""
+    from plant import units
+    from plant.util import part_spec
+    sh = ShiftRun.objects.select_for_update().select_related("machine").filter(pk=p.get("id")).first()
+    need(sh and sh.machine_id, "That shift log is no longer on file.")
+    gone = silent(sh)
+    need(gone, "The machine sent data for every minute of this log: there's nothing to fill in.")
+    runs = list(MoRun.objects.filter(shift=sh).order_by("start_time"))
+    need(runs, "Enter what was made first (Machine operator log): the missing time is filled in from the MO runs and stops.")
+    stops = list(Downtime.objects.filter(shift=sh).values_list("start_time", "end_time"))
+    win, new, ran, made = engine.planned_windows(sh), [], 0, 0
+    for r in runs:
+        mins = [t for t in gone if r.start_time < t <= r.end_time]
+        up = [t for t in mins if not any(a < t <= b for a, b in [*win, *stops])]
+        extra = max(0, r.qty - counted(sh, r.start_time, r.end_time)) if up else 0
+        per = units.per_part(sh.machine, part_spec(r.item, stage=sh.machine.stage)) if extra else None
+        speed = round(extra / len(up) * per) if per else 0
+        got = 0
+        for i, t in enumerate(up, 1):
+            n = extra * i // len(up) - got
+            got += n
+            new.append(PpmReading(machine=sh.machine, line=sh.line, shift=sh, t=t, ppm=speed, units=n, run=True, planned=False))
+        on = set(up)
+        new += [PpmReading(machine=sh.machine, line=sh.line, shift=sh, t=t, ppm=0, units=0, run=False, planned=any(a < t <= b for a, b in win))
+                for t in mins if t not in on]
+        gone = [t for t in gone if t not in set(mins)]
+        ran, made = ran + len(up), made + extra
+    need(ran, "None of the missing time is in an MO run outside its stops and breaks. Check the MO runs' times and the stops first.")
+    PpmReading.objects.bulk_create(new)
+    was = sh.count
+    refigure(sh)
+    why = str(p.get("why") or "").strip()
+    said = f"{ran} min running and {len(new) - ran} min stopped or on break, {made:,} filters, from its MO runs and stops"
+    kept(ctx, "log", sh, "Missing machine time filled in", None, said, why)
+    if sh.count != was:
+        kept(ctx, "log", sh, "Units", was, sh.count, "the missing machine time was filled in")
+    audit(ctx, f"{sh.line} log #{sh.pk}: missing machine time filled in, {said}" + (f" ({why})" if why else ""))
+    return {"msg": f"Filled in {ran:,} running minutes and {made:,} filters from the log. Uptime is {sh.uptime}% now."}
 
 
 # ------------------------------------------------------------------ not scheduled to run
@@ -330,6 +436,36 @@ def log_not_scheduled(p, ctx):
     return {"msg": f"Marked {label.lower()}." + (f" {gone} stop{'s' if gone != 1 else ''} in it removed (kept in the history)." if gone else "")}
 
 
+@cmd("logDown", PERM)
+def log_down(p, ctx):
+    """The machine was meant to run this whole finished log and didn't (nobody to run it): all its working time is downtime with that reason, also
+    after it was switched off and sent nothing. Its stops with no reason yet get the reason, and the time no stop covers becomes stops of
+    its own (breaks out). A reason someone gave stays. p: {id, reason, why}"""
+    from .edit import follow, snap
+    sh = ShiftRun.objects.select_related("machine").filter(pk=p.get("id")).first()
+    need(sh, "That shift log is no longer on file.")
+    need(not sh.active and sh.end, "That log is still running: it can be marked once its shift has ended.")
+    need(not sh.count and not MoRun.objects.filter(shift=sh).exists(), "Something was made on this log, so it wasn't down all shift. Enter its stops under Downtime.")
+    need(not not_scheduled(sh), "It's marked as not scheduled to run. Take that back first.")
+    said = str(p.get("reason") or "").strip()[:120]
+    reason = next((r for r in engine.config().get("reasons") or [] if r.lower() == said.lower()), said)
+    need(reason, "Pick the reason.")
+    why = str(p.get("why") or "").strip()
+    stops = list(Downtime.objects.filter(shift=sh))
+    for d in stops:
+        if not d.reason:
+            kept(ctx, "downtime", d, "Reason", "", reason, why)
+            d.reason = reason
+            d.save(update_fields=["reason"])
+    for a, b in engine.minus_planned(sh.start, sh.end, [*engine.planned_windows(sh), *((d.start_time, d.end_time) for d in stops)]):
+        d = Downtime.objects.create(shift=sh, line=sh.line, start_time=a, end_time=b, minutes=max(1, round((b - a).total_seconds() / 60)), reason=reason, by=ctx.by)
+        follow("downtime", None, snap("downtime", d))
+        kept(ctx, "downtime", d, "Added", "", summary("downtime", d), why)
+    restat(sh)
+    audit(ctx, f"{sh.line} log #{sh.pk} {fmt_t(sh.start)} – {fmt_t(sh.end)}: down all shift, {reason}" + (f" ({why})" if why else ""))
+    return {"msg": f"The whole shift is downtime now: {reason}."}
+
+
 @cmd("logScheduled", PERM)
 def log_scheduled(p, ctx):
     """Take 'not scheduled to run' back off a log: its time is planned production time again. The stops it removed
@@ -347,9 +483,8 @@ def log_scheduled(p, ctx):
 
 
 # ------------------------------------------------------------------ what the pages show
-def to_fill(line="", a=None, b=None):
-    """Closed logs that need the paper log: nobody logged in while the machine ran or made parts, or an operator
-    but no parts on record."""
+def fill_logs(line="", a=None, b=None):
+    """The closed logs that need the paper log (to_fill), as a query."""
     from django.db.models import Count, Exists, OuterRef, Q
     ran = PpmReading.objects.filter(shift=OuterRef("pk"), run=True, planned=False)
     qs = ShiftRun.objects.filter(active=False, end__isnull=False)
@@ -362,8 +497,14 @@ def to_fill(line="", a=None, b=None):
     qs = qs.annotate(ran=Exists(ran), runs=Count("morun", distinct=True))
     nobody = Q(person__isnull=True, user_name="") & (Q(count__gt=0) | Q(ran=True))
     noparts = ~Q(user_name="") & Q(count__gt=0, runs=0)
+    return qs.filter(nobody | noparts)
+
+
+def to_fill(line="", a=None, b=None):
+    """Closed logs that need the paper log: nobody logged in while the machine ran or made parts, or an operator
+    but no parts on record."""
     out = []
-    for x in qs.filter(nobody | noparts).order_by("-start"):
+    for x in fill_logs(line, a, b).order_by("-start"):
         x.need = "operator" if not x.user_name else "parts"
         out.append(x)
     return out
@@ -405,13 +546,18 @@ def recipe_rows(sh):
             marks[-1][1] = t   # a minute with no recipe carries on the one before
     if not marks:
         return []
-    mo = sh.mo.number if sh.mo else ""
+    mo, stage, known, parts = sh.mo.number if sh.mo else "", sh.machine.stage if sh.machine else "s1", {}, {}
     rows, s = [], sh.start
     for i, (rx, last) in enumerate(marks):
         e = sh.end if i == len(marks) - 1 else last
-        item = part_for_recipe(rx, sh.line)[0]
+        if rx not in parts:
+            parts[rx] = part_for_recipe(rx, sh.line)[0]
+        item = parts[rx]
         on_mo = bool(mo and sh.mo.part and item and part_key(sh.mo.part) == part_key(item))
-        rows.append({"who": sh.user_name, "from": _hm(s), "to": _hm(e), "mo": mo if on_mo else open_mo_for(item, sh), "item": item,
+        no = mo if on_mo else open_mo_for(item, sh)
+        if no:
+            no, item = shown(no, item, stage, known)
+        rows.append({"who": sh.user_name, "from": _hm(s), "to": _hm(e), "mo": no, "item": item,
                      "qty": counted(sh, s, e), "scrap": "", "recipe": rx})
         s = e
     return rows
@@ -423,16 +569,47 @@ def open_mo_for(item, sh):
     if not item:
         return ""
     k = part_key(item)
-    mos = [m for m in MO.objects.filter(status="OPEN").select_related("line") if part_key(m.part) == k]
+    mos = [m for m in MO.objects.filter(status="OPEN", parent__isnull=True).select_related("line") if part_key(m.part) == k]
     here = [m for m in mos if m.line_id and sh.machine_id and m.line_id == sh.machine_id]
     pick = here if len(here) == 1 else mos if len(mos) == 1 else []
     return pick[0].number if pick else ""
 
 
+def mo_choices(sh):
+    """The MOs that could have run on this log, for the list under its MO boxes: every order that wasn't closed before it started, by the
+    number of the machine's stage. [{"no", "part", "key", "qty", "due", "new"}], due soonest first; the ones that came into the suite after
+    the log's day are last and say so (they may be older in S2K, so they aren't left out)."""
+    from django.db.models import Q
+    stage = sh.machine.stage if sh.machine else "s1"
+    end = sh.end or timezone.now()
+    out = []
+    for m in (MO.objects.filter(Q(status="OPEN") | Q(updated__gte=sh.start), parent__isnull=True)
+              .prefetch_related("stage_mos").order_by("due", "number")):
+        no, part = shown(m.number, m.part, stage, {m.number: (m, [m, *m.stage_mos.all()])})
+        out.append({"no": no, "part": part, "key": part_key(m.part), "qty": m.qty, "due": m.due, "closed": m.status != "OPEN",
+                    "new": m.added if m.added and m.added > local(end).date() else None})
+    return sorted(out, key=lambda x: bool(x["new"]))
+
+
+def choices(sh, recipes):
+    """What the MO and Part boxes offer: {"mo": {recipe: MOs}, "part": {recipe: [(number, which filter)]}}, "" being the rows with no recipe.
+    A recipe's own filters' MOs come first, then the rest."""
+    from hmi.recipes import parts_for_recipe
+    mos, out = mo_choices(sh), {"mo": {}, "part": {}}
+    for rx in dict.fromkeys(["", *recipes]):
+        parts = parts_for_recipe(rx)
+        keys = {k for k, _ in parts} | ({part_key(rx)} if rx else set())
+        out["part"][rx] = parts
+        out["mo"][rx] = [m for m in mos if m["key"] in keys] + [m for m in mos if m["key"] not in keys]
+    return out
+
+
 def split_row(sh, rows, i):
-    """Two parts made on one recipe without a changeover: row i's Qty is how many of the first part were made; the
-    row ends at the minute the machine's count reached that, and a new row after it takes the rest of the time and
-    the rest of the count, for the second part. Returns the rows (nothing is saved)."""
+    """Split a paper-log row in two. Returns the rows (nothing is saved).
+    - Its To was moved earlier, leaving time before the next row (or the log's end): a new row takes that time, with what the machine
+      counted in it, for the same MO: a hand-over to another operator, or another MO from then on.
+    - Otherwise its Qty is how many of the first part were made (two parts on one recipe, no changeover pressed): the row ends at
+      the minute the machine's count reached that, and a new row takes the rest of the time and of the count, for the second part."""
     rows = [dict(r) for r in rows]
     need(0 <= i < len(rows) and not blank(rows[i]), "Pick a row to split.")
     need(len([r for r in rows if not blank(r)]) < MAX_ROWS, f"A log can have up to {MAX_ROWS} rows.")
@@ -442,11 +619,21 @@ def split_row(sh, rows, i):
     if e <= s:
         e += timedelta(days=1)
     s, e = max(s, sh.start), min(e, sh.end or e)
+    later = [when(x.get("from"), e - timedelta(minutes=1), "from") for x in rows[i + 1:] if not blank(x) and str(x.get("from") or "").strip()]
+    upto = min([*later, sh.end or e])
+    if upto - e >= timedelta(minutes=1):
+        need(e > s, f"Row {i + 1} ends before it starts.")
+        had = number(r.get("qty"), f"row {i + 1} qty")
+        if had is None or had >= counted(sh, s, upto):   # (still the whole time's count)
+            r["qty"] = counted(sh, s, e)
+        rows.insert(i + 1, {"who": "", "from": _hm(e), "to": _hm(upto), "mo": r.get("mo", ""), "item": r.get("item", ""), "qty": counted(sh, e, upto),
+                            "scrap": "", "recipe": r.get("recipe", "")})
+        return rows
     n = counted(sh, s, e)
     qty = number(r.get("qty"), f"row {i + 1} qty")
     need(n > 0, f"The machine counted nothing from {fmt_t(s)} to {fmt_t(e)}, so there's no count to split by. Enter the times by hand.")
-    need(qty and 0 < qty < n, f"To split row {i + 1}, enter in its Qty how many of the first part were made: fewer than the {n:,} the "
-                              "machine counted in that time.")
+    need(qty and 0 < qty < n, f"To split row {i + 1} at a time (a hand-over), change its To to that time and press Split again. To split it by "
+                              f"quantity, enter in its Qty how many of the first part were made: fewer than the {n:,} the machine counted in that time.")
     got, cut = 0, None
     for t, u in PpmReading.objects.filter(shift=sh, t__gt=s, t__lte=e).order_by("t").values_list("t", "units"):
         got += u or 0

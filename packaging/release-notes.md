@@ -1,3 +1,42 @@
+## What's new in 1.9.90
+
+**Unscheduling an end-band run that's partly made keeps its count.** Taking one off the board threw away what the machine or station had made, so the whole order came back as still to make. The same went for Arts & Crafts and Glue Bead. Now what's made stays, and the rest goes to Orders › On hold. Put back on the board, or scheduled again, it makes only the rest. If all of it was made, the stage is completed.
+
+**Crop to recipe has an answer when the run already ends at the recipe change.** It said there was nothing to crop to. Now it asks what to do with the rest: next on the line, or off the board for now.
+
+**Already made.** Each order card that isn't on the board has a new button for a stage that ran before. Enter how many were made and they count on the order, with no run added to the schedule. If that's all of them, the stage is finished. If it's fewer, the rest of a Stage 1 stays to be scheduled, and the rest of a later stage goes on hold. Undo is offered right after. It doesn't add a run to the machine's history or to any shift's count.
+
+**Orders by part.** The "Toggle By Part/Stage" button above the order list switches between a list for each stage and one card for each order. That card has a line for every stage with its MO, quantity and where it is. Drag it onto any line: the line decides which stage goes on the board. Click a stage to open it, or use its buttons to schedule it, split it or mark it as already made. The Scheduler remembers which way you left it.
+
+**S2K posting: pick what to mark.** Tick one entry, a whole MO or everything shown, then Mark as posted. Only what's ticked is marked. There's a search box (MO, part or line) that the CSV follows, and Toggle By Part/Stage puts each order's stages together or lists by stage.
+
+**History builder**
+- **The right MO number.** Pleating shows its Stage 1 S2K MO (315522, 1MG3047) instead of the finished part's (315523, MG3047), and end bands show their 2MG one. The shift report and Reports do the same. Type any of an order's numbers: they're kept as one order, so its counts still add up.
+- **MO and Part boxes open a list as you type.** The MOs open at that time, the ones for the row's recipe first, and the Filter catalog's filters on that recipe. Picking an MO fills in its part.
+- **Another operator took over.** Split a row at a time (change its To, press Split), or split a log that's already saved with "Another operator took over". Each person gets their own units, uptime and stops.
+- **A saved run or stop can be split right on the page.** It was behind a small link before.
+- **Saving one box no longer wipes what's typed in the others.** It comes back outlined, and leaving the page asks first.
+- **No machine data for part of a shift.** The page says how much is missing instead of showing 0% uptime. "Fill in the missing time" works it out from the log's MO runs and stops, and the history says so.
+- **No operator / Planned shutdown** buttons on a log where nothing was made. No operator makes the whole shift unplanned downtime with that reason. Planned shutdown marks it as not scheduled to run.
+- **A stop counts in full when the machine was switched off.** A 480 minute stop showed as 42 min of downtime, because only the minutes the machine sent were counted.
+- **The shift's graphs are on the log's page**, above the operator log: speed against the rated speed with the stops and recipe changes, and filters made against the goal.
+- Logs open faster.
+
+**Reports count changeovers**, by line, shift and operator, with a table by machine and shift, and in the CSV. Each counts once, on the shift it finished in.
+
+**A changeover that runs over a shift change is Changeover on both shifts.** When the recipe changed with nobody at the kiosk, the part before the shift change was left as "Not entered", and so was the rest.
+
+**The totals at the top of each stage show what really ran.** They read "8.4k / 28k": what the machines counted, of that plus what's still planned for that day. Day view shows it by the hour. Every filter counted is in it, with an MO or without.
+
+- An order whose rest is on hold says so on its card ("1,099 on hold"), with a button to put it back on the board. It's in the Not on board list too, so a search there finds it.
+- **S2K posting listed an end-band order twice** when it was run and completed at the kiosk: once as its MO run and again as "End bands". Its count shows once now. If both were already marked as posted, a correction for the extra shows, to take back out of S2K. A stage marked as already made isn't listed to post.
+- "Behind" on a running MO no longer counts a closed night as run time. A log left open overnight with a few filters on it added all its hours. Now off shift only the minutes the machine made something count, and time recorded twice counts once.
+- Dragging the MO a machine is running now back to an earlier time says why it stays at now: what's left can only be made from here, and what it made is the blocks behind it. What the machine made on its recipe before the MO was on it is given to it right then.
+- A red stage tag says what to do when no MO was found for that stage.
+- A later stage that's finished no longer counts the order as "need scheduling".
+- What's on hold for an end-band order no longer shows in the kiosk's Up next or at the station.
+- What's made after an end-band rest is put back comes off that rest.
+
 ## What's new in 1.9.89
 
 **"MO import skipped 1 rows" no longer fills Server errors.** The S2K pull runs every few minutes and logged the same row each time, with a message to the planner each time too, which pushed real messages off the list.
