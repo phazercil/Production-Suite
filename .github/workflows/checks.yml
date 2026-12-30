@@ -46,7 +46,17 @@ jobs:
           set -e
           for f in $(git ls-files 'static/**/*.js' 'labor/**/*.js'); do node --check "$f"; done
       - name: Test suite (this part)
-        run: python manage.py test $(python tools/test_shard.py $(( ${{ matrix.part }} - 1 )) 3) --verbosity 1
+        # two halves at once, each in its own copy (tests write files), one per processor of the runner: half the minutes
+        run: |
+          mkdir ../half && git archive HEAD | tar x -C ../half
+          p=$(( (${{ matrix.part }} - 1) * 2 ))
+          (cd ../half && python manage.py test $(python tools/test_shard.py $p 6) --verbosity 1) > ../half.log 2>&1 &
+          half=$!
+          code=0
+          python manage.py test $(python tools/test_shard.py $(( p + 1 )) 6) --verbosity 1 || code=1
+          wait $half || code=1
+          cat ../half.log
+          exit $code
       - name: Pattern library renders (a development tool, not on the servers)
         if: matrix.part == 1
         run: |
