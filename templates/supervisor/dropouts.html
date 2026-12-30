@@ -43,7 +43,9 @@
       {% if x.d.code == "" and not x.down and not x.lost %}<a class="btn go" href="#import">Import CSV</a>{% endif %}
       {% if x.d.code != "imported" %}<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{% csrf_token %}<input type="hidden" name="do" value="ignore"><input type="hidden" name="id" value="{{ x.d.pk|unlocalize }}">
         {% if x.d.code == "ignored" %}<input type="hidden" name="undo" value="1"><button class="btn">Don't ignore</button>
-        {% else %}<label class="fld"><span>Reason</span><input name="why" required maxlength="200" list="dropwhy" placeholder="e.g. Machine off"></label><button class="btn">Ignore</button>{% endif %}</form>{% endif %}</div>{% endif %}
+        {% else %}<label class="fld"><span>Reason</span><input name="why" required maxlength="200" list="dropwhy" placeholder="e.g. Machine off"></label><button class="btn">Ignore</button>{% endif %}</form>
+        {% if x.d.code == "" and not x.down %}<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{% csrf_token %}<input type="hidden" name="do" value="ignore"><input type="hidden" name="as" value="down"><input type="hidden" name="id" value="{{ x.d.pk|unlocalize }}">
+          <label class="fld"><span>The machine was off</span><select name="reason" required><option value="">Pick the reason</option>{% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select></label><button class="btn">Log as downtime</button></form>{% endif %}{% endif %}</div>{% endif %}
   </section>{% empty %}<p class="muted" style="margin-top:12px">{% if watched %}No dropouts in the last 45 days. Watching {% for c in watched %}{{ c }}{% if not forloop.last %}, {% endif %}{% endfor %}: a line is listed after {{ limit }} minutes with nothing from its Pi (Rules).{% else %}No line reads its data from the Pis' report table, so there's nothing to watch.{% endif %}</p>{% endfor %}
   <datalist id="dropwhy"><option value="Machine off"><option value="Maintenance"><option value="Plant closed"></datalist>
 </div>{% endblock %}

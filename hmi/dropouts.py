@@ -28,7 +28,7 @@ from plant.util import local
 
 from . import engine, machinedata, stagework
 from .engine import cmd, need
-from .models import LineState, MachineError, MoRun, PpmReading, ShiftRun
+from .models import Downtime, LineState, MachineError, MoRun, PpmReading, ShiftRun
 
 SOURCE = "dropout"
 PERM = "history.edit"
@@ -162,6 +162,93 @@ def drop_ignore(p, ctx):
     d.save(update_fields=["code"])
     engine.audit(ctx, f"{d.line}: Pi dropout from {engine.fmt_t(d.start)} " + ("isn't ignored any more" if p.get("undo") else f"ignored ({why})"))
     return {"msg": f"{d.line}'s dropout " + ("is flagged again." if p.get("undo") else "is ignored.")}
+
+
+def _blocks(mins):
+    """Minutes (each named by its end) as [(start, end)]."""
+    out = []
+    for t in mins:
+        if out and t - MIN == out[-1][1]:
+            out[-1][1] = t
+        else:
+            out.append([t - MIN, t])
+    return out
+
+
+def _down(sh, mins, reason, ctx, why):
+    """A finished log's minutes with no data become downtime with this reason, the ones in a stop or on break left out. Returns the minutes logged."""
+    from supervisor.build import kept
+    from supervisor.edit import follow, restat, snap, summary
+    n, known = 0, [*engine.planned_windows(sh), *Downtime.objects.filter(shift=sh).values_list("start_time", "end_time")]
+    for s, e in _blocks(mins):
+        for a, b in engine.minus_planned(max(s, sh.start), min(e, sh.end), known):
+            d = Downtime.objects.create(shift=sh, line=sh.line, start_time=a, end_time=b, minutes=max(1, round((b - a).total_seconds() / 60)), reason=reason, by=ctx.by)
+            follow("downtime", None, snap("downtime", d))
+            kept(ctx, "downtime", d, "Added", "", summary("downtime", d), why or "the machine sent no data")
+            n += d.minutes
+    if n:
+        restat(sh)
+        engine.audit(ctx, f"{sh.line} log #{sh.pk}: {n} min with no machine data logged as downtime, {reason}" + (f" ({why})" if why else ""))
+    return n
+
+
+def _reason(p):
+    said = " ".join(str(p.get("reason") or "").split())[:120]
+    need(said, "Pick the reason.")
+    return next((r for r in engine.config().get("reasons") or [] if r.lower() == said.lower()), said)
+
+
+@cmd("histGapDown", PERM)
+def hist_gap_down(p, ctx):
+    """The machine was switched off, or not run, in the time a finished log has no data for: that time is downtime. p: {id, reason, why}"""
+    from supervisor.build import silent
+    sh = ShiftRun.objects.select_for_update().select_related("machine").filter(pk=engine.to_number(p.get("id")) or 0).first()
+    need(sh, "That shift log is no longer on file.")
+    need(not sh.active and sh.end, "That log is still running: this can be done once its shift has ended.")
+    reason = _reason(p)
+    n = _down(sh, silent(sh), reason, ctx, str(p.get("why") or "").strip()[:200])
+    need(n, "All of this log's missing time is in a stop or a break already.")
+    return {"msg": f"{n:,} minutes logged as downtime: {reason}."}
+
+
+@cmd("histGapIgnore", PERM)
+def hist_gap_ignore(p, ctx):
+    """Stop asking for the time a finished log has no data for. It stays uncounted as running, with no downtime logged. Kept as ignored dropouts,
+    which Pi dropouts lists and can take back. p: {id, why}"""
+    from supervisor.build import silent
+    sh = ShiftRun.objects.select_related("machine").filter(pk=engine.to_number(p.get("id")) or 0).first()
+    need(sh, "That shift log is no longer on file.")
+    need(not sh.active and sh.end, "That log is still running: this can be done once its shift has ended.")
+    why = " ".join(str(p.get("why") or "").split())[:200]
+    need(why, "Say why it can be ignored (e.g. machine off).")
+    known = [*Downtime.objects.filter(shift=sh).values_list("start_time", "end_time"), *ignored(sh.line, sh.start, sh.end)]
+    got = [x for s, e in _blocks(silent(sh)) for x in engine.minus_planned(max(s, sh.start), min(e, sh.end), known)]
+    need(got, "None of this log's time is missing any more.")
+    for s, e in got:
+        d = MachineError.objects.create(machine=sh.machine, line=sh.line, start=s, end=e, source=SOURCE, code="ignored", text="{}")
+        _say(ctx, d, "Ignored", "", "Yes", why)
+    engine.audit(ctx, f"{sh.line} log #{sh.pk}: missing machine data ignored ({why})")
+    return {"msg": "The missing time is ignored. The warning is gone."}
+
+
+@cmd("dropDown", PERM)
+def drop_down(p, ctx):
+    """A dropout was the machine being off: its time is downtime on the shift logs it falls in. p: {id, reason, why}"""
+    from supervisor.build import silent
+    d = MachineError.objects.select_for_update().filter(pk=engine.to_number(p.get("id")) or 0, source=SOURCE).first()
+    need(d, "That dropout is no longer on file.")
+    need(d.end, "It's still down. Log it as downtime once the line reports again and its shift has ended.")
+    need(d.code != "imported", "Its data has been imported, so its stops are on the shift log already.")
+    reason, n = _reason(p), 0
+    logs = list(ShiftRun.objects.select_for_update().select_related("machine").filter(line=d.line, start__lt=d.end).filter(Q(end__isnull=True) | Q(end__gt=d.start)))
+    need(not any(sh.active for sh in logs), "Its shift is still running. Log it as downtime once the shift has ended.")
+    for sh in logs:
+        n += _down(sh, [t for t in silent(sh) if d.start < t <= d.end], reason, ctx, str(p.get("why") or "").strip()[:200])
+    need(n, "None of it is missing from a shift's working time: it's in a stop or a break already, or no shift log covers it.")
+    d.code = "ignored"
+    d.save(update_fields=["code"])
+    _say(ctx, d, "Logged as downtime", "", f"{n} min, {reason}", "")
+    return {"msg": f"{n:,} minutes logged as downtime on {d.line}: {reason}."}
 
 
 # ------------------------------------------------------------------ the CSV

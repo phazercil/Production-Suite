@@ -22,7 +22,10 @@
   {% elif missing and not notScheduled %}<div class="flash" role="status"><b>The machine sent no data for {{ missing.mins }} of this log's {{ missing.of }} working minutes{% if missing.most %}, so its uptime can't be told{% endif %}.</b>
     {% if can and hasRuns %}If it ran then, check the MO runs and stops below, then fill the time in from them: minutes in an MO run count as running, minutes in a stop as stopped, and the filters the machine didn't count are added. The minutes it did send stay as they are.
     <form method="post" action="/supervisor/build/{{ sh.pk }}/gap" class="row" style="margin-top:8px">{% csrf_token %}<input type="text" name="why" placeholder="Why (kept with the change)" aria-label="Why"><button class="btn">Fill in the missing time</button></form>
-    {% elif can %}Enter what was made in the Machine operator log first. Then the missing time can be filled in from it.{% endif %}</div>{% endif %}
+    {% elif can %}Enter what was made in the Machine operator log first. Then the missing time can be filled in from it.{% endif %}
+    {% if can and not sh.active %}<form method="post" action="/supervisor/build/{{ sh.pk }}/gapdown" class="row" style="margin-top:10px">{% csrf_token %}<span>If it was switched off:</span>
+      <select name="reason" aria-label="Reason" required><option value="">Pick the reason</option>{% for r in gapReasons %}<option>{{ r }}</option>{% endfor %}</select><button class="btn">Log it as downtime</button></form>
+    <form method="post" action="/supervisor/build/{{ sh.pk }}/gapignore" class="row" style="margin-top:8px">{% csrf_token %}<input type="text" name="why" required maxlength="200" placeholder="Why it can be ignored" aria-label="Why it can be ignored"><button class="btn">Ignore</button><span class="muted">Only stops the warning: no downtime is logged, and the time still counts as not running.</span></form>{% endif %}</div>{% endif %}
   <div class="sv-kpis">
     <div class="kpi"><span>Units made</span><b>{{ sh.count|num }}</b></div>
     <div class="kpi"><span>On MO runs</span><b>{{ units|num }}</b></div>

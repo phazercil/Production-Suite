@@ -36,6 +36,11 @@
   }
   function shift(period, dir) {
     const [k, v] = period.split(':');
+    if (k === 'range') {   // the same number of days, before or after
+      const [a, b] = v.split('..').map(x => { const [y, m, d] = x.split('-').map(Number); return [y, m - 1, d]; });
+      const n = dir * (Math.round((Date.UTC(...b) - Date.UTC(...a)) / 864e5) + 1), move = x => iso(new Date(x[0], x[1], x[2] + n));
+      return `range:${move(a)}..${move(b)}`;
+    }
     if (k === 'year') return `year:${+v + dir}`;
     if (k === 'month') { const [y, m] = v.split('-').map(Number); const d = new Date(y, m - 1 + dir, 1); return `month:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
     const [y, m, d] = v.split('-').map(Number); const dt = new Date(y, m - 1, d + dir * (k === 'week' ? 7 : 1)); return `${k}:${iso(dt)}`;
@@ -75,6 +80,7 @@
     $('#scopeCrumbs').innerHTML = crumbs(R.scope.crumbs, 'scope') + (W != null ? ` <span class="rp-who">Operator: <b>${esc(W)}</b> <button type="button" class="btn ghost" data-nowho title="Back to everyone">✕</button></span>` : '');
     // the quick button for the period on screen shows as picked (Today only when it is today)
     document.querySelectorAll('.seg [data-q]').forEach(b => b.setAttribute('aria-pressed', String(quick(b.dataset.q) === state().period)));
+    if (!$('#rp-range').contains(document.activeElement)) { $('#rp-from').value = R.period.from; $('#rp-to').value = R.period.to; }
     $('#periodCrumbs').innerHTML = crumbs(R.period.crumbs, 'period') + (R.period.week && R.period.kind === 'day' ? ` <a href="#" data-period="${esc(R.period.week)}" style="font-size:13px">(week)</a>` : '');
     const isMo = R.scope.level === 'mo';
     // by stage (reports/engine.py by_stage): one line each when the scope has more than one stage
@@ -205,7 +211,7 @@
   // why an OEE has a ⚠: the readings cover too little of the planned time to trust it
   function covNote(r) {
     return `Incomplete machine data: readings for ${pct(r.coverage)} of the ${hrs(r.planned)} planned (under ${R.coverageMin || 90}%). `
-      + 'Minutes with no readings count as not running, so this OEE is too low. Check the machine data connection (Admin › Connections).'
+      + 'Minutes with no readings count as not running, so this OEE is too low. If the machine was switched off, open that shift log in the History builder and press Log it as downtime, or Ignore. Otherwise check the machine data connection (Admin › Connections).'
       + (r.gaps && r.gaps.length ? '\n\nNo readings:\n' + r.gaps.map(g => `${g.label} (${hrs(g.min)})`).join('\n') + (r.gapsMore ? `\nand ${r.gapsMore} shorter` : '') : '');
   }
   function csv() {
@@ -237,6 +243,12 @@
   document.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || !e.target.matches('tr.drill')) return;
     if (e.target.dataset.who != null) go(null, null, { by: '', who: e.target.dataset.who }); else go(e.target.dataset.scope, null);
+  });
+  $('#rp-range').addEventListener('submit', e => {
+    e.preventDefault();
+    const a = $('#rp-from').value, b = $('#rp-to').value;
+    if (document.activeElement) document.activeElement.blur();
+    if (a && b) go(null, `range:${a < b ? a : b}..${a < b ? b : a}`);
   });
   window.addEventListener('hashchange', load);
   load();

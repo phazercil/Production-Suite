@@ -69,3 +69,5 @@ table.rt tfoot td{font-weight:700;border-top:2px solid var(--s-rule)}
 .rp-asof{margin:0 0 10px;font-size:13px;color:var(--s-ink-2)}
 .seg button[aria-pressed="true"]{background:var(--s-sel);color:var(--s-sel-ink)}
 .rp-warn{cursor:help;color:var(--s-warn,#F2B66D)}
+.rp-range{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--s-ink-2)}
+.rp-range input{font:500 14px var(--s-body);color:var(--s-ink);background:var(--s-surface);border:1px solid var(--s-rule);border-radius:8px;padding:8px 10px;min-height:40px;margin-left:4px;color-scheme:dark}

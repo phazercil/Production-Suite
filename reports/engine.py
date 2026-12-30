@@ -69,9 +69,38 @@ def parse_period(p):
                 kids.append((None, f"{h:02d}", a, b))
             return {"key": p, "kind": kind, "label": f"{d0.strftime('%A')} {d0.strftime('%b')} {d0.day}, {d0.year}", "start": _aware(d0),
                     "end": _aware(nxt), "children": kids, "parent": f"month:{d0.year}-{d0.month:02d}", "week": f"week:{d0.isoformat()}"}
+        if kind == "range":
+            return _range(*sorted(date.fromisoformat(x) for x in val.split("..")))
     except (ValueError, TypeError) as e:
         raise BadPeriod(f"Unknown period {p!r}") from e
     raise BadPeriod(f"Unknown period {p!r}")
+
+
+def _range(d0, d1):
+    """Any days, first to last included ('range:2026-12-21..2026-12-30'), in days up to 5 weeks, in weeks up to half a year, else in months. One
+    day is that day's report. A week or month that starts before the range or ends after it is cut to it, and opens as the days left of it."""
+    if d0 == d1:
+        return parse_period(f"day:{d0.isoformat()}")
+    if (d1 - d0).days > 366 * 3:
+        raise BadPeriod("Pick at most 3 years.")
+    end, kids, cur, days = d1 + timedelta(days=1), [], d0, (d1 - d0).days + 1
+    while cur < end:
+        if days <= 35:
+            nxt, key, label = cur + timedelta(days=1), f"day:{cur.isoformat()}", f"{cur.month}/{cur.day}"
+        elif days <= 183:
+            first = cur - timedelta(days=cur.weekday())
+            nxt, key, label = first + timedelta(days=7), f"week:{first.isoformat()}", f"{cur.month}/{cur.day}"
+        else:
+            first = cur.replace(day=1)
+            nxt, key, label = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1), f"month:{cur.year}-{cur.month:02d}", f"{MONTHS[cur.month - 1][:3]} {cur.year}"
+        if days > 35 and (cur > first or nxt > end):
+            nxt = min(nxt, end)
+            key = f"range:{cur.isoformat()}..{(nxt - timedelta(days=1)).isoformat()}"
+        kids.append((key, label, _aware(cur), _aware(nxt)))
+        cur = nxt
+    word = lambda d, y: f"{d.strftime('%b')} {d.day}" + (f", {d.year}" if y else "")
+    return {"key": f"range:{d0.isoformat()}..{d1.isoformat()}", "kind": "range", "label": f"{word(d0, d0.year != d1.year)} – {word(d1, True)}", "start": _aware(d0),
+            "end": _aware(end), "children": kids, "parent": None}
 
 
 def period_crumbs(per):
@@ -199,12 +228,12 @@ GAP_MIN = 5   # minutes in a row with no reading, in planned time, before it cou
 GAPS_SHOWN = 8
 
 
-def missing_data(line, a, b, covered=None):
+def missing_data(line, a, b, covered=None, known=()):
     """Where a line's machine data is missing: the stretches of planned production time between a and b with no
     minute readings for GAP_MIN minutes or more. ([{"from", "to", "min", "label"}] the longest GAPS_SHOWN in time
     order, how many more there are). covered: the stretches the line's readings in [a, b) cover, when they've been read
-    already (Facts.covered)."""
-    from hmi.engine import fmt_t
+    already (Facts.covered). known: [(start, end)] someone has accounted for (known_spans), left out."""
+    from hmi.engine import fmt_t, minus_planned
     from plant.util import local, strf
     m = _machine(line)
     if not m or b <= a:
@@ -235,6 +264,8 @@ def missing_data(line, a, b, covered=None):
             frm, to = max(s, p) if p is not None else s, t - step if t is not None and t <= e else e
             if to - frm >= least:
                 gaps.append((frm, to))
+    if known:
+        gaps = [x for s, e in gaps for x in minus_planned(s, e, known) if x[1] - x[0] >= least]
     top = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:GAPS_SHOWN])
     out = []
     for s, e in top:
@@ -242,6 +273,25 @@ def missing_data(line, a, b, covered=None):
         out.append({"from": s.isoformat(), "to": e.isoformat(), "min": round((e - s).total_seconds() / 60),
                     "label": f"{day} {fmt_t(s)} – {fmt_t(e)}" + ("" if local(e).date() == local(s).date() else f" ({strf(local(e), '%a %-m/%-d')})")})
     return out, len(gaps) - len(out)
+
+
+def known_spans(line, a, b, stops):
+    """[(start, end)] when a line's data is missing for a reason someone gave: a logged stop, or a dropout that was ignored."""
+    from hmi.dropouts import ignored
+    return sorted([(max(d["start_time"], a), min(d["end_time"], b)) for d in stops if d["line"] == line and d["start_time"] < b and d["end_time"] > a]
+                  + [(max(s, a), min(e, b)) for s, e in ignored(line, a, b)])
+
+
+def accounted(line, a, b, covered, spans):
+    """Minutes of planned time in those spans with no reading: they count as known, so they don't make the readings incomplete."""
+    from hmi.engine import minus_planned
+    left, m = 0.0, _machine(line)
+    cur = a
+    for s, e in spans:   # each minute once, when spans overlap
+        if m and e > max(s, cur):
+            left += sum((q - p).total_seconds() for p, q in minus_planned(max(s, cur), e, [*_off_windows(m, a, b), *covered], shortest=0)) / 60
+        cur = max(cur, e)
+    return left
 
 
 def oee_level(oee):
@@ -516,10 +566,14 @@ def summarize(sc, a, b, stop_ppm, with_rows=True, labor=None, facts=None):
             x["avail"] = round(min(100.0, 100 * x["runPlan"] / x["planned"]), 1)
             x["runOut"] = max(0, x["run"] - x["runPlan"])   # running between shifts or through breaks: not in availability
             x["coverage"] = round(min(100.0, 100 * x["obs"] / x["planned"]), 1)
-            x["lowCoverage"] = x["coverage"] < COVERAGE_MIN
             line = k_line.get(id(x))
+            if x["coverage"] < COVERAGE_MIN:   # minutes with no reading that are in a stop, or in a dropout someone ignored, are accounted for
+                known = {ln: known_spans(ln, a, upto, facts.stops) for ln in ([line] if line else planned)}
+                more = sum(accounted(ln, a, upto, facts.covered.get(ln, []), k) for ln, k in known.items())
+                x["coverage"] = round(min(100.0, 100 * (x["obs"] + more) / x["planned"]), 1)
+            x["lowCoverage"] = x["coverage"] < COVERAGE_MIN
             if x["lowCoverage"] and line:
-                x["gaps"], x["gapsMore"] = missing_data(line, a, min(b, timezone.now()), facts.covered.get(line, []))
+                x["gaps"], x["gapsMore"] = missing_data(line, a, upto, facts.covered.get(line, []), known[line])
         else:
             x["avail"] = x["coverage"] = None
             x["lowCoverage"] = False
@@ -630,11 +684,13 @@ def report(scope, period, lead=False, by=None, who=None):
     _kept.windows.clear()   # planned time read fresh for each report (the schedule may have changed)
     _kept.machines.clear()
     from plant import oldrecords
-    sc, per = parse_scope(scope), oldrecords.clip(parse_period(period))   # (days before Supervisor › Rules › Old records are left out)
+    whole = parse_period(period)
+    sc, per = parse_scope(scope), oldrecords.clip(whole)   # (days before Supervisor › Rules › Old records are left out)
     if by == "operator":
         sc["by"] = "operator"
     if who is not None:
         sc["who"] = str(who)[:120]
+    first, last = whole["start"].date(), (whole["end"] - timedelta(hours=12)).date()   # what the From and To boxes show
     stop = PlantSettings.load().config["rules"].get("stopPpm", 5)
     labor = None
     if lead and not sc.get("by") and sc.get("who") is None:   # crew wages are per line and shift, never per person
@@ -688,7 +744,7 @@ def report(scope, period, lead=False, by=None, who=None):
                                       "by": sc.get("by") or "", "who": sc.get("who")},
             "period": {"key": per["key"], "hidden": per["hidden"].isoformat() if per.get("hidden") else "", "kind": per["kind"], "label": per["label"], "crumbs": period_crumbs(per),
                        "week": per.get("week") or (f"week:{per['start'].date().isoformat()}" if per["kind"] == "day" else None),
-                       "start": per["start"].isoformat(), "end": per["end"].isoformat()},
+                       "from": first.isoformat(), "to": last.isoformat(), "start": per["start"].isoformat(), "end": per["end"].isoformat()},
             "total": total, "rows": out_rows, "buckets": buckets, "labor": bool(labor), "stopPpm": stop,
             "drill": {"rows": sc["level"] != "mo" or sc.get("by") == "operator", "buckets": per["kind"] != "day"}}
 

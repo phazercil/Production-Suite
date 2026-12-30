@@ -165,6 +165,8 @@ urlpatterns = [
     path("supervisor/build/<int:pk>/handover", supervisor.build_do, {"what": "handover"}),
     path("supervisor/build/<int:pk>/down", supervisor.build_do, {"what": "down"}),
     path("supervisor/build/<int:pk>/gap", supervisor.build_do, {"what": "gap"}),
+    path("supervisor/build/<int:pk>/gapdown", supervisor.build_do, {"what": "gapdown"}),
+    path("supervisor/build/<int:pk>/gapignore", supervisor.build_do, {"what": "gapignore"}),
     path("supervisor/build/<int:pk>/not-scheduled", supervisor.build_not_scheduled, name="supervisor-build-not-scheduled"),
     path("supervisor/processout/<int:pk>/", supervisor.process_out, name="supervisor-processout"),
     path("supervisor/floor-assign", supervisor.floor_assign),

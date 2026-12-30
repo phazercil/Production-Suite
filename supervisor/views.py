@@ -809,12 +809,12 @@ def build_not_scheduled(request, pk):
 @require_http_methods(["POST"])
 def build_do(request, pk, what):
     """Corrections to a whole log, from its page: another operator took over at a time (handover), the minutes the machine sent nothing for
-    filled in from its MO runs and stops (gap), and the whole shift down for one reason (down)."""
+    filled in from its MO runs and stops (gap), logged as downtime (gapdown) or ignored (gapignore), and the whole shift down for one reason (down)."""
     from hmi import engine
     me, denied = _gate(request)
     if denied:
         return denied
-    r = engine.execute({"handover": "histHandover", "gap": "histFillGap", "down": "logDown"}[what],
+    r = engine.execute({"handover": "histHandover", "gap": "histFillGap", "down": "logDown", "gapdown": "histGapDown", "gapignore": "histGapIgnore"}[what],
                        {"id": pk, **{k: request.POST.get(k, "") for k in ("at", "who", "why", "reason")}}, engine.Ctx(user=me))
     return _to_builder(f"/supervisor/build/{pk}/", r)
 
@@ -1033,7 +1033,7 @@ def build_fill(request, pk):
     here = f"/supervisor/build/{sh.pk}/"
     ctx = _builder_ctx(me, rows, request.GET.get("msg", "")[:200], err, offer)
     ctx.update({"charts": shift_charts(sh), "idle": not (sh.active or sh.user_name or sh.count or recs["morun"]) and not all(d.reason for d in recs["downtime"] or [Downtime()]),
-                "missing": missing(sh), "atLocal": _local_input(sh.start), "endLocal": _local_input(sh.end), "sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
+                "missing": missing(sh), "gapReasons": engine.config().get("reasons") or [], "atLocal": _local_input(sh.start), "endLocal": _local_input(sh.end), "sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
                 "newForms": _new_forms(sh, add_runs=sh.active), "hasRuns": bool(recs["morun"]), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),
                 "edits": HistoryEdit.objects.filter(q).order_by("-t")[:80], "labels": LABEL,
@@ -1126,7 +1126,8 @@ def dropouts_page(request):
     if request.method == "POST":
         f, p = request.FILES.get("file"), {}
         if request.POST.get("do") == "ignore":
-            name, p = "dropIgnore", {k: request.POST.get(k, "") for k in ("id", "why", "undo")}
+            name = "dropDown" if request.POST.get("as") == "down" else "dropIgnore"
+            p = {k: request.POST.get(k, "") for k in ("id", "why", "undo", "reason")}
         else:
             name = "dropImport"
             if not f:
@@ -1137,14 +1138,14 @@ def dropouts_page(request):
                 p = {"text": f.read().decode("utf-8", "replace"), "trust": request.POST.get("trust") == "1"}
         r = None if err else engine.execute(name, p, engine.Ctx(user=me))
         if r and r.get("ok"):
-            if name == "dropIgnore":
+            if name != "dropImport":
                 return HttpResponseRedirect("/supervisor/dropouts/?" + urlencode({"msg": r["msg"]}))
             done = {"msg": r["msg"], **r["data"]}
         elif r:
             err = r.get("error") or "That didn't save."
     return render(request, "supervisor/dropouts.html", {
         "mode": "supervisor", "me": me, "can": perms.can(me, EDIT_PERM), "err": err, "done": done, "msg": request.GET.get("msg", "")[:300],
-        "rows": dropouts.listed(), "command": dropouts.COMMAND, "watched": dropouts.lines(), "limit": engine.rules().get("dropoutMin", 2),
+        "rows": dropouts.listed(), "command": dropouts.COMMAND, "watched": dropouts.lines(), "reasons": engine.config().get("reasons") or [], "limit": engine.rules().get("dropoutMin", 2),
         "tabgroups": sv_tabgroups("dropouts")})
 
 
