@@ -46,6 +46,11 @@ class Report(TestCase):
         self.pk = m.pk
         Machine.objects.exclude(pk=m.pk).update(active=False)
         self.t = now().replace(second=0, microsecond=0)
+        # one shift the whole test long: its minutes run ahead of the clock, and the demo's shift change (2:30 pm) would start a new log
+        day = {"name": "1st shift", "s": self.t - timedelta(hours=12), "e": self.t + timedelta(hours=12), "noShift": False}
+        p = mock.patch.object(engine, "machine_window", return_value=day)
+        p.start()
+        self.addCleanup(p.stop)
         ShiftRun.objects.filter(line="Barbara").update(mo=None, co=None, last_count=None, stop_start=None, state="running", count=0)
         for model in (PpmReading, Downtime, MachineError):
             model.objects.all().delete()
