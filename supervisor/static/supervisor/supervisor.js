@@ -103,3 +103,38 @@
   for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
   if (el) el.scrollIntoView({block: "center"});
 })();
+
+(function () {   // S2K posting: tick entries one by one, a whole MO at once, or everything shown (Shift-click a range)
+  var f = document.getElementById("s2kmark"), go = document.getElementById("s2kgo");
+  if (!f || !go) return;
+  var all = document.getElementById("s2kall"), n = document.getElementById("s2kn"), last = null;
+  function ones(el) { return [].slice.call(el.querySelectorAll('input[name="e"]')); }
+  function state(box, list) {
+    var k = list.filter(function (b) { return b.checked; }).length;
+    if (box) { box.checked = !!k && k === list.length; box.indeterminate = !!k && k < list.length; }
+    return k;
+  }
+  function upd() {
+    f.querySelectorAll(".s2k-row").forEach(function (r) { state(r, ones(r.closest("tr"))); });
+    var k = state(all, ones(f));
+    go.disabled = !k; go.textContent = k ? "Mark " + k + " as posted" : "Mark ticked as posted";
+    n.textContent = k ? "only once they're in S2K" : "Tick what you've entered in S2K";
+  }
+  f.addEventListener("click", function (e) {
+    var b = e.target;
+    if (b.matches && b.matches('input[name="e"]')) {
+      if (e.shiftKey && last) {
+        var l = ones(f), a = l.indexOf(last), c = l.indexOf(b);
+        l.slice(Math.min(a, c), Math.max(a, c) + 1).forEach(function (x) { x.checked = b.checked; });
+      }
+      last = b;
+    }
+  });
+  f.addEventListener("change", function (e) {
+    var b = e.target;
+    if (b === all) ones(f).forEach(function (x) { x.checked = all.checked; });
+    else if (b.classList.contains("s2k-row")) ones(b.closest("tr")).forEach(function (x) { x.checked = b.checked; });
+    upd();
+  });
+  upd();
+})();

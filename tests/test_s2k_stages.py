@@ -132,3 +132,44 @@ class StageMOs(TestCase):
         self.eb_done(500, runs=500)
         S2KPost.objects.create(kind="eb", ref=self.job.pk, mo="312152-030", qty=500, t=timezone.now(), by="x")
         self.assertEqual([(e["label"], e["qty"]) for x in s2k.rows(*self.win) for e in x["entries"]], [("MO run", 500), ("End bands · correction", -500)])
+
+
+class Page(TestCase):
+    """The S2K posting page: search, group by part or stage, and mark only what's ticked."""
+    def setUp(self):
+        StageMOs.setUp(self)
+        import json
+
+        from django.test import Client
+        self.c = Client()
+        self.c.post("/api/hmi/login", json.dumps({"pin": "9999"}), content_type="application/json")
+        now = timezone.now()
+        s2k_mo("400001", "1MG3045", 900, 900)
+        for no, line, qty in (("312153-030", "Barbara", 100), ("312153-030", "Barbara", 200), ("400001", "Salvatore", 300)):
+            MoRun.objects.create(line=line, mo=no, item="x", qty=qty, start_time=now - timedelta(hours=3), end_time=now - timedelta(minutes=qty))
+
+    def get(self, **q):
+        return self.c.get("/scheduler/s2k/", q)
+
+    def test_only_what_is_ticked_is_marked(self):
+        from supervisor.models import S2KPost
+        shown = self.get().context["shown"]
+        self.assertEqual(len(shown), 3)
+        one = next(k for k in shown if k.endswith(":200"))
+        r = self.c.post("/scheduler/s2k/mark", {"e": [one], "seen": shown}, follow=True)
+        self.assertContains(r, "1 entry marked as posted in S2K.")
+        self.assertNotContains(r, "added or changed")
+        self.assertEqual(list(S2KPost.objects.values_list("qty", flat=True)), [200])
+        self.assertEqual(len(r.context["shown"]), 2)
+        self.assertContains(self.c.post("/scheduler/s2k/mark", {"seen": shown}, follow=True), "Tick what you&#x27;ve entered")
+
+    def test_search_finds_any_stage_of_the_order_and_the_csv_follows(self):
+        for q, want in (("312151", ["312151-030"]), ("2MG4107HP", ["312151-030"]), ("salvatore", ["400001"]), ("nothing", [])):
+            self.assertEqual([x["mo"] for x in self.get(q=q).context["S2K"]], want, q)
+        self.assertNotIn("400001", self.get(q="312153", csv=1).content.decode())
+
+    def test_toggle_by_part_or_stage(self):
+        PalletTag.objects.create(part="MG4107HP", mo="312153-030", line="Barbara", pallet_no=1, qty=50, t=timezone.now() - timedelta(minutes=5), packed_by="x")
+        by = lambda **q: [(s["title"], [x["mo"] for x in s["rows"]]) for s in self.get(**q).context["sections"]]
+        self.assertEqual(by(), [("Stage 1", ["312151-030", "400001"]), ("Packaging", ["312153-030"])])
+        self.assertEqual(by(by="part"), [("1MG3045", ["400001"]), ("MG4107HP", ["312151-030", "312153-030"])])

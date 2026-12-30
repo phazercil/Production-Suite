@@ -237,6 +237,9 @@ def rows(a, b, line="", only_open=False):
                 flags.append(f"pallet tags say MO {', '.join(odd)}: posted here, to the packaging MO")
         x["flags"] = flags
         x["unposted"] = sum(1 for e in x["entries"] if not e["posted"])
+        for e in x["entries"]:   # what its tick box sends back (none: nothing of it to mark)
+            e["key"] = entry_key(e) if _to_mark(x, e) else ""
+        x["markable"] = any(e["key"] for e in x["entries"])
         if only_open and not x["unposted"]:
             continue
         out.append(x)
@@ -268,11 +271,41 @@ def shown(R):
     return [entry_key(e) for x in R for e in x["entries"] if _to_mark(x, e)]
 
 
-def mark(R, by, now, sent=None):
+def find(R, words):
+    """The rows whose MO number (any stage's of the order), part or line has every word typed."""
+    want = str(words or "").upper().split()
+    if not want:
+        return R
+    def text(x):
+        fam = [] if not x["m"] else [_order(x["m"]), *_order(x["m"]).stage_mos.all()]
+        return " ".join([str(x["mo"]), str(x["part"]), *(e["line"] or "" for e in x["entries"]), *(f"{y.s2k_number} {y.number} {y.part} {y.asked}" for y in fam)]).upper()
+    return [x for x in R if all(w in text(x) for w in want)]
+
+
+def sections(R, by):
+    """The rows under headings, for the page. by "part": one heading for each order (its part), its stages under it in stage order.
+    Otherwise one for each stage. [{"title", "sub", "rows", "unposted"}]"""
+    order, out = list(STAGE_LABEL), {}
+    for x in sorted(R, key=lambda x: order.index(x["stage"]) if x["stage"] in order else 9):
+        o = _order(x["m"])
+        if by == "part":
+            k = ("o", o.pk) if o else ("t", x["mo"])
+            title, sub = (o.part, f"Order {o.s2k_number}") if o else (x["part"] or "Part not known", f"MO {x['mo']}")
+        else:
+            k = title = x["stageLabel"] or "Stage not known"
+            sub = ""
+        s = out.setdefault(k, {"title": title, "sub": sub, "rows": [], "unposted": 0})
+        s["rows"].append(x)
+        s["unposted"] += x["unposted"]
+    return sorted(out.values(), key=lambda s: (s["title"], s["sub"])) if by == "part" else list(out.values())
+
+
+def mark(R, by, now, sent=None, seen=None):
     """Record each entry in the CSV as posted: its first posting, or a correction/reversal for the difference.
     sent: the entries the screen showed (shown()). Only those are marked, and only while their quantity is still
     the one shown: a pallet tagged, a run ended or a quantity changed since then wasn't in the CSV, so it stays
-    to post. Returns how many were marked (and, with sent, how many still to post were left alone)."""
+    to post. seen: every entry the screen showed, when only some of them were ticked (sent): the ones not ticked aren't counted as
+    left alone. Returns how many were marked (and, with sent, how many still to post were left alone)."""
     from django.db import IntegrityError, transaction
     from django.db.models import Max
     n = left = 0
@@ -283,7 +316,7 @@ def mark(R, by, now, sent=None):
             if not _to_mark(x, e):
                 continue
             if sent is not None and entry_key(e) not in sent:
-                left += 1
+                left += seen is None or entry_key(e) not in seen
                 continue
             try:
                 with transaction.atomic():
