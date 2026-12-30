@@ -1,3 +1,7 @@
+## What's new in 1.9.92
+
+**Hide old records** (Supervisor › Rules › Old records). Pick a day, and records from before it are left out of the shift logs, History builder, reports, quality, S2K posting, machine errors, and the averages the Scheduler and targets use. Pages say when something is hidden. Nothing is deleted: clear the date and everything is back. Quality › Trace still finds older MOs, rolls and pallets, and an order's made count stays as it is.
+
 ## What's new in 1.9.91
 
 **Pi dropouts** (Supervisor › Pi dropouts). A line whose Pi sends nothing for 2 minutes is listed with when it stopped, when it came back and how long it was. The limit is in Supervisor › Rules. Each line is watched by itself. If all of them stop together, the page points at aps.dev or the network. If Tone's or Salvatore's inkjet keeps counting, it says the machine is probably off. The Line status page shows a notice while one is down.
