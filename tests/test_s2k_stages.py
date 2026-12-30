@@ -103,3 +103,32 @@ class StageMOs(TestCase):
         self.assertIn("has no Stage 2 MO", R[0]["blocked"])
         self.assertEqual(list(s2k.csv_rows(R))[1:], [])
         self.assertEqual(s2k.mark(R, "me", now), 0)
+
+    def eb_done(self, made, runs=0, started=True):
+        """An end-band order completed: `made` on its job, `runs` of them counted at the machine's kiosk."""
+        from plant.models import Machine
+        from scheduler.models import Job
+        now = timezone.now()
+        jsr = Machine.objects.create(name="JSR2", stage="eb")
+        self.job = Job.objects.create(mo=self.order, op="eb", machine=jsr, req_start=now, wip_qty=made, wip_done=now - timedelta(hours=1),
+                                      wip_started=now - timedelta(hours=4) if started else None)
+        if runs:
+            MoRun.objects.create(line="JSR2", mo=self.order.number, item=self.order.part, qty=runs, start_time=now - timedelta(hours=4),
+                                 end_time=now - timedelta(hours=1))
+        self.win = (now - timedelta(days=1), now + timedelta(minutes=1))
+        return [(x["mo"], x["floor"], [(e["label"], e["qty"]) for e in x["entries"]]) for x in s2k.rows(*self.win)]
+
+    def test_what_the_kiosk_counted_is_posted_once(self):
+        self.assertEqual(self.eb_done(500, runs=500), [("312152-030", 500, [("MO run", 500)])])
+
+    def test_what_a_station_added_to_the_kiosks_count_is_posted_too(self):
+        self.assertEqual(self.eb_done(700, runs=500), [("312152-030", 700, [("MO run", 500), ("End bands", 200)])])
+
+    def test_marked_as_already_made_isnt_posted(self):
+        self.assertEqual(self.eb_done(500, started=False), [])
+
+    def test_posted_twice_before_owes_the_second_one_back(self):
+        from supervisor.models import S2KPost
+        self.eb_done(500, runs=500)
+        S2KPost.objects.create(kind="eb", ref=self.job.pk, mo="312152-030", qty=500, t=timezone.now(), by="x")
+        self.assertEqual([(e["label"], e["qty"]) for x in s2k.rows(*self.win) for e in x["entries"]], [("MO run", 500), ("End bands · correction", -500)])

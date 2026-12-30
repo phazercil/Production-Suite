@@ -78,6 +78,24 @@ def _family_numbers(m):
     return {x.number for x in [o, *o.stage_mos.all()]} if o else set()
 
 
+def station_qty(j):
+    """What a completed later-stage job adds to post: what was typed at its station. What the machine's kiosk counted is on the
+    same job but is posted as its MO runs, so it's taken off here; a stage marked as already made (never started) ran before the
+    suite and isn't posted by it."""
+    if not j.wip_done or not j.wip_started:
+        return 0
+    from scheduler.models import Job
+    o = _order(j.mo)
+    ran = sum(MoRun.objects.filter(mo__in=[x.number for x in [o, *o.stage_mos.all()]], line__in=Machine.objects.filter(stage=j.op).values("name"))
+              .values_list("qty", flat=True))
+    for x in Job.objects.filter(mo_id=j.mo_id, op=j.op).order_by("part"):   # (a split's parts, in order)
+        took = min(ran, int(x.wip_qty or 0))
+        ran -= took
+        if x.pk == j.pk:
+            return int(x.wip_qty or 0) - took
+    return 0
+
+
 def floor_total(target, stage, look):
     """What the floor has done for this stage MO so far (all dates): good filters made on it, or packed on it."""
     nums = _family_numbers(target)
@@ -86,7 +104,7 @@ def floor_total(target, stage, look):
     tot = sum(r.qty - r.scrap for r in MoRun.objects.filter(mo__in=nums) if look.run_target(r.mo, r.line)[0] == target)
     if stage == "eb":
         from scheduler.models import Job
-        tot += sum(int(j.wip_qty or 0) for j in Job.objects.filter(mo__number__in=nums, op__in=("eb", "gb"), wip_done__isnull=False))
+        tot += sum(station_qty(j) for j in Job.objects.filter(mo__number__in=nums, op__in=("eb", "gb"), wip_done__isnull=False).select_related("mo"))
     return tot
 
 
@@ -111,7 +129,7 @@ def _now_qty(kind, ref):
         p = PalletTag.objects.filter(pk=ref).first()
         return ((0 if p.voided else p.qty), p.line, p.t, p.mo) if p else (0, "", None, "")
     j = Job.objects.select_related("machine", "mo").filter(pk=ref).first()
-    return ((int(j.wip_qty or 0) if j.wip_done else 0), j.machine.name, j.wip_done or j.updated, j.mo.number) if j else (0, "", None, "")
+    return (station_qty(j), j.machine.name, j.wip_done or j.updated, j.mo.number) if j else (0, "", None, "")
 
 
 def rows(a, b, line="", only_open=False):
@@ -161,9 +179,12 @@ def rows(a, b, line="", only_open=False):
         seen.add(("run", r.pk))
         add(group(target, r.mo, r.item, stage, m), "run", "MO run", r.pk, r.line, r.end_time, r.qty - r.scrap, r.scrap, typed=r.mo)
     for j in jobs.order_by("wip_done"):
+        n = station_qty(j)
+        if not n and ("eb", j.pk) not in posted:
+            continue
         seen.add(("eb", j.pk))
         add(group(_stage_mo(j.mo, "eb"), j.mo.number, j.mo.part, "eb", j.mo), "eb", "Glue bead" if j.op == "gb" else "End bands",
-            j.pk, j.machine.name, j.wip_done, int(j.wip_qty), typed=j.mo.number)
+            j.pk, j.machine.name, j.wip_done, n, typed=j.mo.number)
     for p in pallets.order_by("t"):
         seen.add(("pallet", p.pk))
         add(group(look.pallet_target(p.mo), p.mo, p.part, "pk", look.mo(p.mo)), "pallet", "Pallet", p.pk, p.line, p.t, p.qty, no=p.pallet_no, typed=p.mo)

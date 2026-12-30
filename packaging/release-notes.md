@@ -6,8 +6,12 @@
 
 **Already made.** Each order card that isn't on the board has a new button for a stage that ran before. Enter how many were made and they count on the order, with no run added to the schedule. If that's all of them, the stage is finished. If it's fewer, the rest of a Stage 1 stays to be scheduled, and the rest of a later stage goes on hold. Undo is offered right after. It doesn't add a run to the machine's history or to any shift's count.
 
+**Orders by part.** The "Toggle By Part/Stage" button above the order list switches between a list for each stage and one card for each order. That card has a line for every stage with its MO, quantity and where it is. Drag it onto any line: the line decides which stage goes on the board. Click a stage to open it, or use its buttons to schedule it, split it or mark it as already made. The Scheduler remembers which way you left it.
+
 **The totals at the top of each stage show what really ran.** They read "8.4k / 28k": what the machines counted, of that plus what's still planned for that day. Day view shows it by the hour. Every filter counted is in it, with an MO or without.
 
+- An order whose rest is on hold says so on its card ("1,099 on hold"), with a button to put it back on the board. It's in the Not on board list too, so a search there finds it.
+- **S2K posting listed an end-band order twice** when it was run and completed at the kiosk: once as its MO run and again as "End bands". Its count shows once now. If both were already marked as posted, a correction for the extra shows, to take back out of S2K. A stage marked as already made isn't listed to post.
 - "Behind" on a running MO no longer counts a closed night as run time. A log left open overnight with a few filters on it added all its hours. Now off shift only the minutes the machine made something count, and time recorded twice counts once.
 - Dragging the MO a machine is running now back to an earlier time says why it stays at now: what's left can only be made from here, and what it made is the blocks behind it. What the machine made on its recipe before the MO was on it is given to it right then.
 - A red stage tag says what to do when no MO was found for that stage.

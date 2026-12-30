@@ -246,7 +246,7 @@ let toastT;
 function toast(msg,act){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");$(".planner").appendChild(t)}t.textContent=msg;clearTimeout(toastT);
   if(act){const b=document.createElement("button");b.type="button";b.className="btn sm";b.textContent=act.text;b.style.marginLeft="10px";b.onclick=()=>{t.remove();act.go()};t.append(b)}
   toastT=setTimeout(()=>t.remove(),act?15000:4200)}
-function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,show:S.view.show,lateOff:!!S.view.lateOff})}
+function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,show:S.view.show,by:S.view.by,lateOff:!!S.view.lateOff})}
 
 /* ---------- schedule page ---------- */
 const SCALES={
@@ -441,18 +441,41 @@ function renderSchedule(){
       <div class="mo-meta"><span>${item?`${esc(item.cat)}${item.pleats?` · ${item.pleats} pl`:""}`:mo.pleats?`${mo.pleats} pl`:`<span class="late">not in cost sheet</span>`}</span>${mo.due?`<span class="${late.has(mo.id)?"late":""}">Due ${fmtD(mo.due)}</span>`:""}</div>
       ${mo.produced||mo.scrapped?`<div class="mo-nums" title="Counted at the pleater: gross is every filter made, scrap what was scrapped, net the good ones"><span>Gross <b>${fmtN(mo.produced||0)}</b></span><span>Net <b>${fmtN(mo.net||0)}</b></span><span class="${mo.scrapped?"sc":""}">Scrap <b>${fmtN(mo.scrapped||0)}</b></span></div>`:""}
       ${r&&r.pace?`<div class="mo-pace ${r.pace.savedMin>=0?"ahead":"behind"}">${r.pace.eff>=r.pace.planEff?"Faster":"Slower"} than planned · ${paceTxt(r.pace.savedMin)} · finish moved ${r.pace.finishMin>=0?fmtDur(r.pace.finishMin)+" earlier":fmtDur(-r.pace.finishMin)+" later"}</div>`:""}
-      <div class="mo-where">${where}${others?`<span class="others">${others}</span>`:""}</div>
+      ${heldRow(mo,o)}<div class="mo-where">${where}${others?`<span class="others">${others}</span>`:""}</div>
       ${!blocked&&!j&&!S.editLocked?`${PRE[k]?`<div class="mo-pre small">Split: ${fmtN(PRE[k].qty)} now · the rest ${PRE[k].rest==="hold"?"on hold":"right after"} <button type="button" class="btn ghost sm" data-unpre="${esc(k)}" aria-label="Don't split ${esc(mo.mo)}">✕</button></div>`:""}<div class="row mo-acts"><button type="button" class="btn sm plus" data-plus="${esc(mo.id)}" data-op="${o}" title="Put it on a line without dragging">＋ Schedule</button><button type="button" class="btn sm" data-pre="${esc(mo.id)}" data-op="${o}" title="Make only part of it now: set how many before you drag it onto a line">✂ Split first</button><button type="button" class="btn sm" data-made="${esc(mo.id)}" data-op="${o}" title="It ran before and doesn't need to go on the schedule">Already made</button></div>`:""}</div>`};
-  const sections=STAGE_ORDER.map(o=>{
+  const held=(mo,o)=>(S.onHold||[]).some(x=>x.moId===mo.id&&x.op===o);   // its rest isn't on the board
+  /* By part: one card for the whole order, a line for each stage; it drags onto any line of a stage it still needs */
+  const ops=mo=>STAGE_ORDER.filter(o=>mo.ops&&mo.ops[o]);
+  const partCard=mo=>{
+    const can=dragOps(mo),mine=ops(mo),smo=o=>stageMo(mo,o);
+    const row=t=>{const o=t.st,k=jobKey(mo.id,o),r=S.res[k],j=S.jobs[k],done=stageDone(mo,o)||t.state==="done",has=mine.includes(o),lines=S.cfg.machines.some(m=>m.stage===o),id=esc(mo.id);
+      const what=!has?`<span class="late">No MO found</span>`:done?`<span class="on">Finished</span>`:r?`<span class="on">${esc(machineById(r.machineId)?.name||"")} · ${fmtDT(r.start)} → ${fmtDT(r.end).slice(4)}</span>`
+        :j?"":!lines?`<span class="muted">No ${esc(STAGES[o].short)} lines set up</span>`
+        :PRE[k]?`<span>${fmtN(PRE[k].qty)} now, rest ${PRE[k].rest==="hold"?"on hold":"right after"}</span><button type="button" class="btn ghost sm" data-unpre="${esc(k)}" aria-label="Don't split ${esc(STAGES[o].name)}">✕</button>`:`<span class="muted">Not on the board</span>`;
+      const acts=has&&!done&&!j&&lines&&!S.editLocked?`<span class="ps-acts"><button type="button" class="btn sm" data-plus="${id}" data-op="${o}" title="Put ${esc(STAGES[o].name)} on a line without dragging" aria-label="Schedule ${esc(STAGES[o].name)}">＋</button><button type="button" class="btn sm" data-pre="${id}" data-op="${o}" title="Split ${esc(STAGES[o].name)} first: make only part of it now" aria-label="Split ${esc(STAGES[o].name)} first">✂</button><button type="button" class="btn sm" data-made="${id}" data-op="${o}" title="${esc(STAGES[o].name)} was already made: it doesn't need to go on the schedule" aria-label="${esc(STAGES[o].name)} was already made">✓</button></span>`:"";
+      return `<div class="ps ${o}" ${has&&!done&&lines?`data-stage="${o}"`:""}><span class="chip mini stg-${esc(t.state)}" title="${esc(t.text)}">${STAGES[o].tag}${t.state==="done"?" ✓":t.state==="missing"?" !":""}</span>
+        <span class="ps-body">${has?`<span class="ps-no">${esc((smo(o)||{}).mo||mo.mo)} · ${fmtN(stageQty(mo,o))}</span>`:""}${what}${heldRow(mo,o)}</span>${acts}</div>`};
+    const tags=S.stageTags[mo.id]||mine.map(st=>({st,state:"open",text:STAGES[st].name}));
+    return `<div class="mo part ${can.length?"grab":""}" ${can.length?`draggable="true"`:""} data-mo="${esc(mo.id)}" data-ops="${can.join(",")}" title="${can.length?`Drag onto a ${esc(can.map(o=>STAGES[o].short).join(", "))} line`:"Every stage is finished"}">
+      <div class="mo-top"><span class="mo-id"><b>${partHtml(mo)}</b> <span class="mo-no">${esc(mo.mo)}</span>${mo.example?' <span class="pill">example</span>':""}</span><span class="mo-qty">${fmtN(mo.qty)}</span></div>
+      <div class="mo-meta"><span>${mo.item?`${esc(mo.item.cat)}${mo.item.pleats?` · ${mo.item.pleats} pl`:""}`:mo.pleats?`${mo.pleats} pl`:`<span class="late">not in cost sheet</span>`}</span>${mo.due?`<span class="${late.has(mo.id)?"late":""}">Due ${fmtD(mo.due)}</span>`:""}</div>
+      ${mo.produced||mo.scrapped?`<div class="mo-nums" title="Counted at the pleater: gross is every filter made, scrap what was scrapped, net the good ones"><span>Gross <b>${fmtN(mo.produced||0)}</b></span><span>Net <b>${fmtN(mo.net||0)}</b></span><span class="${mo.scrapped?"sc":""}">Scrap <b>${fmtN(mo.scrapped||0)}</b></span></div>`:""}
+      <div class="ps-list">${tags.map(row).join("")}</div></div>`};
+  const byPart=()=>{
+    const on=(mo,o)=>!!S.jobs[jobKey(mo.id,o)]&&!stageDone(mo,o);
+    const list=moList.filter(mo=>S.view.show==="all"||(S.view.show==="on"?ops(mo).some(o=>on(mo,o)):ops(mo).some(o=>held(mo,o)||!S.jobs[jobKey(mo.id,o)]&&!stageDone(mo,o))));
+    if(S.view.show==="on"){const at=mo=>Math.min(9e15,...ops(mo).map(o=>(S.res[jobKey(mo.id,o)]||{}).start||9e15));list.sort((x,y)=>at(x)-at(y))}
+    return list.map(partCard).join("")||`<p class="muted small" style="padding:6px 12px">${S.view.show==="on"?"Nothing is on the board.":"Every stage of every order is on the board."}</p>`};
+  const sections=()=>STAGE_ORDER.map(o=>{
     const list=moList.filter(mo=>{if(!(mo.ops&&mo.ops[o]))return false;const s1Done=noS1(mo)||mo.status!=="OPEN"||(mo.net??mo.produced??0)>=mo.qty;
       if(o==="s1"&&s1Done)return false;
-      return S.view.show==="all"||(S.view.show==="on")===!!S.jobs[jobKey(mo.id,o)]});
+      return S.view.show==="all"||(S.view.show==="on")===!!S.jobs[jobKey(mo.id,o)]||S.view.show==="off"&&held(mo,o)});
     if(S.view.show==="on"){const at=mo=>(S.res[jobKey(mo.id,o)]||{}).start||9e15;list.sort((x,y)=>at(x)-at(y))}   /* in the order they run */
     if(!list.length&&!S.cfg.machines.some(m=>m.stage===o))return "";
     const open=!(S.view.closed||{})[o];
     return `<section class="rail-sec ${o}"><button type="button" class="rail-sec-h" data-sec="${o}" aria-expanded="${open}"><span class="swatch" style="background:var(--${o==="s1"?"st1":o})"></span>${esc(STAGES[o].name)}<span class="n">${list.length}</span></button>
       ${open?(list.map(mo=>card(mo,o)).join("")||`<p class="muted small" style="padding:6px 12px">${{all:"No orders for this stage.",off:"Everything for this stage is on the board.",on:"Nothing for this stage is on the board."}[S.view.show]}</p>`):""}</section>`}).join("");
-  const rail=moList.length?sections:"";
+  const rail=moList.length?S.view.by==="part"?byPart():sections():"";
   main.innerHTML=`
   <div class="toolbar">
     <div class="seg" role="group" aria-label="Scale">${["day","week","month"].map(s=>`<button data-scale="${s}" aria-pressed="${S.view.scale===s}">${s}</button>`).join("")}</div>
@@ -478,7 +501,8 @@ function renderSchedule(){
   <div class="board">
     <aside class="rail" aria-label="Manufacturing orders">
       <div class="rail-head">
-        <div class="row"><h3>Orders</h3><span class="muted small">by stage · drag onto a line</span></div>
+        <div class="row"><h3>Orders</h3><span class="muted small">by ${S.view.by==="part"?"part":"stage"} · drag onto a line</span></div>
+        <button type="button" class="btn sm" id="bytog" title="${S.view.by==="part"?"Show the orders under each stage":"Show one card for each order, with all of its stages"}">Toggle By Part/Stage</button>
         <div class="row"><input type="search" id="q" placeholder="Find MO or part" value="${esc(S.view.q)}"></div>
         <div class="seg railseg" role="group" aria-label="Show orders">${[["all","All"],["off","Not on board"],["on","On the board"]].map(([k,t])=>`<button type="button" data-show="${k}" aria-pressed="${S.view.show===k}">${t}</button>`).join("")}</div>
       </div>
@@ -690,6 +714,9 @@ function wireSchedule(a,px){
   $("#jump").onchange=e=>{if(e.target.value){const [y,m,d]=e.target.value.split("-").map(Number);goTo(wall(y,m,d),0)}};
   $("#q").oninput=e=>{S.view.q=e.target.value;const pos=e.target.selectionStart;render();const q=$("#q");q.focus();q.setSelectionRange(pos,pos)};
   $$("[data-show]").forEach(b=>b.onclick=()=>{S.view.show=b.dataset.show;S.view.closed={};saveView();render()});   /* sections open, so the list can be seen */
+  $("#bytog").onclick=()=>{S.view.by=S.view.by==="part"?"stage":"part";saveView();render();$(".rail-list").scrollTop=0;$("#bytog").focus()};
+  $$("[data-unhold]").forEach(b=>b.onclick=async e=>{e.stopPropagation();b.disabled=true;const r=await guard(api("/api/scheduler/job/unpark",{key:b.dataset.unhold}));
+    if(!r.ok){toast(r.error||"Couldn't put it back.");b.disabled=false;return}await load(true);toast("Back on the board. Drag it anywhere.")});
   $$("[data-filter]").forEach(b=>b.onclick=()=>{FILTER=FILTER===b.dataset.filter?"":b.dataset.filter;render()});
   $$("[data-plus]").forEach(b=>b.onclick=e=>{e.stopPropagation();openPlus(+b.dataset.plus,b.dataset.op)});
   $$("[data-made]").forEach(b=>b.onclick=e=>{e.stopPropagation();openMade(+b.dataset.made,b.dataset.op)});
@@ -714,6 +741,20 @@ function wireSchedule(a,px){
     c.addEventListener("pointerenter",()=>{if(!S.editLocked&&!DRAG)sizesFor(+c.dataset.mo,c.dataset.op)});
     const open=()=>{if(blocked){toast("Schedule Stage 1 for this order first.");return}openJobDialog(+c.dataset.mo,c.dataset.op)};
     c.addEventListener("click",open);c.addEventListener("keydown",e=>{if(e.target===c&&(e.key==="Enter"||e.key===" ")){e.preventDefault();open()}});
+  });
+  /* a card for the whole order: which stage it is comes from the line it's over */
+  $$(".rail .mo.part").forEach(c=>{
+    const id=+c.dataset.mo,can=c.dataset.ops?c.dataset.ops.split(","):[];
+    c.addEventListener("dragstart",e=>{if(S.editLocked){e.preventDefault();openLogin("Log in to change the schedule.");return}
+      DRAG={moId:id,op:null,ops:can,grabPx:0,runs:{}};e.dataTransfer.setData("text/plain",String(id));e.dataTransfer.effectAllowed="move";c.classList.add("dragging");
+      sizeDrag(DRAG)});
+    c.addEventListener("dragend",()=>{c.classList.remove("dragging");const d=DRAG,o=S.mos[id];DRAG=null;
+      if(!d||!o||!d.bad||Date.now()-d.bad.at>500)return;   // let go over a line it can't go on (a drop there never arrives)
+      $$(".drop-ok,.drop-no").forEach(x=>x.classList.remove("drop-ok","drop-no"));const st=d.bad.st;
+      toast(o.ops&&o.ops[st]?`${STAGES[st].name} is already finished for MO ${o.mo}.`:`MO ${o.mo} has no ${STAGES[st].name} stage. If it needs one, add it on the Orders page.`)});
+    c.addEventListener("pointerenter",()=>{if(!S.editLocked&&!DRAG)can.forEach(o=>sizesFor(id,o))});
+    c.querySelectorAll(".ps[data-stage]").forEach(p=>{const open=()=>openJobDialog(id,p.dataset.stage);p.tabIndex=0;p.setAttribute("role","button");
+      p.addEventListener("click",open);p.addEventListener("keydown",e=>{if(e.target===p&&(e.key==="Enter"||e.key===" ")){e.preventDefault();open()}})});
   });
   $$(".bar").forEach(bEl=>{
     bEl.addEventListener("dragstart",e=>{hidePop();if(S.editLocked){e.preventDefault();openLogin("Log in to change the schedule.");return}
@@ -775,17 +816,18 @@ function wireSchedule(a,px){
   document.ondragend=()=>{if(DRAG)DRAG.edge=0};
   $$(".g-track[data-m]").forEach(tr=>{
     const m=machineById(+tr.dataset.m);
-    tr.addEventListener("dragover",e=>{const d=DRAG;if(!d)return;const ok=m.stage===d.op;
+    tr.addEventListener("dragover",e=>{const d=DRAG;if(!d)return;if(d.ops)d.op=d.ops.includes(m.stage)?m.stage:null;const ok=m.stage===d.op;d.bad=ok?null:{st:m.stage,at:Date.now()};
       if(ok){e.preventDefault();e.dataTransfer.dropEffect="move"}
       if(d.over!==tr){d.over=tr;$$(".drop-ok,.drop-no").forEach(o=>o.classList.remove("drop-ok","drop-no"));tr.classList.add(ok?"drop-ok":"drop-no");if(!ok&&d.ghost)d.ghost.remove()}
       else if(d.x===e.clientX)return;
-      d.x=e.clientX;d.redraw=()=>drawGhost(tr,m);
+      d.x=e.clientX;d.redraw=ok?()=>drawGhost(tr,m):null;
       if(ok&&!d.frame)d.frame=requestAnimationFrame(()=>{d.frame=0;if(d.redraw)d.redraw()})});
     tr.addEventListener("dragleave",e=>{if(!tr.contains(e.relatedTarget)){tr.classList.remove("drop-ok","drop-no");tr.querySelector(".ghost-line")?.remove();if(DRAG&&DRAG.over===tr){DRAG.over=null;DRAG.redraw=null}}});
     tr.addEventListener("drop",async e=>{e.preventDefault();tr.classList.remove("drop-ok","drop-no");
       const ghost=tr.querySelector(".ghost-line");
-      if(!DRAG){ghost?.remove();return}const d=DRAG;const spot=m.stage===d.op?place(m.id,d,e.clientX-tr.getBoundingClientRect().left):null;DRAG=null;
-      if(m.stage!==d.op){ghost?.remove();toast(`${STAGES[d.op].short} work can only go on a ${STAGES[d.op].short} line.`);return}
+      if(!DRAG){ghost?.remove();return}const d=DRAG;if(d.ops)d.op=d.ops.includes(m.stage)?m.stage:null;const spot=m.stage===d.op?place(m.id,d,e.clientX-tr.getBoundingClientRect().left):null;DRAG=null;
+      if(m.stage!==d.op){ghost?.remove();if(d.ops)return;
+        toast(`${STAGES[d.op].short} work can only go on a ${STAGES[d.op].short} line.`);return}
       if(ghost){ghost.classList.add("placed");if(!ghost.classList.contains("box"))ghost.remove()}   // stays, at its size, until the board redraws
       const k=d.from||jobKey(d.moId,d.op),want=spot.t;
       const was=S.res[k],old=S.jobs[k]?{machineId:S.jobs[k].machineId,reqStart:S.jobs[k].follow&&was?was.start:S.jobs[k].reqStart,hold:!S.jobs[k].follow}:null;
@@ -805,6 +847,11 @@ function wireSchedule(a,px){
   });
 }
 
+/* The rest of a split that's on hold, on its order's card: how many, and a button to put it back on the board */
+const heldRow=(mo,o)=>{const h=(S.onHold||[]).find(x=>x.moId===mo.id&&x.op===o);
+  return h?`<div class="mo-held"><span><b>${fmtN(h.left)}</b> on hold</span>${S.editLocked?"":`<button type="button" class="btn sm" data-unhold="${esc(h.key)}" title="Plan the rest: it goes right after part 1 on the same line, and you can drag it anywhere">Put back</button>`}</div>`:""};
+/* The stages an order's card can still be dropped on: ones it has, not finished, with a line to go on */
+const dragOps=mo=>STAGE_ORDER.filter(o=>mo.ops&&mo.ops[o]&&!stageDone(mo,o)&&S.cfg.machines.some(m=>m.stage===o));
 /* How long an MO takes on each line it could go on (changeover + run, in working minutes): one question to the server
    for all of them, asked as the pointer reaches the card, so the block has its real size from the first move. */
 const SIZES={};
@@ -814,7 +861,8 @@ function sizesFor(moId,op,part){
   return SIZES[k]||(SIZES[k]=fetch(`/api/scheduler/sizes?moId=${moId}&op=${op}&part=${part||1}&splitQty=${pre}`,{credentials:"same-origin",cache:"no-store"})
     .then(r=>r.json()).then(r=>r.ok?r.sizes:Promise.reject()).catch(()=>{delete SIZES[k];return null}));   // quietly: no toasts mid-drag
 }
-async function sizeDrag(d){d.dur=await sizesFor(d.moId,d.op,d.part)||{};if(d===DRAG&&d.redraw)d.redraw()}
+async function sizeDrag(d){d.dur=Object.assign({},...await Promise.all((d.ops||[d.op]).map(o=>sizesFor(d.moId,o,d.part))));   // (each line has one stage, so the stages' sizes never mix)
+  if(d===DRAG&&d.redraw)d.redraw()}
 /* the time a run of `mins` working minutes has to start to end at t (endAfter, backwards) */
 function startBefore(mid,t,mins){
   let left=mins*MIN,cur=t;const w=S.work[mid]||[];
