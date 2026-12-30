@@ -144,7 +144,7 @@
     var b = e.target, l = b.matches && b.matches('input[list^="mo-"]') && b.list;
     if (!l) return;
     var o = [].slice.call(l.options).find(function (x) { return x.value === b.value.trim(); });
-    var f = b.form, part = f && (f.elements[b.name.replace(/^mo/, "item")]);
+    var f = b.form, part = f && f.querySelector('input[name="' + b.name.replace(/^mo/, "item") + '"]');
     if (o && part && o.dataset.part) { part.value = o.dataset.part; part.dispatchEvent(new Event("input", { bubbles: true })); }
   });
 })();

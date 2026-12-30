@@ -570,7 +570,7 @@ def run_move(p, ctx):
     HistoryEdit.objects.create(t=ctx.now, by=ctx.by, kind="morun", obj_id=y.pk, line=y.line, field=f"Moved from MO {x.mo}"[:60], old="",
                                new=summary("morun", y), why=why)
     engine.refresh_schedule("filters moved to another MO")
-    return {"msg": f"Moved {n:,} from MO {x.mo} to MO {m.number}, from {fmt_t(at)} on.", "data": {"id": y.pk}}
+    return {"msg": f"Moved {n:,} from MO {seen(x)[0]} to MO {seen(y)[0]}, from {fmt_t(at)} on.", "data": {"id": y.pk}}
 
 
 @cmd("downSplit", PERM)
