@@ -2,6 +2,7 @@
 changeover piece, filtered by line, dates, person, MO and result, with a CSV of each list. Read only. People with
 "Open Supervisor" (Admin › Permissions) only."""
 import csv
+import re
 from datetime import date, datetime, timedelta
 from urllib.parse import quote, urlencode
 
@@ -239,6 +240,8 @@ def floor_assign(request):
                            {**{k: request.POST.get(k) for k in ("line", "start", "from", "mo")}, "why": why, "rxOk": "1" if why else ""}, engine.Ctx(user=me))
     else:
         r = engine.execute("floorClear" if request.POST.get("clear") else "floorAssign", {"id": request.POST.get("id"), "mo": request.POST.get("mo"), "why": request.POST.get("why")}, engine.Ctx(user=me))
+    if re.fullmatch(r"/supervisor/build/\d+/", request.POST.get("back") or ""):   # from a log's page
+        return _to_builder(request.POST["back"] + "#sec-morun", r)
     q = {"msg": r.get("msg")} if r.get("ok") else {"err": r.get("error") or "That didn't save."}
     return HttpResponseRedirect("/supervisor/?" + urlencode({"tab": "morun", **q}))
 
@@ -1005,6 +1008,9 @@ def build_fill(request, pk):
             if r.get("ok"):
                 return HttpResponseRedirect(f"/supervisor/build/{sh.pk}/?{urlencode({'msg': r.get('msg') or 'Saved.'})}")
             err = r.get("error") or "That didn't save."
+    from hmi.logoee import for_logs
+    from hmi.recipes import part_for_recipe
+    from scheduler.unassigned import on_log
     by_recipe = []
     if not sh.active:   # one row per recipe the machine had loaded, when it sends its recipe (also shown as a summary)
         from .build import recipe_rows
@@ -1031,8 +1037,16 @@ def build_fill(request, pk):
         if v:
             q |= Q(kind=k, obj_id__in=v)
     here = f"/supervisor/build/{sh.pk}/"
+    loose, small = on_log(sh, timezone.now())
+    for x in loose:
+        x["part"] = part_for_recipe(x["recipe"], sh.line)[0] if x["recipe"] else ""
+        x["list"] = list(offer["mo"]).index(x["recipe"]) if offer and x["recipe"] in offer["mo"] else 0   # the orders for that recipe, as you type
+    if sh.uptime is None or sh.active:   # (worked out for the figures only, not saved)
+        sh.uptime = engine.uptime_down(st)[0]
+    oee = for_logs([sh])[sh.pk]
     ctx = _builder_ctx(me, rows, request.GET.get("msg", "")[:200], err, offer)
     ctx.update({"charts": shift_charts(sh), "idle": not (sh.active or sh.user_name or sh.count or recs["morun"]) and not all(d.reason for d in recs["downtime"] or [Downtime()]),
+                "loose": loose, "looseN": sum(x["made"] for x in loose) + small, "looseSmall": small, "oee": oee, "canAssign": perms.can(me, "schedule.edit"),
                 "missing": missing(sh), "gapReasons": engine.config().get("reasons") or [], "atLocal": _local_input(sh.start), "endLocal": _local_input(sh.end), "sh": sh, "hours": hours(sh), "st": st, "here": here, "sections": sections, "logFields": _fields("log", sh),
                 "newForms": _new_forms(sh, add_runs=sh.active), "hasRuns": bool(recs["morun"]), "scrap": sum(x.scrap or 0 for x in recs["qc"]),
                 "units": sum(x.qty or 0 for x in recs["morun"]), "summary": summary("log", sh),

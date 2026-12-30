@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load static suite %}
+{% extends "base.html" %}{% load static suite l10n %}
 {% block title %}{{ sh.line }} · {{ sh.start|day }} · History builder{% endblock %}
 {% block body_class %}scroll{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'supervisor/supervisor.css' %}">{% endblock %}
@@ -28,10 +28,11 @@
     <form method="post" action="/supervisor/build/{{ sh.pk }}/gapignore" class="row" style="margin-top:8px">{% csrf_token %}<input type="text" name="why" required maxlength="200" placeholder="Why it can be ignored" aria-label="Why it can be ignored"><button class="btn">Ignore</button><span class="muted">Only stops the warning: no downtime is logged, and the time still counts as not running.</span></form>{% endif %}</div>{% endif %}
   <div class="sv-kpis">
     <div class="kpi"><span>Units made</span><b>{{ sh.count|num }}</b></div>
-    <div class="kpi"><span>On MO runs</span><b>{{ units|num }}</b></div>
+    <div class="kpi"><span>On MO runs</span><b>{{ units|num }}</b>{% if looseN %}<small class="warn">{{ looseN|num }} with no MO</small>{% endif %}</div>
     <div class="kpi"><span>Uptime</span><b>{% if missing.most %}—{% elif st.mins %}{{ st.uptime }}%{% else %}—{% endif %}</b>{% if missing.most %}<small>no machine data</small>{% endif %}</div>
     <div class="kpi"><span>Downtime</span><b>{% if st.mins %}{{ st.down }} min{% else %}—{% endif %}</b></div>
-    <div class="kpi"><span>Scrap on QC checks</span><b>{{ scrap|num }}</b></div>
+    <div class="kpi" title="Uptime × average running speed against the rated speed × filters made less scrap"><span>OEE</span><b>{% if missing.most or oee.oee is None %}—{% else %}{{ oee.oee }}%{% endif %}</b></div>
+    <div class="kpi" title="Scrap on QC checks and MO runs, of the filters made"><span>Scrap rate</span><b>{% if oee.scrapPct is None %}—{% else %}{{ oee.scrapPct }}%{% endif %}</b><small>{{ oee.scrap|num }} scrapped</small></div>
   </div>
 
   {% include "supervisor/_charts.html" %}
@@ -67,6 +68,12 @@
   {% for sec in sections %}<details class="card sv-grp" id="sec-{{ sec.kind }}" {% if sec.items or sec.kind == "morun" or sec.kind == "downtime" %}open{% endif %}>
     <summary><b>{{ sec.title }}</b><span>{{ sec.items|length }}</span></summary>
     <div class="sv-recs">
+    {% if sec.kind == "morun" %}{% for x in loose %}<div class="sv-loose"><p><b class="warn">No MO</b> <span>{% if x.recipe %}recipe {{ x.recipe }}{% else %}no recipe reported{% endif %}{% if x.part %} · {{ x.part }}{% endif %}</span> <b>{{ x.made|num }} made</b> <span class="muted">{{ x.start|clock }} – {% if x.live %}now{% else %}{{ x.end|clock }}{% endif %}</span></p>
+      {% if canAssign %}<form method="post" action="/supervisor/floor-assign" class="sv-form sv-recform">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="line" value="{{ sh.line }}"><input type="hidden" name="start" value="{{ x.from|unlocalize }}">
+        <label class="fld"><span>Give it to MO</span><input type="text" name="mo" list="mo-{{ x.list }}" autocomplete="off" required maxlength="40" placeholder="MO number"></label>
+        <label class="fld"><span>Why (only for a different filter)</span><input type="text" name="why" maxlength="200"></label><div class="row"><button class="btn">Assign</button></div>
+        {% if x.all != x.made %}<p class="note">This run goes on in another shift's log: all {{ x.all|num }} of it go to the MO.</p>{% endif %}</form>{% endif %}</div>{% endfor %}
+      {% if looseSmall %}<p class="muted sv-none">{{ looseSmall|num }} more made with no MO, in runs of under 10.</p>{% endif %}{% endif %}
     {% for r in sec.items %}<details class="sv-rec" id="rec-{{ r.kind }}-{{ r.x.pk }}"><summary>{% for t, c in r.cols %}<span class="{{ c }}">{{ t }}</span>{% endfor %}<em>{% if can %}Edit{% else %}Look{% endif %}</em></summary>
       <form method="post" action="/supervisor/edit/{{ r.kind }}/{{ r.x.pk }}/" class="sv-form sv-recform">{% csrf_token %}<input type="hidden" name="back" value="{{ here }}#rec-{{ r.kind }}-{{ r.x.pk }}">
         {% include "supervisor/_fields.html" with fields=r.fields %}

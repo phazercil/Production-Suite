@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Schedule Board{% endblock %}
+{% block body_class %}scroll{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'scheduler/scheduler.css' %}">{% endblock %}
+{% block content %}<div class="planner view" data-tz="{{ suite_tz }}">
+<header class="vtop"><h1>Schedule Board</h1><span class="dot" id="syncdot"></span><span class="muted" id="synctext">Connecting…</span><time data-clock data-now="{{ suite_now }}" data-tz="{{ suite_tz }}" aria-label="Plant time"></time></header>
+<main class="wrap" id="main"></main>
+<div id="layer"></div>
+</div>{% endblock %}
+{% block scripts %}<script src="{% static 'scheduler/scheduler.js' %}"></script>{% endblock %}

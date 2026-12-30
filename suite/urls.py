@@ -76,6 +76,7 @@ urlpatterns = [
     # Scheduler
     path("scheduler/", sch.board, name="scheduler"),
     path("scheduler/s2k/", s2kview.page, name="s2k-posting"),
+    path("scheduler/viewer/", sch.viewer, name="schedule-viewer"),
     path("scheduler/report/", schreport.page, name="schedule-report"),
     path("instructions/", wi.index),
     path("instructions/<int:pk>/", wi.detail),

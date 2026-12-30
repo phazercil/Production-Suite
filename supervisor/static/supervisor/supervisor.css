@@ -266,3 +266,4 @@ svg.spc circle.pt.bad{fill:#e5534b;stroke:#e5534b}
 .s2k-bar,.sv .flash .row{display:flex;gap:10px;align-items:center}
 .sv-cmd{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .sv-cmd pre{flex:1 1 320px;margin:0;padding:10px 12px;border:1px solid var(--line,#444);border-radius:8px;overflow:auto;user-select:all}
+.sv-loose{border:1px dashed var(--warn,#F2B66D);border-radius:8px;padding:8px 12px;margin:8px 0}.sv-loose p{margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}

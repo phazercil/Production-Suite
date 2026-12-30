@@ -653,3 +653,48 @@ class WrongRecipe(Base):
         x = self.c.post("/supervisor/floor-assign", {"line": "Salvatore", "start": r["start"], "from": r["src"], "mo": "306785"})
         self.assertIn("msg=", x["Location"])
         self.assertEqual(self.made(), [0, 1000])
+
+
+class OnTheLogPage(Base):
+    """Supervisor › History builder: a log lists what was made with no MO beside its MO runs, and gives it to one."""
+    def page(self, sh, q=""):
+        return self.c.get(f"/supervisor/build/{sh.pk}/{q}").content.decode()
+
+    def test_listed_with_the_runs_and_given_to_an_mo(self):
+        mo = MO.objects.get(number="306855")
+        a = self.log(0, 200, count=905, shift_name="1st shift")
+        self.make(a, 0, 100, "MG3686")
+        self.make(a, 150, 151, "MG3686")   # too small to list by itself
+        MoRun.objects.create(shift=a, line="Salvatore", mo=mo.number, item=mo.part, qty=400, scrap=9, start_time=self.t0 + timedelta(minutes=110),
+                             end_time=self.t0 + timedelta(minutes=140))
+        got, small = unassigned.on_log(a, now())
+        self.assertEqual([(x["made"], x["all"], x["start"]) for x in got], [(500, 500, self.t0)])
+        self.assertEqual(small, 5)
+        s = self.page(a)
+        self.assertIn("500 made", s)
+        self.assertIn("505 with no MO", s)
+        self.assertIn("5 more made with no MO", s)
+        self.assertIn("1.0%", s)   # the scrap rate: 9 of 905
+        self.assertIn("OEE", s)
+        r = self.c.post("/supervisor/floor-assign", {"back": f"/supervisor/build/{a.pk}/", "line": "Salvatore", "start": got[0]["from"], "mo": mo.number, "why": "it was"})
+        self.assertTrue(r["Location"].startswith(f"/supervisor/build/{a.pk}/?msg="), r["Location"])
+        self.assertEqual(unassigned.on_log(a, now())[0], [])
+        self.assertEqual(MoRun.objects.filter(shift=a, qty=500, mo=mo.number).count(), 1)
+
+    def test_only_this_logs_part_of_a_run_that_goes_on(self):
+        a, b = self.log(0, 100, count=500), self.log(100, 200, count=250)
+        self.make(a, 0, 100, "AQ1")
+        self.make(b, 100, 150, "AQ1")
+        x, = unassigned.on_log(b, now())[0]
+        self.assertEqual((x["made"], x["all"], x["from"]), (250, 750, ms(self.t0)))
+        self.assertIn("all 750 of it", self.page(b))
+
+    def test_back_only_goes_to_a_log(self):
+        r = self.c.post("/supervisor/floor-assign", {"back": "https://example.com/", "line": "Salvatore", "start": 1, "mo": "x"})
+        self.assertTrue(r["Location"].startswith("/supervisor/?"))
+
+    def test_the_board_viewer(self):
+        s = Client().get("/scheduler/viewer/").content.decode()
+        self.assertIn('class="planner view"', s)
+        self.assertNotIn("suitebar", s)
+        self.assertIn("/scheduler/viewer/", self.c.get("/scheduler/").content.decode())

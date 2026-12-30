@@ -79,6 +79,20 @@ def stretches(line, a, b):
     return out, len(small), sum(s["made"] for s in small)
 
 
+def on_log(sh, t):
+    """What the machine made on this log with no MO: ([{"recipe", "start", "end", "made", "all", "from"}] as listed, "all" being the whole stretch when it
+    goes on into another log and "from" when that began (ms, for ranAssign); and how many filters are in ones too small to list)."""
+    end = sh.end or t
+    out = []
+    got = stretches(sh.line, sh.start - BACK, min(t, end + BACK))[0]
+    for s in got:
+        for x in s["logs"]:
+            if x["shift"] == sh.pk:
+                out.append({"recipe": s["recipe"], "start": x["start"], "end": x["end"], "made": x["made"], "all": s["made"], "from": ms(s["start"]), "live": s["live"]})
+    small = stretches(sh.line, sh.start, end)[2]
+    return out, small
+
+
 def waiting(line, t):
     """What the machine made that the kiosk hasn't said the MO of yet (engine.recipe_cut, or a changeover under way): {"line", "recipe", "start",
     "end", "made"} or None. It's given at the kiosk, never here, so it can't be counted twice."""

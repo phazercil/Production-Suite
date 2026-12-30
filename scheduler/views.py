@@ -33,6 +33,12 @@ def board(request):
     return render(request, "scheduler/board.html", {"mode": "scheduler"})
 
 
+def viewer(request):
+    """The board to look at only, for a TV or a kiosk: no menus, no orders list, nothing to click, and it keeps to now by itself.
+    ?scale=day opens on today instead of the week."""
+    return render(request, "scheduler/viewer.html", {"mode": "scheduler", "kiosk_lock": True})
+
+
 def board_route(request, route):
     """/scheduler/lines/, /scheduler/orders/, /scheduler/parts/, /scheduler/changes/: the Scheduler opened on that page."""
     if route == "shifts":   # the old Machine schedule page: shifts are on the Plant Calendar

@@ -6,7 +6,7 @@ from unittest import mock
 from django.test import TestCase
 from django.utils import timezone
 
-from hmi.models import PpmReading
+from hmi.models import Downtime, PpmReading
 from plant.demo import seed_demo
 from reports import engine as rep
 
@@ -15,6 +15,7 @@ class MissingData(TestCase):
     def setUp(self):
         seed_demo(reset=True)
         PpmReading.objects.all().delete()
+        Downtime.objects.all().delete()   # (time in a logged stop isn't missing data)
         rep._kept.machines.clear()
         self.a = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=5)
         self.b = self.a + timedelta(hours=4)

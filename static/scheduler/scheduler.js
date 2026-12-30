@@ -66,14 +66,16 @@ async function api(path,body,isForm){
 }
 
 /* ---------- state ---------- */
+/* The Schedule Board viewer (/scheduler/viewer/, a TV or a locked kiosk): the same board, to look at only. It keeps to now by itself */
+const VIEW=!!document.querySelector(".planner.view");
 const S={cfg:null,modes:{},mos:{},pending:[],jobs:{},res:{},byM:{},work:{},catalog:{},v:null,loaded:false,
-  view:Object.assign({scale:"week",anchor:Date.now(),q:"",show:(lsGet("plp.view")||{}).showDone===false?"off":"all"},lsGet("plp.view")||{})};
+  view:Object.assign({scale:"week",anchor:Date.now(),q:"",show:(lsGet("plp.view")||{}).showDone===false?"off":"all"},VIEW?{scale:new URLSearchParams(location.search).get("scale")==="day"?"day":"week"}:lsGet("plp.view")||{})};
 let LAST=null;
 async function load(force){
   const {a,b}=viewWindow();
   const j=await api(`/api/scheduler/state?from=${a}&to=${b}`);
   if(!j.ok)return;
-  S.me=j.me;S.editLocked=j.editLocked;renderWho();
+  S.me=j.me;S.editLocked=VIEW||j.editLocked;renderWho();
   if(!saveTimer&&!CFG_SAVING){S.cfg=j.cfg;S.cfgSig=j.cfgSig}   /* (an edit on Lines & Shifts not saved yet stays) */
   S.modes=j.modes;S.mos={};j.mos.forEach(m=>S.mos[m.id]=m);S.jobs=j.jobs;S.res=j.res;S.byM=j.byM;S.work=j.work;S.hist=j.hist||[];S.closed=j.closed||[];S.onHold=j.onHold||[];S.bv=j.bv||null;S.conflicts=j.conflicts||{items:[],counts:{}};S.tooling=j.tooling||{sets:{},needs:{},kinds:[]};S.shiftOn=j.shiftOn||[];S.stageTags=j.stageTags||{};S.labor=j.labor||{on:false,lines:{},days:{}};S.catalog=j.catalog;S.v=j.v;S.loaded=true;S.pending=j.pending||[];
   LAST={res:S.res,byM:S.byM};
@@ -82,6 +84,7 @@ async function load(force){
 /* Pending MOs whose real MO came in from S2K: the server finds the matches, this asks whether to merge */
 let PEND_SEEN="";
 function showPending(force){
+  if(VIEW)return;
   const sig=S.pending.map(p=>p.id+":"+p.mos.map(m=>m.id).join(",")).join(";");
   if(!S.pending.length){if($("#pdlg"))closeDialog();return}
   if(!force&&(sig===PEND_SEEN||$("#layer").firstChild))return;
@@ -234,7 +237,7 @@ function fitRows(){const gw=$(".gwrap");if(!gw)return;
   const rows=gw.querySelectorAll(".g-row:not(.group)").length;if(!rows)return;
   const fixed=(gw.querySelector(".g-head")?.offsetHeight||46)+[...gw.querySelectorAll(".g-row.group")].reduce((t,r)=>t+r.offsetHeight,0)+2;
   const room=Math.max(320,innerHeight-gw.getBoundingClientRect().top-24)-fixed;
-  gw.style.setProperty("--trackh",Math.max(52,Math.min(120,Math.floor(room/rows)-1))+"px")}
+  gw.style.setProperty("--trackh",Math.max(76,Math.min(VIEW?240:120,Math.floor(room/rows)-1))+"px")}
 let resizeT;window.addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if($(".gwrap")&&!$("#layer").firstChild)render()},250)});
 /* the block on the line is what shows while a bar is dragged, not the browser's own picture of the whole bar */
 const DRAG_IMG=new Image();DRAG_IMG.src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -246,7 +249,7 @@ let toastT;
 function toast(msg,act){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");$(".planner").appendChild(t)}t.textContent=msg;clearTimeout(toastT);
   if(act){const b=document.createElement("button");b.type="button";b.className="btn sm";b.textContent=act.text;b.style.marginLeft="10px";b.onclick=()=>{t.remove();act.go()};t.append(b)}
   toastT=setTimeout(()=>t.remove(),act?15000:4200)}
-function saveView(){lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,show:S.view.show,by:S.view.by,lateOff:!!S.view.lateOff})}
+function saveView(){if(VIEW)return;lsSet("plp.view",{scale:S.view.scale,anchor:S.view.anchor,show:S.view.show,by:S.view.by,lateOff:!!S.view.lateOff})}
 
 /* ---------- schedule page ---------- */
 const SCALES={
@@ -410,7 +413,15 @@ function renderSchedule(){
         const l=X(Math.max(h.start,a),a,px),w=Math.max(3,X(Math.min(h.end,b),a,px)-l);
         const nums=h.net!=null?`Gross ${fmtN(h.gross)} · Net ${fmtN(h.net)} · Scrap ${fmtN(h.scrap)}`:`${fmtN(h.gross)} counted so far`;
         const tip=`${h.now?"Running now":"Ran"}: ${partTxt(h)} · MO ${h.mo}\n${fmtDT(h.start)} → ${h.now?"now":fmtDT(h.end)}\n${nums}${h.planMin!=null?`\nPlanned speed ${fmtDur(h.planMin)} for that many · took ${fmtDur(h.workMin)} of shift time · ${paceTxt(h.savedMin)}`:""}`;
-        return `<div class="hbar ${m.stage} ${h.now?"now":""}" role="button" tabindex="0" data-ran="${esc(h.key)}" aria-label="MO ${esc(h.mo)}, ${fmtN(h.gross)} made: details" style="left:${l}px;width:${w}px" title="${esc(tip)}"><b>${partHtml(h)}</b><span>${fmtK(h.net!=null?h.net:h.gross)} · ${esc(h.mo)}${h.savedMin!=null&&w>=70?" "+paceBadge(h.savedMin):""}</span></div>`}).join("");
+        return `<div class="hbar ${m.stage} ${h.now?"now":""}" role="button" tabindex="0" data-ran="${esc(h.key)}" aria-label="MO ${esc(h.mo)}, ${fmtN(h.gross)} made: details" style="left:${l}px;width:${w}px" title="${esc(tip)}"><b>${partHtml(h)}</b><span>${fmtK(h.net!=null?h.net:h.gross)} · ${esc(h.mo)}</span></div>`}).join("");
+      /* the time each run gained or lost, under its block: from the block's left edge, on a second line when the one before takes the room,
+         and never under the plan that comes after */
+      const ends=[-1e9,-1e9],plan=rs.filter(r=>!r.passed&&r.end>a&&r.start<b).map(r=>X(r.start,a,px));
+      const paces=(S.hist||[]).filter(h=>h.machineId===m.id&&h.end>a&&h.start<b&&h.savedMin!=null&&Math.abs(Math.round(h.savedMin))>=1).sort((p,q)=>p.start-q.start).map(h=>{
+        const from=X(Math.max(h.start,a),a,px),wide=(fmtDur(Math.abs(h.savedMin)).length+1)*6+10,stop=Math.min(W,...plan.filter(x=>x>from));
+        const l=Math.max(0,Math.min(from,stop-wide-2)),lane=l>=ends[0]?0:l>=ends[1]?1:-1;
+        if(lane<0)return "";   // (no room on either line: it's in the block's own note)
+        ends[lane]=l+wide+2;return `<div class="hpace l${lane}" style="left:${l}px">${paceBadge(h.savedMin)}</div>`}).join("");
       const tot=rs.reduce((s,r)=>s+qtyIn(r,a0,b0),0);
       const cells="";
       const U={ppm:"PPM",mms:"mm/s",pcs:"parts/min"}[m.unit]||"PPM";
@@ -418,7 +429,7 @@ function renderSchedule(){
       const lab=(S.labor.lines||{})[m.id];
       const crewTxt=lab?Object.values(lab.shifts).sort((x,y)=>x.n-y.n).map(c=>c.staffed?`${ordinal(c.n)} ${c.crew}`:`${ordinal(c.n)} no crew`).join(" · "):"";
       const labTip=`${m.name}\n${sp} · ${m.scrap}% scrap · ${m.downtime}% down${lab?"\nCrew: "+crewTxt:""}\n${fmtN(Math.round(tot))} pcs in view`;
-      rows+=`<div class="g-row ${rs.some(r=>r.end>a&&r.start<b)?"":"idle"}"><div class="g-lab" title="${esc(labTip)}"><span class="nm">${esc(m.name)}${m.stage==="s1"&&!S.editLocked&&rs.length>2?`<button type="button" class="sugg" data-sugg="${esc(m.id)}" title="Suggest a run order that saves changeovers (nothing changes until you apply it)">⇅</button>`:""}</span><span class="ds"><span class="ltot" data-mid="${esc(m.id)}">${tot?`<b>${fmtK(Math.round(tot))}</b> pcs · `:""}</span>${esc(sp)}</span></div><div class="g-track" data-m="${esc(m.id)}" style="width:${W}px">${bands}${off}${grid}${hbars}${bars}${dues}${cells}</div></div>`;
+      rows+=`<div class="g-row ${rs.some(r=>r.end>a&&r.start<b)?"":"idle"}"><div class="g-lab" title="${esc(labTip)}"><span class="nm">${esc(m.name)}${m.stage==="s1"&&!S.editLocked&&rs.length>2?`<button type="button" class="sugg" data-sugg="${esc(m.id)}" title="Suggest a run order that saves changeovers (nothing changes until you apply it)">⇅</button>`:""}</span><span class="ds"><span class="ltot" data-mid="${esc(m.id)}">${tot?`<b>${fmtK(Math.round(tot))}</b> pcs · `:""}</span>${esc(sp)}</span></div><div class="g-track" data-m="${esc(m.id)}" style="width:${W}px">${bands}${off}${grid}${hbars}${paces}${bars}${dues}${cells}</div></div>`;
     }
   }
   /* Orders by stage: an MO with several stages is listed once in each stage it still needs, so each section is the
@@ -1355,4 +1366,8 @@ function renderParts(){
   if($("#creset"))$("#creset").onclick=async()=>{await guard(api("/api/scheduler/catalog/reset",{}));PARTS=null;await load();renderParts()};
 }
 
+/* The viewer keeps now a quarter in from the left, and draws the board again every minute. Someone scrolling it is left alone for two minutes */
+if(VIEW){let touched=0;["pointerdown","wheel","keydown","touchstart"].forEach(k=>document.addEventListener(k,()=>{touched=Date.now()},{passive:true}));
+  const toNow=()=>{S.view.anchor=Date.now();S.focus={t:Date.now(),f:.25}};toNow();
+  setInterval(()=>{if(Date.now()-touched>12e4)toNow();load(true)},6e4)}
 render();load(true).then(poll);
