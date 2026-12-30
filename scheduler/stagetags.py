@@ -50,7 +50,8 @@ def tags(world, sch, held=()):
             js, no = jobs.get((mo["id"], st)) or [], ((mo.get("stageMos") or {}).get(st) or {})
             if st not in has:
                 if st in need and i > first:
-                    row.append({"st": st, "state": "missing", "text": f"{names[st]}: this filter needs it, but no MO for it was found for this order"})
+                    row.append({"st": st, "state": "missing", "text": f"{names[st]}: this filter needs it, but no MO for it was found for this order. It may be finished or not made yet in S2K. "
+                                                                       "If S2K has none, add the stage on Orders (its {'EB' if st == 'eb' else 'PK'} button)"})
                 continue
             if (st == "s1" and (mo["status"] != "OPEN" or _stage_total(mo, "s1") <= 0)) or no.get("closed") or \
                     (js and all((j.get("wip") or {}).get("done") for j in js)):

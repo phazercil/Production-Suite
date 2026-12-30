@@ -8,6 +8,9 @@
 
 **The totals at the top of each stage show what really ran.** They read "8.4k / 28k": what the machines counted, of that plus what's still planned for that day. Day view shows it by the hour. Every filter counted is in it, with an MO or without.
 
+- "Behind" on a running MO no longer counts a closed night as run time. A log left open overnight with a few filters on it added all its hours. Now off shift only the minutes the machine made something count, and time recorded twice counts once.
+- Dragging the MO a machine is running now back to an earlier time says why it stays at now: what's left can only be made from here, and what it made is the blocks behind it. What the machine made on its recipe before the MO was on it is given to it right then.
+- A red stage tag says what to do when no MO was found for that stage.
 - A later stage that's finished no longer counts the order as "need scheduling".
 - What's on hold for an end-band order no longer shows in the kiosk's Up next or at the station.
 - What's made after an end-band rest is put back comes off that rest.

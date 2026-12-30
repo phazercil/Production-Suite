@@ -291,8 +291,10 @@ def _behind_running(j, req):
     sch = compute(world)
     r = sch["res"].get(j.key)
     on = next((sch["res"][k] for k in sch["byM"].get(j.machine_id, []) if sch["res"][k]["running"]), None)
-    if not r or r["running"]:
+    if not r:
         return ""
+    if r["running"]:
+        return _running_now(j, req)
     moved = r["start"] - ms(req) > 5 * 60_000   # (put on top of something that ran: engine.free_place)
     if r.get("behind") and moved:
         return (f"Another MO really ran on {j.machine.name} then. MO {j.mo.s2k_number} is in the next free time after it, {fmt_dt(r['start'])}, "
@@ -304,6 +306,30 @@ def _behind_running(j, req):
         return f"Another MO really ran on {j.machine.name} then, so MO {j.mo.s2k_number} is planned from {fmt_dt(r['start'])}." if moved else ""
     return (f"{j.machine.name} is running MO {world['mos'][on['moId']]['mo']} now, so MO {j.mo.s2k_number} can only go after it: {fmt_dt(r['start'])}. "
             f"It still has {fmt_n(r['qty'])} to make. If some of those were already made, give them to it in Ran without an MO.")
+
+
+def _running_now(j, req):
+    """The MO its line is running now, put back to an earlier time: what's left can only be made from now, and what it made is the blocks
+    behind it. What the machine made on its recipe before the MO was on it is given to it first (unassigned.fit_to_recipe, which otherwise
+    runs every 5 minutes), and anything still without an MO since then is named."""
+    from hmi.models import MoRun, ShiftRun
+    from hmi.recipes import runs_on
+
+    from .unassigned import fit_to_recipe, stretches
+    fit_to_recipe(now())
+    line, no = j.machine.name, j.mo.s2k_number
+    sh = ShiftRun.objects.filter(active=True, machine=j.machine, mo__isnull=False).first()
+    began = [x for x in (*MoRun.objects.filter(line=line, mo=j.mo.number, end_time__gt=req).values_list("start_time", flat=True),
+                         sh and (sh.mo_start or sh.start)) if x]
+    out = f"MO {no} is running now, so what's left to make starts from now."
+    if began:
+        out += f" What it already made is the blocks behind it, from {fmt_dt(ms(min(began)))}."
+    loose = sum(s["made"] for s in stretches(line, req, now())[0] if not s["live"] and s["recipe"] and runs_on(j.mo.part, line, s["recipe"]))
+    if loose:
+        out += f" {fmt_n(loose)} more were made on its recipe with no MO: give them to it in Ran without an MO."
+    elif began and min(began) - req > timedelta(minutes=5):
+        out += " Nothing was counted on its recipe without an MO before that."
+    return out
 
 
 def _made(mo, op):

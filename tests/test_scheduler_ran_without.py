@@ -438,6 +438,17 @@ class FitToRecipe(Base):
         self.mo.refresh_from_db()
         return self.mo.produced
 
+    def test_the_running_one_dragged_back_gets_what_it_made_and_says_so(self):
+        """Barbara, December 30: dragged back to Tuesday's recipe change, it stayed at now without a word."""
+        self.morning()
+        j, _ = Job.objects.update_or_create(mo=self.mo, op="s1", part=1, defaults={"machine": self.m, "req_start": now()})
+        r = self.c.post("/api/scheduler/job", json.dumps({"key": j.key, "moId": self.mo.pk, "op": "s1", "machineId": self.m.pk, "reqStart": ms(self.t0)}),
+                        content_type="application/json").json()
+        self.assertTrue(r["ok"], r)
+        self.assertIn("is running now, so what's left to make starts from now", r["note"])
+        self.assertIn("the blocks behind it", r["note"])
+        self.assertTrue(MoRun.objects.filter(line="Salvatore", mo=self.mo.number, start_time=self.t0 + timedelta(minutes=40)).exists())
+
     def test_it_goes_to_the_mo_back_to_the_recipe_change(self):
         self.morning()
         self.assertEqual(self.fit(), 1)
